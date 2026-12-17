@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "จัดการโดย %s"
+
+msgid "Shut down"
+msgstr "ปิดเครื่อง"
+
+msgid "Browse as Guest"
+msgstr "เรียกดูในฐานะผู้เยี่ยมชม"
+
+msgid "Apps"
+msgstr "แอป"
+
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+msgid "Retry"
+msgstr "ลองอีกครั้ง"
+
+msgid "Opening the sign-in page…"
+msgstr "กำลังเปิดหน้าลงชื่อเข้าใช้…"
+
+msgid "The sign-in page could not be opened."
+msgstr "ไม่สามารถเปิดหน้าลงชื่อเข้าใช้ได้"
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "ไม่สามารถเชื่อมต่อกับโรงเรียนได้ เชื่อมต่อ Wi-Fi จากแถบด้านบน แล้วลองอีกครั้ง"
+
+msgid "IT maintenance sign-in"
+msgstr "ลงชื่อเข้าใช้สำหรับการดูแลระบบ IT"
+
+msgid "Username"
+msgstr "ชื่อผู้ใช้"
+
+msgid "This account cannot sign in on this computer."
+msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้"
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้ โปรดใช้อีเมลโรงเรียนของคุณ (%s)"
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้ ที่อยู่อีเมลของบัญชีนี้ยังไม่ได้รับการยืนยัน"
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "คุณลงชื่อเข้าใช้ด้วยบัญชีอื่น โปรดลงชื่อเข้าใช้อีกครั้งด้วยบัญชีที่คุณเลือกไว้ที่นี่"
+
+msgid "Language"
+msgstr "ภาษา"
+
+msgid "Keyboard"
+msgstr "แป้นพิมพ์"
+
+msgid "Continue"
+msgstr "ดำเนินการต่อ"
+
+msgid "The setting could not be saved. Try again."
+msgstr "ไม่สามารถบันทึกการตั้งค่าได้ โปรดลองอีกครั้ง"
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "บัญชีของคุณถูกปิดใช้งาน โปรดติดต่อผู้ดูแลระบบ"
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "อุปกรณ์นี้ถูกปิดใช้งาน โปรดติดต่อผู้ดูแลระบบ"
+
+msgid "Sign in with your school account."
+msgstr "ลงชื่อเข้าใช้ด้วยบัญชีโรงเรียนของคุณ"
+
+msgid "Could not sign in. Please try again."
+msgstr "ไม่สามารถลงชื่อเข้าใช้ได้ โปรดลองอีกครั้ง"
+
+msgid "Authentication request cancelled"
+msgstr "คำขอการตรวจสอบสิทธิ์ถูกยกเลิก"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "ถึงจำนวนครั้งสูงสุดในการพยายามตรวจสอบสิทธิ์แล้ว"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "เกิดข้อผิดพลาดในการรับโทเค็นการเข้าถึง โปรดลองอีกครั้ง"
+
+msgid "Invalid user name"
+msgstr "ชื่อผู้ใช้ไม่ถูกต้อง"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "โรงเรียนล็อกคอมพิวเตอร์เครื่องนี้ไว้ โปรดติดต่อฝ่าย IT"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "คอมพิวเตอร์เครื่องนี้ไม่อนุญาตให้ลงชื่อเข้าใช้ในฐานะผู้เยี่ยมชม"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "บัญชีภายในเครื่องไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "บัญชีโรงเรียนไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "แอปนี้เปิดได้จากหน้าจอลงชื่อเข้าใช้เท่านั้น"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "แอปนี้ต้องใช้เครือข่าย เชื่อมต่อ Wi-Fi จากแถบด้านบน แล้วลองอีกครั้ง"
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "ไม่มีเครือข่าย เชื่อมต่อ Wi-Fi จากเมนูมุมขวาบน"
+
+msgid "Waiting for school settings."
+msgstr "กำลังรอการตั้งค่าของโรงเรียน"
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "กำลังติดตั้งเว็บเบราว์เซอร์ คุณลงชื่อเข้าใช้ได้เลย เบราว์เซอร์จะปรากฏเมื่อพร้อม"
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "ยังติดตั้งเว็บเบราว์เซอร์ไม่สำเร็จ ระบบจะลองอีกครั้ง คุณลงชื่อเข้าใช้ได้"
+
+msgid "Name or school email"
+msgstr "ชื่อหรืออีเมลโรงเรียน"
+
+msgid "Keep typing to narrow down"
+msgstr "พิมพ์ต่อเพื่อจำกัดรายการให้แคบลง"
+
+msgid "Get help"
+msgstr "ขอความช่วยเหลือ"
+
+msgid "Get help from IT"
+msgstr "ขอความช่วยเหลือจากฝ่าย IT"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "ลงชื่อเข้าใช้ไม่ได้"
+
+msgid "An app"
+msgstr "แอป"
+
+msgid "Screen, keys or sound"
+msgstr "หน้าจอ ปุ่ม หรือเสียง"
+
+msgid "Battery"
+msgstr "แบตเตอรี่"
+
+msgid "Other"
+msgstr "อื่นๆ"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "เกิดอะไรขึ้น? โปรดอย่าใส่รหัสผ่านหรือข้อมูลส่วนตัว"
+
+msgid "Attach a screenshot"
+msgstr "แนบภาพหน้าจอ"
+
+msgid "Send"
+msgstr "ส่ง"
+
+msgid "Close"
+msgstr "ปิด"
+
+msgid "Sending…"
+msgstr "กำลังส่ง…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "ส่งแล้ว หมายเลขคำขอ #%s ฝ่าย IT ได้รับแจ้งแล้ว"
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "บันทึกแล้ว จะส่งเมื่อคอมพิวเตอร์เครื่องนี้ออนไลน์"
+
+msgid "Help requests are turned off at this school."
+msgstr "โรงเรียนนี้ปิดการขอความช่วยเหลือไว้"
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "คุณส่งคำขอไปแล้ว 3 ครั้งในชั่วโมงนี้ โปรดลองอีกครั้งในภายหลัง"
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "ส่งไม่ได้ โปรดแจ้งครู"
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "ฝ่าย IT กำลังเก็บข้อมูลการวินิจฉัยจากคอมพิวเตอร์เครื่องนี้"

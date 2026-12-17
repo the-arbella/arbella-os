@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Fo stiùireadh %s"
+
+msgid "Shut down"
+msgstr "Dùin sìos"
+
+msgid "Browse as Guest"
+msgstr "Brabhsaich mar aoigh"
+
+msgid "Apps"
+msgstr "Aplacaidean"
+
+msgid "Cancel"
+msgstr "Sguir dheth"
+
+msgid "Retry"
+msgstr "Feuch a-rithist"
+
+msgid "Opening the sign-in page…"
+msgstr "A’ fosgladh duilleag an inntrigidh…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Cha b’ urrainn dhuinn duilleag an inntrigidh fhosgladh."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Chan urrainn dhuinn ceangal ris an sgoil. Ceangail ri Wi-Fi on bhàr gu h-àrd agus feuch a-rithist."
+
+msgid "IT maintenance sign-in"
+msgstr "Clàradh a-steach airson obair-chàraidh IT"
+
+msgid "Username"
+msgstr "Ainm-cleachdaiche"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Chan urrainn dhan chunntas seo inntrigeadh air a’ choimpiutair seo."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Chan urrainn dhan chunntas seo inntrigeadh air a’ choimpiutair seo. Cleachd post-d na sgoile agad (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Chan urrainn dhan chunntas seo inntrigeadh air a’ choimpiutair seo. Cha deach an seòladh puist-d aige a dhearbhadh."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Rinn thu inntrigeadh le cunntas eile. Inntrig a-rithist leis a’ chunntas a thagh thu an seo."
+
+msgid "Language"
+msgstr "Cànan"
+
+msgid "Keyboard"
+msgstr "Meur-chlàr"
+
+msgid "Continue"
+msgstr "Lean air adhart"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Cha b’ urrainn dhuinn an roghainn a shàbhaladh. Feuch a-rithist."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Tha an cunntas agad à comas. Cuir fios chun an rianaire agad."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Tha an uidheam seo à comas. Cuir fios chun an rianaire agad."
+
+msgid "Sign in with your school account."
+msgstr "Inntrig le cunntas na sgoile agad."
+
+msgid "Could not sign in. Please try again."
+msgstr "Cha deach an t-inntrigeadh leis. Feuch a-rithist."
+
+msgid "Authentication request cancelled"
+msgstr "Chaidh an iarrtas dearbhaidh a chur dheth"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Chaidh uiread nan oidhirpean dearbhaidh a ruigsinn"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Mearachd le faighinn an tòcain inntrigidh. Feuch a-rithist."
+
+msgid "Invalid user name"
+msgstr "Ainm-cleachdaiche mì-dhligheach"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Chaidh a’ choimpiutair seo a ghlasadh leis an sgoil; cuir fios gu IT"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Chan eil inntrigeadh mar aoigh ceadaichte air a’ choimpiutair seo"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Chan urrainn do chunntasan ionadail inntrigeadh air a’ choimpiutair seo"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Chan urrainn do chunntasan sgoile inntrigeadh air a’ choimpiutair seo"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Chan fhosgail an aplacaid seo ach o sgrìn an inntrigidh"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Tha feum aig an aplacaid seo air lìonra. Ceangail ri Wi-Fi on bhàr gu h-àrd agus feuch a-rithist."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Chan eil lìonra ann. Ceangail ri Wi-Fi on chlàr-taice gu h-àrd air an làimh dheis."
+
+msgid "Waiting for school settings."
+msgstr "A' feitheamh air roghainnean na sgoile."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "A' stàladh a' bhrabhsair-lìn. 'S urrainn dhut inntrigeadh; nochdaidh e nuair a bhios e deiseil."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Cha b' urrainn dhuinn am brabhsair-lìn a stàladh fhathast; thèid feuchainn a-rithist. 'S urrainn dhut inntrigeadh."
+
+msgid "Name or school email"
+msgstr "Ainm no post-d na sgoile"
+
+msgid "Keep typing to narrow down"
+msgstr "Lean ort a' sgrìobhadh gus an liosta a chumhangachadh"
+
+msgid "Get help"
+msgstr "Faigh cobhair"
+
+msgid "Get help from IT"
+msgstr "Faigh cobhair o IT"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Cha ghabh inntrigeadh"
+
+msgid "An app"
+msgstr "Aplacaid"
+
+msgid "Screen, keys or sound"
+msgstr "Sgrìn, iuchraichean no fuaim"
+
+msgid "Battery"
+msgstr "Bataraidh"
+
+msgid "Other"
+msgstr "Eile"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Dè thachair? Na cuir a-steach faclan-faire no fiosrachadh pearsanta."
+
+msgid "Attach a screenshot"
+msgstr "Ceangail glacadh-sgrìn ris"
+
+msgid "Send"
+msgstr "Cuir"
+
+msgid "Close"
+msgstr "Dùin"
+
+msgid "Sending…"
+msgstr "Ga chur…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Air a chur. Tiogaid #%s. Chaidh innse do IT."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Air a shàbhaladh. Thèid a chur nuair a bhios an coimpiutair seo air loidhne."
+
+msgid "Help requests are turned off at this school."
+msgstr "Tha iarrtasan cobhrach dheth san sgoil seo."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Chuir thu 3 iarrtasan an uair seo. Feuch a-rithist an ceann tàmaill."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Cha b’ urrainn dhuinn a chur. Innis do thidsear."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "Tha IT a’ cruinneachadh fiosrachadh breithneachaidh on choimpiutair seo."

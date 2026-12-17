@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Upravlja: %s"
+
+msgid "Shut down"
+msgstr "Isključi"
+
+msgid "Browse as Guest"
+msgstr "Pregledaj kao gost"
+
+msgid "Apps"
+msgstr "Aplikacije"
+
+msgid "Cancel"
+msgstr "Otkaži"
+
+msgid "Retry"
+msgstr "Pokušaj ponovo"
+
+msgid "Opening the sign-in page…"
+msgstr "Otvaranje stranice za prijavu…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Stranica za prijavu se nije mogla otvoriti."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Nije moguće povezati se sa školom. Povežite se na Wi-Fi putem gornje trake, pa pokušajte ponovo."
+
+msgid "IT maintenance sign-in"
+msgstr "Prijava za IT održavanje"
+
+msgid "Username"
+msgstr "Korisničko ime"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Ovaj račun se ne može prijaviti na ovom računaru."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Ovaj račun se ne može prijaviti na ovom računaru. Koristite svoju školsku e-poštu (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Ovaj račun se ne može prijaviti na ovom računaru. Njegova adresa e-pošte nije potvrđena."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Prijavili ste se drugim računom. Prijavite se ponovo računom koji ste odabrali ovdje."
+
+msgid "Language"
+msgstr "Jezik"
+
+msgid "Keyboard"
+msgstr "Tastatura"
+
+msgid "Continue"
+msgstr "Nastavi"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Postavka se nije mogla spremiti. Pokušajte ponovo."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Vaš račun je onemogućen. Obratite se administratoru."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Ovaj uređaj je onemogućen. Obratite se administratoru."
+
+msgid "Sign in with your school account."
+msgstr "Prijavite se svojim školskim računom."
+
+msgid "Could not sign in. Please try again."
+msgstr "Prijava nije uspjela. Pokušajte ponovo."
+
+msgid "Authentication request cancelled"
+msgstr "Zahtjev za autentifikaciju je otkazan"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Dostignut je maksimalan broj pokušaja autentifikacije"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Greška pri dobavljanju pristupnog tokena. Pokušajte ponovo."
+
+msgid "Invalid user name"
+msgstr "Neispravno korisničko ime"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Ovaj računar je zaključala škola; obratite se IT službi"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Prijava kao gost nije dozvoljena na ovom računaru"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Lokalni računi se ne mogu prijaviti na ovom računaru"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Školski računi se ne mogu prijaviti na ovom računaru"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Ova aplikacija se može otvoriti samo sa ekrana za prijavu"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Ova aplikacija treba mrežu. Povežite se na Wi-Fi putem gornje trake, pa pokušajte ponovo."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Nema mreže. Povežite se na Wi-Fi putem menija gore desno."
+
+msgid "Waiting for school settings."
+msgstr "Čekanje školskih postavki."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Instalira se web preglednik. Možete se prijaviti; pojavit će se kada bude spreman."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Web preglednik još nije mogao biti instaliran; pokušat će se ponovo. Možete se prijaviti."
+
+msgid "Name or school email"
+msgstr "Ime ili školska e-pošta"
+
+msgid "Keep typing to narrow down"
+msgstr "Nastavite kucati da suzite izbor"
+
+msgid "Get help"
+msgstr "Zatraži pomoć"
+
+msgid "Get help from IT"
+msgstr "Pomoć IT službe"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Ne mogu se prijaviti"
+
+msgid "An app"
+msgstr "Aplikacija"
+
+msgid "Screen, keys or sound"
+msgstr "Ekran, tipke ili zvuk"
+
+msgid "Battery"
+msgstr "Baterija"
+
+msgid "Other"
+msgstr "Ostalo"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Šta se desilo? Nemojte upisivati lozinke ni lične podatke."
+
+msgid "Attach a screenshot"
+msgstr "Priloži snimak ekrana"
+
+msgid "Send"
+msgstr "Pošalji"
+
+msgid "Close"
+msgstr "Zatvori"
+
+msgid "Sending…"
+msgstr "Slanje…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Poslano. Zahtjev br. %s. IT služba je obaviještena."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Sačuvano. Bit će poslano kada ovaj računar bude na mreži."
+
+msgid "Help requests are turned off at this school."
+msgstr "Zahtjevi za pomoć su isključeni u ovoj školi."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Ovaj sat ste poslali 3 zahtjeva. Pokušajte ponovo kasnije."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Slanje nije uspjelo. Recite nastavniku."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "IT služba prikuplja dijagnostičke podatke s ovog računara."

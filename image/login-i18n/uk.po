@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Керується: %s"
+
+msgid "Shut down"
+msgstr "Вимкнути"
+
+msgid "Browse as Guest"
+msgstr "Переглядати як гість"
+
+msgid "Apps"
+msgstr "Застосунки"
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Retry"
+msgstr "Повторити"
+
+msgid "Opening the sign-in page…"
+msgstr "Відкриття сторінки входу…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Не вдалося відкрити сторінку входу."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Не вдається зв’язатися зі школою. Підключіться до Wi-Fi на верхній панелі та повторіть спробу."
+
+msgid "IT maintenance sign-in"
+msgstr "Вхід для обслуговування ІТ"
+
+msgid "Username"
+msgstr "Ім’я користувача"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Цей обліковий запис не може входити на цьому комп’ютері."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Цей обліковий запис не може входити на цьому комп’ютері. Використайте шкільну електронну пошту (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Цей обліковий запис не може входити на цьому комп’ютері. Його адресу електронної пошти не підтверджено."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Ви увійшли з іншим обліковим записом. Увійдіть ще раз з обліковим записом, який ви вибрали тут."
+
+msgid "Language"
+msgstr "Мова"
+
+msgid "Keyboard"
+msgstr "Клавіатура"
+
+msgid "Continue"
+msgstr "Продовжити"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Не вдалося зберегти налаштування. Повторіть спробу."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Ваш обліковий запис вимкнено. Зверніться до адміністратора."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Цей пристрій вимкнено. Зверніться до адміністратора."
+
+msgid "Sign in with your school account."
+msgstr "Увійдіть за допомогою шкільного облікового запису."
+
+msgid "Could not sign in. Please try again."
+msgstr "Не вдалося увійти. Повторіть спробу."
+
+msgid "Authentication request cancelled"
+msgstr "Запит автентифікації скасовано"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Досягнуто максимальної кількості спроб автентифікації"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Помилка отримання маркера доступу. Повторіть спробу."
+
+msgid "Invalid user name"
+msgstr "Недійсне ім’я користувача"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Цей комп’ютер заблоковано школою; зверніться до ІТ-відділу"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Гостьовий вхід на цьому комп’ютері заборонено"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Локальні облікові записи не можуть входити на цьому комп’ютері"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Шкільні облікові записи не можуть входити на цьому комп’ютері"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Цей застосунок можна відкрити лише з екрана входу"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Цей застосунок потребує мережі. Підключіться до Wi-Fi на верхній панелі та повторіть спробу."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Немає мережі. Підключіться до Wi-Fi у меню у верхньому правому куті."
+
+msgid "Waiting for school settings."
+msgstr "Очікування налаштувань школи."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Встановлюється веббраузер. Ви можете увійти; він з'явиться, коли буде готовий."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Поки що не вдалося встановити веббраузер; буде здійснено повторну спробу. Ви можете увійти."
+
+msgid "Name or school email"
+msgstr "Ім'я або шкільна електронна пошта"
+
+msgid "Keep typing to narrow down"
+msgstr "Продовжуйте вводити, щоб звузити список"
+
+msgid "Get help"
+msgstr "Отримати допомогу"
+
+msgid "Get help from IT"
+msgstr "Допомога від ІТ-відділу"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Не вдається увійти"
+
+msgid "An app"
+msgstr "Застосунок"
+
+msgid "Screen, keys or sound"
+msgstr "Екран, клавіші або звук"
+
+msgid "Battery"
+msgstr "Акумулятор"
+
+msgid "Other"
+msgstr "Інше"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Що сталося? Не вказуйте паролів та особистих даних."
+
+msgid "Attach a screenshot"
+msgstr "Додати знімок екрана"
+
+msgid "Send"
+msgstr "Надіслати"
+
+msgid "Close"
+msgstr "Закрити"
+
+msgid "Sending…"
+msgstr "Надсилання…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Надіслано. Заявка №%s. ІТ-відділ повідомлено."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Збережено. Буде надіслано, коли цей комп’ютер з’явиться в мережі."
+
+msgid "Help requests are turned off at this school."
+msgstr "Запити на допомогу в цій школі вимкнено."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Ви надіслали 3 запити за цю годину. Спробуйте пізніше."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Не вдалося надіслати. Скажіть учителю."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "ІТ-відділ збирає діагностичні дані з цього комп’ютера."

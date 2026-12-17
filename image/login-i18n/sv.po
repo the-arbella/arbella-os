@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Hanteras av %s"
+
+msgid "Shut down"
+msgstr "Stäng av"
+
+msgid "Browse as Guest"
+msgstr "Surfa som gäst"
+
+msgid "Apps"
+msgstr "Appar"
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Retry"
+msgstr "Försök igen"
+
+msgid "Opening the sign-in page…"
+msgstr "Öppnar inloggningssidan …"
+
+msgid "The sign-in page could not be opened."
+msgstr "Det gick inte att öppna inloggningssidan."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Det går inte att nå skolan. Anslut till Wi-Fi från översta fältet och försök igen."
+
+msgid "IT maintenance sign-in"
+msgstr "Inloggning för IT-underhåll"
+
+msgid "Username"
+msgstr "Användarnamn"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Det här kontot kan inte logga in på den här datorn."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Det här kontot kan inte logga in på den här datorn. Använd din skolmejl (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Det här kontot kan inte logga in på den här datorn. Dess e-postadress har inte verifierats."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Du loggade in med ett annat konto. Logga in igen med kontot du valde här."
+
+msgid "Language"
+msgstr "Språk"
+
+msgid "Keyboard"
+msgstr "Tangentbord"
+
+msgid "Continue"
+msgstr "Fortsätt"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Inställningen kunde inte sparas. Försök igen."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Ditt konto är inaktiverat. Kontakta din administratör."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Den här enheten är inaktiverad. Kontakta din administratör."
+
+msgid "Sign in with your school account."
+msgstr "Logga in med ditt skolkonto."
+
+msgid "Could not sign in. Please try again."
+msgstr "Det gick inte att logga in. Försök igen."
+
+msgid "Authentication request cancelled"
+msgstr "Autentiseringsbegäran avbröts"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Maximalt antal autentiseringsförsök har nåtts"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Det gick inte att hämta åtkomsttoken. Försök igen."
+
+msgid "Invalid user name"
+msgstr "Ogiltigt användarnamn"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Den här datorn har låsts av skolan. Kontakta IT"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Gästinloggning är inte tillåten på den här datorn"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Lokala konton kan inte logga in på den här datorn"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Skolkonton kan inte logga in på den här datorn"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Den här appen kan bara öppnas från inloggningsskärmen"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Den här appen behöver ett nätverk. Anslut till Wi-Fi från översta fältet och försök igen."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Inget nätverk. Anslut till Wi-Fi från menyn uppe till höger."
+
+msgid "Waiting for school settings."
+msgstr "Väntar på skolans inställningar."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Webbläsaren installeras. Du kan logga in; den visas när den är klar."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Webbläsaren kunde inte installeras ännu; ett nytt försök görs. Du kan logga in."
+
+msgid "Name or school email"
+msgstr "Namn eller skolans e-post"
+
+msgid "Keep typing to narrow down"
+msgstr "Fortsätt skriva för att begränsa listan"
+
+msgid "Get help"
+msgstr "Få hjälp"
+
+msgid "Get help from IT"
+msgstr "Få hjälp av IT"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Kan inte logga in"
+
+msgid "An app"
+msgstr "En app"
+
+msgid "Screen, keys or sound"
+msgstr "Skärm, tangenter eller ljud"
+
+msgid "Battery"
+msgstr "Batteri"
+
+msgid "Other"
+msgstr "Annat"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Vad hände? Skriv inte lösenord eller personuppgifter."
+
+msgid "Attach a screenshot"
+msgstr "Bifoga en skärmbild"
+
+msgid "Send"
+msgstr "Skicka"
+
+msgid "Close"
+msgstr "Stäng"
+
+msgid "Sending…"
+msgstr "Skickar…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Skickat. Ärende #%s. IT har fått veta."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Sparat. Det skickas när den här datorn är online."
+
+msgid "Help requests are turned off at this school."
+msgstr "Hjälpförfrågningar är avstängda på den här skolan."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Du har skickat 3 förfrågningar den här timmen. Försök igen senare."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Det gick inte att skicka. Säg till en lärare."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "IT samlar in diagnostikinformation från den här datorn."

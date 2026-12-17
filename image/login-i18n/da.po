@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Administreres af %s"
+
+msgid "Shut down"
+msgstr "Luk ned"
+
+msgid "Browse as Guest"
+msgstr "Brug som gæst"
+
+msgid "Apps"
+msgstr "Apps"
+
+msgid "Cancel"
+msgstr "Annuller"
+
+msgid "Retry"
+msgstr "Prøv igen"
+
+msgid "Opening the sign-in page…"
+msgstr "Åbner login-siden…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Login-siden kunne ikke åbnes."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Kan ikke nå skolen. Opret forbindelse til Wi-Fi fra den øverste bjælke, og prøv igen."
+
+msgid "IT maintenance sign-in"
+msgstr "Log ind til IT-vedligeholdelse"
+
+msgid "Username"
+msgstr "Brugernavn"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Denne konto kan ikke logge ind på denne computer."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Denne konto kan ikke logge ind på denne computer. Brug din skolemail (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Denne konto kan ikke logge ind på denne computer. Dens e-mailadresse er ikke bekræftet."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Du loggede ind med en anden konto. Log ind igen med den konto, du valgte her."
+
+msgid "Language"
+msgstr "Sprog"
+
+msgid "Keyboard"
+msgstr "Tastatur"
+
+msgid "Continue"
+msgstr "Fortsæt"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Indstillingen kunne ikke gemmes. Prøv igen."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Din konto er deaktiveret. Kontakt din administrator."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Denne enhed er deaktiveret. Kontakt din administrator."
+
+msgid "Sign in with your school account."
+msgstr "Log ind med din skolekonto."
+
+msgid "Could not sign in. Please try again."
+msgstr "Kunne ikke logge ind. Prøv igen."
+
+msgid "Authentication request cancelled"
+msgstr "Godkendelsesanmodningen blev annulleret"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Det maksimale antal godkendelsesforsøg er nået"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Fejl ved hentning af adgangstoken. Prøv igen."
+
+msgid "Invalid user name"
+msgstr "Ugyldigt brugernavn"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Denne computer er blevet låst af skolen. Kontakt IT"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Gæstelogin er ikke tilladt på denne computer"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Lokale konti kan ikke logge ind på denne computer"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Skolekonti kan ikke logge ind på denne computer"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Denne app kan kun åbnes fra login-skærmen"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Denne app har brug for et netværk. Opret forbindelse til Wi-Fi fra den øverste bjælke, og prøv igen."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Intet netværk. Opret forbindelse til Wi-Fi fra menuen øverst til højre."
+
+msgid "Waiting for school settings."
+msgstr "Venter på skolens indstillinger."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Webbrowseren installeres. Du kan logge ind; den vises, når den er klar."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Webbrowseren kunne ikke installeres endnu; der prøves igen. Du kan logge ind."
+
+msgid "Name or school email"
+msgstr "Navn eller skolemail"
+
+msgid "Keep typing to narrow down"
+msgstr "Skriv videre for at indsnævre listen"
+
+msgid "Get help"
+msgstr "Få hjælp"
+
+msgid "Get help from IT"
+msgstr "Få hjælp fra IT"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Kan ikke logge ind"
+
+msgid "An app"
+msgstr "En app"
+
+msgid "Screen, keys or sound"
+msgstr "Skærm, taster eller lyd"
+
+msgid "Battery"
+msgstr "Batteri"
+
+msgid "Other"
+msgstr "Andet"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Hvad skete der? Skriv ikke adgangskoder eller personlige oplysninger."
+
+msgid "Attach a screenshot"
+msgstr "Vedhæft et skærmbillede"
+
+msgid "Send"
+msgstr "Send"
+
+msgid "Close"
+msgstr "Luk"
+
+msgid "Sending…"
+msgstr "Sender…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Sendt. Sag #%s. IT har fået besked."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Gemt. Den sendes, når computeren er online."
+
+msgid "Help requests are turned off at this school."
+msgstr "Hjælpeanmodninger er slået fra på denne skole."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Du har sendt 3 anmodninger i denne time. Prøv igen senere."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Kunne ikke sende. Sig det til en lærer."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "IT indsamler diagnosticeringsoplysninger fra denne computer."

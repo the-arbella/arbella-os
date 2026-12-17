@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Tvarko: %s"
+
+msgid "Shut down"
+msgstr "Išjungti"
+
+msgid "Browse as Guest"
+msgstr "Naršyti kaip svečiui"
+
+msgid "Apps"
+msgstr "Programos"
+
+msgid "Cancel"
+msgstr "Atšaukti"
+
+msgid "Retry"
+msgstr "Bandyti dar kartą"
+
+msgid "Opening the sign-in page…"
+msgstr "Atidaromas prisijungimo puslapis…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Nepavyko atidaryti prisijungimo puslapio."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Nepavyksta pasiekti mokyklos. Prisijunkite prie Wi-Fi viršutinėje juostoje ir bandykite dar kartą."
+
+msgid "IT maintenance sign-in"
+msgstr "IT priežiūros prisijungimas"
+
+msgid "Username"
+msgstr "Naudotojo vardas"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Su šia paskyra šiame kompiuteryje prisijungti negalima."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Su šia paskyra šiame kompiuteryje prisijungti negalima. Naudokite savo mokyklos el. paštą (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Su šia paskyra šiame kompiuteryje prisijungti negalima. Jos el. pašto adresas nepatvirtintas."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Prisijungėte su kita paskyra. Prisijunkite dar kartą su čia pasirinkta paskyra."
+
+msgid "Language"
+msgstr "Kalba"
+
+msgid "Keyboard"
+msgstr "Klaviatūra"
+
+msgid "Continue"
+msgstr "Tęsti"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Nepavyko išsaugoti nustatymo. Bandykite dar kartą."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Jūsų paskyra išjungta. Kreipkitės į administratorių."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Šis įrenginys išjungtas. Kreipkitės į administratorių."
+
+msgid "Sign in with your school account."
+msgstr "Prisijunkite su savo mokyklos paskyra."
+
+msgid "Could not sign in. Please try again."
+msgstr "Prisijungti nepavyko. Bandykite dar kartą."
+
+msgid "Authentication request cancelled"
+msgstr "Tapatybės patvirtinimo užklausa atšaukta"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Pasiektas didžiausias tapatybės patvirtinimo bandymų skaičius"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Gaunant prieigos raktą įvyko klaida. Bandykite dar kartą."
+
+msgid "Invalid user name"
+msgstr "Netinkamas naudotojo vardas"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Mokykla užrakino šį kompiuterį; kreipkitės į IT specialistus"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Šiame kompiuteryje prisijungti kaip svečiui negalima"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Vietinės paskyros šiame kompiuteryje prisijungti negali"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Mokyklos paskyros šiame kompiuteryje prisijungti negali"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Šią programą galima atidaryti tik iš prisijungimo ekrano"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Šiai programai reikia tinklo. Prisijunkite prie Wi-Fi viršutinėje juostoje ir bandykite dar kartą."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Nėra tinklo. Prisijunkite prie Wi-Fi meniu viršuje dešinėje."
+
+msgid "Waiting for school settings."
+msgstr "Laukiama mokyklos nustatymų."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Diegiama interneto naršyklė. Galite prisijungti; ji atsiras, kai bus paruošta."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Interneto naršyklės kol kas nepavyko įdiegti; bus bandoma dar kartą. Galite prisijungti."
+
+msgid "Name or school email"
+msgstr "Vardas arba mokyklos el. paštas"
+
+msgid "Keep typing to narrow down"
+msgstr "Rašykite toliau, kad susiaurintumėte sąrašą"
+
+msgid "Get help"
+msgstr "Gauti pagalbos"
+
+msgid "Get help from IT"
+msgstr "Kreiptis pagalbos į IT specialistus"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Nepavyksta prisijungti"
+
+msgid "An app"
+msgstr "Programėlė"
+
+msgid "Screen, keys or sound"
+msgstr "Ekranas, klavišai ar garsas"
+
+msgid "Battery"
+msgstr "Baterija"
+
+msgid "Other"
+msgstr "Kita"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Kas nutiko? Nerašykite slaptažodžių ar asmeninių duomenų."
+
+msgid "Attach a screenshot"
+msgstr "Pridėti ekrano kopiją"
+
+msgid "Send"
+msgstr "Siųsti"
+
+msgid "Close"
+msgstr "Uždaryti"
+
+msgid "Sending…"
+msgstr "Siunčiama…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Išsiųsta. Užklausa Nr. %s. IT specialistams pranešta."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Išsaugota. Bus išsiųsta, kai šis kompiuteris prisijungs prie interneto."
+
+msgid "Help requests are turned off at this school."
+msgstr "Šioje mokykloje pagalbos užklausos išjungtos."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Per šią valandą išsiuntėte 3 užklausas. Bandykite vėliau."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Išsiųsti nepavyko. Pasakykite mokytojui."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "IT specialistai renka diagnostinę informaciją iš šio kompiuterio."

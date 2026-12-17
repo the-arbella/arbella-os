@@ -1,0 +1,455 @@
+diff --git a/authd-oidc-brokers/internal/broker/config.go b/authd-oidc-brokers/internal/broker/config.go
+--- a/authd-oidc-brokers/internal/broker/config.go
++++ b/authd-oidc-brokers/internal/broker/config.go
+@@ -101,6 +101,9 @@
+ 			sshSuffixesKeyOld:   {},
+ 			extraGroupsKey:      {},
+ 			ownerExtraGroupsKey: {},
++			// MastersOS (0006): an earlier version of the patch took the domains here; a drop-in left by it must not stop
++			// the broker. Ignored: the domains come from mastersos-allowed-domains (mastersos_domains.go).
++			mastersosLegacyDomainsKey: {},
+ 		},
+ 		flowsSection: {
+ 			flowsDeviceAuthKey: {},
+@@ -144,6 +147,9 @@
+ 	ownerExtraGroups      []string
+ 	extraScopes           []string
+ 
++	// MastersOS (0006): the school's domains, from a file outside the broker's configuration (mastersos_domains.go).
++	mastersosDomains mastersosDomainFilter
++
+ 	flows flowsConfig
+ 
+ 	provider provider
+@@ -279,6 +285,7 @@
+ 	uc.extraGroups = slices.Clone(uc.extraGroups)
+ 	uc.ownerExtraGroups = slices.Clone(uc.ownerExtraGroups)
+ 	uc.extraScopes = slices.Clone(uc.extraScopes)
++	uc.mastersosDomains.domains = slices.Clone(uc.mastersosDomains.domains)
+ 
+ 	return uc
+ }
+@@ -460,10 +467,14 @@
+ 	// - the user's name is in the list of allowed_users
+ 	// - OWNER is in the allowed_users list and the user is the owner of the machine
+ 	// - The user will be registered as the owner
+-	if uc.allUsersAllowed {
++	if _, ok := uc.allowedUsers[userName]; ok {
+ 		return true
+ 	}
+-	if _, ok := uc.allowedUsers[userName]; ok {
++	// MastersOS (0006): with the school's domain file, everyone not listed by name must be of one of its domains.
++	if !uc.mastersosAllowedByDomain(userName) {
++		return false
++	}
++	if uc.allUsersAllowed {
+ 		return true
+ 	}
+ 	if uc.ownerAllowed && uc.owner == userName {
+diff --git a/authd-oidc-brokers/internal/broker/config_test.go b/authd-oidc-brokers/internal/broker/config_test.go
+--- a/authd-oidc-brokers/internal/broker/config_test.go
++++ b/authd-oidc-brokers/internal/broker/config_test.go
+@@ -149,7 +149,8 @@
+ func TestParseConfig(t *testing.T) {
+ 	t.Parallel()
+ 	p := &testutils.MockProvider{}
+-	ignoredFields := map[string]struct{}{"provider": {}, "ownerMutex": {}}
++	// MastersOS (0006): the domain file has its own tests (mastersos_domains_internal_test.go) and stays out of the golden files.
++	ignoredFields := map[string]struct{}{"provider": {}, "ownerMutex": {}, "mastersosDomains": {}}
+ 
+ 	tests := map[string]struct {
+ 		configType        string
+diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
+--- a/authd-oidc-brokers/internal/broker/broker.go
++++ b/authd-oidc-brokers/internal/broker/broker.go
+@@ -297,6 +297,8 @@
+ 	if err != nil {
+ 		return cfg, err
+ 	}
++	// MastersOS (0006): the school's domains sit beside broker.conf, never in it (mastersos_domains.go).
++	parsedConfig.mastersosDomains = mastersosLoadDomains(cfg.ConfigFile)
+ 	cfg.userConfig = parsedConfig
+ 	return cfg, nil
+ }
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_domains.go b/authd-oidc-brokers/internal/broker/mastersos_domains.go
+new file mode 100644
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/mastersos_domains.go
+@@ -0,0 +1,150 @@
++package broker
++
++// MastersOS carried patch (image/patches/authd-oidc/0006-allowed-domains.patch).
++//
++// authd registers a user (name, uid, groups in its database) as soon as the broker grants access, before PAM's account
++// stage runs, so a refusal there still leaves a local user behind. This patch lets the broker itself refuse accounts
++// outside the school's email domains, before access is granted: no authd user, no token cache.
++//
++// The domains are in a plain file beside the configuration, mastersos-allowed-domains in the directory of broker.conf
++// (/etc/authd/oidc/mastersos-allowed-domains), one domain per line; blank lines and lines starting with '#' are skipped,
++// ASCII case is ignored. It is deliberately not a key of broker.conf or broker.conf.d: a broker without this patch
++// refuses to start on an unknown key, while it never reads this file, so going back to an older image keeps the school's
++// sign-in working (with the older image's PAM check as its only domain check).
++//
++// Whether the file must be there is said by the drop-in that grants ALL, in a comment line (mastersosRequiredMarker): a
++// broker without this patch reads it as a comment, so the drop-in still starts it; this one then refuses everyone not
++// listed by name in allowed_users while the file is missing or unreadable. The file going away, or not being written,
++// never turns ALL into everyone.
++//
++// The filter is on when the file is there or the marker asks for it. Then a user passes only when listed by name in
++// allowed_users (compared case-insensitively here, as the school's administrators are written in lower case) or when the
++// part of the user name after its last '@' equals one of the domains read from the file. ALL and OWNER in allowed_users
++// apply only to users who pass. With neither file nor marker nothing changes, exactly as upstream. The file and the marker
++// are read once, when the broker starts; whoever changes them restarts the broker.
++
++import (
++	"bufio"
++	"bytes"
++	"context"
++	"errors"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++
++	"github.com/canonical/authd/log"
++)
++
++// mastersosDomainsFile is the file's name, in the directory of broker.conf.
++const mastersosDomainsFile = "mastersos-allowed-domains"
++
++// mastersosRequiredMarker, a whole line of a broker.conf.d file, says the domain file must be there.
++const mastersosRequiredMarker = "# mastersos: allowed domains required (patch 0006)"
++
++// mastersosLegacyDomainsKey is the [users] key an earlier version of this patch read (images built from 143866c7 until
++// this version). It is accepted, so that a drop-in still carrying it does not stop the broker until the agent rewrites
++// it, and otherwise ignored.
++const mastersosLegacyDomainsKey = "allowed_domains"
++
++// mastersosMaxDomainsFile caps what is read: the agent writes at most a few hundred short lines.
++const mastersosMaxDomainsFile = 1 << 20
++
++// mastersosDomainFilter is the content of the domain file; the zero value (no file, no marker) filters nothing.
++type mastersosDomainFilter struct {
++	active  bool
++	domains []string
++}
++
++func mastersosDomainsPath(cfgPath string) string {
++	return filepath.Join(filepath.Dir(cfgPath), mastersosDomainsFile)
++}
++
++// mastersosRequired reports whether any file in the drop-in directory carries mastersosRequiredMarker. The broker has
++// already parsed every one of them, so a directory that cannot be read here counts as requiring the file.
++func mastersosRequired(dropInDir string) bool {
++	entries, err := os.ReadDir(dropInDir)
++	if errors.Is(err, fs.ErrNotExist) {
++		return false
++	}
++	if err != nil {
++		return true
++	}
++	for _, e := range entries {
++		if e.IsDir() {
++			continue
++		}
++		content, err := os.ReadFile(filepath.Join(dropInDir, e.Name()))
++		if err != nil {
++			return true
++		}
++		for _, line := range strings.Split(string(content), "\n") {
++			if strings.TrimSpace(line) == mastersosRequiredMarker {
++				return true
++			}
++		}
++	}
++	return false
++}
++
++// mastersosReadDomains reads the domain file. Missing: the filter is on (with no domain) only when required. There but
++// unreadable or too large: on, with no domain, so only the users listed by name pass (never everyone).
++func mastersosReadDomains(path string, required bool) mastersosDomainFilter {
++	content, err := os.ReadFile(path)
++	if errors.Is(err, fs.ErrNotExist) {
++		if required {
++			log.Warningf(context.Background(), "%s is missing but required: only the users named in allowed_users may sign in", path)
++		}
++		return mastersosDomainFilter{active: required}
++	}
++	if err == nil && len(content) > mastersosMaxDomainsFile {
++		err = errors.New("too large")
++	}
++	if err != nil {
++		log.Warningf(context.Background(), "could not read %s (%v): only the users named in allowed_users may sign in", path, err)
++		return mastersosDomainFilter{active: true}
++	}
++	f := mastersosDomainFilter{active: true}
++	s := bufio.NewScanner(bytes.NewReader(content))
++	s.Buffer(make([]byte, 0, 4096), mastersosMaxDomainsFile)
++	for s.Scan() {
++		d := strings.ToLower(strings.TrimSpace(s.Text()))
++		if d != "" && !strings.HasPrefix(d, "#") {
++			f.domains = append(f.domains, d)
++		}
++	}
++	if err := s.Err(); err != nil {
++		log.Warningf(context.Background(), "could not read %s (%v): only the users named in allowed_users may sign in", path, err)
++		return mastersosDomainFilter{active: true}
++	}
++	return f
++}
++
++// mastersosLoadDomains is what the broker reads at start: the marker in broker.conf.d, then the domain file.
++func mastersosLoadDomains(cfgPath string) mastersosDomainFilter {
++	return mastersosReadDomains(mastersosDomainsPath(cfgPath), mastersosRequired(GetDropInDir(cfgPath)))
++}
++
++// mastersosAllowedByDomain reports whether userName passes the domain filter: always when it is off; otherwise when it is
++// listed by name in allowed_users (in any ASCII case) or belongs to one of the domains. Only call this with the ownerMutex
++// locked (for reading).
++func (uc *userConfig) mastersosAllowedByDomain(userName string) bool {
++	if !uc.mastersosDomains.active {
++		return true
++	}
++	lower := strings.ToLower(userName)
++	if _, ok := uc.allowedUsers[lower]; ok {
++		return true
++	}
++	at := strings.LastIndexByte(lower, '@')
++	if at < 0 {
++		return false
++	}
++	domain := lower[at+1:]
++	for _, d := range uc.mastersosDomains.domains {
++		if d == domain {
++			return true
++		}
++	}
++	return false
++}
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_domains_export_test.go b/authd-oidc-brokers/internal/broker/mastersos_domains_export_test.go
+new file mode 100644
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/mastersos_domains_export_test.go
+@@ -0,0 +1,6 @@
++package broker
++
++// SetMastersOSAllowedDomains turns on the domain file of patch 0006 with these domains, for the broker tests.
++func (cfg *Config) SetMastersOSAllowedDomains(domains []string) {
++	cfg.mastersosDomains = mastersosDomainFilter{active: true, domains: domains}
++}
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_domains_internal_test.go b/authd-oidc-brokers/internal/broker/mastersos_domains_internal_test.go
+new file mode 100644
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/mastersos_domains_internal_test.go
+@@ -0,0 +1,146 @@
++package broker
++
++// MastersOS carried patch (image/patches/authd-oidc/0006-allowed-domains.patch): the school's domains, read from
++// mastersos-allowed-domains beside broker.conf, and the marker comment in the drop-in that makes the file required.
++
++import (
++	"os"
++	"path/filepath"
++	"sync"
++	"testing"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/testutils"
++	"github.com/stretchr/testify/require"
++)
++
++// The agent's drop-in for a school with domains: only keys and values any broker of this tag accepts, with or without
++// this patch, plus the marker, a comment to a broker without it.
++const mastersosDropIn = "# Generated by mastersos-agent\n" + mastersosRequiredMarker +
++	"\n[oidc]\nissuer = https://issuer.example\nclient_id = laptops\n\n[users]\nallowed_users = ALL, it@vendor.example\n"
++
++// The agent's drop-in for a school without domains: no marker.
++const mastersosDropInNoDomains = "[oidc]\nissuer = https://issuer.example\nclient_id = laptops\n\n[users]\nallowed_users = ALL\n"
++
++// mastersosLoad writes broker.conf, broker.conf.d/10-mastersos.conf and, unless domains is nil, the domain file, and
++// loads them the way the broker does when it starts.
++func mastersosLoad(t *testing.T, dropIn string, domains *string) Config {
++	t.Helper()
++	dir := t.TempDir()
++	cfgPath := filepath.Join(dir, "broker.conf")
++	require.NoError(t, os.WriteFile(cfgPath, []byte("[oidc]\n\n[users]\nallowed_users = ALL\n"), 0o600))
++	require.NoError(t, os.Mkdir(cfgPath+".d", 0o700))
++	require.NoError(t, os.WriteFile(filepath.Join(cfgPath+".d", "10-mastersos.conf"), []byte(dropIn), 0o600))
++	if domains != nil {
++		require.NoError(t, os.WriteFile(filepath.Join(dir, mastersosDomainsFile), []byte(*domains), 0o644))
++	}
++	cfg, err := loadBrokerConfig(Config{ConfigFile: cfgPath}, &testutils.MockProvider{})
++	require.NoError(t, err, "the drop-in must parse strictly: an unknown key stops the broker from starting")
++	return cfg
++}
++
++func ptr(s string) *string { return &s }
++
++// The drop-in parses as upstream; the domains come from the file: administrators by name, others only from the domains.
++func TestMastersOSAllowedDomainsLimitAllUsers(t *testing.T) {
++	cfg := mastersosLoad(t, mastersosDropIn, ptr("# written by mastersos-agent\nschool.example\r\n\n  Staff.School.Example  \n"))
++	require.True(t, cfg.allUsersAllowed)
++	require.Equal(t, []string{"school.example", "staff.school.example"}, cfg.mastersosDomains.domains)
++
++	for name, want := range map[string]bool{
++		"ann@school.example":         true,
++		"bob@staff.school.example":   true,
++		"Ann@SCHOOL.example":         true,
++		"it@vendor.example":          true,
++		"IT@Vendor.example":          true,
++		"evil.test@school.example":   true,
++		"someone@gmail.com":          false,
++		"guardian@other.example":     false,
++		"x@sub.school.example":       false,
++		"x@school.example.evil.test": false,
++		"x@school.example@evil.test": false,
++		"school.example":             false,
++		"":                           false,
++	} {
++		require.Equal(t, want, cfg.userNameIsAllowed(name), "%q", name)
++	}
++}
++
++// Neither file nor marker (a school without domains): ALL means everyone, as upstream.
++func TestMastersOSNoDomainFileKeepsAll(t *testing.T) {
++	cfg := mastersosLoad(t, mastersosDropInNoDomains, nil)
++	require.False(t, cfg.mastersosDomains.active)
++	require.True(t, cfg.userNameIsAllowed("someone@gmail.com"))
++}
++
++// The marker asks for the file and it is gone (deleted at runtime, never written): only the users listed by name pass.
++// ALL never becomes everyone because a file is missing.
++func TestMastersOSMissingRequiredFileFailsClosed(t *testing.T) {
++	cfg := mastersosLoad(t, mastersosDropIn, nil)
++	require.True(t, cfg.mastersosDomains.active)
++	require.True(t, cfg.userNameIsAllowed("it@vendor.example"))
++	require.False(t, cfg.userNameIsAllowed("ann@school.example"))
++	require.False(t, cfg.userNameIsAllowed("someone@gmail.com"))
++}
++
++// A file without any domain (every domain of the school was invalid) lets only the users listed by name through.
++func TestMastersOSEmptyDomainFileLetsOnlyListedUsers(t *testing.T) {
++	cfg := mastersosLoad(t, mastersosDropIn, ptr("# no valid domain\n\n"))
++	require.True(t, cfg.mastersosDomains.active)
++	require.True(t, cfg.userNameIsAllowed("it@vendor.example"))
++	require.False(t, cfg.userNameIsAllowed("ann@school.example"))
++}
++
++// A file that is there but cannot be read (or is too large) filters like an empty one, marker or not: never everyone.
++func TestMastersOSUnreadableDomainFileFailsClosed(t *testing.T) {
++	dir := t.TempDir()
++	path := filepath.Join(dir, mastersosDomainsFile)
++	require.NoError(t, os.Mkdir(path, 0o755))
++	require.Equal(t, mastersosDomainFilter{active: true}, mastersosReadDomains(path, false))
++
++	require.NoError(t, os.Remove(path))
++	require.NoError(t, os.WriteFile(path, make([]byte, mastersosMaxDomainsFile+1), 0o644))
++	require.Equal(t, mastersosDomainFilter{active: true}, mastersosReadDomains(path, false))
++}
++
++// The marker counts only as a whole line of a file in broker.conf.d.
++func TestMastersOSRequiredMarker(t *testing.T) {
++	dir := t.TempDir()
++	require.False(t, mastersosRequired(filepath.Join(dir, "absent")))
++	require.NoError(t, os.WriteFile(filepath.Join(dir, "10-mastersos.conf"), []byte("# mastersos: allowed domains\n[users]\n"), 0o600))
++	require.False(t, mastersosRequired(dir))
++	require.NoError(t, os.WriteFile(filepath.Join(dir, "20-other.conf"), []byte("[users]\n  "+mastersosRequiredMarker+"  \r\n"), 0o600))
++	require.True(t, mastersosRequired(dir))
++}
++
++// Without ALL only the listed users pass, whatever their domain.
++func TestMastersOSAllowedDomainsWithoutAll(t *testing.T) {
++	uc := userConfig{
++		allowedUsers:     map[string]struct{}{"it@vendor.example": {}},
++		mastersosDomains: mastersosDomainFilter{active: true, domains: []string{"school.example"}},
++	}
++	uc.ownerMutex = new(sync.RWMutex)
++	require.True(t, uc.userNameIsAllowed("it@vendor.example"))
++	require.False(t, uc.userNameIsAllowed("ann@school.example"), "a domain alone does not stand in for ALL")
++}
++
++func TestMastersOSAllowedDomainsSurviveClone(t *testing.T) {
++	uc := userConfig{mastersosDomains: mastersosDomainFilter{active: true, domains: []string{"school.example"}}}
++	c := cloneUserConfig(uc)
++	c.mastersosDomains.domains[0] = "other.example"
++	require.Equal(t, []string{"school.example"}, uc.mastersosDomains.domains)
++	require.True(t, c.mastersosDomains.active)
++}
++
++// A drop-in from the earlier version of the patch (allowed_domains in [users]) still starts the broker; the key does
++// nothing: only the file filters.
++func TestMastersOSLegacyDomainsKeyIsIgnored(t *testing.T) {
++	cfg := mastersosLoad(t, mastersosDropInNoDomains+"allowed_domains = school.example\n", nil)
++	require.False(t, cfg.mastersosDomains.active)
++	require.True(t, cfg.userNameIsAllowed("someone@gmail.com"))
++}
++
++// The file sits beside broker.conf, outside broker.conf.d: a broker without this patch never reads it.
++func TestMastersOSDomainFileIsOutsideTheConfig(t *testing.T) {
++	require.Equal(t, "/etc/authd/oidc/mastersos-allowed-domains", mastersosDomainsPath("/etc/authd/oidc/broker.conf"))
++	require.NotEqual(t, GetDropInDir("/etc/authd/oidc/broker.conf"), filepath.Dir(mastersosDomainsPath("/etc/authd/oidc/broker.conf")))
++}
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_domains_test.go b/authd-oidc-brokers/internal/broker/mastersos_domains_test.go
+new file mode 100644
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/mastersos_domains_test.go
+@@ -0,0 +1,60 @@
++package broker_test
++
++// MastersOS carried patch (image/patches/authd-oidc/0006-allowed-domains.patch): a user outside the school's domain file is denied
++// before access is granted, so authd never registers them. Not parallel: these tests set the process environment.
++
++import (
++	"os"
++	"testing"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker/authmodes"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/testutils"
++	"github.com/stretchr/testify/require"
++)
++
++func domainsBroker(t *testing.T, email string, domains []string) *broker.Broker {
++	t.Helper()
++	cfg := &brokerForTestConfig{
++		Config:                 broker.Config{DataDir: t.TempDir()},
++		allUsersAllowed:        true,
++		supportsFetchingGroups: true,
++		listenAddress:          cardOnlyAddress,
++		customHandlers: map[string]testutils.EndpointHandler{
++			"/token": testutils.TokenHandler("http://"+cardOnlyAddress, &testutils.TokenHandlerOptions{
++				IDTokenClaims: []map[string]interface{}{{"sub": "user-id", "email": email}},
++			}),
++		},
++	}
++	cfg.SetMastersOSAllowedDomains(domains)
++	return newBrokerForTests(t, cfg)
++}
++
++func TestMastersOSOtherDomainIsDeniedBeforeGrant(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	b := domainsBroker(t, "someone@gmail.com", []string{"school.example", "staff.school.example"})
++
++	sessionID, _ := newSessionForTests(t, b, "someone@gmail.com", "")
++	requireAuthModes(t, b, sessionID, authmodes.DeviceQr)
++	signInOnCard(t, b, sessionID)
++	access, data, err := b.IsAuthenticated(sessionID, "{}")
++	require.NoError(t, err)
++	require.Equal(t, broker.AuthDenied, access, "data: %s", data)
++	require.Contains(t, data, "not allowed in broker configuration", "the login screen matches this text for its refusal")
++	require.NotContains(t, data, "userinfo", "a denied login hands authd no user to register")
++	_, statErr := os.Stat(b.TokenPathForSession(sessionID))
++	require.ErrorIs(t, statErr, os.ErrNotExist, "a refused login must not leave a token")
++}
++
++func TestMastersOSSchoolDomainIsGranted(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	b := domainsBroker(t, "teacher@staff.school.example", []string{"school.example", "staff.school.example"})
++
++	sessionID, _ := newSessionForTests(t, b, "teacher@staff.school.example", "")
++	requireAuthModes(t, b, sessionID, authmodes.DeviceQr)
++	signInOnCard(t, b, sessionID)
++	access, data, err := b.IsAuthenticated(sessionID, "{}")
++	require.NoError(t, err)
++	require.Equal(t, broker.AuthGranted, access, "data: %s", data)
++	require.Contains(t, data, "teacher@staff.school.example")
++}

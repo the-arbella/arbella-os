@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Alministráu por %s"
+
+msgid "Shut down"
+msgstr "Apagar"
+
+msgid "Browse as Guest"
+msgstr "Restolar como invitáu"
+
+msgid "Apps"
+msgstr "Aplicaciones"
+
+msgid "Cancel"
+msgstr "Encaboxar"
+
+msgid "Retry"
+msgstr "Reintentar"
+
+msgid "Opening the sign-in page…"
+msgstr "Abriendo la páxina d'aniciu de sesión…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Nun se pudo abrir la páxina d'aniciu de sesión."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Nun se pue acceder a la escuela. Conéctate a una rede Wi-Fi dende la barra de riba y volvi intentalo."
+
+msgid "IT maintenance sign-in"
+msgstr "Aniciu de sesión de mantenimientu informáticu"
+
+msgid "Username"
+msgstr "Nome d'usuariu"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador. Usa'l corréu de la escuela (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador. La so direición de corréu nun ta verificada."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Aniciesti sesión con otra cuenta. Volvi aniciar sesión cola cuenta qu'escoyesti equí."
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Keyboard"
+msgstr "Tecláu"
+
+msgid "Continue"
+msgstr "Siguir"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Nun se pudo guardar l'axuste. Volvi intentalo."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "La to cuenta ta desactivada. Ponte en contautu col alministrador."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Esti preséu ta desactiváu. Ponte en contautu col alministrador."
+
+msgid "Sign in with your school account."
+msgstr "Anicia sesión cola to cuenta de la escuela."
+
+msgid "Could not sign in. Please try again."
+msgstr "Nun se pudo aniciar sesión. Volvi intentalo."
+
+msgid "Authentication request cancelled"
+msgstr "Encaboxóse la solicitú d'autenticación"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Algamóse'l númberu máximu d'intentos d'autenticación"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Error al obtener el token d'accesu. Volvi intentalo."
+
+msgid "Invalid user name"
+msgstr "Nome d'usuariu non válidu"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "La escuela bloquió esti ordenador; ponte en contautu con TI"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Nesti ordenador nun se permite aniciar sesión como invitáu"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Les cuentes llocales nun puen aniciar sesión nesti ordenador"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Les cuentes de la escuela nun puen aniciar sesión nesti ordenador"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Esta aplicación namás se pue abrir dende la pantalla d'aniciu de sesión"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Esta aplicación necesita una rede. Conéctate a una rede Wi-Fi dende la barra de riba y volvi intentalo."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Nun hai rede. Conéctate a una rede Wi-Fi dende'l menú de la esquina superior derecha."
+
+msgid "Waiting for school settings."
+msgstr "Esperando pola configuración de la escuela."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Instalando'l restolador web. Pues aniciar sesión; apaecerá cuando tea preparáu."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Entá nun se pudo instalar el restolador web; volverá intentase. Pues aniciar sesión."
+
+msgid "Name or school email"
+msgstr "Nome o corréu de la escuela"
+
+msgid "Keep typing to narrow down"
+msgstr "Sigui escribiendo p'amenorgar la llista"
+
+msgid "Get help"
+msgstr "Pidir ayuda"
+
+msgid "Get help from IT"
+msgstr "Pidir ayuda a TI"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Nun puedo aniciar sesión"
+
+msgid "An app"
+msgstr "Una aplicación"
+
+msgid "Screen, keys or sound"
+msgstr "Pantalla, tecles o soníu"
+
+msgid "Battery"
+msgstr "Batería"
+
+msgid "Other"
+msgstr "Otru"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "¿Qué pasó? Nun incluyas contraseñes nin datos personales."
+
+msgid "Attach a screenshot"
+msgstr "Axuntar una captura de pantalla"
+
+msgid "Send"
+msgstr "Unviar"
+
+msgid "Close"
+msgstr "Zarrar"
+
+msgid "Sending…"
+msgstr "Unviando…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Unviáu. Tique #%s. Yá s'avisó a TI."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Guardóse. Va unviase cuando esti ordenador tea en llinia."
+
+msgid "Help requests are turned off at this school."
+msgstr "Les solicitúes d'ayuda tán desactivaes nesta escuela."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Unviesti 3 solicitúes nesta hora. Volvi intentalo más sero."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Nun se pudo unviar. Avisa a un profesor."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "TI ta recoyendo información de diagnósticu d'esti ordenador."

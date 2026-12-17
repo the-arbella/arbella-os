@@ -1,0 +1,22 @@
+# MastersOS 的 GNOME 默认值（mkosi.postinst.chroot 里 glib-compile-schemas）。One set: the desktop is the upstream GNOME session
+# mastersos (design 2026-11-10), with no [schema:ubuntu] defaults to shadow these and no Dock.
+# favorite-apps is the overview's Dash: Chrome 由 agent 装成 sysext（Task 9），装好之前这一项不显示；没有 gnome-shell-common 默认里的
+# firefox-esr、Evolution、Software 等（镜像里没有这些应用）。4b 的设置包可经 dconf 覆盖。
+[org.gnome.shell]
+favorite-apps=['google-chrome.desktop', 'org.gnome.Nautilus.desktop']
+
+# The MastersOS look (design 2026-11-04 visual identity §5.3). Light style by default, for classrooms and projectors (the users
+# are students); the dark style switches to the night picture. The login screen uses the night picture on its own.
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/mastersos/mastersos-day.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/mastersos/mastersos-night.jpg'
+picture-options='zoom'
+primary-color='#13113a'
+
+[org.gnome.desktop.interface]
+color-scheme='default'
+accent-color='orange'
+
+# The login screen has one entry and no user list (design 2026-11-03, login single field): people are found by typing.
+[org.gnome.login-screen]
+disable-user-list=true

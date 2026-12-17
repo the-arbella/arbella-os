@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "تُدار بواسطة %s"
+
+msgid "Shut down"
+msgstr "إيقاف التشغيل"
+
+msgid "Browse as Guest"
+msgstr "التصفح كضيف"
+
+msgid "Apps"
+msgstr "التطبيقات"
+
+msgid "Cancel"
+msgstr "إلغاء"
+
+msgid "Retry"
+msgstr "إعادة المحاولة"
+
+msgid "Opening the sign-in page…"
+msgstr "جارٍ فتح صفحة تسجيل الدخول…"
+
+msgid "The sign-in page could not be opened."
+msgstr "تعذّر فتح صفحة تسجيل الدخول."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "تعذّر الوصول إلى المدرسة. اتصل بشبكة Wi-Fi من الشريط العلوي ثم أعد المحاولة."
+
+msgid "IT maintenance sign-in"
+msgstr "تسجيل دخول صيانة تقنية المعلومات"
+
+msgid "Username"
+msgstr "اسم المستخدم"
+
+msgid "This account cannot sign in on this computer."
+msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب. استخدم بريدك الإلكتروني المدرسي (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب. لم يتم التحقق من عنوان بريده الإلكتروني."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "سجّلت الدخول بحساب مختلف. سجّل الدخول مجددًا بالحساب الذي اخترته هنا."
+
+msgid "Language"
+msgstr "اللغة"
+
+msgid "Keyboard"
+msgstr "لوحة المفاتيح"
+
+msgid "Continue"
+msgstr "متابعة"
+
+msgid "The setting could not be saved. Try again."
+msgstr "تعذّر حفظ الإعداد. حاول مرة أخرى."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "حسابك معطّل. تواصل مع المسؤول."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "هذا الجهاز معطّل. تواصل مع المسؤول."
+
+msgid "Sign in with your school account."
+msgstr "سجّل الدخول بحسابك المدرسي."
+
+msgid "Could not sign in. Please try again."
+msgstr "تعذّر تسجيل الدخول. يرجى المحاولة مرة أخرى."
+
+msgid "Authentication request cancelled"
+msgstr "تم إلغاء طلب المصادقة"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "تم بلوغ الحد الأقصى لمحاولات المصادقة"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "حدث خطأ أثناء الحصول على رمز الوصول. يرجى المحاولة مرة أخرى."
+
+msgid "Invalid user name"
+msgstr "اسم المستخدم غير صالح"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "تم قفل هذا الحاسوب من قبل المدرسة؛ يرجى التواصل مع قسم تقنية المعلومات"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "تسجيل الدخول كضيف غير مسموح به على هذا الحاسوب"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "لا يمكن للحسابات المحلية تسجيل الدخول على هذا الحاسوب"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "لا يمكن للحسابات المدرسية تسجيل الدخول على هذا الحاسوب"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "لا يمكن فتح هذا التطبيق إلا من شاشة تسجيل الدخول"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "يحتاج هذا التطبيق إلى شبكة. اتصل بشبكة Wi-Fi من الشريط العلوي ثم أعد المحاولة."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "لا توجد شبكة. اتصل بشبكة Wi-Fi من القائمة أعلى اليسار."
+
+msgid "Waiting for school settings."
+msgstr "في انتظار إعدادات المدرسة."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "جارٍ تثبيت متصفح الويب. يمكنك تسجيل الدخول؛ وسيظهر المتصفح عندما يصبح جاهزًا."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "تعذّر تثبيت متصفح الويب حتى الآن؛ ستتم إعادة المحاولة. يمكنك تسجيل الدخول."
+
+msgid "Name or school email"
+msgstr "الاسم أو البريد الإلكتروني المدرسي"
+
+msgid "Keep typing to narrow down"
+msgstr "تابع الكتابة لتضييق النتائج"
+
+msgid "Get help"
+msgstr "طلب المساعدة"
+
+msgid "Get help from IT"
+msgstr "اطلب المساعدة من قسم تقنية المعلومات"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "تعذّر تسجيل الدخول"
+
+msgid "An app"
+msgstr "تطبيق"
+
+msgid "Screen, keys or sound"
+msgstr "الشاشة أو المفاتيح أو الصوت"
+
+msgid "Battery"
+msgstr "البطارية"
+
+msgid "Other"
+msgstr "أخرى"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "ماذا حدث؟ يرجى عدم كتابة كلمات المرور أو البيانات الشخصية."
+
+msgid "Attach a screenshot"
+msgstr "إرفاق لقطة شاشة"
+
+msgid "Send"
+msgstr "إرسال"
+
+msgid "Close"
+msgstr "إغلاق"
+
+msgid "Sending…"
+msgstr "جارٍ الإرسال…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "تم الإرسال. التذكرة رقم %s. تم إبلاغ قسم تقنية المعلومات."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "تم الحفظ. سيُرسل عند اتصال هذا الحاسوب بالإنترنت."
+
+msgid "Help requests are turned off at this school."
+msgstr "طلبات المساعدة متوقفة في هذه المدرسة."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "لقد أرسلت 3 طلبات خلال هذه الساعة. يرجى المحاولة لاحقًا."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "تعذّر الإرسال. يرجى إخبار أحد المعلمين."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "يجمع قسم تقنية المعلومات معلومات تشخيصية من هذا الحاسوب."

@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "%s നിയന്ത്രിക്കുന്നു"
+
+msgid "Shut down"
+msgstr "ഷട്ട് ഡൗൺ ചെയ്യുക"
+
+msgid "Browse as Guest"
+msgstr "അതിഥിയായി ബ്രൗസ് ചെയ്യുക"
+
+msgid "Apps"
+msgstr "ആപ്പുകൾ"
+
+msgid "Cancel"
+msgstr "റദ്ദാക്കുക"
+
+msgid "Retry"
+msgstr "വീണ്ടും ശ്രമിക്കുക"
+
+msgid "Opening the sign-in page…"
+msgstr "സൈൻ ഇൻ പേജ് തുറക്കുന്നു…"
+
+msgid "The sign-in page could not be opened."
+msgstr "സൈൻ ഇൻ പേജ് തുറക്കാൻ കഴിഞ്ഞില്ല."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "സ്കൂളുമായി ബന്ധപ്പെടാൻ കഴിയുന്നില്ല. മുകളിലെ ബാറിൽ നിന്ന് Wi-Fi-യിൽ കണക്റ്റ് ചെയ്ത ശേഷം വീണ്ടും ശ്രമിക്കുക."
+
+msgid "IT maintenance sign-in"
+msgstr "ഐടി പരിപാലന സൈൻ ഇൻ"
+
+msgid "Username"
+msgstr "ഉപയോക്തൃനാമം"
+
+msgid "This account cannot sign in on this computer."
+msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല. നിങ്ങളുടെ സ്കൂൾ ഇമെയിൽ (%s) ഉപയോഗിക്കുക."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല. ഇതിന്റെ ഇമെയിൽ വിലാസം സ്ഥിരീകരിച്ചിട്ടില്ല."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "നിങ്ങൾ മറ്റൊരു അക്കൗണ്ട് ഉപയോഗിച്ചാണ് സൈൻ ഇൻ ചെയ്തത്. ഇവിടെ തിരഞ്ഞെടുത്ത അക്കൗണ്ട് ഉപയോഗിച്ച് വീണ്ടും സൈൻ ഇൻ ചെയ്യുക."
+
+msgid "Language"
+msgstr "ഭാഷ"
+
+msgid "Keyboard"
+msgstr "കീബോർഡ്"
+
+msgid "Continue"
+msgstr "തുടരുക"
+
+msgid "The setting could not be saved. Try again."
+msgstr "ക്രമീകരണം സംരക്ഷിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "നിങ്ങളുടെ അക്കൗണ്ട് പ്രവർത്തനരഹിതമാണ്. നിങ്ങളുടെ അഡ്മിനിസ്ട്രേറ്ററെ ബന്ധപ്പെടുക."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "ഈ ഉപകരണം പ്രവർത്തനരഹിതമാണ്. നിങ്ങളുടെ അഡ്മിനിസ്ട്രേറ്ററെ ബന്ധപ്പെടുക."
+
+msgid "Sign in with your school account."
+msgstr "നിങ്ങളുടെ സ്കൂൾ അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക."
+
+msgid "Could not sign in. Please try again."
+msgstr "സൈൻ ഇൻ ചെയ്യാൻ കഴിഞ്ഞില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക."
+
+msgid "Authentication request cancelled"
+msgstr "ആധികാരികത ഉറപ്പാക്കൽ അഭ്യർത്ഥന റദ്ദാക്കി"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "ആധികാരികത ഉറപ്പാക്കാനുള്ള പരമാവധി ശ്രമങ്ങളുടെ എണ്ണം എത്തി"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "ആക്സസ് ടോക്കൺ ലഭിക്കുന്നതിൽ പിശക്. ദയവായി വീണ്ടും ശ്രമിക്കുക."
+
+msgid "Invalid user name"
+msgstr "അസാധുവായ ഉപയോക്തൃനാമം"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "ഈ കമ്പ്യൂട്ടർ സ്കൂൾ ലോക്ക് ചെയ്തിരിക്കുന്നു; ദയവായി IT-യെ ബന്ധപ്പെടുക"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "ഈ കമ്പ്യൂട്ടറിൽ അതിഥി സൈൻ ഇൻ അനുവദനീയമല്ല"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "ലോക്കൽ അക്കൗണ്ടുകൾക്ക് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "സ്കൂൾ അക്കൗണ്ടുകൾക്ക് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "ഈ ആപ്പ് സൈൻ ഇൻ സ്ക്രീനിൽ നിന്ന് മാത്രമേ തുറക്കാൻ കഴിയൂ"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "ഈ ആപ്പിന് ഒരു നെറ്റ്‌വർക്ക് ആവശ്യമാണ്. മുകളിലെ ബാറിൽ നിന്ന് Wi-Fi-യിൽ കണക്റ്റ് ചെയ്ത ശേഷം വീണ്ടും ശ്രമിക്കുക."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "നെറ്റ്‌വർക്ക് ഇല്ല. മുകളിൽ വലതുവശത്തെ മെനുവിൽ നിന്ന് Wi-Fi-യിൽ കണക്റ്റ് ചെയ്യുക."
+
+msgid "Waiting for school settings."
+msgstr "സ്കൂൾ ക്രമീകരണങ്ങൾക്കായി കാത്തിരിക്കുന്നു."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "വെബ് ബ്രൗസർ ഇൻസ്റ്റാൾ ചെയ്യുന്നു. നിങ്ങൾക്ക് സൈൻ ഇൻ ചെയ്യാം; തയ്യാറാകുമ്പോൾ അത് ദൃശ്യമാകും."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "വെബ് ബ്രൗസർ ഇതുവരെ ഇൻസ്റ്റാൾ ചെയ്യാനായില്ല; വീണ്ടും ശ്രമിക്കും. നിങ്ങൾക്ക് സൈൻ ഇൻ ചെയ്യാം."
+
+msgid "Name or school email"
+msgstr "പേര് അല്ലെങ്കിൽ സ്കൂൾ ഇമെയിൽ"
+
+msgid "Keep typing to narrow down"
+msgstr "പട്ടിക ചുരുക്കാൻ ടൈപ്പ് ചെയ്യുന്നത് തുടരുക"
+
+msgid "Get help"
+msgstr "സഹായം നേടുക"
+
+msgid "Get help from IT"
+msgstr "IT-യിൽ നിന്ന് സഹായം നേടുക"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "സൈൻ ഇൻ ചെയ്യാൻ കഴിയുന്നില്ല"
+
+msgid "An app"
+msgstr "ഒരു ആപ്പ്"
+
+msgid "Screen, keys or sound"
+msgstr "സ്ക്രീൻ, കീകൾ അല്ലെങ്കിൽ ശബ്ദം"
+
+msgid "Battery"
+msgstr "ബാറ്ററി"
+
+msgid "Other"
+msgstr "മറ്റുള്ളവ"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "എന്താണ് സംഭവിച്ചത്? ദയവായി പാസ്‌വേഡുകളോ സ്വകാര്യ വിവരങ്ങളോ ചേർക്കരുത്."
+
+msgid "Attach a screenshot"
+msgstr "ഒരു സ്ക്രീൻഷോട്ട് ചേർക്കുക"
+
+msgid "Send"
+msgstr "അയയ്ക്കുക"
+
+msgid "Close"
+msgstr "അടയ്ക്കുക"
+
+msgid "Sending…"
+msgstr "അയയ്ക്കുന്നു…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "അയച്ചു. ടിക്കറ്റ് #%s. IT-യെ അറിയിച്ചു."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "സംരക്ഷിച്ചു. ഈ കമ്പ്യൂട്ടർ ഓൺലൈനാകുമ്പോൾ അയയ്ക്കും."
+
+msgid "Help requests are turned off at this school."
+msgstr "ഈ സ്കൂളിൽ സഹായ അഭ്യർത്ഥനകൾ ഓഫാക്കിയിരിക്കുന്നു."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "ഈ മണിക്കൂറിൽ നിങ്ങൾ 3 അഭ്യർത്ഥനകൾ അയച്ചു. ദയവായി പിന്നീട് വീണ്ടും ശ്രമിക്കുക."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "അയയ്ക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ഒരു അധ്യാപകനോട് പറയുക."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "IT ഈ കമ്പ്യൂട്ടറിൽ നിന്ന് ഡയഗ്നോസ്റ്റിക് വിവരങ്ങൾ ശേഖരിക്കുന്നു."

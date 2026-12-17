@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Diurus oleh %s"
+
+msgid "Shut down"
+msgstr "Matikan"
+
+msgid "Browse as Guest"
+msgstr "Layari sebagai Tetamu"
+
+msgid "Apps"
+msgstr "Apl"
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Retry"
+msgstr "Cuba lagi"
+
+msgid "Opening the sign-in page…"
+msgstr "Membuka halaman log masuk…"
+
+msgid "The sign-in page could not be opened."
+msgstr "Halaman log masuk tidak dapat dibuka."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Tidak dapat menghubungi sekolah. Sambung ke Wi-Fi daripada bar atas, kemudian cuba lagi."
+
+msgid "IT maintenance sign-in"
+msgstr "Log masuk penyelenggaraan IT"
+
+msgid "Username"
+msgstr "Nama pengguna"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Akaun ini tidak boleh log masuk pada komputer ini."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Akaun ini tidak boleh log masuk pada komputer ini. Gunakan e-mel sekolah anda (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Akaun ini tidak boleh log masuk pada komputer ini. Alamat e-melnya belum disahkan."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Anda log masuk dengan akaun yang berbeza. Log masuk semula dengan akaun yang anda pilih di sini."
+
+msgid "Language"
+msgstr "Bahasa"
+
+msgid "Keyboard"
+msgstr "Papan kekunci"
+
+msgid "Continue"
+msgstr "Teruskan"
+
+msgid "The setting could not be saved. Try again."
+msgstr "Tetapan tidak dapat disimpan. Cuba lagi."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Akaun anda dilumpuhkan. Hubungi pentadbir anda."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Peranti ini dilumpuhkan. Hubungi pentadbir anda."
+
+msgid "Sign in with your school account."
+msgstr "Log masuk dengan akaun sekolah anda."
+
+msgid "Could not sign in. Please try again."
+msgstr "Tidak dapat log masuk. Sila cuba lagi."
+
+msgid "Authentication request cancelled"
+msgstr "Permintaan pengesahan dibatalkan"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Bilangan maksimum percubaan pengesahan telah dicapai"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Ralat semasa mendapatkan token akses. Sila cuba lagi."
+
+msgid "Invalid user name"
+msgstr "Nama pengguna tidak sah"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Komputer ini telah dikunci oleh sekolah; sila hubungi IT"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Log masuk tetamu tidak dibenarkan pada komputer ini"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "Akaun tempatan tidak boleh log masuk pada komputer ini"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "Akaun sekolah tidak boleh log masuk pada komputer ini"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Apl ini hanya boleh dibuka daripada skrin log masuk"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Aplikasi ini memerlukan rangkaian. Sambung ke Wi-Fi daripada bar atas, kemudian cuba lagi."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Tiada rangkaian. Sambung ke Wi-Fi daripada menu di penjuru kanan atas."
+
+msgid "Waiting for school settings."
+msgstr "Menunggu tetapan sekolah."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Memasang pelayar web. Anda boleh log masuk; ia akan muncul apabila sedia."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Pelayar web belum dapat dipasang; ia akan dicuba lagi. Anda boleh log masuk."
+
+msgid "Name or school email"
+msgstr "Nama atau e-mel sekolah"
+
+msgid "Keep typing to narrow down"
+msgstr "Teruskan menaip untuk mengecilkan senarai"
+
+msgid "Get help"
+msgstr "Dapatkan bantuan"
+
+msgid "Get help from IT"
+msgstr "Dapatkan bantuan daripada IT"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "Tidak dapat log masuk"
+
+msgid "An app"
+msgstr "Aplikasi"
+
+msgid "Screen, keys or sound"
+msgstr "Skrin, kekunci atau bunyi"
+
+msgid "Battery"
+msgstr "Bateri"
+
+msgid "Other"
+msgstr "Lain-lain"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Apa yang berlaku? Sila jangan sertakan kata laluan atau butiran peribadi."
+
+msgid "Attach a screenshot"
+msgstr "Lampirkan tangkapan skrin"
+
+msgid "Send"
+msgstr "Hantar"
+
+msgid "Close"
+msgstr "Tutup"
+
+msgid "Sending…"
+msgstr "Menghantar…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Dihantar. Tiket #%s. IT telah dimaklumkan."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Disimpan. Akan dihantar apabila komputer ini dalam talian."
+
+msgid "Help requests are turned off at this school."
+msgstr "Permintaan bantuan dimatikan di sekolah ini."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Anda telah menghantar 3 permintaan dalam jam ini. Sila cuba lagi nanti."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "Tidak dapat dihantar. Sila beritahu guru."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "IT sedang mengumpul maklumat diagnostik daripada komputer ini."

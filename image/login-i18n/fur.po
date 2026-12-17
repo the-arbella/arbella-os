@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mastersos-login\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Managed by %s"
+msgstr "Gjestît di %s"
+
+msgid "Shut down"
+msgstr "Distude"
+
+msgid "Browse as Guest"
+msgstr "Navighe come ospit"
+
+msgid "Apps"
+msgstr "Aplicazions"
+
+msgid "Cancel"
+msgstr "Anule"
+
+msgid "Retry"
+msgstr "Torne prove"
+
+msgid "Opening the sign-in page…"
+msgstr "O si sta vierzint la pagjine di acès…"
+
+msgid "The sign-in page could not be opened."
+msgstr "No si à rivât a vierzi la pagjine di acès."
+
+msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
+msgstr "No si rive a contatâ la scuele. Conetiti a une rêt Wi-Fi de sbare parsore e torne prove."
+
+msgid "IT maintenance sign-in"
+msgstr "Jentrade pe manutenzion informatiche"
+
+msgid "Username"
+msgstr "Non utent"
+
+msgid "This account cannot sign in on this computer."
+msgstr "Chest account nol pues jentrâ su chest computer."
+
+msgid "This account cannot sign in on this computer. Use your school email (%s)."
+msgstr "Chest account nol pues jentrâ su chest computer. Dopre la tô pueste eletroniche di scuele (%s)."
+
+msgid "This account cannot sign in on this computer. Its email address has not been verified."
+msgstr "Chest account nol pues jentrâ su chest computer. La sô direzion di pueste eletroniche no je stade verificade."
+
+msgid "You signed in with a different account. Sign in again with the account you chose here."
+msgstr "Tu às fat l'acès cuntun altri account. Torne a jentrâ cul account che tu âs sielt achì."
+
+msgid "Language"
+msgstr "Lenghe"
+
+msgid "Keyboard"
+msgstr "Tastiere"
+
+msgid "Continue"
+msgstr "Va indenant"
+
+msgid "The setting could not be saved. Try again."
+msgstr "No si à rivât a salvâ la impostazion. Torne prove."
+
+msgid "Your account is disabled. Contact your administrator."
+msgstr "Il tô account al è disativât. Contate il to aministradôr."
+
+msgid "This device is disabled. Contact your administrator."
+msgstr "Chest dispositîf al è disativât. Contate il to aministradôr."
+
+msgid "Sign in with your school account."
+msgstr "Jentre cul to account di scuele."
+
+msgid "Could not sign in. Please try again."
+msgstr "No si à rivât a jentrâ. Torne prove."
+
+msgid "Authentication request cancelled"
+msgstr "Richieste di autenticazion anulade"
+
+msgid "Maximum number of authentication attempts reached"
+msgstr "Si è rivâts al numar massim di tentatîfs di autenticazion"
+
+msgid "Error retrieving access token. Please try again."
+msgstr "Erôr tal otignî il token di acès. Torne prove."
+
+msgid "Invalid user name"
+msgstr "Non utent no valit"
+
+msgid "This computer has been locked by the school; please contact IT"
+msgstr "Chest computer al è stât blocât de scuele; contate il IT"
+
+msgid "Guest sign-in is not allowed on this computer"
+msgstr "Su chest computer no si pues jentrâ come ospit"
+
+msgid "Local accounts cannot sign in on this computer"
+msgstr "I account locâi no puedin jentrâ su chest computer"
+
+msgid "School accounts cannot sign in on this computer"
+msgstr "I account di scuele no puedin jentrâ su chest computer"
+
+msgid "This app can only be opened from the sign-in screen"
+msgstr "Cheste aplicazion si pues vierzi dome de schermade di acès"
+
+msgid "This app needs a network. Connect to Wi-Fi from the top bar, then retry."
+msgstr "Cheste aplicazion e à bisugne di une rêt. Conetiti a une rêt Wi-Fi de sbare parsore e torne prove."
+
+msgid "No network. Connect to Wi-Fi from the top-right menu."
+msgstr "Nissune rêt. Conetiti a une rêt Wi-Fi dal menù in alt a diestre."
+
+msgid "Waiting for school settings."
+msgstr "In spiete des impostazions de scuele."
+
+msgid "Installing the web browser. You can sign in; it will appear when ready."
+msgstr "Daûr a instalâ il navigadôr web. Tu puedis jentrâ; al comparirà cuant che al sarà pront."
+
+msgid "The web browser could not be installed yet; it will try again. You can sign in."
+msgstr "Nol è stât pussibil instalâ il navigadôr web par cumò; si tornarà a provâ. Tu puedis jentrâ."
+
+msgid "Name or school email"
+msgstr "Non o pueste eletroniche de scuele"
+
+msgid "Keep typing to narrow down"
+msgstr "Continue a scrivi par strenzi la liste"
+
+msgid "Get help"
+msgstr "Domande jutori"
+
+msgid "Get help from IT"
+msgstr "Domande jutori al IT"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Can't sign in"
+msgstr "No rivi a jentrâ"
+
+msgid "An app"
+msgstr "Une aplicazion"
+
+msgid "Screen, keys or sound"
+msgstr "Schermi, tascj o sun"
+
+msgid "Battery"
+msgstr "Batarie"
+
+msgid "Other"
+msgstr "Altri"
+
+msgid "What happened? Please don't include passwords or personal details."
+msgstr "Ce isal sucedût? Par plasê no sta meti passwords o dâts personâi."
+
+msgid "Attach a screenshot"
+msgstr "Zonte une cature di schermi"
+
+msgid "Send"
+msgstr "Mande"
+
+msgid "Close"
+msgstr "Siere"
+
+msgid "Sending…"
+msgstr "Daûr a mandâ…"
+
+msgid "Sent. Ticket #%s. IT has been told."
+msgstr "Mandât. Ticket #%s. Il IT al è stât visât."
+
+msgid "Saved. It will be sent when this computer is online."
+msgstr "Salvât. Al vignarà mandât cuant che chest computer al sarà in rêt."
+
+msgid "Help requests are turned off at this school."
+msgstr "Lis richiestis di jutori a son disativadis in cheste scuele."
+
+msgid "You've sent 3 requests this hour. Please try again later."
+msgstr "Tu âs za mandât 3 richiestis in cheste ore. Torne prove plui indenant."
+
+msgid "Couldn't send. Please tell a teacher."
+msgstr "No si à rivât a mandâ. Par plasê dîsilu a un insegnant."
+
+msgid "IT is collecting diagnostic info from this computer."
+msgstr "Il IT al sta tirant dongje informazions diagnostichis di chest computer."
