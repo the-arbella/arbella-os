@@ -31,7 +31,6 @@ name = "Test School A"
 /// What a person or the AI skill writes: no format, version, issued_at or school id.
 const DRAFT: &str = r#"[school]
 name = "Test School A"
-admins = ["admin@a.example"]
 "#;
 
 fn package(manifest: &str) -> tempfile::TempDir {
@@ -155,7 +154,7 @@ fn a_directory_without_manifest_exits_1() {
 
 #[test]
 fn a_syntax_problem_names_the_line_as_written() {
-    let d = package("[school]\nname = \"A\"\nadmins = 5\n");
+    let d = package("[school]\nname = \"A\"\ntimezone = 5\n");
     let o = arbella_os(&["check", path(d.path())]);
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("line 3:"), "{}", err(&o));

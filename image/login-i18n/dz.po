@@ -81,9 +81,6 @@ msgstr "འཛུལ་སྒོའི་ ཊོ་ཀེན་ ལེན་པ�
 msgid "Invalid user name"
 msgstr "ལག་ལེན་པའི་མིང་ ནུས་མེད།"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "གློག་ཀླད་འདི་ སློབ་གྲྭ་གིས་ ལྡེ་མིག་བརྒྱབ་ཡོད། གནངམ་འབད་ IT ལུ་ འབྲེལ་བ་འཐབ།"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "གློག་ཀླད་འདི་ལུ་ མགྲོན་པོའི་ནང་འཛུལ་ འབད་ཆོག་ཐོབ་མེད།"
 

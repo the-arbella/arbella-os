@@ -1,13 +1,13 @@
 //! Who may sign in on this computer (settings design 2026-12-18 §6.2, §6.3).
 //!
 //! - Only two kinds of people sign in: school members through the platform (accounts whose name contains `@`) and the
-//!   guest (always on; denied only on a locked computer). A local account is denied; locked exam apps (`kiosk-<id>`)
+//!   guest (always on). A local account is denied; locked exam apps (`kiosk-<id>`)
 //!   open only from the sign-in screen.
 //! - The decision is made in PAM's account stage: `account requisite pam_exec.so quiet stdout
 //!   /usr/lib/arbella-os/agent pam-check` comes first in `common-account`, so GDM's services, tty `login`, `sshd` and
 //!   `su` all pass through it. [`pam_check_main`] reads [`POLICY_PATH`] and hands it to the pure function [`decide`].
 //!   Without a readable policy file nobody but the greeter and system accounts gets in (fail closed).
-//! - The policy file is written by the `login` step (and by the `lock` step, which runs first) with [`write_policy`]:
+//! - The policy file is written by the `login` step with [`write_policy`]:
 //!   [`policy_from_settings`] on a joined computer, [`free_policy`] on a free one.
 //! - The authd OIDC broker gets the platform's issuer and client id from the image's descriptor, in a drop-in
 //!   ([`render_broker_conf`]), and its registration (`/etc/authd/brokers.d/oidc.conf`, copied from [`BROKER_DECL_SRC`]),
@@ -18,7 +18,6 @@
 //! - The sign-in card (image: `os-login-browser.service`) runs Chrome with a policy of its own,
 //!   [`render_login_browser_policy`]: any `https` page except what the guest's own `URLBlocklist` blocks, or only the
 //!   issuer when that list blocks everything.
-//! - Administrators (`[school] admins`) are not held back by the lock; they are school accounts, never local ones.
 //! - `pam-check` never panics; every read error counts as "nothing" and falls towards a denial (the module-level deny
 //!   guards unwrap / expect / panic).
 
@@ -31,7 +30,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use bundle::settings::{user_effective, DeviceView, Person, Settings, ShowOn};
+use bundle::settings::{user_effective, DeviceView, Person, ShowOn};
 use bundle::{Descriptor, ItemResult};
 use serde::{Deserialize, Serialize};
 
@@ -117,14 +116,7 @@ const GETENT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The policy file. `LoginPolicy` has no `deny_unknown_fields`: a field an older agent wrote is ignored.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct LoginPolicy {
-    /// `[school] admins`, lowercase: not held back by the lock.
-    #[serde(default)]
-    pub admin_users: Vec<String>,
-    pub locked: bool,
-    #[serde(default)]
-    pub lock_message: Option<String>,
-    /// Written from accepted settings (`admin_users` is the school's list); false on a free computer. The home tidy acts
-    /// only when it is true: with the administrators unknown it removes nothing.
+    /// Written from accepted settings; false on a free computer. The home cleanup acts only when it is true.
     #[serde(default)]
     pub from_bundle: bool,
     /// The accounts of the locked exam apps offered on the sign-in screen, sorted by `user`.
@@ -180,8 +172,6 @@ pub const DENY_GUEST_SERVICE: &str =
     "访客只能在登录界面登录 / Guest can only sign in from the login screen";
 pub const DENY_NO_POLICY: &str = "这台电脑还没有拿到学校的登录设置，暂时不能登录；请连上网络稍后再试，或联系 IT / \
      This computer has no login settings from the school yet; connect to the network and try again, or contact IT";
-pub const DENY_LOCKED: &str =
-    "这台电脑已被学校锁定，请联系 IT / This computer has been locked by the school; please contact IT";
 pub const DENY_LOCAL: &str =
     "这台电脑不允许本机账号登录 / Local accounts cannot sign in on this computer";
 pub const DENY_KIOSK: &str =
@@ -246,11 +236,6 @@ pub(crate) fn user_name_ok(user: &str) -> bool {
         && !user.chars().any(char::is_control)
 }
 
-/// Administrators compare ignoring ASCII case only (the Kelvin sign is not k).
-pub(crate) fn is_admin(p: &LoginPolicy, user: &str) -> bool {
-    p.admin_users.iter().any(|a| a.eq_ignore_ascii_case(user))
-}
-
 /// In order:
 /// 1. an invalid user name → denied (empty, starting with `-`, control characters);
 /// 2. the guest on cron / at ([`GUEST_DENIED_SCHEDULERS`]) → denied;
@@ -260,14 +245,13 @@ pub(crate) fn is_admin(p: &LoginPolicy, user: &str) -> bool {
 /// 4. a service in [`PASSTHROUGH_SERVICES`] → allowed (a kiosk session's `systemd-user` goes here);
 /// 5. a locked exam app's account (as in 3), **before** the system account rule (a uid in the system range is no
 ///    exception): no policy → denied ([`DENY_NO_POLICY`]); not listed → denied ([`DENY_KIOSK_UNKNOWN`]); a service not
-///    in [`GUEST_SERVICES`] → denied ([`DENY_KIOSK`]); locked → denied; otherwise allowed;
+///    in [`GUEST_SERVICES`] → denied ([`DENY_KIOSK`]); otherwise allowed;
 /// 6. a system or dynamic uid whose name has no `@` → allowed (a uid that cannot be looked up is no such uid);
 /// 7. one human session at a time: the user layer's marker (see below);
 /// 8. the guest on a service not in [`GUEST_SERVICES`] → denied;
 /// 9. no policy → denied;
-/// 10. a school account in `admin_users` → allowed (the lock does not hold an administrator back);
-/// 11. locked → denied; a local account → denied ([`DENY_LOCAL`]); the guest and school accounts → allowed (which
-///     school may sign in is the broker's check, patch 0007).
+/// 10. a local account → denied ([`DENY_LOCAL`]); the guest and school accounts → allowed (which school may sign in is
+///     the broker's check, patch 0007).
 pub fn decide(
     service: &str,
     policy: Option<&LoginPolicy>,
@@ -329,14 +313,8 @@ pub fn decide(
     if class == UserClass::Guest && !GUEST_SERVICES.contains(&service) {
         return Decision::Deny(DENY_GUEST_SERVICE);
     }
-    let Some(p) = policy else {
+    if policy.is_none() {
         return Decision::Deny(DENY_NO_POLICY);
-    };
-    if class == UserClass::Sso && is_admin(p, user) {
-        return Decision::Allow;
-    }
-    if p.locked {
-        return Decision::Deny(DENY_LOCKED);
     }
     match class {
         UserClass::Local => Decision::Deny(DENY_LOCAL),
@@ -347,35 +325,22 @@ pub fn decide(
 
 /// Rule 5 of [`decide`]: a locked exam app's account (the service is no longer cron / at, nor in the passthrough list).
 fn decide_kiosk(service: &str, policy: Option<&LoginPolicy>, listed: bool) -> Decision {
-    let Some(p) = policy else {
+    if policy.is_none() {
         return Decision::Deny(DENY_NO_POLICY);
-    };
+    }
     if !listed {
         return Decision::Deny(DENY_KIOSK_UNKNOWN);
     }
     if !GUEST_SERVICES.contains(&service) {
         return Decision::Deny(DENY_KIOSK);
     }
-    // A lost computer stays locked for its exam apps too (no administrator exception: a kiosk account is none)
-    if p.locked {
-        return Decision::Deny(DENY_LOCKED);
-    }
     Decision::Allow
 }
 
-/// The policy of a computer joined to the school of `settings`: the school's administrators (lowercase), the lock of its
-/// `[[device]]` entry and the accounts of the exam apps it offers on the sign-in screen. The list is written when locked
-/// too (`decide` denies them then).
-pub fn policy_from_settings(settings: &Settings, device: &DeviceView) -> LoginPolicy {
+/// The policy of a computer joined to the school of `settings`: the accounts of the exam apps it offers on the
+/// sign-in screen.
+pub fn policy_from_settings(device: &DeviceView) -> LoginPolicy {
     LoginPolicy {
-        admin_users: settings
-            .school
-            .admins
-            .iter()
-            .map(|u| u.to_ascii_lowercase())
-            .collect(),
-        locked: device.locked.is_some(),
-        lock_message: device.locked.clone(),
         from_bundle: true,
         kiosk_users: kiosk_users(device),
         user_layer: true,
@@ -385,9 +350,6 @@ pub fn policy_from_settings(settings: &Settings, device: &DeviceView) -> LoginPo
 /// The policy of a free computer: school accounts (they join the computer as they sign in) and the guest.
 pub fn free_policy() -> LoginPolicy {
     LoginPolicy {
-        admin_users: Vec::new(),
-        locked: false,
-        lock_message: None,
         from_bundle: false,
         kiosk_users: Vec::new(),
         user_layer: false,
@@ -641,7 +603,7 @@ fn guest_chrome_policy(ctx: &ApplyContext) -> toml::Table {
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    let policy = policy_from_settings(ctx.settings, ctx.device);
+    let policy = policy_from_settings(ctx.device);
     let blocks = card_device_blocks(&guest_chrome_policy(ctx));
     apply(
         env,
@@ -849,6 +811,7 @@ pub(crate) fn installed_policy() -> Option<LoginPolicy> {
 }
 
 /// The policy file under `paths` (in `var_dir`), read the way `pam-check` reads it. `None` when it cannot be read.
+#[cfg(test)]
 pub(crate) fn policy_at(paths: &SysPaths) -> Option<LoginPolicy> {
     read_policy(&paths.var_dir.join(POLICY_SUBDIR).join(POLICY_FILE))
 }
@@ -1001,11 +964,10 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     const GDM: &str = GUEST_SERVICES[0];
-    const ADMIN: &str = "boss@school.example";
     const RESTART: &str = "systemctl try-restart authd-oidc.service authd.service";
     const ISSUER: &str = "https://sso.school.example";
 
-    /// A joined computer's policy without administrators, lock or exam apps.
+    /// A joined computer's policy without exam apps.
     fn joined() -> LoginPolicy {
         LoginPolicy {
             from_bundle: true,
@@ -1014,10 +976,12 @@ mod tests {
         }
     }
 
-    fn locked() -> LoginPolicy {
+    fn with_kiosk() -> LoginPolicy {
         LoginPolicy {
-            locked: true,
-            lock_message: Some("Return this computer to IT".into()),
+            kiosk_users: vec![KioskUser {
+                user: "kiosk-x".into(),
+                name: "X".into(),
+            }],
             ..joined()
         }
     }
@@ -1052,8 +1016,8 @@ mod tests {
     #[test]
     fn free_policy_allows_school_accounts_and_the_guest() {
         let p = free_policy();
-        assert!(!p.locked && !p.from_bundle && !p.user_layer);
-        assert!(p.admin_users.is_empty() && p.kiosk_users.is_empty());
+        assert!(!p.from_bundle && !p.user_layer);
+        assert!(p.kiosk_users.is_empty());
         for svc in GUEST_SERVICES {
             assert_eq!(
                 on(&p, svc, "alice@school.example"),
@@ -1102,7 +1066,7 @@ mod tests {
 
     #[test]
     fn greeter_and_system_users_pass_through() {
-        let p = locked();
+        let p = joined();
         assert_eq!(
             decide("gdm-launch-environment", Some(&p), "gdm", Some(120)),
             Decision::Allow
@@ -1127,18 +1091,18 @@ mod tests {
         for uid in [65534, 60001, 999] {
             assert_eq!(
                 decide("sshd", Some(&p), "a@school.example", Some(uid)),
-                Decision::Deny(DENY_LOCKED),
+                Decision::Allow,
                 "{uid}"
             );
         }
         // An ordinary uid, or none found: the rules.
         assert_eq!(
             decide("sshd", Some(&p), "alice", Some(1001)),
-            Decision::Deny(DENY_LOCKED)
+            Decision::Deny(DENY_LOCAL)
         );
         assert_eq!(
             decide("sshd", Some(&p), "alice", None),
-            Decision::Deny(DENY_LOCKED)
+            Decision::Deny(DENY_LOCAL)
         );
     }
 
@@ -1185,7 +1149,7 @@ mod tests {
 
     #[test]
     fn passthrough_services_allow() {
-        let p = locked();
+        let p = joined();
         for svc in PASSTHROUGH_SERVICES {
             for user in ["alice", "alice@other.example", "guest"] {
                 if user == "guest" && GUEST_DENIED_SCHEDULERS.contains(svc) {
@@ -1201,38 +1165,6 @@ mod tests {
         }
         for svc in ["cron", "systemd-user", "sudo", "sudo-i", "polkit-1"] {
             assert!(PASSTHROUGH_SERVICES.contains(&svc));
-        }
-    }
-
-    #[test]
-    fn admins_pass_the_lock_and_compare_ignoring_ascii_case() {
-        let mut p = locked();
-        p.admin_users = vec![ADMIN.into()];
-        for svc in [GDM, "gdm-authd", "login", "sshd"] {
-            assert_eq!(on(&p, svc, ADMIN), Decision::Allow, "{svc}");
-            assert_eq!(on(&p, svc, "BOSS@School.Example"), Decision::Allow, "{svc}");
-            assert_eq!(
-                on(&p, svc, "a@school.example"),
-                Decision::Deny(DENY_LOCKED),
-                "{svc}"
-            );
-        }
-        // The Kelvin sign is not k.
-        p.admin_users = vec!["k@school.example".into()];
-        assert_eq!(
-            on(&p, GDM, "\u{212a}@school.example"),
-            Decision::Deny(DENY_LOCKED)
-        );
-        // A local account named like an administrator is no school account.
-        p.admin_users = vec!["boss".into()];
-        assert_eq!(on(&p, GDM, "boss"), Decision::Deny(DENY_LOCKED));
-    }
-
-    #[test]
-    fn locked_denies_everyone_but_admins() {
-        let p = locked();
-        for user in ["guest", "a@school.example", "alice"] {
-            assert_eq!(on(&p, GDM, user), Decision::Deny(DENY_LOCKED), "{user}");
         }
     }
 
@@ -1320,10 +1252,6 @@ mod tests {
             with_marker(GDM, &p, me, Some(20000), Marker::Present(&a)),
             Decision::Allow
         );
-        assert_eq!(
-            with_marker(GDM, &locked(), me, Some(20000), Marker::Present(&a)),
-            Decision::Deny(DENY_LOCKED)
-        );
         let c = active(20000, Closing);
         for svc in [GDM, "login", "su"] {
             assert_eq!(
@@ -1371,17 +1299,6 @@ mod tests {
             marker_of(&Err(anyhow::anyhow!("unreadable"))),
             Marker::Unreadable
         ));
-    }
-
-    #[test]
-    fn admin_has_no_override_of_the_marker() {
-        let a = active(2000, crate::user_layer::ActiveState::Open);
-        let mut p = joined();
-        p.admin_users = vec![ADMIN.into()];
-        assert_eq!(
-            with_marker(GDM, &p, ADMIN, Some(20001), Marker::Present(&a)),
-            Decision::Deny(DENY_SESSION_BUSY)
-        );
     }
 
     #[test]
@@ -1517,21 +1434,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn kiosk_denied_when_locked() {
-        let mut p = kpol();
-        p.locked = true;
-        for svc in GUEST_SERVICES {
-            assert_eq!(
-                kiosk_decide(svc, &p, KIOSK),
-                Decision::Deny(DENY_LOCKED),
-                "{svc}"
-            );
-        }
-        // user manager passes (the session itself was refused at GDM)
-        assert_eq!(kiosk_decide("systemd-user", &p, KIOSK), Decision::Allow);
-    }
-
     /// `kiosk-` is reserved for local names on every computer: an unlisted one is neither a locked app nor a local
     /// account, whatever its uid.
     #[test]
@@ -1585,7 +1487,7 @@ mod tests {
     #[test]
     fn policy_lists_the_sign_in_screen_exam_apps() {
         let fx = Fixture::new(KIOSK_APPS);
-        let p = policy_from_settings(&fx.settings, &fx.device);
+        let p = policy_from_settings(&fx.device);
         assert_eq!(
             p.kiosk_users,
             vec![
@@ -1595,56 +1497,40 @@ mod tests {
             ],
             "an app only in apps opens in the person's own session"
         );
-        assert!(
-            policy_from_settings(&Fixture::new("").settings, &Fixture::new("").device)
-                .kiosk_users
-                .is_empty()
-        );
+        assert!(policy_from_settings(&Fixture::new("").device)
+            .kiosk_users
+            .is_empty());
     }
 
     #[test]
-    fn policy_carries_the_school_admins_lowercase() {
-        let fx = Fixture::with_school(
-            "admins = [\"Boss@School.Example\", \"it@school.example\"]\n",
-            "",
-        );
-        let p = policy_from_settings(&fx.settings, &fx.device);
-        assert_eq!(p.admin_users, ["boss@school.example", "it@school.example"]);
-        assert!(p.from_bundle && p.user_layer && !p.locked);
+    fn a_joined_computers_policy_is_from_the_bundle_with_the_user_layer() {
+        let fx = Fixture::new("");
+        let p = policy_from_settings(&fx.device);
+        assert!(p.from_bundle && p.user_layer);
         assert_eq!(on(&p, GDM, "BOSS@school.example"), Decision::Allow);
     }
 
-    const LOCKED_DEVICE: &str = "[[device]]\nserial = \"TEST0001\"\nlocked = { message = \"Return this computer to IT\" }\n";
-
+    /// The sign-in screen's exam apps are in the policy, sorted by account.
     #[test]
-    fn policy_carries_the_device_lock() {
-        let fx = Fixture::new(&format!("{KIOSK_APPS}{LOCKED_DEVICE}"));
-        let p = policy_from_settings(&fx.settings, &fx.device);
-        assert!(p.locked);
-        assert_eq!(
-            p.lock_message.as_deref(),
-            Some("Return this computer to IT")
-        );
-        // the list is written when locked too; decide denies them
+    fn policy_lists_the_exam_apps_of_the_sign_in_screen() {
+        let fx = Fixture::new(KIOSK_APPS);
+        let p = policy_from_settings(&fx.device);
         assert_eq!(p.kiosk_users.len(), 3);
-        assert_eq!(kiosk_decide(GDM, &p, KIOSK), Decision::Deny(DENY_LOCKED));
-        assert_eq!(on(&p, GDM, "guest"), Decision::Deny(DENY_LOCKED));
-        // another computer's lock is not this one's
-        let other = Fixture::new("[[device]]\nserial = \"OTHER\"\nlocked = { message = \"x\" }\n");
-        assert!(!policy_from_settings(&other.settings, &other.device).locked);
     }
 
-    /// An agent that wrote fields this one no longer knows (or lacks the new ones) still gives a policy.
+    /// An agent that wrote fields this one no longer knows (or lacks the new ones) still gives a policy; a `locked` an
+    /// older agent wrote does nothing.
     #[test]
     fn policy_file_tolerates_old_and_missing_fields() {
         let p: LoginPolicy = serde_json::from_slice(
             br#"{"methods":["sso"],"allowed_domains":["x"],"locked":true,"it_account":true}"#,
         )
         .unwrap();
-        assert!(p.locked && !p.user_layer && p.kiosk_users.is_empty());
-        assert!(
-            serde_json::from_slice::<LoginPolicy>(b"{}").is_err(),
-            "locked is required"
+        assert!(!p.user_layer && p.kiosk_users.is_empty());
+        assert_eq!(
+            on(&p, GDM, "alice@school.example"),
+            Decision::Allow,
+            "an old lock is ignored"
         );
     }
 
@@ -1884,7 +1770,7 @@ mod tests {
         let pf = policy_file(root.path());
         assert_eq!(
             read_policy_in(root.path()),
-            policy_from_settings(&fx.settings, &fx.device)
+            policy_from_settings(&fx.device)
         );
         assert_eq!(mode(&pf), 0o644);
         assert_eq!(mode(pf.parent().unwrap()), 0o755);
@@ -1987,8 +1873,8 @@ mod tests {
         let p = paths(root.path());
         assert!(write_policy(&p, &joined()).unwrap());
         assert!(!write_policy(&p, &joined()).unwrap());
-        assert!(write_policy(&p, &locked()).unwrap());
-        assert_eq!(policy_at(&p), Some(locked()));
+        assert!(write_policy(&p, &with_kiosk()).unwrap());
+        assert_eq!(policy_at(&p), Some(with_kiosk()));
         assert_eq!(
             Path::new(POLICY_PATH),
             SysPaths::default()
@@ -1996,31 +1882,6 @@ mod tests {
                 .join(POLICY_SUBDIR)
                 .join(POLICY_FILE)
         );
-    }
-
-    /// The end to end of `[[device]] locked`: the settings lock this computer, the login step writes the policy, and the
-    /// erase command sees a locked computer.
-    #[test]
-    fn device_lock_reaches_erase() {
-        for (rest, want) in [
-            (LOCKED_DEVICE, true),
-            ("[[device]]\nserial = \"TEST0001\"\n", false),
-        ] {
-            let root = tmp_root();
-            let fx = Fixture::new(rest);
-            let out = run_joined(
-                root.path(),
-                &fx,
-                &FakeRunner::new(),
-                &mut SysState::default(),
-            );
-            assert_eq!(out, vec![ok(ITEM)]);
-            assert_eq!(
-                crate::erase::locked(&paths(root.path())).unwrap(),
-                want,
-                "{rest}"
-            );
-        }
     }
 
     #[test]

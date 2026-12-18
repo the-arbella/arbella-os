@@ -66,7 +66,7 @@ pub struct Settings {
     /// Computer groups, by id.
     #[serde(default)]
     pub device_group: Vec<DeviceGroup>,
-    /// Single computers: which group, lock, asset id, location.
+    /// Single computers: which group.
     #[serde(default)]
     pub device: Vec<Device>,
     /// What every person gets unless their group writes the setting.
@@ -85,9 +85,6 @@ pub struct School {
     pub id: String,
     /// Shown on the sign-in screen and in the quick menu.
     pub name: String,
-    /// Sign-in names of the school's administrators, written by the platform from its roles.
-    #[serde(default)]
-    pub admins: Vec<String>,
     /// The computer's time zone.
     #[serde(default)]
     pub timezone: Option<String>,
@@ -242,7 +239,7 @@ pub struct KioskApp {
     /// A `files/….js` script run in the app's pages before their own.
     #[serde(default)]
     pub inject: Option<String>,
-    /// Let the app's site read the computer's serial number, asset id and location.
+    /// Let the app's site read the computer's serial number, hostname and device id.
     #[serde(default)]
     pub device_attributes: bool,
     /// A `files/….json` file the app's site reads as its managed configuration.
@@ -293,12 +290,6 @@ macro_rules! device_settings_table {
             /// Where `.deb` dependencies come from.
             #[serde(default)]
             pub ubuntu_mirror: Option<String>,
-            /// The OS update channel, `stable` or `beta`.
-            #[serde(default)]
-            pub update_channel: Option<String>,
-            /// No Chrome version change until this date, at most 14 days after `issued_at`.
-            #[serde(default, deserialize_with = "rules::date_or_string")]
-            pub chrome_pause_until: Option<String>,
             /// Files placed on the computer.
             #[serde(default)]
             pub files: Option<Vec<FileEntry>>,
@@ -338,23 +329,6 @@ pub struct Device {
     /// The id of a `[[device_group]]`.
     #[serde(default)]
     pub group: Option<String>,
-    /// Lock the computer (lost or stolen).
-    #[serde(default)]
-    pub locked: Option<Lock>,
-    /// The school's asset tag, 1-128 characters.
-    #[serde(default)]
-    pub asset_id: Option<String>,
-    /// Where the computer is, 1-128 characters.
-    #[serde(default)]
-    pub location: Option<String>,
-}
-
-/// `locked = { message }`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Lock {
-    /// Shown on the sign-in screen of the locked computer, at most 500 characters.
-    pub message: String,
 }
 
 /// `preset`: the starting point of what a person may do.
@@ -499,9 +473,6 @@ pub struct Match {
     /// The person is (`true`) or is not (`false`) a guest.
     #[serde(default)]
     pub guest: Option<bool>,
-    /// The person is in `[school] admins`.
-    #[serde(default)]
-    pub admin: Option<bool>,
     /// Sign-in names, compared ignoring case.
     #[serde(default)]
     pub user: Option<Vec<String>>,

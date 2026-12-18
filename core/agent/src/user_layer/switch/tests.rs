@@ -31,13 +31,9 @@ match = { guest = true }
 chrome_policy = { URLBlocklist = ["*"] }
 "#;
 
-/// The settings of these tests: the school's administrator [`ADMIN`] and the views `defaults`, `g:teacher` (the
-/// administrators), `g:classroom` (by facts) and `g:guests`.
+/// The settings of these tests: the views `defaults`, `g:teacher` (the person [`ADMIN`]), `g:classroom` (by facts) and `g:guests`.
 pub(crate) fn fixture() -> Fixture {
-    Fixture::with_school(
-        &format!("admins = [\"{ADMIN}\"]\n"),
-        &format!("{}{MORE_GROUPS}", render::tests::EXAMPLE),
-    )
+    Fixture::new(&format!("{}{MORE_GROUPS}", render::tests::EXAMPLE))
 }
 
 /// A system root (with the exec-block stub and targets) where the `user-layer` step rendered [`fixture`] (its four
@@ -82,7 +78,7 @@ fn render_with(root: &Path, fx: &Fixture) -> SysPaths {
 /// The login policy of a joined computer with [`fixture`]'s settings.
 pub(crate) fn policy() -> LoginPolicy {
     let fx = fixture();
-    let p = login::policy_from_settings(&fx.settings, &fx.device);
+    let p = login::policy_from_settings(&fx.device);
     assert!(p.user_layer);
     p
 }

@@ -80,9 +80,6 @@ msgstr "حدث خطأ أثناء الحصول على رمز الوصول. يرج
 msgid "Invalid user name"
 msgstr "اسم المستخدم غير صالح"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "تم قفل هذا الحاسوب من قبل المدرسة؛ يرجى التواصل مع قسم تقنية المعلومات"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "تسجيل الدخول كضيف غير مسموح به على هذا الحاسوب"
 

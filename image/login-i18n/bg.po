@@ -80,9 +80,6 @@ msgstr "Грешка при получаване на токена за дост
 msgid "Invalid user name"
 msgstr "Невалидно потребителско име"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Този компютър е заключен от училището; свържете се с ИТ отдела"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Влизането като гост не е разрешено на този компютър"
 

@@ -50,7 +50,6 @@ export const OTHERS_EXACT = () => [
     _('Maximum number of authentication attempts reached'),
     _('Error retrieving access token. Please try again.'),
     _('Invalid user name'),
-    _('This computer has been locked by the school; please contact IT'),
     _('Guest sign-in is not allowed on this computer'),
     _('Local accounts cannot sign in on this computer'),
     _('School accounts cannot sign in on this computer'),

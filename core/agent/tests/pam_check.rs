@@ -71,7 +71,7 @@ fn pam_check_exit_codes() {
     ));
 
     // A free computer: school accounts and the guest; no local account; the guest only from GDM.
-    let free = r#"{"admin_users":[],"locked":false,"from_bundle":false,"kiosk_users":[],"user_layer":false}"#;
+    let free = r#"{"from_bundle":false,"kiosk_users":[],"user_layer":false}"#;
     fs::write(&d.policy, free).unwrap();
     assert_allowed(&login(&d, "alice@school.example"));
     assert_allowed(&login(&d, "guest"));
@@ -79,13 +79,11 @@ fn pam_check_exit_codes() {
     let o = pam_check(&d, &[("PAM_USER", "guest"), ("PAM_SERVICE", "login")], &[]);
     assert!(assert_denied(&o).contains("Guest"));
 
-    // Locked: only administrators.
-    let policy =
-        r#"{"admin_users":["boss@school.example"],"locked":true,"lock_message":"Return to IT"}"#;
+    // A policy an older agent wrote with a lock: the lock does nothing.
+    let policy = r#"{"locked":true,"lock_message":"Return to IT"}"#;
     fs::write(&d.policy, policy).unwrap();
-    assert_allowed(&login(&d, "Boss@School.example"));
-    assert!(assert_denied(&login(&d, "alice@school.example")).contains("locked"));
-    assert!(assert_denied(&login(&d, "guest")).contains("locked"));
+    assert_allowed(&login(&d, "alice@school.example"));
+    assert_allowed(&login(&d, "guest"));
     // Services that are not a sign-in pass.
     assert_allowed(&pam_check(
         &d,
@@ -155,7 +153,7 @@ fn pam_check_kiosk_accounts() {
     let d = dirs();
     let gdm =
         |user: &str, svc: &str| pam_check(&d, &[("PAM_USER", user), ("PAM_SERVICE", svc)], &[]);
-    let policy = r#"{"locked":false,"kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
+    let policy = r#"{"kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
     fs::write(&d.policy, policy).unwrap();
     assert_allowed(&gdm("kiosk-nwea", "gdm-password"));
     assert_allowed(&gdm("kiosk-nwea", "gdm-authd"));
@@ -170,21 +168,15 @@ fn pam_check_kiosk_accounts() {
     // No policy: denied.
     fs::write(&d.policy, b"{garbage").unwrap();
     assert_denied(&gdm("kiosk-nwea", "gdm-password"));
-    let locked = r#"{"locked":true,"kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
-    fs::write(&d.policy, locked).unwrap();
-    assert!(assert_denied(&gdm("kiosk-nwea", "gdm-password")).contains("locked"));
 }
 
-/// A school account whose name starts with `kiosk-` is no exam app: an administrator passes the lock, others follow the
-/// rules for school accounts.
+/// A school account whose name starts with `kiosk-` is no exam app: it follows the rules for school accounts.
 #[test]
 fn pam_check_kiosk_prefixed_school_account() {
     let d = dirs();
-    let policy = r#"{"locked":true,"admin_users":["kiosk-it@school.example"],
-        "kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
+    let policy = r#"{"kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
     fs::write(&d.policy, policy).unwrap();
     assert_allowed(&login(&d, "kiosk-it@school.example"));
-    fs::write(&d.policy, r#"{"locked":false}"#).unwrap();
     assert_allowed(&login(&d, "kiosk-x@school.example"));
     assert!(assert_denied(&login(&d, "kiosk-x")).contains("no longer set up"));
 }

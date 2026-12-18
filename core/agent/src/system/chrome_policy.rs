@@ -1,18 +1,12 @@
-//! Chrome policy and the Chrome version pause.
+//! Chrome policy.
 //!
 //! - The managed policy is a people setting (`chrome_policy`), rendered per person by the user layer
 //!   (`user_layer::render`) from [`baseline`] and the person's `chrome_policy` table, and switched in at sign-in. This
 //!   module only holds the pieces it shares: [`baseline`], [`render_policy`], [`to_json`] and the file's location. The
 //!   TOML table goes into JSON as it is: the key names and values are Chrome's, only the format changes. A kiosk app is
 //!   not affected: `pam_namespace` gives it its own managed directory (`kiosk::NS_POLYDIR`).
-//! - The `chrome_update` step copies the computer's `chrome_pause_until` into [`SysState`], where `agent chrome` reads
-//!   it (it may run before the agent and does not read the settings package). A free computer has no pause.
 
 use anyhow::Result;
-use bundle::{Descriptor, ItemResult};
-
-use super::{ok, Env, Step};
-use crate::apply::ApplyContext;
 
 /// The managed policy directory (relative to the system root) and our file.
 pub const POLICY_DIR: &str = "etc/opt/chrome/policies/managed";
@@ -38,39 +32,6 @@ pub fn baseline() -> serde_json::Map<String, serde_json::Value> {
     map
 }
 
-/// The report item of the `chrome_update` step.
-pub const UPDATE_ITEM: &str = "chrome-update";
-
-/// Also runs at boot before GDM (fast): `os-chrome.timer` runs a round 2 minutes after boot and must read these settings.
-pub fn update_step() -> Step {
-    Step {
-        name: "chrome_update",
-        fast: true,
-        run: run_update,
-        free: Some(clear_update),
-    }
-}
-
-fn run_update(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    // The settings parser keeps the date within 14 days of the issue date; `agent chrome` checks it again against the
-    // local date, so a package that stays on the machine does not pause for ever.
-    env.sys.chrome_pause_until = ctx.device.settings.chrome_pause_until.clone();
-    vec![ItemResult {
-        detail: Some(match &env.sys.chrome_pause_until {
-            Some(p) => format!("paused until {p}"),
-            None => "unrestricted".into(),
-        }),
-        ..ok(UPDATE_ITEM)
-    }]
-}
-
-/// A free computer (no settings): no pause is left from an earlier school (a pause expires by itself, but not for the
-/// next school). Nothing is reported.
-fn clear_update(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
-    env.sys.chrome_pause_until = None;
-    vec![]
-}
-
 /// TOML table to JSON object: the conversion is [`bundle::kiosk::toml_table_to_json`] (the policy of a kiosk app uses it
 /// too). A datetime is an error ("datetime is not supported in a Chrome policy"); so is a non-finite float (`nan`, `inf`),
 /// which JSON cannot represent.
@@ -89,12 +50,7 @@ pub fn render_policy(policy: &toml::Table) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{paths, tmp_root, with_ctx};
-    use super::super::SysState;
     use super::*;
-    use crate::apply::Phase;
-    use crate::runner::FakeRunner;
-    use crate::testutil::Fixture;
 
     fn table(s: &str) -> toml::Table {
         s.parse().unwrap()
@@ -152,66 +108,5 @@ mod tests {
         );
         let e = to_json(&table("A = [{ b = 1979-05-27 }]\n")).unwrap_err();
         assert!(format!("{e:#}").contains("datetime"), "{e:#}");
-    }
-
-    #[test]
-    fn the_pause_goes_into_sys_state() {
-        let p = paths(tmp_root().path());
-        let r = FakeRunner::new();
-        let mut sys = SysState::default();
-        let fx = Fixture::new("[device_defaults]\nchrome_pause_until = 2027-01-12\n");
-        let out = with_ctx(&fx, Phase::Boot, |ctx| {
-            run_update(
-                ctx,
-                &mut Env {
-                    paths: &p,
-                    runner: &r,
-                    sys: &mut sys,
-                },
-            )
-        });
-        assert_eq!(sys.chrome_pause_until.as_deref(), Some("2027-01-12"));
-        assert!(out[0].ok && out[0].item == UPDATE_ITEM, "{out:?}");
-        assert!(out[0].detail.as_deref().unwrap().contains("2027-01-12"));
-        // Taken out of the settings: cleared.
-        let fx = Fixture::new("");
-        let out = with_ctx(&fx, Phase::Boot, |ctx| {
-            run_update(
-                ctx,
-                &mut Env {
-                    paths: &p,
-                    runner: &r,
-                    sys: &mut sys,
-                },
-            )
-        });
-        assert_eq!(sys.chrome_pause_until, None);
-        assert_eq!(out[0].detail.as_deref(), Some("unrestricted"));
-    }
-
-    /// `chrome_update` is a fast step (the round 2 minutes after boot must read the settings), and a free computer
-    /// clears the pause.
-    #[test]
-    fn update_step_is_fast_and_clears_on_a_free_computer() {
-        let steps = super::super::steps();
-        let s = steps
-            .iter()
-            .find(|s| s.name == "chrome_update")
-            .expect("steps() has chrome_update");
-        assert!(s.fast);
-        assert!(!steps.iter().any(|s| s.name == "chrome_policy"));
-        let p = paths(tmp_root().path());
-        let r = FakeRunner::new();
-        let mut sys = SysState {
-            chrome_pause_until: Some("2027-01-12".into()),
-            ..SysState::default()
-        };
-        let mut env = Env {
-            paths: &p,
-            runner: &r,
-            sys: &mut sys,
-        };
-        assert!((s.free.unwrap())(&crate::testutil::descriptor(), &mut env).is_empty());
-        assert_eq!(sys.chrome_pause_until, None);
     }
 }

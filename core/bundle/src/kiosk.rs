@@ -172,12 +172,10 @@ pub fn check_inject_source(bytes: &[u8]) -> Result<(), String> {
 }
 
 /// What a Device knows about itself for the device attribute methods of `managed.js` (design
-/// docs/specs/2026-11-10-kiosk-managed-apis-design.md §4): the matched `[[device]]`'s annotations,
-/// the device id, `/etc/hostname` and the hardware serial. `None` where there is no value.
+/// docs/specs/2026-11-10-kiosk-managed-apis-design.md §4): the device id,
+/// `/etc/hostname` and the hardware serial. `None` where there is no value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeviceValues {
-    pub asset_id: Option<String>,
-    pub location: Option<String>,
     pub directory_id: Option<String>,
     pub hostname: Option<String>,
     pub serial: Option<String>,

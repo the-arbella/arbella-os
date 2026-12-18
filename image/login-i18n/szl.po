@@ -81,9 +81,6 @@ msgstr "Feler przi pobiyraniu tokynu dostympu. Sprōbuj zaś."
 msgid "Invalid user name"
 msgstr "Niyprawidłowe miano użytkowńika"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Tyn kōmputer ôstoł zablokowany bez szkołã; skōntaktuj sie z IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Logowanie jako gość niy je dozwolone na tym kōmputrze"
 

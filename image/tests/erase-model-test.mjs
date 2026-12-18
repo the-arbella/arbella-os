@@ -46,7 +46,7 @@ test('only a clear yes from the agent allows the erase', () => {
 
 test('the erase has started only when the agent says ok', () => {
     assert.equal(eraseStarted({ok: true}), true);
-    for (const reply of [null, {ok: false, error: 'locked'}, {ok: false, error: 'failed'}, {}])
+    for (const reply of [null, {ok: false, error: 'failed'}, {}])
         assert.equal(eraseStarted(reply), false);
 });
 

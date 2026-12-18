@@ -80,9 +80,6 @@ msgstr "Pogreška pri dohvaćanju pristupnog tokena. Pokušajte ponovno."
 msgid "Invalid user name"
 msgstr "Neispravno korisničko ime"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Škola je zaključala ovo računalo; obratite se IT službi"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Prijava kao gost nije dopuštena na ovom računalu"
 

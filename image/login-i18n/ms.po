@@ -80,9 +80,6 @@ msgstr "Ralat semasa mendapatkan token akses. Sila cuba lagi."
 msgid "Invalid user name"
 msgstr "Nama pengguna tidak sah"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Komputer ini telah dikunci oleh sekolah; sila hubungi IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Log masuk tetamu tidak dibenarkan pada komputer ini"
 

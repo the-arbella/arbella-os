@@ -525,7 +525,6 @@ mod job {
     use crate::jobs::{CurrentGroup, Job, JobCtx};
     use crate::runner::{FakeRunner, Output};
     use crate::system::banner::{self, BANNER_FILE, GDM_DCONF_DIR};
-    use crate::system::login::{self, LoginPolicy};
     use crate::system::SysPaths;
 
     const NET: &str = "No network. Connect to Wi-Fi from the top-right menu.";
@@ -863,34 +862,6 @@ mod job {
         let s = read_status(&lab.paths).unwrap();
         assert_eq!(s.chrome, Browser::Failed);
         assert_eq!(s.chrome_detail.as_deref(), Some("download failed: 404"));
-    }
-
-    #[tokio::test]
-    async fn job_does_not_overwrite_lock_banner() {
-        let lab = Lab::new();
-        let msg = "Return this computer to the IT office";
-        let policy = LoginPolicy {
-            locked: true,
-            lock_message: Some(msg.into()),
-            from_bundle: true,
-            ..login::free_policy()
-        };
-        login::write_policy(&lab.paths, &policy).unwrap();
-        // What the lock step wrote (it runs its own batched `dconf update`).
-        assert!(banner::update(&lab.paths, banner::lock_text(&policy)).unwrap());
-        lab.offline();
-        lab.round().await;
-        assert_eq!(lab.banner().unwrap(), banner::render_gdm_banner(Some(msg)));
-        assert_eq!(
-            lab.dconf_updates(),
-            1,
-            "only the one compile at agent start"
-        );
-        lab.offline();
-        lab.round().await;
-        assert_eq!(lab.dconf_updates(), 1, "the banner did not change");
-        // The status itself is still written for the locked session's window.
-        assert_eq!(read_status(&lab.paths).unwrap().network, Net::Disconnected);
     }
 
     #[test]

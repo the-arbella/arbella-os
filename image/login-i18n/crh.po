@@ -80,9 +80,6 @@ msgstr "Kirüv token'ini alğanda hata çıqtı. Lütfen, yañıdan sınañız."
 msgid "Invalid user name"
 msgstr "Yañlış qullanıcı adı"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Bu kompyuter mektep tarafından qulüplengen; lütfen, IT ile bağlanıñız"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Bu kompyuterde misafir olaraq kirmege izin yoq"
 

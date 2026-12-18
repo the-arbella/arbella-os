@@ -80,9 +80,6 @@ msgstr "Chyba pri získavaní prístupového tokenu. Skúste to znova."
 msgid "Invalid user name"
 msgstr "Neplatné používateľské meno"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Tento počítač zamkla škola; obráťte sa na oddelenie IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Prihlásenie hosťa nie je na tomto počítači povolené"
 

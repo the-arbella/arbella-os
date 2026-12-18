@@ -99,7 +99,6 @@ impl Machine {
             os_release: p.root.join("os-release"),
             who: Box::new(Everyone),
             runner: Arc::new(FakeRunner::new()),
-            paths: p.clone(),
         }
     }
 

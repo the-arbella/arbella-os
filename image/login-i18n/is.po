@@ -80,9 +80,6 @@ msgstr "Villa við að sækja aðgangslykil. Reyndu aftur."
 msgid "Invalid user name"
 msgstr "Ógilt notandanafn"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Skólinn hefur læst þessari tölvu; hafðu samband við tæknideild"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gestainnskráning er ekki leyfð á þessari tölvu"
 

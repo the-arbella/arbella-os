@@ -131,34 +131,6 @@ pub fn is_dns_name(host: &str) -> bool {
         })
 }
 
-/// Chrome 暂停更新最多到发布日之后这么多天（含）。
-pub const MAX_CHROME_PAUSE_DAYS: i64 = 14;
-/// `YYYY-MM-DD`。
-pub fn chrome_date(s: &str) -> Result<chrono::NaiveDate, String> {
-    let ok = s.len() == 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-';
-    ok.then(|| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-        .flatten()
-        .ok_or_else(|| format!("Chrome pause date {s:?} must look like 2026-11-20"))
-}
-
-/// 暂停到 `date`（含）：距 `published_at` 不超过 [`MAX_CHROME_PAUSE_DAYS`] 天。已经过去的日期不算错（没有效果）。
-pub fn chrome_pause(date: &str, published_at: chrono::NaiveDate) -> Result<(), String> {
-    let d = chrome_date(date)?;
-    let days = (d - published_at).num_days();
-    if days > MAX_CHROME_PAUSE_DAYS {
-        return Err(format!(
-            "Chrome updates are paused until {date}, {days} days from today, but at most {MAX_CHROME_PAUSE_DAYS} days are allowed: pausing longer would miss security updates"
-        ));
-    }
-    Ok(())
-}
-
-/// 机器上再校一次暂停（应用设置时、`agent chrome` 每一轮）：按**本机**的日期算，留 1 天余量——lint 按 UTC 的发布日算，
-/// UTC 以西的时区里，发布当晚本机的日期还是前一天（复审 M3）。
-pub fn chrome_pause_on_machine(date: &str, local_today: chrono::NaiveDate) -> Result<(), String> {
-    chrome_pause(date, local_today.succ_opt().unwrap_or(local_today))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,23 +152,5 @@ mod tests {
         assert!(allowed_domain("School.ac.th").is_err());
         assert!(allowed_domain("@school.ac.th").is_err());
         assert!(allowed_domain("").is_err());
-    }
-
-    #[test]
-    fn pause_longer_than_14_days_is_error() {
-        let day = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
-        let published = day("2026-11-06");
-        assert!(chrome_pause("2026-11-20", published).is_ok(), "正好 14 天");
-        let e = chrome_pause("2026-11-21", published).unwrap_err();
-        assert!(e.contains("14"), "{e}");
-        assert!(
-            chrome_pause("2026-11-01", published).is_ok(),
-            "已经过去的日子不挡（没有效果）"
-        );
-        for bad in ["2026-11-31", "2026/11/20", "20261120", "2026-11-20 ", ""] {
-            assert!(chrome_pause(bad, published).is_err(), "{bad:?}");
-            assert!(chrome_date(bad).is_err(), "{bad:?}");
-        }
-        assert_eq!(chrome_date("2026-11-20").unwrap(), day("2026-11-20"));
     }
 }

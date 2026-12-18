@@ -25,14 +25,9 @@
 //! 只在合并的那几步（[`sysext::recover_leftover`]、[`sysext::swap_in`] 里面）才拿全局的合并锁 [`sysext::MERGE_LOCK`]，
 //! 从不反过来，所以与 .deb 应用的任务不会互相卡死。
 //!
-//! **The school controls when the version changes**: the computer's `chrome_pause_until` is written into `SysState` by the
-//! main agent (`chrome_pause_until`), and read here **before going online**: while today is not past the pause date the
-//! round fetches no index and changes no version, and reports `ok` with the current version. It only postpones, never
-//! downgrades; the two floors above stay. **A computer with no Chrome yet is not restricted**: a computer without a
-//! browser is worse than "updated in class". No `SysState` (a free computer) or an unintelligible one: no restriction. A
-//! timer round (`--scheduled`) stays offline and keeps the last round's result when the last successful check of the
-//! source is less than 6 hours old; the school running `agent chrome` by hand in a shell is not limited. A held round does
-//! not overwrite the last round's failure with a success.
+//! A timer round (`--scheduled`) stays offline and keeps the last round's result when the last successful check of the
+//! source is less than 6 hours old; running `agent chrome` by hand in a shell is not limited. A throttled round does not
+//! overwrite the last round's failure with a success.
 //!
 //! 解开的树只留允许清单里的路径（[`prune_tree`]）：sysext 把整个 `usr/` 盖在签名的只读系统上，deb 虽然有 Google 的签名，
 //! 也不让它带进 `usr/lib/systemd` 之类的东西。
@@ -55,7 +50,6 @@ use crate::jobs::{Job, JobCtx};
 use crate::runner::{last_lines, run_ok, Cmd, Output, Runner};
 use crate::safefs;
 use crate::sysext::{self, FetchOutcome};
-use crate::system::{SysPaths, SysState};
 
 pub const CHROME_REPO: &str = "https://dl.google.com/linux/chrome/deb";
 /// Google 的 apt 签名公钥（`gpg --dearmor` 过的 keyring），随镜像发布；来源与指纹见 `image/docs/keys.md`。
@@ -79,7 +73,7 @@ const FLOOR_FILE: &str = "release-date";
 /// 开始下载 .deb 时更新 mtime（NetworkManager 钩子的限流看它）。
 const DEB_STAMP: &str = "download-started";
 /// 上一次**成功**查过源的时刻（Unix 秒）：取到并核对了签名索引与 Packages，而且这一轮成功结束（已是最新也算）。
-/// 之后失败的（下载、解开、合并、拒绝降级）不写，下一轮定时器照常重试；被挡下或被限流跳过的轮次也不写（复审 N1、N3）。
+/// 之后失败的（下载、解开、合并、拒绝降级）不写，下一轮定时器照常重试；被限流跳过的轮次也不写（复审 N1、N3）。
 const CHECKED_FILE: &str = "checked-at";
 /// A timer round (`--scheduled`): when the source was checked less than this long ago it stays offline.
 pub const SCHEDULED_MIN_GAP: Duration = Duration::from_secs(6 * 3600);
@@ -359,6 +353,18 @@ pub fn prune_tree(root: &std::os::fd::OwnedFd) -> Result<Vec<String>> {
     Ok(removed)
 }
 
+/// The Chrome version installed under `root`, as the last round recorded it (`<ext>/.os-version`); `None` when Chrome is
+/// not installed or the record is not a version. Read-only and offline: the status report calls it.
+pub fn installed_version(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(
+        root.join(EXT_DIR.trim_start_matches('/'))
+            .join(VERSION_FILE),
+    )
+    .ok()?;
+    let v = text.trim();
+    valid_version(v).then(|| v.to_string())
+}
+
 /// Chrome sysext 的后台任务（回报项 `chrome`，`detail` 是版本号或失败原因）。
 pub struct ChromeJob {
     runner: Arc<dyn Runner>,
@@ -371,39 +377,14 @@ pub struct ChromeJob {
     retry: Vec<Duration>,
     /// 这次开机的 id（记进 result.json，[`ChromeStatus`] 据此判断结果是不是这次开机的）。
     boot_id: fn() -> Option<String>,
-    /// 主 agent 的状态（只读）：更新时段与暂停。
-    sys: SysPaths,
     /// 本机时区的现在。
     now: fn() -> chrono::DateTime<chrono::FixedOffset>,
     /// 由 os-chrome.timer 触发（`agent chrome --scheduled`）：limited by [`SCHEDULED_MIN_GAP`].
     scheduled: bool,
 }
 
-/// Why this round must not change the version: the school paused Chrome (`SysState::chrome_pause_until`) until a date,
-/// judged at `now` (local time zone). A value that is wrong (only a hand edit can make it so) does not pause (logged);
-/// the pause is checked against the local date for 14 days again here (the main agent may no longer apply, and this must
-/// not trust it for ever).
-pub fn hold_reason(sys: &SysState, now: chrono::DateTime<chrono::FixedOffset>) -> Option<String> {
-    use bundle::checks;
-    let local = now.naive_local();
-    let p = sys.chrome_pause_until.as_deref()?;
-    match checks::chrome_date(p)
-        .and_then(|d| checks::chrome_pause_on_machine(p, local.date()).map(|()| d))
-    {
-        Ok(d) if local.date() <= d => Some(format!("paused until {p} (inclusive)")),
-        Ok(_) => None,
-        Err(e) => {
-            log::warn!("chrome: {e}; not pausing");
-            None
-        }
-    }
-}
-
 /// What is decided before the round goes online.
 enum Gate {
-    /// The school's pause holds it: no network, report this detail (a failure of the last round is still reported as a
-    /// failure, see [`ChromeJob::update_once`]).
-    Held(String),
     /// A timer round and the source was checked successfully within 6 hours: no network, keep the last round's result
     /// (the argument is the installed version, used when there is no last round).
     Throttled(String),
@@ -414,7 +395,6 @@ enum Gate {
 /// 一轮的结果（失败是 `Err`）。
 enum RoundOut {
     Done(String),
-    Held(String),
     Throttled(String),
 }
 
@@ -450,7 +430,6 @@ impl ChromeJob {
             max_deb: MAX_DEB_BYTES,
             retry: vec![Duration::from_secs(5), Duration::from_secs(20)],
             boot_id: current_boot_id,
-            sys: SysPaths::default(),
             now: local_now,
             scheduled: false,
         }
@@ -462,37 +441,20 @@ impl ChromeJob {
         self
     }
 
-    /// 测试用：别处的 `SysState`。
-    pub fn with_settings(mut self, sys: SysPaths) -> Self {
-        self.sys = sys;
-        self
-    }
-
     /// 测试用：换掉「本机时区的现在」。
     pub fn with_now(mut self, f: fn() -> chrono::DateTime<chrono::FixedOffset>) -> Self {
         self.now = f;
         self
     }
 
-    /// With Chrome installed, the decision before this round goes online: the school's pause, and the 6 hour throttle of a
-    /// timer round. Unreadable or unintelligible settings do not restrict (logged).
+    /// With Chrome installed, the decision before this round goes online: the 6 hour throttle of a timer round.
     fn gate(&self, work: &std::os::fd::OwnedFd, installed: &str) -> Result<Gate> {
-        let sys = match SysState::peek(&self.sys) {
-            Ok(s) => s.unwrap_or_default(),
-            Err(e) => {
-                log::warn!("chrome: cannot read the pause setting; not restricting: {e:#}");
-                SysState::default()
-            }
-        };
         let now = (self.now)();
         let t = now.timestamp();
         // A record more than a day in the future (the clock was set back) counts as none.
         let sane = |v: Option<i64>| v.filter(|x| *x <= t + 86_400);
         let since_checked = sane(read_secs(work, CHECKED_FILE)?)
             .map(|c| Duration::from_secs((t - c).max(0) as u64));
-        if let Some(why) = hold_reason(&sys, now) {
-            return Ok(Gate::Held(format!("{why}; installed {installed}")));
-        }
         if self.scheduled && since_checked.is_some_and(|a| a < SCHEDULED_MIN_GAP) {
             log::info!(
                 "chrome: the source was checked within {} hours; this (timer) round stays offline and keeps the previous result; to check now, run /usr/lib/arbella-os/agent chrome in a shell",
@@ -658,13 +620,9 @@ impl ChromeJob {
             ),
             None => None,
         };
-        // 0. The school's pause and the timer's throttle, decided before going online; a first install goes ahead.
+        // 0. The timer's throttle, decided before going online; a first install goes ahead.
         if let Some(old) = installed.as_deref() {
             match self.gate(&work, old)? {
-                Gate::Held(detail) => {
-                    log::info!("chrome: {detail}; not changing the version this round");
-                    return Ok(RoundOut::Held(detail));
-                }
                 Gate::Throttled(v) => return Ok(RoundOut::Throttled(v)),
                 Gate::Go => {}
             }
@@ -911,7 +869,7 @@ impl ChromeJob {
             Ok(w) => w,
             Err(e) => return fail(e),
         };
-        // 上一轮的结果：被挡下或被限流跳过的轮次不能把一次失败盖成成功（复审 N1）
+        // 上一轮的结果：被限流跳过的轮次不能把一次失败盖成成功（复审 N1）
         let prev = safefs::read_at(&work, RESULT_FILE)
             .ok()
             .flatten()
@@ -924,22 +882,6 @@ impl ChromeJob {
         };
         let r = match self.round().await {
             Ok(RoundOut::Done(version)) => okr(version),
-            Ok(RoundOut::Held(why)) => match prev {
-                Some(p) if !p.ok => ItemResult {
-                    detail: Some(format!(
-                        "{}; this round: {why}",
-                        // 连着几轮被挡下时不越接越长
-                        p.detail
-                            .as_deref()
-                            .unwrap_or("failed")
-                            .split("; this round: ")
-                            .next()
-                            .unwrap_or_default()
-                    )),
-                    ..p
-                },
-                _ => okr(why),
-            },
             // 照样重写（ChromeStatus 按写下的时刻判断定时器在不在跑），内容是上一轮的
             Ok(RoundOut::Throttled(installed)) => prev.unwrap_or_else(|| okr(installed)),
             Err(e) => fail(e),

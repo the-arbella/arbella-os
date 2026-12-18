@@ -80,9 +80,6 @@ msgstr "Fehler bi’t Afropen vun den Togriffs-Token. Versöök dat bitte nochma
 msgid "Invalid user name"
 msgstr "Brukernaam is nich gellig"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Disse Reekner is vun de School sperrt wurrn; snack bitte mit IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Anmellen as Gast is op dissen Reekner nich verlöövt"
 

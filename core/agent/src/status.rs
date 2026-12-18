@@ -513,7 +513,7 @@ fn decode_ssid(v: &str) -> String {
 }
 
 /// One status round (blocking: `nmcli`, `dconf update`): classify the network (through `grace`, see [`NetGrace`]),
-/// write `status.json` with it and `chrome`, then refresh the banner with the lock text from the login policy on disk.
+/// write `status.json` with it and `chrome`, then refresh the banner.
 /// `dconf_pending` carries a failed `dconf update` to the next round (the banner file is already written then, so the
 /// next round sees no change); the resident job starts with it set, so its first round compiles once even when the banner on disk is unchanged (repairs a failed `apply-local` compile).
 fn round(
@@ -539,7 +539,7 @@ fn round(
     );
     status.diag_collecting_until = collecting_until(paths);
     write_status(paths, &status).context("writing status.json")?;
-    match banner::refresh_from_policy(paths, runner) {
+    match banner::refresh(paths, runner) {
         Ok(true) => dconf_pending.store(false, Ordering::SeqCst),
         Ok(false) if dconf_pending.load(Ordering::SeqCst) => {
             banner::dconf_update(runner)?;

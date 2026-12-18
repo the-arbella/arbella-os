@@ -80,9 +80,6 @@ msgstr "Erôr tal otignî il token di acès. Torne prove."
 msgid "Invalid user name"
 msgstr "Non utent no valit"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Chest computer al è stât blocât de scuele; contate il IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Su chest computer no si pues jentrâ come ospit"
 

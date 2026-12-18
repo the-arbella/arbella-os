@@ -80,9 +80,6 @@ msgstr "获取访问令牌时出错。请重试。"
 msgid "Invalid user name"
 msgstr "用户名无效"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "这台电脑已被学校锁定，请联系 IT 人员"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "这台电脑不允许访客登录"
 

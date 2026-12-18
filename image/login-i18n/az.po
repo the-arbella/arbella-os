@@ -80,9 +80,6 @@ msgstr "Giriş tokenini əldə edərkən xəta baş verdi. Lütfən, yenidən c�
 msgid "Invalid user name"
 msgstr "Yanlış istifadəçi adı"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Bu kompüter məktəb tərəfindən kilidlənib; lütfən, İT ilə əlaqə saxlayın"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Bu kompüterdə qonaq kimi daxil olmağa icazə verilmir"
 

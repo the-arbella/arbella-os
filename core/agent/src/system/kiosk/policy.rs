@@ -142,8 +142,8 @@ pub fn url_origin(u: &str) -> Result<String, String> {
 
 /// The `DATA` of the platform extension's `managed.js`: `None` when the app writes none of `platform`,
 /// `device_attributes` and `managed_config`. Otherwise `{"v":1,"origin":…,"device_methods":…}` (`origin`:
-/// [`url_origin`], the only origin `managed.js` acts on), with `"device"` (all five values, `null` where there is none)
-/// when `device_attributes = true`, and `"managed"` (`managed`, the checked `managed_config` file) when there is one.
+/// [`url_origin`], the only origin `managed.js` acts on), with `"device"` (the device id, hostname and serial number, `null`
+/// where there is none) when `device_attributes = true`, and `"managed"` (`managed`, the checked `managed_config` file) when there is one.
 pub fn managed_values(
     app: &KioskApp,
     device: &DeviceValues,
@@ -164,8 +164,6 @@ pub fn managed_values(
         data.insert(
             "device".into(),
             json!({
-                "asset_id": device.asset_id,
-                "location": device.location,
                 "directory_id": device.directory_id,
                 "hostname": device.hostname,
                 "serial": device.serial,
@@ -533,10 +531,22 @@ mod tests {
     }
 
     #[test]
+    fn device_attributes_carry_no_asset_id_or_location() {
+        let values = DeviceValues {
+            directory_id: Some("dev-1".into()),
+            hostname: Some("lab-07".into()),
+            serial: Some("SN1".into()),
+        };
+        let data = managed_values(&web("device_attributes = true"), &values, None)
+            .unwrap()
+            .unwrap();
+        let keys: Vec<&String> = data["device"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["directory_id", "hostname", "serial"]);
+    }
+
+    #[test]
     fn managed_values_only_for_the_three_keys() {
         let values = DeviceValues {
-            asset_id: Some("A-1".into()),
-            location: None,
             directory_id: Some("dev-1".into()),
             hostname: Some("lab-07".into()),
             serial: None,
@@ -557,7 +567,7 @@ mod tests {
                 .unwrap()
                 .unwrap(),
             json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": true,
-                "device": {"asset_id": "A-1", "location": null, "directory_id": "dev-1",
+                "device": {"directory_id": "dev-1",
                     "hostname": "lab-07", "serial": null}})
         );
         let mut m = Map::new();

@@ -86,14 +86,14 @@ pub fn load_descriptor(root: &Path) -> Result<Descriptor> {
 /// For tests: records the calls of each kind.
 #[derive(Default)]
 pub struct RecordingApplier {
-    /// Per `apply`: the device group's id and whether the computer is locked.
-    pub calls: Mutex<Vec<(Option<String>, bool)>>,
+    /// Per `apply`: the device group's id.
+    pub calls: Mutex<Vec<Option<String>>>,
     pub phases: Mutex<Vec<Phase>>,
     pub free: Mutex<Vec<Phase>>,
 }
 
 impl RecordingApplier {
-    pub fn calls(&self) -> Vec<(Option<String>, bool)> {
+    pub fn calls(&self) -> Vec<Option<String>> {
         self.calls.lock().expect("lock is not poisoned").clone()
     }
 
@@ -113,7 +113,7 @@ impl Applier for RecordingApplier {
         self.calls
             .lock()
             .expect("lock is not poisoned")
-            .push((ctx.device.group.clone(), ctx.device.locked.is_some()));
+            .push(ctx.device.group.clone());
         self.phases
             .lock()
             .expect("lock is not poisoned")

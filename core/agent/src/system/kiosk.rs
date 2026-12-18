@@ -361,7 +361,6 @@ fn plan(
                     id,
                     app,
                     &ext.id,
-                    ctx.device,
                     ctx.ident,
                 )
                 .map_err(|e| format!("{e:#}"))?;

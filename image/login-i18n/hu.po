@@ -80,9 +80,6 @@ msgstr "Hiba a hozzáférési token lekérésekor. Próbáld újra."
 msgid "Invalid user name"
 msgstr "Érvénytelen felhasználónév"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Az iskola zárolta ezt a számítógépet; fordulj az informatikushoz"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Vendégként nem lehet bejelentkezni ezen a számítógépen"
 

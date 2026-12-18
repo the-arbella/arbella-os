@@ -80,9 +80,6 @@ msgstr "خطا در دریافت توکن دسترسی. لطفاً دوباره 
 msgid "Invalid user name"
 msgstr "نام کاربری نامعتبر است"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "این رایانه توسط مدرسه قفل شده است؛ لطفاً با بخش فناوری اطلاعات تماس بگیرید"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "ورود مهمان در این رایانه مجاز نیست"
 

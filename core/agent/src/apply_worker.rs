@@ -435,7 +435,7 @@ fn failed(item: &str, detail: String) -> ItemResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runner::{Cmd, FakeRunner, Output};
+    use crate::runner::{Cmd, FakeRunner};
     use crate::system::{Env, Step, SysPaths, SystemApplier};
     use bundle::Contents;
     use tokio::time::{timeout, Instant};
@@ -680,20 +680,10 @@ mod tests {
             assert!(t0.elapsed() < Duration::from_secs(10), "没开始装");
             std::thread::sleep(Duration::from_millis(5));
         }
-        let (mut h, r, d2) = worker(vec![crate::system::lock::step()]);
-        // 真正的步骤要往系统根（横幅）与 var_dir（策略）里写
-        std::fs::create_dir_all(d2.path().join("root")).unwrap();
-        r.respond(
-            "loginctl list-users --no-legend --json=short",
-            Output::ok(
-                r#"[{"uid":10001,"user":"student@school.ac.th","linger":false,"state":"active"}]"#,
-            ),
-        );
+        let (mut h, r, _d2) = worker(vec![step("second", second)]);
         let t1 = std::time::Instant::now();
         h.request(ApplyRequest {
-            bundle: Some(bundle_with(
-                "[[device]]\ndevice_id = \"dev\"\nlocked = { message = \"lost\" }\n",
-            )),
+            bundle: Some(bundle_with("[[device]]\ndevice_id = \"dev\"\n")),
             ..req()
         });
         let o = timeout(Duration::from_secs(5), h.next_outcome())
@@ -707,22 +697,7 @@ mod tests {
             t0.elapsed()
         );
         assert!(!o.had_failures, "{:?}", o.results);
-        assert!(
-            o.results.contains(&crate::system::ok("lock")),
-            "{:?}",
-            o.results
-        );
-        assert!(
-            r.calls()
-                .contains(&"loginctl terminate-user 10001".to_string()),
-            "{:?}",
-            r.calls()
-        );
-        let pol: crate::system::login::LoginPolicy = serde_json::from_slice(
-            &std::fs::read(d2.path().join("var/login/policy.json")).unwrap(),
-        )
-        .unwrap();
-        assert!(pol.locked);
+        assert!(r.calls().contains(&"second".to_string()), "{:?}", r.calls());
         shutdown.cancel();
         for h in jobs.handles {
             h.await.unwrap();

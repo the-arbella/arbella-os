@@ -80,9 +80,6 @@ msgstr "Помилка отримання маркера доступу. Пов�
 msgid "Invalid user name"
 msgstr "Недійсне ім’я користувача"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Цей комп’ютер заблоковано школою; зверніться до ІТ-відділу"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Гостьовий вхід на цьому комп’ютері заборонено"
 

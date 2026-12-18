@@ -80,9 +80,6 @@ msgstr "S'ha produït un error en obtenir el testimoni d'accés. Torneu-ho a pro
 msgid "Invalid user name"
 msgstr "Nom d'usuari no vàlid"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "L'escola ha bloquejat aquest ordinador; contacteu amb TI"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "En aquest ordinador no es permet iniciar la sessió com a convidat"
 

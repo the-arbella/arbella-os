@@ -80,9 +80,6 @@ msgstr "ဝင်ရောက်ခွင့်တိုကင်ကို ရ�
 msgid "Invalid user name"
 msgstr "အသုံးပြုသူအမည် မမှန်ကန်ပါ"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ဤကွန်ပျူတာကို ကျောင်းက သော့ခတ်ထားသည်၊ IT ကို ဆက်သွယ်ပါ"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "ဤကွန်ပျူတာတွင် ဧည့်သည်အဖြစ် လော့ဂ်အင်ဝင်ခွင့် မရှိပါ"
 

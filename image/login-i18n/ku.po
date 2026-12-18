@@ -80,9 +80,6 @@ msgstr "Di wergirtina nîşana gihîştinê de xeletî çêbû. Ji kerema xwe d�
 msgid "Invalid user name"
 msgstr "Navê bikarhêner nederbasdar e"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Dibistanê ev komputer qefilandiye; ji kerema xwe bi IT re têkilî deyne"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Li ser vî komputerî têketina wekî mêvan nayê destûrdan"
 

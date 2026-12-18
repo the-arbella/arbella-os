@@ -365,8 +365,7 @@ if ! grep -qxF 'OnSuccess=os-guest-cleanup.service' "$gd" 2>/dev/null ||
 	bad 12 "$gd 应在访客的 user manager 停下时（OnSuccess= 与 OnFailure=）拉起 os-guest-cleanup.service"
 	r=1
 fi
-# 更新记录（4b Task 12 复审 F3）：/etc/.updated 要在 sysext 合并之前记，否则更新上来的机器不再跑 sysusers（os-localadmin
-# 组）与 hwdb；上游的 systemd-update-done 停掉；旧镜像留下的假记录在 sysusers 之前删掉
+# 更新记录（4b Task 12 复审 F3）：/etc/.updated 要在 sysext 合并之前记，否则更新上来的机器不再跑 sysusers 与 hwdb；上游的 systemd-update-done 停掉；旧镜像留下的假记录在 sysusers 之前删掉
 ud=$sysd/os-update-done.service
 us=$sysd/os-update-stamp.service
 udd=$sysd/systemd-update-done.service.d/50-arbella-os.conf
@@ -375,9 +374,8 @@ if ! grep -qE '^Before=.*systemd-sysext\.service' "$ud" 2>/dev/null || grep -qE 
 	! grep -qE '^Before=.*systemd-sysusers\.service' "$us" 2>/dev/null ||
 	! grep -qxF 'ConditionNeedsUpdate=' "$udd" 2>/dev/null || ! grep -qE '^ConditionPathExists=/usr/lib/arbella-os/' "$udd" ||
 	[ -e "$rel/mkosi.extra/usr/lib/arbella-os/run-upstream-update-done" ] ||
-	[ ! -L "$sysd/sysinit.target.wants/os-update-done.service" ] || [ ! -L "$sysd/sysinit.target.wants/os-update-stamp.service" ] ||
-	! grep -qxF 'echo "g os-localadmin -"' <(sed 's/^[[:space:]]*//' "$rel/mkosi.finalize"); then
-	bad 12 "os-update-done 应在 sysusers、hwdb 之后、systemd-sysext 之前无条件地跑（不用 ConditionNeedsUpdate=，/usr 是 overlay 时不记）systemd-update-done；os-update-stamp 在 sysusers 之前删掉比 /usr 新的 /etc/.updated；上游 systemd-update-done 由 drop-in 停掉；两者由 sysinit.target.wants 启用；finalize 写 g os-localadmin -"
+	[ ! -L "$sysd/sysinit.target.wants/os-update-done.service" ] || [ ! -L "$sysd/sysinit.target.wants/os-update-stamp.service" ]; then
+	bad 12 "os-update-done 应在 sysusers、hwdb 之后、systemd-sysext 之前无条件地跑（不用 ConditionNeedsUpdate=，/usr 是 overlay 时不记）systemd-update-done；os-update-stamp 在 sysusers 之前删掉比 /usr 新的 /etc/.updated；上游 systemd-update-done 由 drop-in 停掉；两者由 sysinit.target.wants 启用"
 	r=1
 fi
 # 复审 N1、N2：判断在 /usr/lib/arbella-os/update-done（tests/update-done-test.sh 测），/usr 顶层的类型用 stat -f（findmnt <路径>
@@ -396,11 +394,11 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/update-done record' "$ud" 2>/dev/n
 	bad 12 "update-done：单元调 /usr/lib/arbella-os/update-done record|drop-stale；脚本用 stat -f 看 /usr 顶层是不是 overlayfs、不用 findmnt；两个单元不排在 sysext 合并之后的单元后面；os-update-stamp 在 hwdb-update 与 os-update-done 之前；mkosi 不固定 SourceDateEpoch；finalize 对 ConditionNeedsUpdate 单元把关"
 	r=1
 fi
-# 管理员组的成员由 agent 管（复审 F6）：sysusers 的 m 行会在它跑的时候把人加回 sudo/admin/os-localadmin。finalize 拒绝构建
-# 出这样的镜像；仓库里的 sysusers.d 也不许有
-if ! grep -qF 'sysusers 的 m 行把人加进管理员组' "$rel/mkosi.finalize" ||
-	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|os-localadmin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
-	bad 12 "mkosi.finalize 应拒绝把成员加进 sudo/admin/os-localadmin 的 sysusers m 行，仓库里也不许有这样的行"
+# Nobody administers a computer: finalize refuses an image whose sysusers `m` lines add someone to sudo or admin, and
+# the repository's own sysusers.d has no such line
+if ! grep -qF 'a sysusers m line adds someone to the sudo or admin group' "$rel/mkosi.finalize" ||
+	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
+	bad 12 "mkosi.finalize should refuse sysusers m lines that add members to sudo or admin, and the repository should have none"
 	r=1
 fi
 gl=$rel/mkosi.extra/usr/lib/systemd/logind.conf.d/50-os-guest.conf

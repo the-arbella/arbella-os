@@ -80,9 +80,6 @@ msgstr "Eroare la obținerea jetonului de acces. Încearcă din nou."
 msgid "Invalid user name"
 msgstr "Nume de utilizator nevalid"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Acest computer a fost blocat de școală; contactează departamentul IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Autentificarea ca invitat nu este permisă pe acest computer"
 

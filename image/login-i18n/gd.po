@@ -80,9 +80,6 @@ msgstr "Mearachd le faighinn an tòcain inntrigidh. Feuch a-rithist."
 msgid "Invalid user name"
 msgstr "Ainm-cleachdaiche mì-dhligheach"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Chaidh a’ choimpiutair seo a ghlasadh leis an sgoil; cuir fios gu IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Chan eil inntrigeadh mar aoigh ceadaichte air a’ choimpiutair seo"
 

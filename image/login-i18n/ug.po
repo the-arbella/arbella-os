@@ -80,9 +80,6 @@ msgstr "زىيارەت بەلگىسىنى ئېلىشتا خاتالىق كۆرۈ
 msgid "Invalid user name"
 msgstr "ئىشلەتكۈچى ئىسمى ئىناۋەتسىز"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "بۇ كومپيۇتېر مەكتەپ تەرىپىدىن قۇلۇپلانغان؛ IT بىلەن ئالاقىلىشىڭ"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "بۇ كومپيۇتېردا مېھمان سۈپىتىدە كىرىشكە بولمايدۇ"
 

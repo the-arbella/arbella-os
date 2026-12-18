@@ -80,9 +80,6 @@ msgstr "액세스 토큰을 가져오는 중 오류가 발생했습니다. 다�
 msgid "Invalid user name"
 msgstr "사용자 이름이 올바르지 않습니다"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "이 컴퓨터는 학교에서 잠갔습니다. IT 담당자에게 문의하세요"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "이 컴퓨터에서는 게스트 로그인을 할 수 없습니다"
 

@@ -389,8 +389,8 @@ Order, per message (`core/agent/src/inbox.rs`, `reset.rs`):
 ### Local (sign-in screen)
 
 The only local reset is the shortcut Ctrl+Alt+Shift+R on the sign-in screen (settings design 6.6). The sign-in extension asks the agent
-(`erase_allowed` on the support socket, the same channel as Get help; only the login screen may ask); on a computer the school's settings
-lock (`[[device]] locked`) the shortcut does nothing. Otherwise a dialog asks to type `ERASE` (case-sensitive) before its Erase button works,
+(`erase_allowed` on the support socket, the same channel as Get help; only the login screen may ask); every computer may be
+erased, there is no lock. A dialog asks to type `ERASE` (case-sensitive) before its Erase button works,
 then `erase` makes `agent support host` start `os-erase.service`, which runs `agent erase`: the TPM check, `systemd-factory-reset request`
 and `systemctl reboot`, the same steps as the remote reset (`core/agent/src/erase.rs`, `reset.rs`). The initrd asks nothing: the EFI variable is a
 deliberate request from user space. The encrypted root is rebuilt and the computer is free.

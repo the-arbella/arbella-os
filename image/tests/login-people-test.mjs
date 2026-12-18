@@ -100,7 +100,7 @@ test('refusals for who the person is, in the words the broker and the agent use'
 
 test('other messages are no refusal of the person', () => {
     for (const m of ['Error retrieving access token. Please try again.', 'Error connecting to provider', '', null, undefined,
-        agentRefusal('DENY_LOCKED'), agentRefusal('DENY_LOCAL')])
+        agentRefusal('DENY_LOCAL')])
         assert.equal(refusalKind(m), null, String(m));
 });
 

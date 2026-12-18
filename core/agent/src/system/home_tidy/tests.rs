@@ -746,9 +746,9 @@ mod prepare {
         assert!(r.calls().is_empty());
     }
 
-    /// Under the user layer administrators get no linger either (design §4.5).
+    /// Under the user layer nobody gets linger (design §4.5).
     #[test]
-    fn linger_off_for_everyone_includes_admins() {
+    fn linger_off_for_every_person() {
         let json = r#"[
             {"uid":10001,"user":"student@school.ac.th","linger":true,"state":"lingering"},
             {"uid":10002,"user":"Boss@school.ac.th","linger":true,"state":"lingering"},

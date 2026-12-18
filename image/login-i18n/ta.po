@@ -80,9 +80,6 @@ msgstr "அணுகல் டோக்கனைப் பெறுவதில�
 msgid "Invalid user name"
 msgstr "தவறான பயனர்பெயர்"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "இந்தக் கணினியைப் பள்ளி பூட்டியுள்ளது; IT பிரிவைத் தொடர்புகொள்ளவும்"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "இந்தக் கணினியில் விருந்தினர் உள்நுழைவு அனுமதிக்கப்படவில்லை"
 

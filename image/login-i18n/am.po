@@ -80,9 +80,6 @@ msgstr "የመዳረሻ ማስመሰያ በማምጣት ላይ ስህተት ተ�
 msgid "Invalid user name"
 msgstr "ልክ ያልሆነ የተጠቃሚ ስም"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ይህ ኮምፒውተር በትምህርት ቤቱ ተቆልፏል፤ እባክዎ አይቲን ያነጋግሩ"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "በዚህ ኮምፒውተር ላይ እንደ እንግዳ መግባት አይፈቀድም"
 
