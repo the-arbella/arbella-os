@@ -497,6 +497,11 @@ pub struct LuksState {
     /// 恢复密钥已托管成功的分区（LUKS UUID）。恢复出厂换了分区就对不上，从登记重来。
     #[serde(default)]
     pub escrowed_luks_uuid: Option<String>,
+    /// A start used the recovery key (design §6.5; inferred from the pcrlock policy service having failed): the key
+    /// was shown to a person, so a new one is enrolled and escrowed, and only then is the old one wiped
+    /// ([`Need::Rotate`]). Cleared by the escrow of the key that replaces it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recovery_used: bool,
 }
 
 /// 下一步做什么（纯函数；规则按序，Ruling 7：恢复密钥 → 托管确认 → pcrlock）：
@@ -705,11 +710,12 @@ impl<'a> Round<'a> {
             // 两个状态文件读不出（不是「不存在」）就整轮不动分区：把读错当成「没托管过」会重新登记，
             // 而重新登记会动已托管的恢复槽。
             // HeldKey 也一样：读不出就整轮不动（之后换槽、去临时钥匙槽都靠它解锁）。
-            let (pending, escrowed, done) = match load_pending(&self.cx.paths)
+            let (pending, (escrowed, recovery_used), done) = match load_pending(&self.cx.paths)
                 .and_then(|p| {
+                    let st = load_luks_state(&self.cx.paths)?;
                     Ok((
                         p,
-                        load_luks_state(&self.cx.paths)?.escrowed_luks_uuid,
+                        (st.escrowed_luks_uuid, st.recovery_used),
                         load_done(&self.cx.paths)?,
                     ))
                 })
@@ -730,12 +736,13 @@ impl<'a> Round<'a> {
                     break;
                 }
             };
-            let need = next_step(
-                &cur,
-                pending.as_ref(),
-                escrowed.as_deref(),
-                redo(done.as_ref(), &self.mode, &cur.uuid),
-            );
+            let again = match redo(done.as_ref(), &self.mode, &cur.uuid) {
+                Redo::None if recovery_used && !matches!(self.mode, EscrowMode::Wait(_)) => {
+                    Redo::Rotate
+                }
+                r => r,
+            };
+            let need = next_step(&cur, pending.as_ref(), escrowed.as_deref(), again);
             if matches!(need, Need::EnrollRecovery | Need::Escrow | Need::Rotate) {
                 // A free computer or an image without a descriptor: nothing is enrolled or sent.
                 if let EscrowMode::Wait(why) = &self.mode {
@@ -755,7 +762,7 @@ impl<'a> Round<'a> {
                 Need::EnrollRecovery => self.enroll_recovery(&cur, pending.as_ref()).await,
                 Need::Rotate => {
                     log::info!(
-                        "escrow recipients changed: rotating the recovery key of {}",
+                        "escrow recipients changed or a start used the recovery key: rotating the recovery key of {}",
                         cur.uuid
                     );
                     self.enroll_recovery(&cur, pending.as_ref()).await
@@ -1056,10 +1063,14 @@ impl<'a> Round<'a> {
             let msg = format!("{e:#}").replace(&p.recovery_key, "<redacted>");
             return Err(escrow_err(msg));
         }
+        // The key that replaces the one a start used is now escrowed (its old slot goes below).
+        let recovery_used = p.replaces_slots.is_empty()
+            && load_luks_state(&self.cx.paths).is_ok_and(|s| s.recovery_used);
         save_luks_state(
             &self.cx.paths,
             &LuksState {
                 escrowed_luks_uuid: Some(info.uuid.clone()),
+                recovery_used,
             },
         )
         .map_err(|e| {
@@ -1299,6 +1310,12 @@ impl<'a> Round<'a> {
             .map_err(|e| step_err(item, e))?;
         if out.stdout.trim() != "failed" {
             return Ok(None);
+        }
+        // This start most likely used the recovery key: replace it (recorded before the failure is reset).
+        let mut st = load_luks_state(&self.cx.paths).map_err(|e| step_err(item, e))?;
+        if !st.recovery_used {
+            st.recovery_used = true;
+            save_luks_state(&self.cx.paths, &st).map_err(|e| step_err(item, e))?;
         }
         let pin = read_pin(&self.cx.paths)
             .map_err(|e| step_err(item, e))?

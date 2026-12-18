@@ -519,6 +519,7 @@ impl Lab {
             &self.paths,
             &LuksState {
                 escrowed_luks_uuid: Some(UUID.into()),
+                recovery_used: false,
             },
         )
         .unwrap();
@@ -1122,6 +1123,7 @@ async fn new_luks_after_reset_reenrolls_with_bootstrap() {
         &l.paths,
         &LuksState {
             escrowed_luks_uuid: Some(OLD_UUID.into()),
+            recovery_used: false,
         },
     )
     .unwrap();
@@ -2014,6 +2016,42 @@ async fn recipient_change_rotates_luks_recovery_key() {
     assert_eq!(done.recipients_fp, bundle::recipients_fp(&new));
     assert!(!l.pending_path().exists());
     // Next round: nothing more to do.
+    l.dumps(UUID, &[SEALED]);
+    l.round().await;
+    assert_eq!(l.calls_with("--recovery-key").len(), 1);
+}
+
+/// Design §6.5, Join.tla RecoveryKeyReplaced: after a start that used the recovery key (the pcrlock policy service
+/// failed; inferred), the next round enrols a new key, escrows it, and only then wipes the old one.
+#[tokio::test]
+async fn a_start_that_used_the_recovery_key_replaces_it() {
+    let l = lab().await;
+    l.held();
+    l.policy_exists();
+    write_pin(&l.paths, &"ab".repeat(32)).unwrap();
+    l.escrow_status(204).expect(1).mount(&l.srv).await;
+    l.dumps(UUID, &[SEALED]);
+    l.fake.respond(
+        "systemctl is-failed systemd-pcrlock-make-policy",
+        Output::ok("failed\n"),
+    );
+    l.round().await;
+    assert!(load_luks_state(&l.paths).unwrap().recovery_used);
+    assert!(l.calls_with("--recovery-key").is_empty());
+    let two = sealed_two_recovery();
+    l.dumps(UUID, &[SEALED, &two, &two]);
+    l.fake.respond(ENROLL, Output::ok(&format!("{NEW_KEY}\n")));
+    let r = l.round().await;
+    assert!(item(&r, "luks:escrow").ok, "{r:?}");
+    let wipe = format!(
+        "systemd-cryptenroll --unlock-key-file=/dev/stdin --wipe-slot={OLD_RECOVERY_SLOT} {DEV}"
+    );
+    assert_eq!(l.fake.stdin_of(&wipe).as_deref(), Some(NEW_KEY.as_bytes()));
+    let calls = l.fake.calls();
+    let i_enroll = calls.iter().position(|c| c == ENROLL).unwrap();
+    let i_wipe = calls.iter().position(|c| *c == wipe).unwrap();
+    assert!(i_enroll < i_wipe);
+    assert!(!load_luks_state(&l.paths).unwrap().recovery_used);
     l.dumps(UUID, &[SEALED]);
     l.round().await;
     assert_eq!(l.calls_with("--recovery-key").len(), 1);
