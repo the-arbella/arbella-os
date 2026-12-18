@@ -156,14 +156,17 @@ pub fn short_detail(s: &str) -> String {
     }
 }
 
+/// `joined`: the computer belongs to a school. A free computer has no settings to wait for (the sign-in screen
+/// already says it has not joined), so it is `Ok`.
 pub fn settings_status(
+    joined: bool,
     has_bundle: bool,
     last_fetch_error: Option<&str>,
 ) -> (Settings, Option<String>) {
-    match (has_bundle, last_fetch_error) {
-        (true, _) => (Settings::Ok, None),
-        (false, None) => (Settings::Waiting, None),
-        (false, Some(e)) => (Settings::Unreachable, Some(short_detail(e))),
+    match (joined, has_bundle, last_fetch_error) {
+        (false, _, _) | (_, true, _) => (Settings::Ok, None),
+        (true, false, None) => (Settings::Waiting, None),
+        (true, false, Some(e)) => (Settings::Unreachable, Some(short_detail(e))),
     }
 }
 
@@ -519,6 +522,7 @@ fn decode_ssid(v: &str) -> String {
 fn round(
     paths: &SysPaths,
     runner: &dyn Runner,
+    joined: bool,
     has_bundle: bool,
     fetch_error: Option<&str>,
     chrome: (Browser, Option<String>),
@@ -527,7 +531,7 @@ fn round(
 ) -> Result<()> {
     let (network, network_detail) = classify_network(runner, &known_ssids(&paths.root));
     let (network, network_detail) = grace(network, network_detail);
-    let (settings, settings_detail) = settings_status(has_bundle, fetch_error);
+    let (settings, settings_detail) = settings_status(joined, has_bundle, fetch_error);
     let (chrome, chrome_detail) = chrome;
     let mut status = Status::new(
         network,
@@ -559,16 +563,18 @@ fn round(
 pub fn refresh_once(
     paths: &SysPaths,
     runner: &dyn Runner,
+    joined: bool,
     has_bundle: bool,
     fetch_error: Option<&str>,
 ) {
-    refresh_once_at(paths, runner, has_bundle, fetch_error, boot_uptime());
+    refresh_once_at(paths, runner, joined, has_bundle, fetch_error, boot_uptime());
 }
 
 /// [`refresh_once`] with the time since boot passed in.
 pub fn refresh_once_at(
     paths: &SysPaths,
     runner: &dyn Runner,
+    joined: bool,
     has_bundle: bool,
     fetch_error: Option<&str>,
     uptime: Option<Duration>,
@@ -579,6 +585,7 @@ pub fn refresh_once_at(
     if let Err(e) = round(
         paths,
         runner,
+        joined,
         has_bundle,
         fetch_error,
         chrome_status(bin.exists(), chrome.last_result().as_ref()),
@@ -670,6 +677,7 @@ impl Job for StatusJob {
         cx: &'a JobCtx,
     ) -> Pin<Box<dyn Future<Output = Vec<ItemResult>> + Send + 'a>> {
         Box::pin(async move {
+            let joined = !cx.clients.borrow().is_empty();
             let has_bundle = cx.current.borrow().is_some();
             let fetch_error = cx.fetch_error.borrow().clone();
             let chrome_last = self.chrome.last_result();
@@ -685,6 +693,7 @@ impl Job for StatusJob {
                 round(
                     &paths,
                     runner.as_ref(),
+                    joined,
                     has_bundle,
                     fetch_error.as_deref(),
                     chrome_status(bin.exists(), chrome_last.as_ref()),

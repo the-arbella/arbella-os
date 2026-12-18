@@ -24,7 +24,7 @@ import {CheckBox} from 'resource:///org/gnome/shell/ui/checkBox.js';
 
 import {
     COPY, MAX_SCREENSHOT_BYTES, MAX_TEXT, POLL_MS,
-    afterStatus, afterSubmit, buildSubmit, canSend, counterText, encode, message, parseReply, statusRequest, validReplyEmail,
+    afterStatus, afterSubmit, buildSubmit, canSend, counterText, encode, fabPosition, message, parseReply, statusRequest, validReplyEmail,
 } from './feedback-model.js';
 
 export const SOCKET = '/run/os-support/support.sock';
@@ -341,15 +341,14 @@ class FeedbackDialog extends ModalDialog.ModalDialog {
     }
 });
 
-const FAB_MARGIN = 24;
-
 // The one way in to the dialog (design 2026-12-18 §6.11): a small round button that is always on screen at the bottom right
-// of the primary monitor (bottom left in a right-to-left language, where the shelf is on the right). `parent` is the actor it
+// of the primary monitor (bottom left in a right-to-left language, where the shelf is on the right), `bottom` px above the
+// bottom edge (the login screen lifts it over the stock accessibility button, see fabPosition). `parent` is the actor it
 // lives in (the login screen's shield group, so it goes with the login dialog); without one it is top chrome of the shell.
 // Its text is the accessible name; the caller passes the translated word and what to do on a click.
 export const FeedbackFab = GObject.registerClass(
 class FeedbackFab extends St.Button {
-    _init(label, onClick, parent = null) {
+    _init(label, onClick, parent = null, bottom = undefined) {
         super._init({
             style_class: 'os-feedback-fab',
             child: new St.Icon({
@@ -362,6 +361,7 @@ class FeedbackFab extends St.Button {
             track_hover: true,
             accessible_name: label,
         });
+        this._bottom = bottom;
         this.connect('clicked', onClick);
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._place());
         this.connect('destroy', () => {
@@ -382,7 +382,8 @@ class FeedbackFab extends St.Button {
         const [, w] = this.get_preferred_width(-1);
         const [, h] = this.get_preferred_height(-1);
         const rtl = Clutter.get_default_text_direction() === Clutter.TextDirection.RTL;
-        this.set_position(rtl ? mon.x + FAB_MARGIN : mon.x + mon.width - FAB_MARGIN - w, mon.y + mon.height - FAB_MARGIN - h);
+        const at = fabPosition(mon, {w, h}, rtl, this._bottom);
+        this.set_position(at.x, at.y);
         // A bin layout parent pushes a child to the far edge in right-to-left whatever its x: put it back.
         this.translation_x = 0;
     }

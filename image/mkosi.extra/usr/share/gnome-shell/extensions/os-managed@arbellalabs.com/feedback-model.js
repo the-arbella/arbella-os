@@ -162,3 +162,17 @@ export function collectingFor(status, nowMs) {
         return 0;
     return Math.min(t - nowMs, COLLECTING_CAP_MS);
 }
+
+// Where the floating Feedback button stands: `mon` is the monitor's {x, y, width, height}, `size` the button's {w, h}, `bottom`
+// the distance from its bottom edge to the monitor's. On the login screen the stock accessibility button fills the far bottom
+// corner, so the button goes CORNER_RESERVE above the bottom edge there; the desktop has nothing in that corner. At the bottom
+// right, bottom left in a right-to-left language (where the corner is mirrored).
+export const FAB_MARGIN = 24;
+export const CORNER_RESERVE = 88;
+
+export function fabPosition(mon, size, rtl, bottom = FAB_MARGIN) {
+    return {
+        x: rtl ? mon.x + FAB_MARGIN : mon.x + mon.width - FAB_MARGIN - size.w,
+        y: mon.y + mon.height - bottom - size.h,
+    };
+}

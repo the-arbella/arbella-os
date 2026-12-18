@@ -41,7 +41,7 @@ import {LoginCard} from './card.js';
 import {EraseDialog} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
 import {FeedbackDialog, FeedbackFab} from './feedback.js';
-import {collectingFor} from './feedback-model.js';
+import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
 import {COPY as SCHOOL_COPY, newPersonRequest, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
@@ -639,7 +639,7 @@ export default class OsLoginExtension extends Extension {
             },
             removeSchool: school => this._openRemove(school),
         });
-        this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup);
+        this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup, CORNER_RESERVE);
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.
