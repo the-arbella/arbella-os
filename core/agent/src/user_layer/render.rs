@@ -346,9 +346,9 @@ fn follow_session(
                 ),
                 )),
                 tidy_errs: vec![
-                "the signed-in session's marker cannot be read; kept every config this round"
-                    .into(),
-            ],
+                    "the signed-in session's marker cannot be read; kept every config this round"
+                        .into(),
+                ],
             }
         }
     };

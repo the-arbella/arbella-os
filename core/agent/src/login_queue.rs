@@ -867,7 +867,11 @@ mod tests {
         }
 
         fn body(&self, path: &str, body: &str) {
-            fs::write(self.dir().join("login-scripts").join(exported_name(path)), body).unwrap();
+            fs::write(
+                self.dir().join("login-scripts").join(exported_name(path)),
+                body,
+            )
+            .unwrap();
         }
 
         fn file(&self, path: &str) -> std::path::PathBuf {
@@ -879,7 +883,13 @@ mod tests {
             self.run_with(uid, st, r, USER_WAIT)
         }
 
-        fn run_with(&self, uid: u32, st: &mut State, r: &dyn Runner, wait: Duration) -> Vec<ItemResult> {
+        fn run_with(
+            &self,
+            uid: u32,
+            st: &mut State,
+            r: &dyn Runner,
+            wait: Duration,
+        ) -> Vec<ItemResult> {
             self.owner(uid);
             let hashes = hashes_of(&st.login_script_hashes, uid);
             let b = run_batch_with(uid, &self.session_dir(), hashes, r, wait);
@@ -906,14 +916,18 @@ mod tests {
             assert_eq!(calls.len(), 1, "{calls:?}");
             // named by the config dir, not by the link
             assert!(
-                calls[0].contains(&format!("{CFG}/login-scripts/{}", exported_name("scripts/teacher.sh"))),
+                calls[0].contains(&format!(
+                    "{CFG}/login-scripts/{}",
+                    exported_name("scripts/teacher.sh")
+                )),
                 "{calls:?}"
             );
             assert!(calls[0].contains("RuntimeMaxSec=60"), "{calls:?}");
             assert_eq!(res.len(), 1);
             assert_eq!(res[0].item, "login-script:scripts/teacher.sh");
             assert_eq!(
-                st.login_script_hashes.contains_key("1001:scripts/teacher.sh"),
+                st.login_script_hashes
+                    .contains_key("1001:scripts/teacher.sh"),
                 recorded,
                 "{mode:?}"
             );
@@ -991,7 +1005,8 @@ name = "Other lab"
 match = { device_group = ["other"] }
 scripts = [{ path = "files/o.sh" }]
 "#;
-        let fx = crate::testutil::Fixture::with_files(rest, &["files/d.sh", "files/t.sh", "files/o.sh"]);
+        let fx =
+            crate::testutil::Fixture::with_files(rest, &["files/d.sh", "files/t.sh", "files/o.sh"]);
         let got = login_scripts(&fx.settings, fx.device.group.as_deref());
         let paths: Vec<&str> = got.iter().map(|s| s.path.as_str()).collect();
         // the group of another computer group is not reachable here; the defaults' script is listed once

@@ -290,8 +290,8 @@ pub async fn monitor(
         if lift {
             let (p, r) = (paths.clone(), runner.clone());
             let done = tokio::task::spawn_blocking(move || after_login(&p, r.as_ref()))
-            .await
-            .unwrap_or_else(|e| Err(anyhow!("the lift task failed: {e}")));
+                .await
+                .unwrap_or_else(|e| Err(anyhow!("the lift task failed: {e}")));
             match done {
                 Err(e) if switch::is_lock_busy(&e) => {}
                 Err(e) => {

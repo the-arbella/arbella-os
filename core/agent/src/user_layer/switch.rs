@@ -250,10 +250,7 @@ pub enum OpenOutcome {
     /// The installed login policy has no user layer (the computer is not joined): nothing was read or touched.
     NotUserLayer,
     /// The session was switched to the view `user_config` ([`view_key`]).
-    Switched {
-        user_config: String,
-        home: HomeMode,
-    },
+    Switched { user_config: String, home: HomeMode },
     /// The login must be refused, for the reason given.
     Refused(Refusal),
 }
