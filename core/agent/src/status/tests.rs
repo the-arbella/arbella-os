@@ -378,7 +378,10 @@ fn boot_grace_from_uptime() {
 #[test]
 fn settings_waiting_vs_unreachable() {
     assert_eq!(settings_status(true, true, None), (Settings::Ok, None));
-    assert_eq!(settings_status(true, false, None), (Settings::Waiting, None));
+    assert_eq!(
+        settings_status(true, false, None),
+        (Settings::Waiting, None)
+    );
     let (s, d) = settings_status(
         true,
         false,
