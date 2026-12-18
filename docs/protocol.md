@@ -166,7 +166,8 @@ Body: `{"luks_uuid": "<lowercase UUID>", "recipient": "age1…", "recovery_key_a
   stanza, for that recipient. A plaintext recovery key is refused `400 invalid`. Body ≤ 4 KiB.
 - The same (device, `luks_uuid`, sha256 of `recovery_key_age`) again → `204` (idempotent). At most 20 stored per
   device in 30 days → `429 too_many`.
-- The computer's one recovery key is escrowed once, with the credential of the school it joined first (design §6.5).
+- The computer's one recovery key is escrowed once, with the credential of the school it joined first (design §6.5);
+  if that credential gets `401`, with the credential of the next joined school still on the computer.
   The platform keeps it for the computer, not for that school: no school sees it, and removing the computer from the
   school does not delete it.
 - Answer `204` only once the key is durably stored. The computer binds pcrlock only after its first `204` (design

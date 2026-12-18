@@ -364,7 +364,10 @@ After the first joining, the agent enrols a recovery key, encrypts it to the esc
 `escrow.rs` does today) and sends it to the platform once, with the credential of that first school. The platform
 keeps it for the computer, not for the school: no school sees it, and removing the computer from that school, on the
 computer or on the platform, does not delete it. A school joined later changes nothing. Only after the platform
-answers is pcrlock bound, as today. Escrow is the agent's background task and is retried until it succeeds; until
+answers is pcrlock bound, as today. If that school's credential is refused (`401`, the platform removed the computer
+from it before the escrow succeeded), the agent sends the same escrow with the credential of the next joined school
+still on the computer (the join model found that otherwise pcrlock is never bound). Escrow is the agent's background
+task and is retried until it succeeds; until
 then the computer is joined without pcrlock, and sessions are not held back. The root is TPM-encrypted from install on
 every computer (signed PCR 11), joined or not.
 
