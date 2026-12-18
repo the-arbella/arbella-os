@@ -3707,4 +3707,25 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap' "$ss" 2>/dev/nu
 fi
 [ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges; os-sysext-first-install.service moves in first installs; the build units write only the staging directory"
 
+# 90. The sign-in screen's school menu (settings design 6.7, 6.10): the select and remove template units run the agent's
+#     `school select|remove %i` under the names support host starts, outside the installer; support host may write the
+#     new person's marker in /run/arbella-os.
+r=0
+for op in select remove; do
+	su=$rel/mkosi.extra/usr/lib/systemd/system/os-school-$op@.service
+	if ! grep -qxF "ExecStart=/usr/lib/arbella-os/agent school $op %i" "$su" 2>/dev/null ||
+		! grep -qxF 'Type=oneshot' "$su" || ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$su" ||
+		grep -qE '^\[Install\]' "$su"; then
+		bad 90 "$su should be a oneshot running 'agent school $op %i' outside the installer, not enabled"
+		r=1
+	fi
+done
+if ! grep -qF 'pub const SELECT_UNIT: &str = "os-school-select@";' "$core/agent/src/school_cmd.rs" ||
+	! grep -qF 'pub const REMOVE_UNIT: &str = "os-school-remove@";' "$core/agent/src/school_cmd.rs" ||
+	! grep -qxF 'ReadWritePaths=/run/arbella-os' "$rel/mkosi.extra/usr/lib/systemd/system/os-support.service"; then
+	bad 90 "school_cmd's unit names should match the units, and os-support.service should write /run/arbella-os"
+	r=1
+fi
+[ "$r" = 0 ] && ok 90 "school menu: select and remove units match the agent; support host writes the new person's marker"
+
 exit $fail

@@ -1019,7 +1019,7 @@ const START_ERASE: &str = "systemctl start --no-block os-erase.service";
 #[test]
 fn erase_is_for_the_login_screen_only() {
     let rig = Rig::new();
-    for op in ["erase_allowed", "erase"] {
+    for op in ["erase"] {
         for uid in [ME, KIOSK, SSO] {
             assert_eq!(
                 rig.ask(json!({ "op": op }), uid, now()),
@@ -1039,10 +1039,6 @@ fn erase_is_for_the_login_screen_only() {
 fn the_login_screen_may_erase() {
     let rig = Rig::new();
     assert_eq!(
-        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
-        json!({"ok": true, "erase": true})
-    );
-    assert_eq!(
         rig.ask(json!({"op": "erase"}), GREETER, now()),
         json!({"ok": true})
     );
@@ -1061,6 +1057,152 @@ fn an_erase_request_names_no_other_field() {
     let rig = Rig::new();
     assert_eq!(
         rig.ask(json!({"op": "erase", "user": "x"}), GREETER, now()),
+        json!({"ok": false, "error": "invalid"})
+    );
+}
+
+const SCHOOL_A: &str = "00000000-0000-4000-8000-00000000000a";
+const SCHOOL_C: &str = "00000000-0000-4000-8000-00000000000c";
+
+/// The public view of a computer joined to school A.
+fn joined_a(rig: &Rig) {
+    std::fs::create_dir_all(rig.public()).unwrap();
+    std::fs::write(
+        rig.public().join(crate::school::SCHOOLS_FILE),
+        json!({"selected": SCHOOL_A, "schools": [{"id": SCHOOL_A, "name": "A", "logo": null}], "people": {}})
+            .to_string(),
+    )
+    .unwrap();
+}
+
+fn unit_starts(rig: &Rig, prefix: &str) -> Vec<String> {
+    rig.runner
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with(&format!("systemctl start {prefix}")))
+        .collect()
+}
+
+/// The school menu's ops (plan Task 10 interface item 2) answer only the sign-in screen.
+#[test]
+fn school_ops_are_for_the_login_screen_only() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    for req in [
+        json!({"op": "select", "school": SCHOOL_A}),
+        json!({"op": "remove", "school": SCHOOL_A, "confirm": "REMOVE"}),
+        json!({"op": "new_person", "open": true}),
+    ] {
+        for uid in [ME, KIOSK, SSO] {
+            assert_eq!(
+                rig.ask(req.clone(), uid, now()),
+                json!({"ok": false, "error": "invalid"}),
+                "{req} from {uid}"
+            );
+        }
+    }
+    assert!(rig.runner.calls().is_empty(), "{:?}", rig.runner.calls());
+    assert!(!rig.dir.path().join(crate::join::NEW_PERSON).exists());
+}
+
+/// `select` of a joined school runs the select unit for its key and answers once the unit has finished.
+#[test]
+fn the_login_screen_selects_a_joined_school() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    assert_eq!(
+        rig.ask(json!({"op": "select", "school": SCHOOL_A}), GREETER, now()),
+        json!({"ok": true})
+    );
+    let key = crate::school::school_key(SCHOOL_A);
+    assert_eq!(
+        unit_starts(&rig, "os-school-select@"),
+        [format!("systemctl start os-school-select@{key}.service")]
+    );
+}
+
+/// A school not joined, or a request with another field, is `invalid` and starts nothing; a unit that fails is
+/// `failed`.
+#[test]
+fn select_answers_invalid_or_failed() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    for req in [
+        json!({"op": "select", "school": SCHOOL_C}),
+        json!({"op": "select", "school": SCHOOL_A, "user": "x"}),
+        json!({"op": "select"}),
+    ] {
+        assert_eq!(
+            rig.ask(req.clone(), GREETER, now()),
+            json!({"ok": false, "error": "invalid"}),
+            "{req}"
+        );
+    }
+    assert!(rig.runner.calls().is_empty());
+    rig.runner
+        .respond("systemctl start os-school-select@", Output::fail(1, ""));
+    assert_eq!(
+        rig.ask(json!({"op": "select", "school": SCHOOL_A}), GREETER, now()),
+        json!({"ok": false, "error": "failed"})
+    );
+}
+
+/// `remove` needs the typed `REMOVE`; then it runs the remove unit for the school's key and answers once it finished.
+#[test]
+fn remove_needs_the_typed_confirmation() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    for confirm in ["remove", "", "ERASE"] {
+        assert_eq!(
+            rig.ask(
+                json!({"op": "remove", "school": SCHOOL_A, "confirm": confirm}),
+                GREETER,
+                now()
+            ),
+            json!({"ok": false, "error": "invalid"})
+        );
+    }
+    assert!(rig.runner.calls().is_empty());
+    assert_eq!(
+        rig.ask(
+            json!({"op": "remove", "school": SCHOOL_A, "confirm": "REMOVE"}),
+            GREETER,
+            now()
+        ),
+        json!({"ok": true})
+    );
+    let key = crate::school::school_key(SCHOOL_A);
+    assert_eq!(
+        unit_starts(&rig, "os-school-remove@"),
+        [format!("systemctl start os-school-remove@{key}.service")]
+    );
+}
+
+/// `new_person` open writes the marker (root, 0644, empty) the broker reads as "no expected org"; closed removes it.
+#[test]
+fn new_person_writes_and_removes_the_marker() {
+    let rig = Rig::new();
+    let m = rig.dir.path().join(crate::join::NEW_PERSON);
+    std::fs::create_dir_all(m.parent().unwrap()).unwrap();
+    assert_eq!(
+        rig.ask(json!({"op": "new_person", "open": true}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert_eq!(std::fs::read(&m).unwrap(), b"");
+    assert_eq!(mode(&m), 0o644);
+    assert_eq!(
+        rig.ask(json!({"op": "new_person", "open": false}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert!(!m.exists());
+}
+
+/// `erase_allowed` is gone: every computer may be erased, the screen does not ask.
+#[test]
+fn erase_allowed_is_gone() {
+    let rig = Rig::new();
+    assert_eq!(
+        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
         json!({"ok": false, "error": "invalid"})
     );
 }

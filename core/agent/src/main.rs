@@ -244,6 +244,12 @@ fn main() -> ExitCode {
         let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
         return agent::erase::main();
     }
+    // The sign-in screen's school menu (design §6.7, §6.10), started by `support host` as os-school-select@<key> and
+    // os-school-remove@<key>; synchronous
+    if sub.as_deref() == Some(OsStr::new("school")) {
+        let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
+        return agent::school_cmd::main(std::env::args_os().skip(2));
+    }
     // systemd-sysext.service 合并或刷新之后（镜像里的 drop-in）：按记下的模式重挂浏览器模式的桩，同步的
     if sub.as_deref() == Some(OsStr::new("exec-block")) {
         return agent::system::exec_block::sync_main();

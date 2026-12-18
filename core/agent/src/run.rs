@@ -998,6 +998,26 @@ impl Agent {
         if let Some(w) = &self.worker {
             w.gc(&self.cfg.state_dir);
         }
+        if !self.apply_pending() {
+            self.mark_applied();
+        }
+    }
+
+    /// Nothing more to apply: the selected school's package is applied; `agent school select` waits for this
+    /// ([`crate::school_cmd::APPLIED_FILE`]). A failure is logged (that select then fails).
+    fn mark_applied(&self) {
+        let Some(s) = &self.school else {
+            return;
+        };
+        let p = Path::new(crate::school_cmd::APPLIED_FILE);
+        let (Some(dir), Some(name)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) else {
+            return;
+        };
+        let r = crate::safefs::open_dir(&self.cfg.root, dir, true)
+            .and_then(|d| crate::safefs::write_at(&d, name, s.school_id.as_bytes(), 0o644));
+        if let Err(e) = r {
+            log::warn!("writing /{}: {e:#}", crate::school_cmd::APPLIED_FILE);
+        }
     }
 
     /// Under a format 3 bundle with no session open: switch the user layer to neutral
@@ -2053,6 +2073,23 @@ mod tests {
         );
         // A wake with nothing changed takes nothing.
         assert!(!agent.take_schools());
+    }
+
+    /// The apply of the selected school's package, with nothing more to apply, names that school for `agent school
+    /// select` (it waits for it).
+    #[tokio::test]
+    async fn an_apply_with_nothing_pending_names_the_selected_school() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-APPLIED").await;
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        agent.merge(ApplyOutcome {
+            results: vec![],
+            managed_paths: BTreeMap::new(),
+            script_hashes: BTreeMap::new(),
+            had_failures: false,
+        });
+        let f = pc.root().join(crate::school_cmd::APPLIED_FILE);
+        assert_eq!(std::fs::read_to_string(f).unwrap(), SCHOOL_B);
     }
 
     const BOB: &str = "bob@b.example";

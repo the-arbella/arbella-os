@@ -34,6 +34,7 @@ pub mod run;
 pub mod runner;
 pub mod safefs;
 pub mod school;
+pub mod school_cmd;
 pub mod scripts;
 pub mod secureboot;
 pub mod shim_predict;

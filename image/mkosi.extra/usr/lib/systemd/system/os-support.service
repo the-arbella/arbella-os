@@ -22,7 +22,7 @@ MemoryMax=64M
 LimitNOFILE=256
 
 # Hardening: it parses what any local user sends. It writes only its queue and the sender's item for each request in
-# the upload queue (Task 5b); it reads passwd entries (getent), logind sessions (loginctl), /proc/<pid>/cgroup and
+# the upload queue (Task 5b) and the new person's marker; it reads passwd entries (getent), logind sessions (loginctl), /proc/<pid>/cgroup and
 # support.json, and asks systemd to start the sender (systemctl over /run: the read-only mounts do not stop it). No
 # network.
 PrivateTmp=yes
@@ -30,6 +30,8 @@ ProtectSystem=strict
 StateDirectory=arbella-os/support-queue
 StateDirectory=arbella-os/upload-queue
 StateDirectoryMode=0700
+# The new person's marker (/run/arbella-os/new-person, settings design 6.10) for the sign-in screen's new_person
+ReadWritePaths=/run/arbella-os
 ProtectHome=yes
 PrivateDevices=yes
 NoNewPrivileges=yes
