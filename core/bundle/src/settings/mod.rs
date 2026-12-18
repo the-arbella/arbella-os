@@ -27,6 +27,7 @@ pub use combine::{
 };
 pub use matching::{Facts, Person};
 pub use parse::parse;
+pub use rules::printer_queue;
 
 /// What a computer knows of itself: the identity `[[device]]` entries are matched against.
 #[derive(Debug, Clone, PartialEq, Eq)]
