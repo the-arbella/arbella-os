@@ -324,22 +324,26 @@ mod tests {
     use wiremock::matchers::method;
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    /// A `files` list in the settings format: `files` are `(src, dest)`, `downloads` are `(url, sha256, dest)`;
-    /// the files come first, as the tests expect their results in that order.
+    /// A `files` list: `files` are `(src, dest)`, `downloads` are `(url, sha256, dest)`; the files come first, as
+    /// the tests expect their results in that order. Built directly: the settings parser takes only https
+    /// addresses, and the downloads here go to a local mock server.
     fn config(files: &[(&str, &str)], downloads: &[(&str, &str, &str)]) -> Vec<FileEntry> {
-        let mut body = String::from("[device_defaults]\nfiles = [\n");
-        for (src, dest) in files {
-            body += &format!("  {{ src = \"{src}\", dest = \"{dest}\" }},\n");
-        }
-        for (url, sha, dest) in downloads {
-            body += &format!("  {{ url = \"{url}\", sha256 = \"{sha}\", dest = \"{dest}\" }},\n");
-        }
-        body += "]\n";
-        let names: Vec<&str> = files.iter().map(|(s, _)| *s).collect();
-        crate::testutil::settings_with_files(&body, &names)
-            .device_defaults
-            .files
-            .unwrap()
+        let mut out: Vec<FileEntry> = files
+            .iter()
+            .map(|(src, dest)| FileEntry {
+                dest: (*dest).into(),
+                src: Some((*src).into()),
+                url: None,
+                sha256: None,
+            })
+            .collect();
+        out.extend(downloads.iter().map(|(url, sha, dest)| FileEntry {
+            dest: (*dest).into(),
+            src: None,
+            url: Some((*url).into()),
+            sha256: Some((*sha).into()),
+        }));
+        out
     }
 
     fn bundle_with(files: &[(&str, &[u8])]) -> tempfile::TempDir {

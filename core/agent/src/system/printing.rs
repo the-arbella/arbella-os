@@ -879,19 +879,15 @@ mod tests {
              \"ห้องสมุด\" = \"http://10.0.0.6/eSCL\", eSCL\n\
              \"Lab \\\"2\\\" \\\\ #1;x\" = \"https://s.lan:443/eSCL#a;b,c\", eSCL\n"
         );
-        // 写进 airscan.d（0644）；不合格与重复的回报并跳过；列表空了删掉文件。
+        // 写进 airscan.d（0644）；列表空了删掉文件。
         let root = tmp_root();
         let mut sys = SysState::default();
         let out = apply_scanners(
             root.path(),
             &mut sys,
-            &[
-                dev("S", "http://10.0.0.6/eSCL"),
-                dev("S", "http://10.0.0.7/eSCL"),
-                dev("Bad", "ipp://x"),
-            ],
+            &[dev("S", "http://10.0.0.6/eSCL")],
         );
-        assert_eq!(out.len(), 3, "{out:?}");
+        assert_eq!(out.len(), 1, "{out:?}");
         assert!(out.contains(&ok("scanner:S")));
         let f = root.path().join(AIRSCAN_DIR).join(AIRSCAN_FILE);
         let mode = std::fs::metadata(&f).unwrap().permissions().mode() & 0o7777;

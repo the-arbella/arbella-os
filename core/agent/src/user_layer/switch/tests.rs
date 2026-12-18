@@ -625,9 +625,9 @@ fn same_person_again_keeps_the_first_sessions_view() {
     switched("g:teacher", &open(&p, &policy(), ADMIN, 20000));
     let first = read_active(&p.root).unwrap();
     // the facts would now choose nothing else, but make teacher's files differ: the first session's view stays
+    facts_file(&p, ADMIN, &teacher_facts(ADMIN));
     let before = tree(&p.root);
     let managed_before = fs::read(managed(&p)).unwrap();
-    facts_file(&p, ADMIN, &teacher_facts(ADMIN));
     assert_eq!(
         open(&p, &policy(), ADMIN, 20000),
         OpenOutcome::Switched {

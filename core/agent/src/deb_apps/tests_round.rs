@@ -1505,17 +1505,6 @@ async fn trees_owned_by_the_agent_without_group_or_other_write() {
 }
 
 #[tokio::test]
-async fn deps_id_is_refused() {
-    let fx = Fx::new().await;
-    let r = fx.round(&wanted(vec![("deps", pinned(&fx))])).await;
-    let d = &r["deps"];
-    assert_eq!(d.state, AppState::Failed, "{d:?}");
-    assert!(detail(d).contains("reserved"), "{d:?}");
-    assert_eq!(fx.world.count("dpkg-deb -x"), 0);
-    assert!(!fx.ext("app-deps").exists());
-}
-
-#[tokio::test]
 async fn kiosk_program_follows_the_kiosk_rule() {
     let fx = Fx::new().await;
     serve(

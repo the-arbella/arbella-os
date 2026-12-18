@@ -17,7 +17,12 @@ const EXAM_URL: &str = "https://os.arbellalabs.com/chrome/updates.xml";
 
 /// Settings whose computer defaults hold `kiosk`: the text of `[device_defaults.apps.kiosk.*]` tables.
 fn grp(kiosk: &str) -> Fixture {
-    Fixture::new(kiosk)
+    // The package holds every `files/...` path the text names.
+    let files: Vec<&str> = kiosk
+        .split('"')
+        .filter(|w| w.starts_with("files/"))
+        .collect();
+    Fixture::with_files(kiosk, &files)
 }
 
 fn web_app(id: &str, name: &str) -> String {
