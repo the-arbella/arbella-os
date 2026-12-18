@@ -396,7 +396,10 @@ The networks a person adds are theirs: the school's settings never delete or cha
 agent adds the selected school's networks as system connections it marks as its own, with a lower autoconnect priority
 than any network a person added, and changes or removes only the connections it marked. When a school network has the
 same SSID as a person's own, the school's is not added. Sessions still cannot change or read the school's networks
-(`49-os-network.rules`). The rule is the same on every computer.
+(`49-os-network.rules`). The rule is the same on every computer. A person's own networks are those in the connection
+directory that are not the agent's and those NetworkManager stored through netplan (`/run/NetworkManager/system-connections`).
+A network private to one person (`permissions=user:<name>`) applies only to that person: it keeps the autoconnect
+priority floor but never keeps the school's network from the computer.
 
 ### 6.9 Updates take effect at the next restart
 

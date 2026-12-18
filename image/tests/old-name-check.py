@@ -20,7 +20,6 @@ SKIP = re.compile(
 # Signed settings and the settings server use these until the self-hosted format replaces them
 PROTOCOL = [
     r"mastersos-(?:bundle|heartbeat|keyprobe|escrow-recipients?|kit)-v1",  # prefixes of signed messages
-    r"mastersos-wifi:",  # what the UUID of a Wi-Fi connection is derived from
     r"(?i:x-mastersos-(?:device-secret|device|fetch-token|version))",  # headers
     r"(?i:mastersos_claims)",  # settings key, its lint codes and its feature flag
     r"(?i:mastersoskit)",  # a wrong prefix in the school key file's tests (the right one is masterskit)
