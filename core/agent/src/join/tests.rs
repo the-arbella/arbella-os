@@ -43,8 +43,13 @@ pub(crate) struct Platform {
     pub base: String,
 }
 
-/// Prints the agent's log lines in the test output (shown for a failing test).
+/// Prints the agent's log lines in the test output (shown for a failing test) and keeps the agent's own lines of the
+/// test's thread for [`take_lines`] (a `#[tokio::test]` runs the join and the stand-in on its thread).
 struct TestLog;
+
+thread_local! {
+    static LINES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 impl log::Log for TestLog {
     fn enabled(&self, _: &log::Metadata) -> bool {
@@ -52,8 +57,16 @@ impl log::Log for TestLog {
     }
     fn log(&self, r: &log::Record) {
         println!("[{}] {}", r.level(), r.args());
+        if r.target().starts_with("agent") {
+            LINES.with(|l| l.borrow_mut().push(r.args().to_string()));
+        }
     }
     fn flush(&self) {}
+}
+
+/// The agent's log lines of this thread since the last call.
+fn take_lines() -> Vec<String> {
+    LINES.with(|l| std::mem::take(&mut *l.borrow_mut()))
 }
 
 impl Platform {
@@ -789,4 +802,92 @@ async fn joined_computer_discards_the_join_file() {
     pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
     assert_eq!(pc.join_as(bob).await, Err(Refusal::OtherSchool));
     assert!(!pc.join_file(bob).exists(), "the token is gone");
+}
+
+// pam-session's outcome is in the journal (the lab reads it there): the refusal's code, no answer, the renewal on
+// secret_mismatch and the joined school; never the access token or the device secret.
+#[tokio::test]
+async fn join_outcomes_are_logged_without_secrets() {
+    let p = Platform::start().await;
+    take_lines();
+    let mut secrets = vec![];
+    /// Notes the computer's device secret and checks that a line has `want`.
+    fn joined(
+        secrets: &mut Vec<String>,
+        pc: &Computer,
+        lines: Vec<String>,
+        want: &str,
+    ) -> Vec<String> {
+        if let Some(c) = crate::credential::load(&pc.state()).unwrap() {
+            secrets.push(c.secret);
+        }
+        assert!(
+            lines.iter().any(|l| l.contains(want)),
+            "a line with {want:?} in {lines:?}"
+        );
+        lines
+    }
+    let mut all = vec![];
+
+    let pc = Computer::new(&p.base, "S1");
+    let token = p.token(USER, Some(SCHOOL_A)).await;
+    secrets.push(token.clone());
+    pc.hand_over(USER, SCHOOL_A, &token);
+    pc.joins(USER).await;
+    all.extend(joined(
+        &mut secrets,
+        &pc,
+        take_lines(),
+        &format!("joined school {SCHOOL_A}"),
+    ));
+
+    let carol = "carol@off.example";
+    let token = p.token(carol, Some(SCHOOL_OFF)).await;
+    secrets.push(token.clone());
+    let pc = Computer::new(&p.base, "S2");
+    pc.hand_over(carol, SCHOOL_OFF, &token);
+    assert_eq!(pc.join_as(carol).await, Err(Refusal::SchoolNotEnabled));
+    all.extend(joined(
+        &mut secrets,
+        &pc,
+        take_lines(),
+        "join refused: school_not_enabled",
+    ));
+
+    let pc = Computer::new("http://127.0.0.1:9", "S3");
+    pc.hand_over(USER, SCHOOL_A, "token-to-nowhere-5e1f");
+    secrets.push("token-to-nowhere-5e1f".into());
+    assert_eq!(pc.join_as(USER).await, Err(Refusal::Network));
+    all.extend(joined(
+        &mut secrets,
+        &pc,
+        take_lines(),
+        "join: no answer from the platform",
+    ));
+
+    let s = fake_platform(
+        403,
+        json!({"error": {"code": "secret_mismatch", "message": "x"}}),
+    )
+    .await;
+    let pc = Computer::new(&s.uri(), "S4");
+    pc.hand_over(USER, SCHOOL_A, "token-mismatch-77c2");
+    secrets.push("token-mismatch-77c2".into());
+    assert_eq!(pc.join_as(USER).await, Err(Refusal::Failed));
+    let lines = joined(
+        &mut secrets,
+        &pc,
+        take_lines(),
+        "making a new device credential",
+    );
+    assert!(lines
+        .iter()
+        .any(|l| l.contains("join refused: secret_mismatch")));
+    all.extend(lines);
+
+    for secret in &secrets {
+        for l in &all {
+            assert!(!l.contains(secret.as_str()), "a secret in {l:?}");
+        }
+    }
 }

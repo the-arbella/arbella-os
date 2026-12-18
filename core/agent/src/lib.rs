@@ -42,6 +42,7 @@ pub mod status;
 pub mod support;
 pub mod sync;
 pub mod sysext;
+pub mod syslog;
 pub mod system;
 #[cfg(test)]
 pub mod testutil;

@@ -507,6 +507,8 @@ pub fn pam_session_main() -> ExitCode {
         let _ = out.flush();
         return ExitCode::FAILURE;
     }
+    // The join's outcome and every other line go to the journal (pam_exec does not log the child's stderr)
+    crate::syslog::install();
     let user = env_str("PAM_USER");
     // 与 pam-check 读同一份策略（锁定应用的名单）；读不到时名单为空，kiosk 账号往拒绝的方向落
     let policy = login::installed_policy();

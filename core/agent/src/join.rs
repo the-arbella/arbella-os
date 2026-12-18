@@ -172,7 +172,10 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
                     renewed = true;
                     continue;
                 }
-                log::warn!("join refused: {e:#}");
+                match code.as_deref() {
+                    Some(c) => log::warn!("join refused: {c}"),
+                    None => log::warn!("join: no answer from the platform: {e:#}"),
+                }
                 return Err(Refusal::of_code(code.as_deref()));
             }
         }
