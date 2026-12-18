@@ -1562,3 +1562,44 @@ fn writable_deb_program_is_not_ready() {
     assert_eq!(trusted_program(Path::new("/"), &prog), mine == 0);
     assert!(trusted_program(p, &prog));
 }
+
+/// An app on the login screen and in the app grid has the account of a login-screen app and also the window flag of an
+/// app-grid app: one `launch.json` serves both (`kiosk run` and `kiosk window`).
+#[test]
+fn login_screen_and_apps_app_has_account_and_window_launch() {
+    let root = root();
+    let p = root.path();
+    let g = grp(&format!(
+        "{}show_on = [\"login_screen\", \"apps\"]\n",
+        web_app("campus", "Campus")
+    ));
+    let r = FakeRunner::new();
+    absent(&r, "kiosk-campus");
+    absent(&r, "1900");
+    let mut sys = SysState::default();
+    let out = run_step(&r, p, &mut sys, &g, Phase::Full);
+    assert_eq!(out, vec![ok_item("campus")]);
+    assert_eq!(sys.kiosk_accounts["campus"], st(1900, "Campus"));
+    let l = read_launch_of(p, "campus");
+    assert!(l.signed_in);
+    assert_eq!(l.issuer_host.as_deref(), Some("platform.example"));
+    let dir = p.join(PUBLIC_DIR).join("campus");
+    assert!(dir.join(ACCOUNTS_TEMPLATE).exists());
+    let ns = fs::read_to_string(p.join(NAMESPACE_CONF)).unwrap();
+    assert!(ns.contains("~kiosk-campus\n"), "{ns}");
+}
+
+/// A login-screen app that is not in the app grid has no window flag and no issuer host.
+#[test]
+fn login_screen_only_app_is_not_a_window() {
+    let root = root();
+    let g = grp(&web_app("nwea", "NWEA"));
+    let r = FakeRunner::new();
+    absent(&r, "kiosk-nwea");
+    absent(&r, "1900");
+    let mut sys = SysState::default();
+    run_step(&r, root.path(), &mut sys, &g, Phase::Full);
+    let l = read_launch_of(root.path(), "nwea");
+    assert!(!l.signed_in);
+    assert_eq!(l.issuer_host, None);
+}

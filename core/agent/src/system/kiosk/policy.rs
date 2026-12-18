@@ -342,3 +342,255 @@ pub fn chrome_policy(
     m.extend(own);
     Ok(m)
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+    use bundle::kiosk::LOCKED_KEYS;
+
+    const EXAM_ID: &str = "abcdefghijklmnopabcdefghijklmnop";
+    const EXT_ID: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
+    const HELPER_ID: &str = "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb";
+
+    fn exam() -> ExamExtension {
+        ExamExtension {
+            id: EXAM_ID.into(),
+            update_url: "https://os.example/chrome/updates.xml".into(),
+        }
+    }
+
+    /// The app `x` of settings whose computer defaults hold `[device_defaults.apps.kiosk.x]` with `body`.
+    fn app(body: &str) -> KioskApp {
+        let g = crate::testutil::Fixture::with_files(
+            &format!("[device_defaults.apps.kiosk.x]\nname = \"X\"\n{body}"),
+            &["files/a.js", "files/a.json"],
+        );
+        g.device.settings.kiosk["x"].clone()
+    }
+
+    fn web(extra: &str) -> KioskApp {
+        app(&format!("url = \"https://test.mapnwea.org/\"\n{extra}"))
+    }
+
+    fn policy(app: &KioskApp) -> Value {
+        Value::Object(chrome_policy(app, &exam(), None).unwrap())
+    }
+
+    #[test]
+    fn default_locks_present_and_every_lock_is_a_locked_key() {
+        let p = policy(&web("allow = [\"nwea.org\"]"));
+        assert_eq!(p["URLBlocklist"], json!(["*"]));
+        assert_eq!(
+            p["URLAllowlist"],
+            json!(["nwea.org", "test.mapnwea.org", ERROR_PAGE])
+        );
+        assert_eq!(p["NativeMessagingBlocklist"], json!(["*"]));
+        assert_eq!(
+            p["NativeMessagingAllowlist"],
+            json!([EXIT_HOST, SUPPORT_HOST])
+        );
+        assert_eq!(p["AllowFileSelectionDialogs"], json!(false));
+        assert_eq!(p["PrintingEnabled"], json!(false));
+        assert!(p.get("WebAppInstallForceList").is_none());
+        // every key the policy sets is either a locked key or one an app may turn on
+        let optional: Vec<&str> = OPTIONAL_DEFAULTS.iter().map(|(k, _)| *k).collect();
+        for k in p.as_object().unwrap().keys() {
+            let known = LOCKED_KEYS.contains(&k.as_str()) || optional.contains(&k.as_str());
+            assert!(known, "{k}");
+        }
+        // the extension keys are locked, so an app cannot override them
+        for k in [
+            "ExtensionSettings",
+            "ExtensionInstallForcelist",
+            "WebAppInstallForceList",
+            "ExtensionInstallBlocklist",
+        ] {
+            assert!(LOCKED_KEYS.contains(&k), "{k}");
+        }
+    }
+
+    #[test]
+    fn files_may_be_chosen_only_in_a_window_of_the_persons_session() {
+        let apps_only = web("show_on = [\"apps\"]");
+        assert_eq!(policy(&apps_only)["AllowFileSelectionDialogs"], json!(true));
+        let both = web("show_on = [\"login_screen\", \"apps\"]");
+        assert_eq!(policy(&both)["AllowFileSelectionDialogs"], json!(false));
+        assert_eq!(policy(&web(""))["AllowFileSelectionDialogs"], json!(false));
+    }
+
+    #[test]
+    fn extensions_are_forced_and_nothing_else() {
+        let a = web(&format!(
+            "[[device_defaults.apps.kiosk.x.extensions]]\nid = \"{EXT_ID}\"\n\
+             update_url = \"https://vendor.example/updates.xml\"\nconfig = {{ partner_code = \"p\", n = 3 }}"
+        ));
+        let p = policy(&a);
+        let s = &p["ExtensionSettings"];
+        assert_eq!(s["*"], json!({"installation_mode": "blocked"}));
+        assert_eq!(s[EXAM_ID]["installation_mode"], "force_installed");
+        assert_eq!(s[EXT_ID]["update_url"], "https://vendor.example/updates.xml");
+        assert_eq!(s.as_object().unwrap().len(), 3);
+        assert_eq!(
+            p["ExtensionInstallForcelist"],
+            json!([
+                format!("{EXAM_ID};https://os.example/chrome/updates.xml"),
+                format!("{EXT_ID};https://vendor.example/updates.xml"),
+            ])
+        );
+        assert_eq!(
+            p["3rdparty"],
+            json!({"extensions": {EXT_ID: {"partner_code": "p", "n": 3}}})
+        );
+        // the exam extension cannot be listed again
+        let dup = web(&format!(
+            "[[device_defaults.apps.kiosk.x.extensions]]\nid = \"{EXAM_ID}\"\n\
+             update_url = \"https://vendor.example/updates.xml\""
+        ));
+        assert!(chrome_policy(&dup, &exam(), None).is_err());
+    }
+
+    #[test]
+    fn pwa_and_own_policy_keys() {
+        let p = policy(&app(
+            "url = \"https://test.mapnwea.org/\"\npwa = true\nchrome_policy = { PrintingEnabled = true, HomepageLocation = \"https://a.org/\" }",
+        ));
+        assert_eq!(
+            p["WebAppInstallForceList"],
+            json!([{"url": "https://test.mapnwea.org/", "default_launch_container": "window"}])
+        );
+        assert_eq!(p["PrintingEnabled"], json!(true));
+        assert_eq!(p["HomepageLocation"], json!("https://a.org/"));
+        assert_eq!(p["URLBlocklist"], json!(["*"]));
+    }
+
+    #[test]
+    fn a_local_program_gets_a_deny_all_policy() {
+        let a = app(
+            "flatpak = \"org.example.Calc\"\nallow = [\"example.org\"]\n\
+             chrome_policy = { PrintingEnabled = true, HomepageLocation = \"https://a.org/\" }",
+        );
+        let p = chrome_policy(&a, &exam(), None).unwrap();
+        assert_eq!(p["URLAllowlist"], json!([ERROR_PAGE]));
+        assert_eq!(p["ExtensionInstallForcelist"], json!([]));
+        assert_eq!(
+            p["ExtensionSettings"],
+            json!({"*": {"installation_mode": "blocked"}})
+        );
+        assert_eq!(p["NativeMessagingAllowlist"], json!([]));
+        assert!(!p.contains_key("3rdparty") && !p.contains_key("HomepageLocation"));
+        assert_eq!(p["PrintingEnabled"], json!(false));
+        let d = app(&format!(
+            "deb = {{ url = \"https://d.example/x.deb\", sha256 = \"{}\", exec = \"/opt/x/x\" }}",
+            "a".repeat(64)
+        ));
+        assert_eq!(chrome_policy(&d, &exam(), None).unwrap(), p);
+    }
+
+    #[test]
+    fn start_page_allowlist_and_platform_extension() {
+        let platform = PlatformExtension {
+            id: HELPER_ID.into(),
+            update_url: "file:///var/lib/os-public/kiosk/x/platform/updates.xml".into(),
+        };
+        let a = web("platform = \"chromeos\"\ninject = \"files/a.js\"\nallow = [\"nwea.org\"]");
+        let p = chrome_policy(&a, &exam(), Some(&platform)).unwrap();
+        assert_eq!(
+            p["URLAllowlist"],
+            json!([
+                "nwea.org",
+                "test.mapnwea.org",
+                format!("chrome-extension://{HELPER_ID}"),
+                ERROR_PAGE
+            ])
+        );
+        assert_eq!(
+            p["3rdparty"],
+            json!({"extensions": {EXAM_ID: {EXAM_PLATFORM_KEY: HELPER_ID}}})
+        );
+        assert_eq!(
+            p["ExtensionInstallForcelist"][1],
+            format!("{HELPER_ID};{}", platform.update_url)
+        );
+        // the app cannot list its own platform extension
+        let b = web(&format!(
+            "platform = \"chromeos\"\n[[device_defaults.apps.kiosk.x.extensions]]\nid = \"{HELPER_ID}\"\n\
+             update_url = \"https://vendor.example/updates.xml\""
+        ));
+        assert!(chrome_policy(&b, &exam(), Some(&platform)).is_err());
+        assert_eq!(
+            platform_config(&a, EXAM_ID).unwrap(),
+            json!({
+                "v": 1, "url": "https://test.mapnwea.org/",
+                "hosts": ["nwea.org", "test.mapnwea.org"],
+                "platform": "chromeos", "inject": true, "exam": EXAM_ID,
+            })
+        );
+    }
+
+    #[test]
+    fn managed_values_only_for_the_three_keys() {
+        let values = DeviceValues {
+            asset_id: Some("A-1".into()),
+            location: None,
+            directory_id: Some("dev-1".into()),
+            hostname: Some("lab-07".into()),
+            serial: None,
+        };
+        assert_eq!(managed_values(&web(""), &values, None).unwrap(), None);
+        assert_eq!(
+            managed_values(&web("inject = \"files/a.js\""), &values, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            managed_values(&web("platform = \"chromeos\""), &values, None)
+                .unwrap()
+                .unwrap(),
+            json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": true})
+        );
+        assert_eq!(
+            managed_values(&web("device_attributes = true"), &values, None)
+                .unwrap()
+                .unwrap(),
+            json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": true,
+                "device": {"asset_id": "A-1", "location": null, "directory_id": "dev-1",
+                    "hostname": "lab-07", "serial": null}})
+        );
+        let mut m = Map::new();
+        m.insert("server".into(), json!("https://x.example/"));
+        assert_eq!(
+            managed_values(&web("managed_config = \"files/a.json\""), &values, Some(m.clone()))
+                .unwrap()
+                .unwrap(),
+            json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": false,
+                "managed": Value::Object(m)})
+        );
+    }
+
+    #[test]
+    fn url_origin_is_what_location_origin_prints() {
+        for (url, origin) in [
+            ("https://home.testnav.com/", "https://home.testnav.com"),
+            ("https://Home.TestNav.COM/A/b", "https://home.testnav.com"),
+            ("https://a.org:443/", "https://a.org"),
+            ("https://a.org:8443/x", "https://a.org:8443"),
+            ("https://a.org?q=1", "https://a.org"),
+            ("https://a.org:8443#f", "https://a.org:8443"),
+        ] {
+            assert_eq!(url_origin(url).unwrap(), origin, "{url}");
+        }
+        for bad in ["http://a.org/", "https://a.org:65536/", "https://u@a.org/"] {
+            assert!(url_origin(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn show_on_places() {
+        assert!(on_login_screen(&web("")) && !in_apps(&web("")) && !on_desktop(&web("")));
+        let a = web("show_on = [\"login_screen\", \"desktop\"]");
+        assert!(on_login_screen(&a) && on_desktop(&a));
+        let b = web("show_on = [\"apps\"]");
+        assert!(!on_login_screen(&b) && in_apps(&b));
+    }
+}
