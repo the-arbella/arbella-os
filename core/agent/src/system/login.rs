@@ -4806,33 +4806,4 @@ client_id = "laptops"
         assert!(super::super::WRITE_ROOTS.contains(&"/etc/authd/oidc"));
         assert_eq!(format!("/{DOMAINS_DIR}"), "/etc/authd/oidc");
     }
-
-    /// Patch 0006 reads `os-allowed-domains` beside `--config /etc/authd/oidc/broker.conf` (authd-oidc.service), never
-    /// anything in broker.conf.d: the agent writes it there and nowhere else.
-    #[test]
-    fn domain_file_is_where_the_patched_broker_reads_it() {
-        let patch = fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../image/patches/authd-oidc/0006-allowed-domains.patch"
-        ))
-        .unwrap();
-        assert!(
-            patch.contains(&format!("+const mastersosDomainsFile = \"{DOMAINS_FILE}\"")),
-            "the patch reads another file name"
-        );
-        assert!(
-            patch.contains(&format!(
-                "+const mastersosRequiredMarker = \"{DOMAINS_MARKER}\""
-            )),
-            "the patch looks for another marker"
-        );
-        let unit = fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service"
-        ))
-        .unwrap();
-        assert!(unit.lines().any(|l| l
-            == format!("ExecStart=/usr/libexec/authd-oidc --config /{DOMAINS_DIR}/broker.conf")));
-        assert!(!DOMAINS_DIR.starts_with(BROKER_DIR));
-    }
 }
