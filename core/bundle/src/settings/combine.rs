@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use super::matching::pick_group;
 use super::{
     Allow, DebApp, DeviceGroup, DeviceSettings, FileEntry, HomeMode, KioskApp, NetDevice, Person,
-    Preset, Script, Settings, UserSettings, WebApp, Wifi,
+    Preset, Script, Settings, UserGroup, UserSettings, WebApp, Wifi,
 };
 
 /// The channel when none is written.
@@ -145,11 +145,8 @@ pub struct UserView {
     pub scripts: Vec<Script>,
 }
 
-/// What the person `p`, on a computer of group `device_group`, gets: the first people group
-/// whose `match` holds, laid over `[user_defaults]`.
-pub fn user_effective(s: &Settings, p: &Person, device_group: Option<&str>) -> UserView {
+fn view_of(s: &Settings, g: Option<&UserGroup>) -> UserView {
     let d = &s.user_defaults;
-    let g = pick_group(s, p, device_group);
     let none = UserSettings::default();
     let (gs, gid) = match g {
         Some(g) => (
@@ -194,4 +191,27 @@ pub fn user_effective(s: &Settings, p: &Person, device_group: Option<&str>) -> U
         chrome_policy,
         scripts: gs.scripts.or_else(|| d.scripts.clone()).unwrap_or_default(),
     }
+}
+
+/// What the person `p`, on a computer of group `device_group`, gets: the first people group
+/// whose `match` holds, laid over `[user_defaults]`.
+pub fn user_effective(s: &Settings, p: &Person, device_group: Option<&str>) -> UserView {
+    view_of(s, pick_group(s, p, device_group))
+}
+
+/// Every view a person on a computer of group `device_group` can get: first `[user_defaults]` alone
+/// (`group` is `None`; it is what a person gets when no group matches), then each people group in
+/// file order whose `match` does not exclude the computer's group. A group that needs facts or
+/// names is listed too: whether a person meets them is known only at sign-in. For what is prepared
+/// before anyone signs in (app lists, scripts, rendered session files).
+pub fn user_views(s: &Settings, device_group: Option<&str>) -> Vec<UserView> {
+    let reachable = |g: &&UserGroup| {
+        g.match_
+            .as_ref()
+            .and_then(|m| m.device_group.as_ref())
+            .is_none_or(|ids| device_group.is_some_and(|d| ids.iter().any(|i| i == d)))
+    };
+    std::iter::once(view_of(s, None))
+        .chain(s.user_group.iter().filter(reachable).map(|g| view_of(s, Some(g))))
+        .collect()
 }

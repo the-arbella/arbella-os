@@ -19,7 +19,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bundle::{select, Bundle, DeviceIdent, ItemResult, Seed};
+use bundle::settings::DeviceIdent;
+use bundle::{Bundle, ItemResult};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -40,9 +41,6 @@ pub struct ApplyRequest {
     pub phase: Phase,
     pub managed_paths: BTreeMap<String, String>,
     pub script_hashes: BTreeMap<String, String>,
-    /// The main loop's fetch token, read at each download ([`crate::fetch::TokenSource`]), for
-    /// [`ApplyContext::fetch_token`]: a retry after a token switch sends the new token.
-    pub fetch_token: Option<crate::fetch::TokenSource>,
 }
 
 #[derive(Debug, Clone)]
@@ -119,7 +117,6 @@ impl ApplyHandle {
 pub fn spawn(
     applier: Arc<dyn Applier>,
     cfg: AgentConfig,
-    seed: Seed,
     ident: DeviceIdent,
     http: reqwest::Client,
     quiet: QuietRx,
@@ -131,7 +128,6 @@ pub fn spawn(
     let w = Worker {
         applier,
         cfg,
-        seed,
         ident,
         http,
         pinned: pinned.clone(),
@@ -152,7 +148,6 @@ pub fn spawn(
 struct Worker {
     applier: Arc<dyn Applier>,
     cfg: AgentConfig,
-    seed: Seed,
     ident: DeviceIdent,
     http: reqwest::Client,
     pinned: Arc<Mutex<Option<String>>>,
@@ -320,43 +315,48 @@ impl Worker {
     ) -> Round {
         let applier = self.applier.clone();
         let phase = req.phase;
+        let root = self.cfg.root.clone();
         let Some(bundle) = req.bundle.clone() else {
-            let seed = self.seed.clone();
-            let results =
-                tokio::task::spawn_blocking(move || applier.apply_without_bundle(&seed, phase))
-                    .await
-                    .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
+            let results = tokio::task::spawn_blocking(move || {
+                match crate::apply::load_descriptor(&root) {
+                    Ok(d) => applier.apply_free(&d, phase),
+                    Err(e) => vec![failed("descriptor", format!("{e:#}"))],
+                }
+            })
+            .await
+            .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
             return Round::Applied(outcome(results, managed, hashes));
         };
         // 这一轮从头到尾只用这个包自己的目录（解好之后不再改动）；登记为正在用，主循环不会删它。
         *self.pinned.lock().unwrap_or_else(|e| e.into_inner()) = Some(state::version_name(&bundle));
         let _pin = Pin(&self.pinned);
         let bundle_dir = state::version_dir(&self.cfg.state_dir, &bundle);
-        let (ident, seed) = (self.ident.clone(), self.seed.clone());
-        let (b, dir, f, q) = (
-            bundle.clone(),
-            bundle_dir.clone(),
-            flag.clone(),
-            quiet.clone(),
-        );
-        let token = req.fetch_token.clone();
+        let loaded = match crate::apply::load_settings(&bundle.contents, &self.ident) {
+            Ok(l) => l,
+            Err(e) => {
+                let results = vec![failed("settings", e.to_string())];
+                return Round::Applied(outcome(results, managed, hashes));
+            }
+        };
+        let descriptor = match crate::apply::load_descriptor(&root) {
+            Ok(d) => d,
+            Err(e) => {
+                let results = vec![failed("descriptor", format!("{e:#}"))];
+                return Round::Applied(outcome(results, managed, hashes));
+            }
+        };
+        let (ident, loaded_c) = (self.ident.clone(), loaded.clone());
+        let (dir, f, q) = (bundle_dir.clone(), flag.clone(), quiet.clone());
         let mut results = tokio::task::spawn_blocking(move || {
-            let m = &b.manifest;
-            let sel = select(m, &ident, seed.group.as_deref());
             applier.apply(&ApplyContext {
-                seed: &seed,
-                school: &m.school,
-                group: sel.group,
-                config: &sel.config,
-                lock: sel.lock,
+                settings: &loaded_c.settings,
+                device: &loaded_c.device,
+                descriptor: &descriptor,
+                ident: &ident,
                 bundle_dir: &dir,
                 phase,
                 superseded: &f,
                 quiet: &q,
-                device: sel.device,
-                ident: &ident,
-                manifest: Some(m),
-                fetch_token: token.as_ref(),
             })
         })
         .await
@@ -368,15 +368,16 @@ impl Worker {
             return Round::Applied(outcome(results, managed, hashes));
         }
 
-        let config = select(&bundle.manifest, &self.ident, self.seed.group.as_deref())
-            .config
-            .clone();
+        let (files, scripts) = (
+            loaded.device.settings.files.clone(),
+            loaded.device.settings.scripts.clone(),
+        );
         let mut st = State {
             managed_paths: managed,
             script_hashes: hashes,
             ..State::default()
         };
-        results.extend(place(&config, &bundle_dir, &self.cfg.root, &mut st, &self.http).await);
+        results.extend(place(&files, &bundle_dir, &self.cfg.root, &mut st, &self.http).await);
         // 脚本那段异常退出时（panic = "abort" 下实际不会发生）沿用放文件之后的记录。
         let (managed, hashes) = (st.managed_paths.clone(), st.script_hashes.clone());
         if self.quiet_started(&quiet) {
@@ -395,7 +396,7 @@ impl Worker {
             }
         };
         match tokio::task::spawn_blocking(move || {
-            let r = run_apply(&config, &bundle_dir, &work, &mut st);
+            let r = run_apply(&scripts, &bundle_dir, &work, &mut st);
             (st, r)
         })
         .await

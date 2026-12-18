@@ -866,3 +866,37 @@ fn user_condition_ignores_case_and_a_guest_has_no_name() {
         Some("guests")
     );
 }
+
+#[test]
+fn user_views_are_the_defaults_then_each_group_the_computer_can_reach() {
+    let s = ok(r#"
+[user_defaults]
+preset = "learning"
+
+[[user_group]]
+id = "lab-only"
+name = "Lab"
+match = { device_group = ["lab"] }
+preset = "full"
+
+[[user_group]]
+id = "anywhere"
+name = "Anywhere"
+match = { admin = true }
+home = "keep"
+
+[[device_group]]
+id = "lab"
+name = "Lab"
+"#);
+    let ids = |dg: Option<&str>| -> Vec<Option<String>> {
+        user_views(&s, dg).into_iter().map(|v| v.group).collect()
+    };
+    assert_eq!(ids(None), [None, Some("anywhere".into())]);
+    assert_eq!(ids(Some("other")), [None, Some("anywhere".into())]);
+    assert_eq!(
+        ids(Some("lab")),
+        [None, Some("lab-only".into()), Some("anywhere".into())]
+    );
+    assert_eq!(user_views(&s, Some("lab"))[1].preset, Preset::Full);
+}

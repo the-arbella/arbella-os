@@ -35,7 +35,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use anyhow::Result;
-use bundle::{ItemResult, Seed};
+use bundle::{Descriptor, ItemResult};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::{Applier, ApplyContext, Phase};
@@ -247,7 +247,8 @@ pub struct Env<'a> {
 }
 
 pub type StepFn = fn(&ApplyContext, &mut Env) -> Vec<ItemResult>;
-pub type WithoutBundleFn = fn(&Seed, &mut Env) -> Vec<ItemResult>;
+/// What a step does on a free computer (no settings): it gets the platform descriptor.
+pub type FreeFn = fn(&Descriptor, &mut Env) -> Vec<ItemResult>;
 
 /// 一个系统步骤。**每一步都必须是声明式、可重复执行的（幂等）**：被更新的请求打断的一轮
 /// 会从第一步重来，定期重应用与失败重试也会把同一份设置再跑一遍；步骤要按「期望的状态」
@@ -257,8 +258,8 @@ pub struct Step {
     /// 开机在 GDM 之前（`Phase::Boot`）也跑。
     pub fast: bool,
     pub run: StepFn,
-    /// 还没有包时跑什么；`None` 表示什么都不做。
-    pub without_bundle: Option<WithoutBundleFn>,
+    /// What to run on a free computer; `None`: nothing.
+    pub free: Option<FreeFn>,
 }
 
 /// 全部步骤，按顺序。4b 往这里追加，`lock` 永远排第一。
@@ -384,9 +385,9 @@ impl Applier for SystemApplier {
         )
     }
 
-    fn apply_without_bundle(&self, seed: &Seed, phase: Phase) -> Vec<ItemResult> {
+    fn apply_free(&self, descriptor: &Descriptor, phase: Phase) -> Vec<ItemResult> {
         self.run_steps(phase, &|| false, |step, env| {
-            step.without_bundle.map(|f| f(seed, env))
+            step.free.map(|f| f(descriptor, env))
         })
     }
 }
@@ -411,7 +412,6 @@ pub(crate) fn ok(item: &str) -> ItemResult {
 pub(crate) mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner};
-    use bundle::{Config, Group, Interface, Manifest, School};
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
@@ -427,27 +427,8 @@ pub(crate) mod tests {
     }
 
     /// A Device with a serial number and a device id.
-    pub(crate) fn test_ident() -> bundle::DeviceIdent {
-        bundle::DeviceIdent {
-            serial: Some("TEST0001".into()),
-            device_id: "test-device".into(),
-        }
-    }
-
-    /// A seed with nothing but a server address (no school name, no Wi-Fi).
-    pub(crate) fn test_seed() -> Seed {
-        Seed {
-            server_url: "http://x".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }
+    pub(crate) fn test_ident() -> bundle::settings::DeviceIdent {
+        crate::testutil::ident()
     }
 
     pub(crate) fn tmp_root() -> tempfile::TempDir {
@@ -456,63 +437,14 @@ pub(crate) mod tests {
         d
     }
 
-    const DEFAULT_ONLY: &str = "version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n";
-
-    /// The `default` Group of a legacy-shape text with nothing else in it.
-    pub(crate) fn group() -> Group {
-        Manifest::parse(DEFAULT_ONLY).unwrap().groups.remove(0)
-    }
-
-    /// That Group's implied Config: no settings, `learning` with the `legacy_browser` mark (the old
-    /// default browser mode).
-    pub(crate) fn config() -> Config {
-        let m = Manifest::parse(DEFAULT_ONLY).unwrap();
-        bundle::effective_config(&m, &m.configs[0])
-    }
-
-    /// The kinds of session a Config can ask for: a legacy browser-mode Group, `learning`, `full`.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum Kind {
-        LegacyBrowser,
-        Learning,
-        Full,
-    }
-
-    /// [`config`] set to `kind`.
-    pub(crate) fn config_of(kind: Kind) -> Config {
-        let mut c = config();
-        c.legacy_browser = kind == Kind::LegacyBrowser;
-        c.interface = match kind {
-            Kind::Full => Interface::Full,
-            Kind::LegacyBrowser | Kind::Learning => Interface::Learning,
-        };
-        c
-    }
-
-    /// 用给定的 school 与阶段造一个 ApplyContext 交给 `f`。
+    /// Hands an [`ApplyContext`] of `fx` (in `phase`, in an empty package directory) to `f`.
     pub(crate) fn with_ctx<R>(
-        school: &School,
+        fx: &crate::testutil::Fixture,
         phase: Phase,
-        superseded: &AtomicBool,
         f: impl FnOnce(&ApplyContext) -> R,
     ) -> R {
-        let (g, c) = (group(), config());
         let dir = tempfile::tempdir().unwrap();
-        f(&ApplyContext {
-            seed: &crate::system::tests::test_seed(),
-            school,
-            group: &g,
-            config: &c,
-            lock: None,
-            bundle_dir: dir.path(),
-            phase,
-            superseded,
-            quiet: &std::sync::atomic::AtomicBool::new(false),
-            device: None,
-            ident: &crate::system::tests::test_ident(),
-            manifest: None,
-            fetch_token: None,
-        })
+        f(&fx.ctx_in(dir.path(), phase))
     }
 
     fn call(env: &mut Env, what: &str) {
@@ -545,7 +477,7 @@ pub(crate) mod tests {
             name,
             fast,
             run,
-            without_bundle: None,
+            free: None,
         }
     }
 
@@ -564,11 +496,11 @@ pub(crate) mod tests {
                 step("fast", true, fast_step),
             ],
         );
-        let flag = AtomicBool::new(false);
-        let out = with_ctx(&School::default(), Phase::Boot, &flag, |c| a.apply(c));
+        let fx = crate::testutil::Fixture::new("");
+        let out = with_ctx(&fx, Phase::Boot, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["fast"]);
         assert_eq!(out, vec![ok("system:fast")]);
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |c| a.apply(c));
+        let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["fast", "slow", "fast"]);
         assert_eq!(out.len(), 2);
     }
@@ -583,8 +515,8 @@ pub(crate) mod tests {
                 step("slow", false, slow_step),
             ],
         );
-        let flag = AtomicBool::new(false);
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |c| a.apply(c));
+        let fx = crate::testutil::Fixture::new("");
+        let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["failing", "slow"]);
         assert_eq!(
             out,
@@ -602,15 +534,15 @@ pub(crate) mod tests {
                 step("slow", false, slow_step),
             ],
         );
-        let flag = AtomicBool::new(false);
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |c| a.apply(c));
+        let fx = crate::testutil::Fixture::new("");
+        let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["first"], "第二步不该跑");
         assert_eq!(out, vec![ok("system:first")]);
     }
 
     #[test]
-    fn without_bundle_runs_only_steps_that_have_it() {
-        fn nb(_: &Seed, env: &mut Env) -> Vec<ItemResult> {
+    fn free_runs_only_steps_that_have_it() {
+        fn nb(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
             call(env, "nb");
             vec![]
         }
@@ -623,23 +555,11 @@ pub(crate) mod tests {
                     name: "nb",
                     fast: true,
                     run: fast_step,
-                    without_bundle: Some(nb),
+                    free: Some(nb),
                 },
             ],
         );
-        let seed = Seed {
-            server_url: "http://x".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        };
-        a.apply_without_bundle(&seed, Phase::Boot);
+        a.apply_free(&crate::testutil::descriptor(), Phase::Boot);
         assert_eq!(r.calls(), vec!["nb"]);
     }
 

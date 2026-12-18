@@ -8,12 +8,7 @@ use crate::manifest::{
 };
 use crate::user_layer::effective_device_config;
 
-/// 机器自己知道的身份。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceIdent {
-    pub serial: Option<String>,
-    pub device_id: String,
-}
+pub use crate::settings::DeviceIdent;
 
 /// 分组是从哪里定下来的。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

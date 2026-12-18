@@ -22,9 +22,20 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
-pub use combine::{device_effective, user_effective, DeviceEffective, DeviceView, UserView};
+pub use combine::{
+    device_effective, user_effective, user_views, DeviceEffective, DeviceView, UserView,
+};
 pub use matching::{Facts, Person};
 pub use parse::parse;
+
+/// What a computer knows of itself: the identity `[[device]]` entries are matched against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceIdent {
+    /// The hardware serial number, when the firmware has one.
+    pub serial: Option<String>,
+    /// The device id generated at install.
+    pub device_id: String,
+}
 
 /// The only format number this module reads.
 pub const FORMAT: u32 = 1;

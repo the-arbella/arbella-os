@@ -40,6 +40,8 @@ pub mod support;
 pub mod sysext;
 pub mod system;
 pub mod token;
+#[cfg(test)]
+pub mod testutil;
 pub mod tpm;
 pub mod upload;
 pub mod user_layer;

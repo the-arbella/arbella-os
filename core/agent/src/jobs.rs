@@ -17,7 +17,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bundle::{Config, DeviceIdent, Group, ItemResult};
+use bundle::settings::{DeviceIdent, DeviceView, Settings};
+use bundle::ItemResult;
 use tokio::sync::{oneshot, watch, Notify};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep_until, Instant};
@@ -33,19 +34,28 @@ pub const MIN_WAKE_GAP: Duration = Duration::from_secs(60);
 
 pub type SideResults = Arc<Mutex<BTreeMap<String, ItemResult>>>;
 
-/// 这台机器眼下选中的分组（当前包的版本与它给这台机器选的分组）。
+/// The settings this computer runs now: the accepted version and what it gets of it. The background jobs read
+/// their inputs from here.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CurrentGroup {
     pub version: u64,
-    pub group: Group,
-    /// The Config `group` names; the jobs read their settings from it.
-    pub config: Config,
-    /// The bundle's `[school].escrow_recipients` (plan 6 Task 13): the LUKS job seals the
-    /// recovery key to them. Empty when the bundle names none.
+    /// The accepted settings, whole (jobs that install apps read the user layer's lists from it).
+    pub settings: Settings,
+    /// What this computer gets (its group, the computer settings, the lock).
+    pub device: DeviceView,
+    /// The recipient the LUKS job seals the recovery key to: the descriptor's `escrow_recipient`.
     pub escrow_recipients: Vec<String>,
-    /// The settings are format 3 (they have a user layer): the Device installs the union of the reachable user
-    /// configs' apps whatever its mode, and `config` already carries that union.
-    pub user_layer: bool,
+}
+
+impl CurrentGroup {
+    pub fn new(loaded: &crate::apply::Loaded, descriptor: &bundle::Descriptor) -> CurrentGroup {
+        CurrentGroup {
+            version: loaded.settings.version,
+            settings: loaded.settings.clone(),
+            device: loaded.device.clone(),
+            escrow_recipients: vec![descriptor.escrow_recipient.clone()],
+        }
+    }
 }
 
 pub struct JobCtx {
@@ -613,16 +623,9 @@ mod tests {
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(runs.load(Ordering::SeqCst), 1, "第一轮还卡着");
-        let mut m =
-            bundle::Manifest::parse("version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n").unwrap();
-        m.groups[0].name = "x".into();
-        tx.send_replace(Some(Arc::new(CurrentGroup {
-            version: 2,
-            group: m.groups.remove(0),
-            config: bundle::effective_config(&m, &m.configs[0]),
-            escrow_recipients: vec![],
-            user_layer: false,
-        })));
+        let mut cur = crate::testutil::Fixture::new("").current();
+        cur.version = 2;
+        tx.send_replace(Some(Arc::new(cur)));
         gate.notify_one();
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(
