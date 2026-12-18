@@ -402,11 +402,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// A Device with a serial number and a device id.
-    pub(crate) fn test_ident() -> bundle::settings::DeviceIdent {
-        crate::testutil::ident()
-    }
-
     pub(crate) fn tmp_root() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("var/lib")).unwrap();
