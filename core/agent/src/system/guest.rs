@@ -263,6 +263,21 @@ pub fn session_action(
     }
 }
 
+/// Before a session of `user` opens (open_session, [`SessionAction::Enqueue`]): a school account joins the computer to
+/// its school ([`crate::join::at_sign_in`]; on a joined computer it returns at once). `Some(msgid)`: the session is
+/// refused with that sentence. Other accounts never join. Model: MemberHasSchoolSettings (the session opens only after
+/// the join stored the school's settings).
+fn join_gate(
+    user: &str,
+    policy: Option<&LoginPolicy>,
+    join: impl FnOnce(&str) -> Option<&'static str>,
+) -> Option<&'static str> {
+    if login::classify(user, policy) != login::UserClass::Sso {
+        return None;
+    }
+    join(user)
+}
+
 /// The installed login policy is format 3: human sessions get a user config (design §4.3).
 fn user_layer(policy: Option<&LoginPolicy>) -> bool {
     policy.is_some_and(|p| p.user_layer)
@@ -546,6 +561,10 @@ pub fn pam_session_main() -> ExitCode {
             exit_of(&layer(LayerPhase::Close { user: &user, uid }))
         }
         SessionAction::Enqueue(user) => {
+            // A school account on a free computer joins the school before its session opens; any refusal denies it.
+            if let Some(msgid) = join_gate(&user, policy.as_ref(), crate::join::at_sign_in) {
+                return deny(&login::session_refusal(&RealRunner, root, msgid));
+            }
             let uid = login::lookup_uid_checked(&user);
             // Format 3: the session gets its user config before it starts; nothing of it may open without one.
             let tidy = match layer(LayerPhase::Open { user: &user, uid }) {
@@ -777,6 +796,26 @@ mod tests {
     };
     use super::super::tests::{paths, tmp_root};
     use super::*;
+
+    /// MemberHasSchoolSettings, mutations "session opens before join" and "session opens on refusal": a school
+    /// account's session waits for the join and is refused with the join's sentence; local accounts never join.
+    #[test]
+    fn school_session_opens_only_after_join() {
+        let mut asked = Vec::new();
+        let refused = join_gate("alice@a.example", None, |u| {
+            asked.push(u.to_string());
+            Some(crate::join::JOIN_SERIAL_HELD)
+        });
+        assert_eq!(refused, Some(crate::join::JOIN_SERIAL_HELD));
+        assert_eq!(asked, vec!["alice@a.example"]);
+        assert_eq!(join_gate("alice@a.example", None, |_| None), None);
+        for local in ["itadmin", "student"] {
+            assert_eq!(
+                join_gate(local, None, |_| panic!("{local} does not join")),
+                None
+            );
+        }
+    }
     use crate::runner::{FakeRunner, Output};
     use crate::system::SysState;
     use anyhow::anyhow;

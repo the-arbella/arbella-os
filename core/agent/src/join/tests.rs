@@ -40,8 +40,24 @@ pub(crate) struct Platform {
     pub base: String,
 }
 
+/// Prints the agent's log lines in the test output (shown for a failing test).
+struct TestLog;
+
+impl log::Log for TestLog {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        println!("[{}] {}", r.level(), r.args());
+    }
+    fn flush(&self) {}
+}
+
 impl Platform {
     pub(crate) async fn start() -> Platform {
+        if log::set_logger(&TestLog).is_ok() {
+            log::set_max_level(log::LevelFilter::Info);
+        }
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(standin::serve(
@@ -192,6 +208,17 @@ impl Computer {
         join(&self.ctx(), user, Utc::now()).await
     }
 
+    /// Joins and returns the stored school; panics with the refusal otherwise.
+    pub(crate) fn joins(&self, user: &str) -> impl std::future::Future<Output = School> + '_ {
+        let user = user.to_string();
+        async move {
+            match self.join_as(&user).await {
+                Ok(Joined::Now(s)) => s,
+                other => panic!("{user} does not join: {other:?}"),
+            }
+        }
+    }
+
     pub(crate) fn expected_org(&self) -> Option<String> {
         std::fs::read_to_string(self.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).ok()
     }
@@ -276,7 +303,7 @@ async fn join_refusals_leave_computer_free() {
     // Another computer of school A holds serial S-HELD.
     let holder = Computer::new(&p.base, "S-HELD");
     holder.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert!(matches!(holder.join_as(USER).await, Ok(Joined::Now(_))));
+    holder.joins(USER).await;
 
     struct Case {
         name: &'static str,
@@ -396,9 +423,7 @@ async fn session_opens_only_after_settings_stored() {
     let p = Platform::start().await;
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    let Ok(Joined::Now(s)) = pc.join_as(USER).await else {
-        panic!("joins")
-    };
+    let s = pc.joins(USER).await;
     let stored = school::load(&pc.state())
         .unwrap()
         .expect("the school record");
@@ -442,14 +467,14 @@ async fn retried_join_is_idempotent() {
     let p = Platform::start().await;
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert!(matches!(pc.join_as(USER).await, Ok(Joined::Now(_))));
+    pc.joins(USER).await;
     let id = pc.device_id();
     // The answer is lost: the computer stored nothing.
     std::fs::remove_file(pc.state().join(school::SCHOOL_FILE)).unwrap();
     std::fs::remove_dir_all(pc.state().join(school::PACKAGES)).unwrap();
     std::fs::remove_file(pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).unwrap();
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert!(matches!(pc.join_as(USER).await, Ok(Joined::Now(_))));
+    pc.joins(USER).await;
     assert_eq!(pc.device_id(), id, "the same credential");
     assert_eq!(p.devices().await.len(), 1, "registered once");
 }
@@ -462,14 +487,14 @@ async fn free_computer_renews_credential_on_secret_mismatch_once() {
     let p = Platform::start().await;
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert!(matches!(pc.join_as(USER).await, Ok(Joined::Now(_))));
+    pc.joins(USER).await;
     let old = pc.device_id();
     p.remove(&old).await;
     // The computer is free again, with its old credential.
     std::fs::remove_file(pc.state().join(school::SCHOOL_FILE)).unwrap();
     std::fs::remove_file(pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).unwrap();
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert!(matches!(pc.join_as(USER).await, Ok(Joined::Now(_))));
+    pc.joins(USER).await;
     let new = pc.device_id();
     assert_ne!(new, old, "a new credential");
     assert!(p
@@ -504,7 +529,7 @@ async fn null_serial_joins() {
     let p = Platform::start().await;
     let a = Computer::new(&p.base, "To Be Filled By O.E.M.");
     a.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert!(matches!(a.join_as(USER).await, Ok(Joined::Now(_))));
+    a.joins(USER).await;
     let b = Computer::new(&p.base, "x");
     std::fs::remove_file(b.dmi().join("product_serial")).unwrap();
     b.hand_over(
@@ -512,10 +537,7 @@ async fn null_serial_joins() {
         SCHOOL_B,
         &p.token("bob@b.example", Some(SCHOOL_B)).await,
     );
-    assert!(matches!(
-        b.join_as("bob@b.example").await,
-        Ok(Joined::Now(_))
-    ));
+    b.joins("bob@b.example").await;
     for d in p.devices().await {
         assert_eq!(d["serial"], serde_json::Value::Null, "{d}");
     }
@@ -606,9 +628,7 @@ async fn credential_and_keys_live_on_the_encrypted_root() {
     let p = Platform::start().await;
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    let Ok(Joined::Now(s)) = pc.join_as(USER).await else {
-        panic!("joins")
-    };
+    let s = pc.joins(USER).await;
     let cred = crate::credential::load(&pc.state()).unwrap().unwrap();
     let env = school::envelope(&pc.state(), &s).unwrap();
     let key_b64 = serde_json::to_value(&s.key).unwrap()["key"]

@@ -19,9 +19,7 @@ const USER: &str = "alice@a.example";
 async fn joined(p: &Platform, serial: &str, school: &str) -> (Computer, School) {
     let pc = Computer::new(&p.base, serial);
     pc.hand_over(USER, school, &p.token(USER, Some(school)).await);
-    let Ok(Joined::Now(s)) = pc.join_as(USER).await else {
-        panic!("joins")
-    };
+    let s = pc.joins(USER).await;
     (pc, s)
 }
 
@@ -275,8 +273,6 @@ async fn end_to_end_against_the_standin() {
     // A's school removes it; then B's member joins the second computer to B.
     p.remove(&a.device_id()).await;
     b.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
-    let Ok(Joined::Now(s)) = b.join_as(bob).await else {
-        panic!("joins B")
-    };
+    let s = b.joins(bob).await;
     assert_eq!(s.school_id, SCHOOL_B);
 }
