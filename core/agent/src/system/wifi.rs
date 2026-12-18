@@ -5,8 +5,13 @@
 //! removed. A free computer (no settings) knows none of ours: [`free`] removes them all (the person joins a network on
 //! the sign-in screen, which NetworkManager keeps as its own connection).
 //!
-//! - Only `arbella-os-*.nmconnection` files are ours: connections IT added on the machine (other file names) are left
-//!   alone.
+//! - Only `arbella-os-*.nmconnection` files are ours (that file name is the mark): connections a person or IT added
+//!   (other file names) are never changed or removed. A person's connections are also those NM stored through netplan
+//!   (keyfiles generated into /run, read only, except ones with our UUID). One private to a user
+//!   (`permissions=user:`) only sets the priority floor; it never blocks the school's network.
+//! - Ours get `autoconnect-priority` ten below the lowest priority of any other connection (those default to 0), so a
+//!   network a person added always wins. A school network whose SSID a person already has is not added (one written
+//!   earlier is removed).
 //! - The settings parser has already refused invalid and duplicate networks.
 //! - Any file change (or an earlier failed `nmcli connection reload`, or an unreadable state) triggers a reload:
 //!   NetworkManager does not watch this directory. At boot, `os-agent-local` runs after `NetworkManager.service`, so the
@@ -37,6 +42,9 @@ pub const CONN_DIR: &str = "etc/NetworkManager/system-connections";
 /// Our file name prefix and suffix; other files are not ours.
 pub const PREFIX: &str = "arbella-os-";
 pub const SUFFIX: &str = ".nmconnection";
+/// Where `netplan generate` puts the keyfiles of the connections NM stored through netplan (relative to the system
+/// root). Read only: the agent never writes or removes anything there.
+pub const RUN_CONN_DIR: &str = "run/NetworkManager/system-connections";
 /// Where Ubuntu's NM writes netplan connections (relative to the system root); a connection it moves there is named
 /// `90-NM-<uuid>.yaml`.
 pub const NETPLAN_DIR: &str = "etc/netplan";
@@ -61,10 +69,10 @@ pub fn file_name(ssid: &str) -> String {
     format!("{PREFIX}{}{SUFFIX}", slug(ssid))
 }
 
-/// The first 16 bytes of `sha256("mastersos-wifi:" + ssid)` with the UUIDv4 version and variant
+/// The first 16 bytes of `sha256("arbella-os-wifi:" + ssid)` with the UUIDv4 version and variant
 /// bits set. The same SSID always gets the same UUID.
 pub fn uuid(ssid: &str) -> String {
-    let d = Sha256::digest(format!("mastersos-wifi:{ssid}").as_bytes());
+    let d = Sha256::digest(format!("arbella-os-wifi:{ssid}").as_bytes());
     let mut b = [0u8; 16];
     b.copy_from_slice(&d[..16]);
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -95,13 +103,13 @@ fn display_id(ssid: &str) -> String {
 
 /// Renders one connection: (file name, keyfile text). `ssid` is always a byte list (`104;105;`): NetworkManager may read
 /// a string value containing `;` as a byte list, and a byte list is unambiguous. Values go through `keyfile_escape`.
-pub fn render_keyfile(w: &Wifi) -> (String, String) {
+pub fn render_keyfile(w: &Wifi, priority: i32) -> (String, String) {
     let mut ssid_bytes = String::new();
     for b in w.ssid.as_bytes() {
         ssid_bytes.push_str(&format!("{b};"));
     }
     let mut t = format!(
-        "[connection]\nid={}\nuuid={}\ntype=wifi\nautoconnect=true\npermissions=\n\n\
+        "[connection]\nid={}\nuuid={}\ntype=wifi\nautoconnect=true\nautoconnect-priority={priority}\npermissions=\n\n\
          [wifi]\nmode=infrastructure\nssid={ssid_bytes}\nhidden={}\n\n",
         keyfile_escape(&display_id(&w.ssid)),
         uuid(&w.ssid),
@@ -129,26 +137,47 @@ fn free(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
 
 fn apply(root: &Path, env: &mut Env, list: &[Wifi]) -> Vec<ItemResult> {
     let mut out = Vec::new();
+
+    let dir = match safefs::open_dir(root, Path::new(CONN_DIR), true) {
+        Ok(d) => d,
+        Err(e) => {
+            out.extend(
+                list.iter()
+                    .map(|w| failed(&item(&w.ssid), format!("cannot open /{CONN_DIR}: {e:#}"))),
+            );
+            return out;
+        }
+    };
+
+    // The networks a person added are theirs: their SSIDs are not added again and their priorities set the floor.
+    let ours_uuids: BTreeSet<String> = list
+        .iter()
+        .map(|w| uuid(&w.ssid))
+        .chain(env.sys.wifi_uuids.iter().cloned())
+        .collect();
+    let persons = match persons_networks(&dir, root, &ours_uuids) {
+        Ok(p) => p,
+        Err(e) => {
+            out.push(failed(ITEM, format!("{e:#}")));
+            return out;
+        }
+    };
+    let priority = (persons.lowest_priority.min(0) - PRIORITY_GAP).max(MIN_PRIORITY);
+
     // File name -> (report item, text).
     let mut want: BTreeMap<String, (String, String)> = BTreeMap::new();
     // The UUIDs still ours this round.
     let mut uuids = BTreeSet::new();
     for w in list {
         uuids.insert(uuid(&w.ssid));
-        let (name, text) = render_keyfile(w);
+        if persons.ssids.contains(w.ssid.as_bytes()) {
+            // A person has this network: ours is not added (and one written earlier goes in `remove_stale`).
+            out.push(ok(&item(&w.ssid)));
+            continue;
+        }
+        let (name, text) = render_keyfile(w, priority);
         want.insert(name, (item(&w.ssid), text));
     }
-
-    let dir = match safefs::open_dir(root, Path::new(CONN_DIR), true) {
-        Ok(d) => d,
-        Err(e) => {
-            out.extend(
-                want.values()
-                    .map(|(it, _)| failed(it, format!("cannot open /{CONN_DIR}: {e:#}"))),
-            );
-            return out;
-        }
-    };
 
     let mut changed = false;
     for (name, (it, text)) in &want {
@@ -196,6 +225,102 @@ fn apply(root: &Path, env: &mut Env, list: &[Wifi]) -> Vec<ItemResult> {
         }
     }
     out
+}
+
+/// How far below the lowest person's priority the school's connections sit.
+const PRIORITY_GAP: i32 = 10;
+/// NetworkManager's lowest `autoconnect-priority`.
+const MIN_PRIORITY: i32 = -999;
+
+/// What the connections a person added (every connection file that is not ours) say.
+struct Persons {
+    /// The SSIDs, as bytes.
+    ssids: BTreeSet<Vec<u8>>,
+    /// The lowest `autoconnect-priority` among them (NetworkManager's default is 0).
+    lowest_priority: i32,
+}
+
+fn persons_networks(
+    dir: &std::os::fd::OwnedFd,
+    root: &Path,
+    ours: &BTreeSet<String>,
+) -> Result<Persons> {
+    let mut p = Persons {
+        ssids: BTreeSet::new(),
+        lowest_priority: 0,
+    };
+    // The directory the agent writes to: every unprefixed connection is a person's.
+    scan_dir(dir, CONN_DIR, &mut p, |name, _| !name.starts_with(PREFIX))?;
+    // Connections NM stored through netplan: personal too, unless the UUID is one of ours (an administrator's edit of
+    // our connection moved it there). A missing directory is no connection.
+    match safefs::open_dir(root, Path::new(RUN_CONN_DIR), false) {
+        Ok(run) => scan_dir(&run, RUN_CONN_DIR, &mut p, |_, uuid| !ours.contains(uuid))?,
+        Err(e) if is_not_found(&e) => {}
+        Err(e) => return Err(e.context(format!("opening /{RUN_CONN_DIR}"))),
+    }
+    Ok(p)
+}
+
+/// Adds the Wi-Fi connections of `dir` that `counts(file name, uuid)` accepts. A user-private connection
+/// (`permissions=user:...`) counts for the priority floor only: it must not keep the school's network from the
+/// computer. An unreadable file is skipped: it cannot be told apart from a non-Wi-Fi connection.
+fn scan_dir(
+    dir: &std::os::fd::OwnedFd,
+    label: &str,
+    p: &mut Persons,
+    counts: impl Fn(&str, &str) -> bool,
+) -> Result<()> {
+    for name in safefs::list_at(dir).with_context(|| format!("listing /{label}"))? {
+        if !name.ends_with(SUFFIX) {
+            continue;
+        }
+        let Ok(Some(bytes)) = safefs::read_at(dir, &name) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let mut section = "";
+        let (mut ssid, mut uuid, mut private) = (None, String::new(), false);
+        let mut priority = 0;
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(s) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                section = s;
+            } else if let Some((k, v)) = line.split_once('=') {
+                let v = v.trim();
+                match (section, k.trim()) {
+                    ("wifi", "ssid") => ssid = Some(parse_ssid(v)),
+                    ("connection", "uuid") => uuid = v.to_string(),
+                    ("connection", "permissions") => private = !v.is_empty(),
+                    ("connection", "autoconnect-priority") => priority = v.parse().unwrap_or(0),
+                    _ => {}
+                }
+            }
+        }
+        let Some(ssid) = ssid else { continue };
+        if !counts(&name, &uuid) {
+            continue;
+        }
+        if !private {
+            p.ssids.insert(ssid);
+        }
+        p.lowest_priority = p.lowest_priority.min(priority);
+    }
+    Ok(())
+}
+
+/// A keyfile SSID is a plain string or a byte list (`67;97;`).
+fn parse_ssid(v: &str) -> Vec<u8> {
+    if v.ends_with(';') {
+        let bytes: Option<Vec<u8>> = v
+            .trim_end_matches(';')
+            .split(';')
+            .map(|n| n.parse().ok())
+            .collect();
+        if let Some(b) = bytes {
+            return b;
+        }
+    }
+    v.as_bytes().to_vec()
 }
 
 /// The result of [`take_back_from_netplan`].
@@ -344,7 +469,7 @@ mod tests {
             "123",
             "ห้องสมุด",
         ] {
-            let (file, text) = render_keyfile(&w(ssid, Some("secret123"), false));
+            let (file, text) = render_keyfile(&w(ssid, Some("secret123"), false), -10);
             assert_eq!(file, file_name(ssid));
             let kf = glib::KeyFile::new();
             kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
@@ -360,7 +485,7 @@ mod tests {
             assert_eq!(kf.string("connection", "permissions").unwrap().as_str(), "");
             assert!(!kf.boolean("wifi", "hidden").unwrap());
         }
-        let (_, text) = render_keyfile(&w("h", None, true));
+        let (_, text) = render_keyfile(&w("h", None, true), -10);
         let kf = glib::KeyFile::new();
         kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
         assert!(kf.boolean("wifi", "hidden").unwrap());
@@ -370,7 +495,7 @@ mod tests {
     #[test]
     fn psk_with_backslash_and_spaces_roundtrips() {
         let psk = " a\\b c ";
-        let (_, text) = render_keyfile(&w("staff", Some(psk), false));
+        let (_, text) = render_keyfile(&w("staff", Some(psk), false), -10);
         let kf = glib::KeyFile::new();
         kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
         assert_eq!(kf.string("wifi-security", "psk").unwrap().as_str(), psk);
@@ -382,18 +507,18 @@ mod tests {
 
     #[test]
     fn open_network_has_no_security_section() {
-        let (_, text) = render_keyfile(&w("guest", None, false));
+        let (_, text) = render_keyfile(&w("guest", None, false), -10);
         assert!(!text.contains("[wifi-security]"), "{text}");
         assert!(!text.contains("psk"), "{text}");
         assert!(text.contains("[ipv4]\nmethod=auto\n"));
         assert!(text.contains("[ipv6]\nmethod=auto\n"));
-        let (_, text) = render_keyfile(&w("staff", Some("secret123"), false));
+        let (_, text) = render_keyfile(&w("staff", Some("secret123"), false), -10);
         assert!(text.contains("[wifi-security]\nkey-mgmt=wpa-psk\npsk=secret123\n"));
     }
 
     #[test]
     fn ssid_is_written_as_byte_list() {
-        let (_, text) = render_keyfile(&w("a;b", None, true));
+        let (_, text) = render_keyfile(&w("a;b", None, true), -10);
         assert!(text.contains("\nssid=97;59;98;\nhidden=true\n"), "{text}");
         assert!(text.contains("\nid=a;b\n"), "{text}");
     }
@@ -683,7 +808,7 @@ mod tests {
     #[test]
     fn control_chars_in_id_are_replaced() {
         let ssid = "\u{0}a\u{b}b\u{c}\u{1f}\u{7f}\tc";
-        let (_, text) = render_keyfile(&w(ssid, None, false));
+        let (_, text) = render_keyfile(&w(ssid, None, false), -10);
         assert!(text.contains("\nid=?a?b???\\tc\n"), "{text}");
         let bytes: Vec<String> = ssid.bytes().map(|b| format!("{b};")).collect();
         assert!(
@@ -705,15 +830,15 @@ mod tests {
         );
         assert!(parts[2].starts_with('4'), "{a}");
         assert!(matches!(&parts[3][..1], "8" | "9" | "a" | "b"), "{a}");
-        // The first 16 bytes of sha256("mastersos-wifi:abc"), bits set.
-        let d = Sha256::digest(b"mastersos-wifi:abc");
+        // The first 16 bytes of sha256("arbella-os-wifi:abc"), bits set.
+        let d = Sha256::digest(b"arbella-os-wifi:abc");
         let h = crate::apply::hex(&d[..16]);
         let u = uuid("abc").replace('-', "");
         assert_eq!(&u[..12], &h[..12]);
         assert_eq!(&u[13..16], &h[13..16]);
         assert_eq!(&u[18..], &h[18..32]);
-        let (_, t1) = render_keyfile(&w("abc", None, false));
-        let (_, t2) = render_keyfile(&w("abc", Some("secret123"), true));
+        let (_, t1) = render_keyfile(&w("abc", None, false), -10);
+        let (_, t2) = render_keyfile(&w("abc", Some("secret123"), true), -10);
         assert!(t1.contains(&format!("uuid={}\n", uuid("abc"))));
         assert!(t2.contains(&format!("uuid={}\n", uuid("abc"))));
     }
@@ -769,5 +894,225 @@ mod tests {
         assert!(s.free.is_some());
         assert!(super::super::steps().iter().any(|s| s.name == "wifi"));
         assert!(super::super::WRITE_ROOTS.contains(&"/etc/NetworkManager/system-connections"));
+    }
+    /// A person's own network, as NetworkManager writes it (a byte-list SSID, or a plain string, with an optional
+    /// priority).
+    fn person(root: &Path, file: &str, ssid_line: &str, priority: Option<i32>) -> String {
+        let d = conn(root);
+        std::fs::create_dir_all(&d).unwrap();
+        let pr = priority
+            .map(|p| format!("autoconnect-priority={p}\n"))
+            .unwrap_or_default();
+        let text = format!(
+            "[connection]\nid=mine\nuuid=11111111-1111-4111-8111-111111111111\ntype=wifi\n{pr}\n[wifi]\nmode=infrastructure\n{ssid_line}\n"
+        );
+        std::fs::write(d.join(file), &text).unwrap();
+        text
+    }
+
+    fn read(root: &Path, name: &str) -> String {
+        std::fs::read_to_string(conn(root).join(name)).unwrap()
+    }
+
+    #[test]
+    fn a_persons_network_survives_every_settings_change() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let a = person(root.path(), "Home.nmconnection", "ssid=Home", None);
+        let b = person(
+            root.path(),
+            "Cafe.nmconnection",
+            "ssid=67;97;102;101;",
+            Some(5),
+        );
+        run_with(root.path(), &r, &mut sys, &[w("Staff", Some("pw"), false)]);
+        run_with(root.path(), &r, &mut sys, &[w("Other", None, false)]);
+        run_with(root.path(), &r, &mut sys, &[]);
+        assert_eq!(read(root.path(), "Home.nmconnection"), a);
+        assert_eq!(read(root.path(), "Cafe.nmconnection"), b);
+    }
+
+    #[test]
+    fn a_school_connection_is_below_every_person_connection() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        // No person network: below the default priority 0.
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(
+            read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-10\n"),
+            "{}",
+            read(root.path(), &file_name("Staff"))
+        );
+        // A person network with the default priority 0 and one with a lower explicit priority: below both.
+        person(root.path(), "Home.nmconnection", "ssid=Home", None);
+        person(root.path(), "Low.nmconnection", "ssid=Low", Some(-30));
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(
+            read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-40\n"),
+            "{}",
+            read(root.path(), &file_name("Staff"))
+        );
+        // NetworkManager's lowest value is -999.
+        person(root.path(), "Floor.nmconnection", "ssid=Floor", Some(-999));
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-999\n"));
+    }
+
+    #[test]
+    fn a_school_ssid_a_person_already_has_is_not_added() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let home = person(root.path(), "Home.nmconnection", "ssid=Staff", None);
+        let cafe = person(
+            root.path(),
+            "Cafe.nmconnection",
+            "ssid=67;97;102;101;",
+            None,
+        );
+        let out = run_with(
+            root.path(),
+            &r,
+            &mut sys,
+            &[
+                w("Staff", Some("pw"), false),
+                w("Cafe", None, false),
+                w("Lab", None, false),
+            ],
+        );
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        assert_eq!(
+            names(root.path()),
+            vec![
+                "Cafe.nmconnection".to_string(),
+                "Home.nmconnection".to_string(),
+                file_name("Lab"),
+            ]
+        );
+        assert_eq!(read(root.path(), "Home.nmconnection"), home);
+        assert_eq!(read(root.path(), "Cafe.nmconnection"), cafe);
+        assert!(!read(root.path(), "Home.nmconnection").contains("psk"));
+        // A school connection written earlier is removed once a person has the same SSID.
+        run_with(root.path(), &r, &mut sys, &[w("Other", None, false)]);
+        assert!(conn(root.path()).join(file_name("Other")).exists());
+        person(root.path(), "Mine.nmconnection", "ssid=Other", None);
+        run_with(root.path(), &r, &mut sys, &[w("Other", None, false)]);
+        assert!(!conn(root.path()).join(file_name("Other")).exists());
+        assert!(!sys.wifi.contains(&file_name("Other")));
+    }
+
+    #[test]
+    fn an_unmarked_connection_is_never_changed_or_removed() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        // Same UUID as the school's connection, same file name apart from the mark: still not ours.
+        let text = format!(
+            "[connection]\nid=Staff\nuuid={}\ntype=wifi\n\n[wifi]\nssid=Staff\n",
+            uuid("Staff")
+        );
+        let d = conn(root.path());
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Staff.nmconnection"), &text).unwrap();
+        std::fs::write(d.join("os-arbella-Staff.nmconnection"), &text).unwrap();
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        run_with(root.path(), &r, &mut sys, &[]);
+        assert_eq!(read(root.path(), "Staff.nmconnection"), text);
+        assert_eq!(read(root.path(), "os-arbella-Staff.nmconnection"), text);
+    }
+
+    #[test]
+    fn a_marked_connection_the_school_dropped_is_removed() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        person(root.path(), "Home.nmconnection", "ssid=Home", None);
+        run_with(
+            root.path(),
+            &r,
+            &mut sys,
+            &[w("A", None, false), w("B", None, false)],
+        );
+        run_with(root.path(), &r, &mut sys, &[w("A", None, false)]);
+        assert_eq!(
+            names(root.path()),
+            vec!["Home.nmconnection".to_string(), file_name("A")]
+        );
+    }
+    /// A connection netplan generated into /run (a person's network NM stored through netplan).
+    fn generated(root: &Path, file: &str, uuid: &str, ssid: &str, priority: Option<i32>) {
+        let d = root.join(RUN_CONN_DIR);
+        std::fs::create_dir_all(&d).unwrap();
+        let pr = priority
+            .map(|p| format!("autoconnect-priority={p}\n"))
+            .unwrap_or_default();
+        std::fs::write(
+            d.join(file),
+            format!("[connection]\nid=x\nuuid={uuid}\ntype=wifi\n{pr}\n[wifi]\nssid={ssid}\n"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_network_only_in_run_blocks_the_same_ssid_and_lowers_the_priority() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        generated(
+            root.path(),
+            "netplan-NM-1.nmconnection",
+            "22222222-2222-4222-8222-222222222222",
+            "Home",
+            Some(-30),
+        );
+        run_with(
+            root.path(),
+            &r,
+            &mut sys,
+            &[w("Home", None, false), w("Staff", None, false)],
+        );
+        assert_eq!(names(root.path()), vec![file_name("Staff")]);
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-40\n"));
+        // Nothing is written or removed in /run.
+        let run: Vec<_> = std::fs::read_dir(root.path().join(RUN_CONN_DIR))
+            .unwrap()
+            .collect();
+        assert_eq!(run.len(), 1);
+    }
+
+    #[test]
+    fn our_own_connection_in_run_is_not_a_persons() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        // An admin edit moved our connection to netplan; its generated copy has our UUID.
+        generated(
+            root.path(),
+            "netplan-NM-2.nmconnection",
+            &uuid("Staff"),
+            "Staff",
+            Some(-500),
+        );
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(conn(root.path()).join(file_name("Staff")).exists());
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-10\n"));
+    }
+    #[test]
+    fn a_private_connection_does_not_block_the_school_network() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let d = conn(root.path());
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("Mine.nmconnection"),
+            "[connection]\nid=x\nuuid=33333333-3333-4333-8333-333333333333\ntype=wifi\n\
+             autoconnect-priority=-20\npermissions=user:ann:;\n\n[wifi]\nssid=Staff\n",
+        )
+        .unwrap();
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-30\n"));
     }
 }

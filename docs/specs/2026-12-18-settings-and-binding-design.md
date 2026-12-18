@@ -2,7 +2,8 @@
 
 Status: approved by the owner 2026-12-18; revised the same day by the owner's rulings that joining is an aid, not a
 constraint: a computer may join several schools, the platform keeps no serial lock, school Wi-Fi never overrides a
-person's own, and there is no lost-computer lock (§4, §6); and that the system and Chrome download in the
+person's own, there is no lost-computer lock, nobody administers a computer from it and only the platform holds
+recovery keys, and anyone reports a problem with one button (§4, §6); and that the system and Chrome download in the
 background and change version only at the next restart, with no school setting for it (§6.9). Supersedes: the seed (`docs/protocol.md` §3.8,
 §4.9), school keys (`docs/specs/2026-11-04-school-key-cli-design.md`), the signed heartbeat, the CLI publish flow
 (`docs/protocol.md` §4), settings formats 1-3 (`core/bundle/docs/manifest-spec.md`) and
@@ -81,14 +82,15 @@ Each choice below was made by the owner on 2026-12-18 in conversation.
 | Forced versus optional joining | a school setting "force joining" | Dropped (owner): joining is just a relationship. Anyone can erase a computer with the shortcut; the next member who signs in joins it again. |
 | How many schools a computer joins | (a) one, which holds its serial number until it removes the computer; (b) several at once, each its own space | (b) (owner, 2026-12-18): joining is an aid, not a constraint. A member of another school signs in and adds that school; nothing is erased and no school is pushed out. The platform keeps no serial lock. |
 | A lost computer | (a) a `[[device]] locked` message that also disables the erase shortcut; (b) nothing | (b) (owner, 2026-12-18): hardware is managed offline; asset id and location go with it. |
-| Who signs settings | (a) the school's own key (today); (b) the platform | (b). The platform already decides who is an administrator on every computer, so a school key cannot stop a compromised platform, while it costs IT a key ceremony and a monthly re-signing. |
+| Who signs settings | (a) the school's own key (today); (b) the platform | (b). The platform already decides everything a computer does, so a school key cannot stop a compromised platform, while it costs IT a key ceremony and a monthly re-signing. |
 | Is the package encrypted | (a) no: TLS and the platform's storage encryption only; (b) yes, with one content key per school | (b) (owner). Settings also hold free-form content (scripts, files, exam vendors' managed configurations, printer addresses) and personal data (sign-in names in `match`); only whole-file encryption covers them, and it lets packages be served from plain storage or a CDN. |
-| IT emergency account | (a) `itadmin` from the settings (today); (b) `root` with a password from the settings; (c) none | (c) (owner). Root stays locked as in Ubuntu. IT signs in with a platform administrator account. |
+| IT emergency account | (a) `itadmin` from the settings (today); (b) `root` with a password from the settings; (c) none | (c) (owner). Root stays locked as in Ubuntu. |
+| Who maintains a computer | (a) the school's administrators, with sudo on the computer and the recovery key; (b) the platform | (b) (owner, 2026-12-18): the platform maintains the system, its updates and its recovery; nobody has administrator rights on a computer; a person with a problem presses the feedback button (§6.11) and the platform's support helps. |
 | How defaults and groups combine | (a) merge plus `drop` lists (today); (b) a group's setting replaces the default's; (c) no defaults | (b). One rule, no removal lists; the cost is repeating a list when a group adds one item. |
 | Guest | (a) a real switch; (b) always on, as today | (b) (owner). The setting is removed. |
 | Wi-Fi | (a) personal (PSK) and enterprise; (b) personal only | (b) (owner). |
 | School Wi-Fi versus a person's own | (a) the school's settings own the computer's networks; (b) the school's networks are an aid | (b) (owner, 2026-12-18): a person's own networks always come first; the school never deletes or changes them (§6.8). The same rule on every computer. |
-| When the system and Chrome change version | (a) a school update channel, a Chrome pause and an update window; (b) always in the background, the new version taking effect at the next restart | (b) (owner, 2026-12-18): people never notice an update, so nothing needs a school setting; no pause, no window; `update_channel` and `chrome_pause_until` are removed. Proposed, not yet confirmed by the owner: §6.9. |
+| When the system and Chrome change version | (a) a school update channel, a Chrome pause and an update window; (b) always in the background, the new version taking effect at the next restart | (b) (owner, 2026-12-18): people never notice an update, so nothing needs a school setting; no pause, no window; `update_channel` and `chrome_pause_until` are removed. The details of §6.9 confirmed by the owner the same day. |
 
 ## 5. The settings
 
@@ -178,9 +180,9 @@ home = "keep"
 chrome_policy = { URLBlocklist = [] }
 
 [[user_group]]
-id = "it"
-name = "IT"
-match = { admin = true }
+id = "staff"
+name = "Staff"
+match = { org_role = ["owner"] }
 preset = "full"
 home = "keep"
 ```
@@ -192,7 +194,6 @@ home = "keep"
 | Key | Meaning |
 |---|---|
 | `id` | The school's id, written by the platform at publish. A computer accepts a package only for the school whose credential fetched it. |
-| `admins` | Sign-in names of the school's administrators, written by the platform at publish from its roles (republished when a role changes). Written into sudoers and polkit as today (`system/admins.rs`), so an administrator stays one offline. |
 | `name` | Shown on the sign-in screen and in the quick menu. Required. |
 | `timezone`, `locale` | The computer's time zone and default language. |
 | `logo` | A PNG under `files/`, shown on the sign-in screen. Replaces `logo_sha256`/`logo_icon_sha256`; the icon is scaled from it. |
@@ -237,7 +238,6 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 (it would hide every group after it). Conditions:
 
 - `guest = true|false`.
-- `admin = true|false`: the person is in `[school] admins`.
 - `user`: sign-in names.
 - `device_group`: group ids of this computer.
 - `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts the platform gives at every sign-in, as
@@ -251,7 +251,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 | `[[trust]]`, `escrow_recipients`, `webauthn-es256`, `rp_id` | The platform signs (§6.4); escrow goes to the platform's key in the image. |
 | `school.oidc.*` (`issuer`, `client_id`, `client_secret`, `card_hosts`, `card_navigation`, `idp_hint`, `mastersos_claims`) | Sign-in is only through the platform; its details are in the image; facts are always on. |
 | `allowed_domains` | Replaced by school membership (§6.3). |
-| `admin_users` written by IT | Replaced by `[school] admins`, written by the platform from its roles. |
+| `admin_users` written by IT, `[school] admins`, `match.admin` | Owner, 2026-12-18: nobody administers a computer from it; the platform maintains it (§6.11). |
 | `login_methods`, `local_users_admin`, `it_account` | Only platform sign-in and guest exist; guest is always on (owner); no IT account (owner). |
 | Wi-Fi `open`, `wpa3_only`, `eap`, `identity`, `password` (EAP), `phase2`, `anonymous_identity`, `server_domain`, `ca_cert`, `check_server`, `client_cert`, `client_key`, `client_key_password`, `psk` (renamed `password`) | Personal Wi-Fi only (owner). |
 | `support.enabled` | The help button is off in the code (`HELP_AVAILABLE = false`) whatever it says; help belongs to the platform's services. |
@@ -294,7 +294,7 @@ removed from the layout (my call: with the shortcut as the only reset, nothing m
 
 **The selected school.** On a joined computer the sign-in screen lists its schools (name and logo) and one of them is
 selected; at boot it is the one last used. The computer settings that apply (§5.3: Wi-Fi, locked exam apps, printers,
-files, scripts, administrators, the sign-in screen's name and logo, the device group) are the selected school's alone;
+files, scripts, the sign-in screen's name and logo, the device group) are the selected school's alone;
 selecting another school applies that school's accepted package, with no network needed. The one machine-wide
 setting, which can have only one value per computer, `[school] update_mirror`, comes from the earliest joined school
 still on the computer (proposed with the owner's rulings, not yet confirmed by the owner; reversible).
@@ -303,7 +303,7 @@ still on the computer (proposed with the owner's rulings, not yet confirmed by t
 
 0. A free computer knows no Wi-Fi. The person joins a network on the sign-in screen (a Wi-Fi network with its
    password, or a cable), as a computer does today after a reset (`2026-11-25-reset-keeps-settings-design.md` §4).
-1. **Joining.** On a free computer, or with "Add a school" on a joined computer's sign-in screen, the person signs in
+1. **Joining.** On a free computer, or when a person new to this computer signs in (§6.10), the person signs in
    through the platform as today (the broker's card login) without naming a school. The ID token names the person's
    school (`org`); the platform lets a person in several schools pick one on its own page, and the token carries
    exactly one. When that school is already joined, it becomes the selected school and the sign-in goes on as in 4.
@@ -319,13 +319,12 @@ still on the computer (proposed with the owner's rulings, not yet confirmed by t
 4. **Signing in to the selected school.** The sign-in asks the platform for the selected school, and only its members
    (the `org` claim equals the selected school) and guests sign in. This replaces `allowed_domains` (patch 0006) with
    the check patch 0007 already has (the expected organisation; it already takes `org` from the verified ID token and
-   requires userinfo's `org` to match). Administrators are the names in the selected school's `[school] admins`, which
-   the platform fills from its owner role; facts alone would not do, since an offline sign-in has none. A guest
-   session gets the selected school's people settings.
+   requires userinfo's `org` to match). Nobody gets administrator rights on the computer (§6.11). A guest session
+   gets the selected school's people settings.
 
 User-visible names (my call, through i18n, English first): the act is "join a school"; the states are "not joined to
-a school" and "joined to <school name>" (shown in the quick menu); the sign-in screen has "Add a school" and, for each
-school, "Remove".
+a school" and "joined to <school name>" (shown in the quick menu); the sign-in screen's school menu has "Remove" for
+each school (§6.10).
 
 Facts are always requested (no `mastersos_claims` switch); the claim and scope names are renamed from `mastersos` to
 `arbella` in the same patch revision.
@@ -358,17 +357,22 @@ Each joined school's settings are fetched, kept and checked on their own, with t
 
 ### 6.5 Recovery key
 
+Only the platform holds and uses recovery keys (owner, 2026-12-18): the platform maintains the computers, so no
+school's IT keeps or types one.
+
 After the first joining, the agent enrols a recovery key, encrypts it to the escrow key in the image (age, as
-`escrow.rs` does today with school recipients) and sends it to the platform with the device credential. The computer
-has one root and so one recovery key; it is escrowed to every joined school, each with its own credential, and to each
-school joined later (my call: an administrator of any joined school is already an administrator of the computer,
-§8.10, so the recovery key gives that school nothing more; whichever school's IT has the computer in hand can recover
-it). Only after the first school's platform answers is pcrlock bound, as today. Escrow is the agent's background task
-and is retried until it succeeds for every joined school; until the first answer the computer is joined without
-pcrlock, and sessions are not held back. The root is TPM-encrypted from install on every computer (signed PCR 11),
-joined or not. The platform decrypts on an administrator's request, with an audit record. A free computer has no
-recovery key, as an unmanaged one has today; it holds no school data. A school removed on the computer (§6.7) keeps
-the recovery key it was given; the erase makes a new root and so a new key.
+`escrow.rs` does today) and sends it to the platform once, with the credential of that first school. The platform
+keeps it for the computer, not for the school: no school sees it, and removing the computer from that school, on the
+computer or on the platform, does not delete it. A school joined later changes nothing. Only after the platform
+answers is pcrlock bound, as today. Escrow is the agent's background task and is retried until it succeeds; until
+then the computer is joined without pcrlock, and sessions are not held back. The root is TPM-encrypted from install on
+every computer (signed PCR 11), joined or not.
+
+When a computer asks for its recovery key at start, the person at it reaches the platform's support from another device
+(the platform's feedback page, §6.11); the support staff decrypt the key for that computer, with an
+audit record, and read it to that person. After a start that used the recovery key, the agent enrols a new one,
+escrows it and only then wipes the old one (my call: the old key was shown to a person). A free computer has no
+recovery key, as an unmanaged one has today; it holds no school data. The erase makes a new root and so a new key.
 
 ### 6.6 Erase (Ctrl+Alt+Shift+R)
 
@@ -383,9 +387,11 @@ does not already give anyone.
 
 ### 6.7 Removing one school
 
-On the sign-in screen each listed school has "Remove". After a confirmation that names the school, the agent deletes
+In the sign-in screen's school menu (§6.10) each school has "Remove". After a confirmation that names the school and
+asks to type `REMOVE`, the agent deletes
 that school's credential, content keys and accepted package, and the home folders of the people who signed in to that
-school on this computer (the agent records the school of each account at sign-in); the other schools are untouched. If
+school on this computer (an account's school is the school of its last sign-in, recorded by the agent); the other
+schools are untouched. If
 it was the selected school, the earliest joined school left is selected; if none is left, the computer is free. The
 platform is not told, as with the erase: it keeps the device record until an administrator removes it. Anyone can do
 this at the sign-in screen (§8.10). The erase (§6.6) stays the reset of the whole computer.
@@ -396,7 +402,10 @@ The networks a person adds are theirs: the school's settings never delete or cha
 agent adds the selected school's networks as system connections it marks as its own, with a lower autoconnect priority
 than any network a person added, and changes or removes only the connections it marked. When a school network has the
 same SSID as a person's own, the school's is not added. Sessions still cannot change or read the school's networks
-(`49-os-network.rules`). The rule is the same on every computer.
+(`49-os-network.rules`). The rule is the same on every computer. A person's own networks are those in the connection
+directory that are not the agent's and those NetworkManager stored through netplan (`/run/NetworkManager/system-connections`).
+A network private to one person (`permissions=user:<name>`) applies only to that person: it keeps the autoconnect
+priority floor but never keeps the school's network from the computer.
 
 ### 6.9 Updates take effect at the next restart
 
@@ -404,7 +413,7 @@ The owner's rule (2026-12-18): the system and Chrome are downloaded in the backg
 effect only when the computer restarts, so a person never notices an update. There is no pause and no update window,
 and the settings have no `update_channel` or `chrome_pause_until`.
 
-Proposed with that rule, not yet confirmed by the owner (reversible): the switch is made while the computer starts,
+Confirmed by the owner with that rule (2026-12-18): the switch is made while the computer starts,
 not while it shuts down; there is no "restart to update" button; Chrome's new versions come from Google's stable
 channel without passing through our beta, as on ChromeOS; `.deb` apps follow the same rule (below).
 
@@ -414,11 +423,58 @@ channel without passing through our beta, as on ChromeOS; `.deb` apps follow the
 - **Chrome**: downloaded, checked and unpacked into `<ext>.new` in the background as today; the swap of `<ext>` and
   `<ext>.new` happens only at the next start, before `systemd-sysext` merges. No swap and refresh while running. A
   computer without Chrome installs it at once (first install).
-- **`.deb` apps** (my call, pending with the rest of the proposal): built into `<ext>.new` in the background; a new
+- **`.deb` apps**: built into `<ext>.new` in the background; a new
   version, and the removal of an app, take effect at the next start before the merge. An app added to the settings is installed at once (first
   install), since nothing of it runs yet. This removes the in-use detection and the exam-quiet check at swap time:
   nothing that runs is ever replaced under it.
 - The platform shows each computer's system and Chrome versions (from `status`).
+
+### 6.10 The sign-in screen with several schools
+
+The school follows the person; nobody has to pick a school to sign in (my call, the owner left it to the builder).
+
+- **One school**: selected, nothing to choose. The shelf's "Managed by <school>" line names it as today.
+- **The people list** stays as today (one entry; typing finds the people of this computer). With more than one school,
+  each person shows their school's name under their own.
+- **A person of this computer**: choosing them selects their school (its cached settings are applied first,
+  "Switching to <school>..." for the few seconds it takes), then their sign-in card opens for that school
+  (`org:<school id>`, §6.3.4).
+- **A person new to this computer** types their school email: the card opens without naming a school; the token's
+  `org` selects that school when it is joined, and joins it otherwise (§6.3.1-2). There is no separate "Add a school"
+  button.
+- **Before anyone signs in**, the settings in force are the selected school's (§6.2): at start the last one used. With
+  more than one school the shelf's school line is a button ("<school> ▾"); its menu lists the schools (logo and name)
+  to select one, for a school's apps on the sign-in screen or a guest session under it, and "Remove..." for each
+  (§6.7). With one school the line opens the same menu with only "Remove...".
+- **A free computer** shows in the sign-in area: "This computer has not joined a school. Sign in with your school
+  account to join it, or use Guest." After a join, a notice says "This computer joined <school>".
+
+### 6.11 Feedback and support
+
+Nobody administers a computer from it (owner, 2026-12-18): `[school] admins`, sudoers and polkit entries for school
+administrators and `match.admin` are removed. The platform maintains the computers; a person with a problem tells it.
+
+- **One button, everywhere** (owner): a small floating "Feedback" button on the sign-in screen, the desktop and the
+  locked exam apps. It opens a form: what happened (free text), an optional screenshot, and on the sign-in screen an
+  optional email address to answer. Sending also uploads the computer's logs. It replaces "Get help" of the
+  2026-11-05 design and its school-IT recipient.
+- **The logs** are those of `docs/specs/2026-11-05-remote-diagnostics-and-help-design.md` (system journal, agent
+  state, the sender's own session), never home folders, browsing history, credentials, tokens or Wi-Fi passwords, and
+  never another person's session.
+- **Who owns a ticket** (my call; the owner left it to the builder):
+  - **Handled by the platform's support, always.** Schools do not handle tickets: the platform maintains the
+    computers.
+  - **The reporter** is the signed-in person, as the computer knows them (never typed into the form). They see the
+    ticket and its answers on the platform under their own account. On the sign-in screen there is no person: the
+    ticket belongs to the computer and is answered at the email address given, if any.
+  - **The school** is the school of the session, or the selected school on the sign-in screen; the ticket is sent
+    with that school's credential. The school's staff see their school's tickets (text, person, computer, status) on
+    the platform, because they often know the local cause, but never the logs: a computer's logs can name people of
+    other schools on it. Only the platform's support reads logs.
+  - **A free computer** has no credential: its ticket goes to the platform's support with no school, without a
+    credential and under the platform's abuse limits. These are mostly "cannot join" or "cannot sign in" problems.
+  - **A guest** session's ticket is the selected school's, with no person.
+- **Offline**: tickets wait on the computer and are sent when it is online, as in the 2026-11-05 design.
 
 ## 7. What the platform must provide (protocol v2)
 
@@ -463,7 +519,8 @@ document, never copy them. Agreement is checked by running code, not by reading:
 
 1. **School membership instead of email domains** (§6.3.4): domains can be shared or reused; the platform's `org`
    claim is exact.
-2. **One source for administrators** (§6.3.4): the platform's role, not a second list in the settings.
+2. **No administrators on the computer** (§6.11): nobody has sudo or polkit administrator rights on a school
+   computer; only the platform's support holds recovery keys (§6.5).
 3. **No secrets at rest outside the encrypted root**: no seed partition, no IT password hash, settings cached on the
    encrypted root.
 4. **No rollback**: a lower version than the current one is refused, also after a reboot.
@@ -483,9 +540,7 @@ document, never copy them. Agreement is checked by running code, not by reading:
    leaves the others as they were.
 10. **Known and accepted (owner)**: guest is always on; anyone can erase a computer, or remove one of its schools, at
    the sign-in screen; the next member who signs in joins it again, to their own school; any member of any school can
-   add their school to a computer (joining is an aid, 2026-12-18). Following from these rulings: an administrator of
-   any joined school administers the whole computer while that school is selected, including the files of the other
-   schools' people, and holds its recovery key (§6.5).
+   add their school to a computer (joining is an aid, 2026-12-18).
 
 ## 9. What changes in this repository
 
@@ -506,8 +561,8 @@ platform).
 
 ### 9.3 Added
 
-The platform descriptor and its build step; joining in the sign-in path; the school list ("Add a school", select,
-"Remove") and the erase shortcut on the sign-in screen; a
+The platform descriptor and its build step; joining in the sign-in path; the school menu (select,
+"Remove") and the erase shortcut on the sign-in screen; the feedback button (§6.11); a
 revision of patch 0007 (org always taken from the token, expected organisation from the selected school, `arbella` claim
 names) and the removal of patch 0006; protocol v2.
 
@@ -537,7 +592,8 @@ stick; a member signs in on each.
 - On a lab VM: install from the stick, sign in as a school member (joins, Wi-Fi and exam app appear, recovery key in
   the platform), as a person without a school on a free computer (refused), as a member of another school (refused), erase with the
   shortcut and sign in again; a Wi-Fi network a person added stays and comes first after the school's settings
-  change.
+  change; feedback sent from the sign-in screen, a desktop and an exam app reaches the platform with logs, under the
+  right person and school, and from a free computer with no school.
 
 ## 12. Left to the builder
 
