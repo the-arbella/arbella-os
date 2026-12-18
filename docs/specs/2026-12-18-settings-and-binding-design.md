@@ -1,9 +1,13 @@
 # Settings, joining and distribution
 
-Status: draft for the owner's approval, 2026-12-18. Supersedes, once approved: the seed (`docs/protocol.md` §3.8,
+Status: approved by the owner 2026-12-18. Supersedes: the seed (`docs/protocol.md` §3.8,
 §4.9), school keys (`docs/specs/2026-11-04-school-key-cli-design.md`), the signed heartbeat, the CLI publish flow
-(`docs/protocol.md` §4), settings formats 1-3 (`core/mastersos-bundle/docs/manifest-spec.md`) and
+(`docs/protocol.md` §4), settings formats 1-3 (`core/bundle/docs/manifest-spec.md`) and
 `docs/specs/2026-11-25-reset-keeps-settings-design.md`.
+
+File and module names below are those before the rename to `os` (`docs/specs` keeps history): `core/mastersos-agent`
+is now `core/agent`, `core/mastersos-bundle` `core/bundle`, `core/mastersos-cli` `core/cli`,
+`core/mastersos-installer` `core/installer`, and patch 0007 is `0007-issuer-profile.patch`.
 
 ## 1. Intent
 
@@ -408,7 +412,7 @@ document, never copy them. Agreement is checked by running code, not by reading:
 8. **Settings are encrypted end to end** (§6.4): Wi-Fi passwords, scripts, files, managed configurations and
    personal data in `match` are unreadable outside the platform and the school's computers. On a computer the cache
    and NetworkManager's files are root-only on the encrypted root, and the polkit rule
-   (`49-mastersos-network.rules`) keeps sessions from changing or reading the school's networks. The platform masks
+   (`49-os-network.rules`) keeps sessions from changing or reading the school's networks. The platform masks
    passwords in its editor. Today, by contrast, the package is plain text on the unencrypted seed partition and the
    seed on the install stick.
 9. **A school computer cannot be moved to another space** (§7.2): the platform refuses a join by a serial number
