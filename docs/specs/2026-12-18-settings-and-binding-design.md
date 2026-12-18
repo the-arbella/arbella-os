@@ -362,7 +362,8 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
    names; a page to pick a school for people in several.
 2. **Join**: an endpoint taking the person's access token, the serial number and the device credential; registers the
    credential under the school; returns the school id, the current content key with its number, and the latest
-   package. Registration happens only
+   package. A serial number that has joined a school may join only that school again until the school removes the
+   computer (owner, 2026-12-18: otherwise a student erases a school computer and joins it to a space they own). Registration happens only
    here (today's first-use registration on any request goes away).
 3. **Settings editor and store**: edit, check (with the same Rust checker this repository publishes), keep every
    version, sign with the platform key and encrypt with the school's content key at publish, write `format`,
@@ -395,7 +396,9 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
    (`49-mastersos-network.rules`) keeps sessions from changing or reading the school's networks. The platform masks
    passwords in its editor. Today, by contrast, the package is plain text on the unencrypted seed partition and the
    seed on the install stick.
-9. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen;
+9. **A school computer cannot be moved to another space** (§7.2): the platform refuses a join by a serial number
+   another school still holds, so a student cannot erase a school computer and join it to a family space they own.
+10. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen;
    the next member who signs in joins it again, to their own school.
 
 ## 9. What changes in this repository
@@ -438,6 +441,8 @@ stick; a member signs in on each.
   without verifying, decrypting with a key the platform no longer hands out to a removed computer, accepting a lower version, binding pcrlock before escrow, a session opening before joining
   completes.
 - Unit tests for the checker (every key in §5.3, every removed key refused), the combination rule and `match`.
+- On a lab VM (with the stand-in platform): a computer erased and signed in with a member of another space is refused
+  while its school holds it, and joins after the school removes it.
 - On a lab VM: install from the stick, sign in as a school member (joins, Wi-Fi and exam app appear, recovery key in
   the platform), as a person without a school on a free computer (refused), as a member of another school (refused), erase with the
   shortcut and sign in again.
