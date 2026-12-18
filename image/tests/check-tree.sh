@@ -3793,4 +3793,15 @@ for op in SELECT REMOVE; do
 done
 [ "$r" = 0 ] && ok 91 "school menu: select and remove units match the agent; support host writes the new person's marker; the screen outwaits the host"
 
+# 92. No image logs anyone in by itself. GDM autologin of a local account is refused by the agent's pam-check (a local account
+#     has no way in), and the greeter then shows only its splash. A lab VM signs in at the greeter like any computer.
+auto=$(git ls-files -co --exclude-standard -- "$rel/mkosi.extra" "$rel/mkosi.profiles" "$rel/mkosi.conf.d" |
+	while IFS= read -r f; do [ -f "$f" ] && grep -HnEi '^[[:space:]]*(AutomaticLoginEnable|TimedLoginEnable)[[:space:]]*=[[:space:]]*(true|1|yes|on)' "$f" || true; done)
+if [ -n "$auto" ]; then
+	bad 92 "GDM autologin is enabled (the agent refuses a local account, the greeter would show only its splash):"
+	printf '%s\n' "$auto" | sed 's/^/    /' >&2
+else
+	ok 92 "no profile enables GDM autologin"
+fi
+
 exit $fail
