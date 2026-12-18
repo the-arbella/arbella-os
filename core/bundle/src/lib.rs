@@ -21,6 +21,7 @@ pub mod push;
 pub mod secret_ref;
 pub mod seed;
 pub mod select;
+pub mod settings;
 pub mod sign;
 pub mod source;
 pub mod spec;
