@@ -89,7 +89,7 @@ type Cred = DeviceCred;
 
 /// A fresh credential for each computer of the run.
 fn fresh_cred() -> Cred {
-    Devicefresh_cred().expect("system randomness")
+    DeviceCred::fresh().expect("system randomness")
 }
 
 fn random<const N: usize>() -> [u8; N] {
