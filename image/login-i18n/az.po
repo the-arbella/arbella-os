@@ -113,30 +113,6 @@ msgstr "Ad və ya məktəb e-poçtu"
 msgid "Keep typing to narrow down"
 msgstr "Siyahını daraltmaq üçün yazmağa davam edin"
 
-msgid "Get help"
-msgstr "Kömək al"
-
-msgid "Get help from IT"
-msgstr "İT-dən kömək al"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Daxil ola bilmirəm"
-
-msgid "An app"
-msgstr "Tətbiq"
-
-msgid "Screen, keys or sound"
-msgstr "Ekran, düymələr və ya səs"
-
-msgid "Battery"
-msgstr "Batareya"
-
-msgid "Other"
-msgstr "Digər"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Nə baş verdi? Lütfən, parol və ya şəxsi məlumat yazmayın."
 
@@ -152,14 +128,8 @@ msgstr "Bağla"
 msgid "Sending…"
 msgstr "Göndərilir…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Göndərildi. Müraciət #%s. İT-yə xəbər verildi."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Saxlanıldı. Kompüter internetə qoşulanda göndəriləcək."
-
-msgid "Help requests are turned off at this school."
-msgstr "Bu məktəbdə kömək sorğuları söndürülüb."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Bu saat 3 sorğu göndərmisiniz. Lütfən, bir az sonra yenidən cəhd edin."
@@ -181,3 +151,42 @@ msgstr "Sil"
 
 msgid "Couldn't erase this computer."
 msgstr "Bu kompüteri silmək mümkün olmadı."
+
+msgid "Switching to %s…"
+msgstr "%s məktəbinə keçilir…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s məktəbinə keçmək alınmadı. Yenidən cəhd edin."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Bu kompüter heç bir məktəbə qoşulmayıb. Qoşulmaq üçün məktəb hesabınızla daxil olun və ya Qonaqdan istifadə edin."
+
+msgid "Remove %s…"
+msgstr "%s məktəbini sil…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s bu kompüterdən silinsin?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Bu, %s məktəbinin bu kompüterdəki hesablarını və bütün fayllarını silir. Geri qaytarmaq mümkün deyil. Təsdiq üçün REMOVE yazın."
+
+msgid "Remove"
+msgstr "Sil"
+
+msgid "Couldn't remove %s."
+msgstr "%s silinə bilmədi."
+
+msgid "Feedback"
+msgstr "Rəy"
+
+msgid "Send feedback"
+msgstr "Rəy göndər"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Cavab istəyirsinizsə, e-poçt ünvanınız (məcburi deyil)"
+
+msgid "This email address doesn't look right."
+msgstr "Bu e-poçt ünvanı düzgün görünmür."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Göndərildi. Müraciət #%s. Dəstək komandasına xəbər verildi."

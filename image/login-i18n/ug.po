@@ -113,30 +113,6 @@ msgstr "ئىسىم ياكى مەكتەپ ئېلخېتى"
 msgid "Keep typing to narrow down"
 msgstr "تىزىملىكنى تارايتىش ئۈچۈن داۋاملىق كىرگۈزۈڭ"
 
-msgid "Get help"
-msgstr "ياردەم سوراش"
-
-msgid "Get help from IT"
-msgstr "IT دىن ياردەم سوراش"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "كىرەلمىدىم"
-
-msgid "An app"
-msgstr "بىر ئەپ"
-
-msgid "Screen, keys or sound"
-msgstr "ئېكران، كۇنۇپكا ياكى ئاۋاز"
-
-msgid "Battery"
-msgstr "باتارېيە"
-
-msgid "Other"
-msgstr "باشقا"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "نېمە بولدى؟ مەخپىي نومۇر ياكى شەخسىي ئۇچۇرلارنى يازماڭ."
 
@@ -152,14 +128,8 @@ msgstr "تاقاش"
 msgid "Sending…"
 msgstr "يوللىنىۋاتىدۇ…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "يوللاندى. خىزمەت بېلىتى #%s. IT غا ئۇقتۇرۇلدى."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "ساقلاندى. بۇ كومپيۇتېر تورغا ئۇلانغاندا يوللىنىدۇ."
-
-msgid "Help requests are turned off at this school."
-msgstr "بۇ مەكتەپتە ياردەم سوراش ئېتىۋېتىلگەن."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "بۇ سائەتتە 3 قېتىم ئىلتىماس يوللىدىڭىز. كېيىن قايتا سىناڭ."
@@ -181,3 +151,42 @@ msgstr "ئۆچۈر"
 
 msgid "Couldn't erase this computer."
 msgstr "بۇ كومپيۇتېرنى ئۆچۈرگىلى بولمىدى."
+
+msgid "Switching to %s…"
+msgstr "%s غا ئالماشتۇرۇلىۋاتىدۇ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s غا ئالماشتۇرالمىدى. قايتا سىناڭ."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "بۇ كومپيۇتېر ھېچقانداق مەكتەپكە قوشۇلمىغان. قوشۇلۇش ئۈچۈن مەكتەپ ھېساباتىڭىز بىلەن كىرىڭ، ياكى مېھماننى ئىشلىتىڭ."
+
+msgid "Remove %s…"
+msgstr "%s نى چىقىرىۋەت…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s نى بۇ كومپيۇتېردىن چىقىرىۋېتەمسىز؟"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "بۇ بۇ كومپيۇتېردىكى %s نىڭ ھېساباتلىرىنى ۋە ئۇلارنىڭ بارلىق ھۆججەتلىرىنى ئۆچۈرىدۇ. بۇنى ئەسلىگە كەلتۈرگىلى بولمايدۇ. جەزملەش ئۈچۈن REMOVE نى كىرگۈزۈڭ."
+
+msgid "Remove"
+msgstr "چىقىرىۋەت"
+
+msgid "Couldn't remove %s."
+msgstr "%s نى چىقىرىۋېتەلمىدى."
+
+msgid "Feedback"
+msgstr "ئىنكاس"
+
+msgid "Send feedback"
+msgstr "ئىنكاس يوللاش"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "جاۋاب لازىم بولسا، ئېلخەت ئادرېسىڭىز (ئىختىيارى)"
+
+msgid "This email address doesn't look right."
+msgstr "بۇ ئېلخەت ئادرېسى توغرا ئەمەستەك قىلىدۇ."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "يوللاندى. خىزمەت بېلىتى #%s. قوللاش گۇرۇپپىسىغا ئۇقتۇرۇلدى."

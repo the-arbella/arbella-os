@@ -212,17 +212,21 @@ sends none. Body (JSON, ≤ 16 KiB):
 }
 ```
 
+Support is always offered: `POST support` never answers `404 not_available`.
+
 - `client_id` is made by the computer for this ticket; sending it again gives the same ticket.
 - `created_at` is when the person sent it (a ticket waits on the computer while it is offline).
 - `text`: 0–4000 bytes of UTF-8 (a ticket with logs only is allowed).
-- `login_name`: the person signed in, as the computer knows them (never typed into the form); absent on the sign-in
-  screen, in a guest session and without credential headers.
+- `login_name`: the person signed in, the `login_name` claim of the school's ID token as the computer knows it
+  (never typed into the form; byte for byte, which the broker's shape check, lowercase with one `@`, makes equal to
+  the local account name); absent on the sign-in screen, in a guest session and without credential headers.
 - `reply_email`: optional, only when `login_name` is absent; ≤ 254 bytes, one `@`, no spaces or control characters.
 - `logs`: the archive of the 2026-11-05 diagnostics design (`bundle::diag`), with its optional screenshot; `bytes`
   1 to 5 MiB.
 
 Rules, in order (first failure wins):
-1. Credential headers present and not valid → `401 unauthorized`. The computer then sends the same ticket again
+1. The credential is absent only when both `X-Arbella-Device` and `X-Arbella-Device-Secret` are missing or empty;
+   otherwise it must be valid, or `401 unauthorized`. The computer then sends the same ticket again
    without credential headers; it has no school.
 2. Body malformed, a limit above broken, `login_name` and `reply_email` both present, or `login_name` without
    credential headers → `400 invalid`.

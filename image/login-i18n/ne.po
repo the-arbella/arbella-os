@@ -113,30 +113,6 @@ msgstr "नाम वा विद्यालयको इमेल"
 msgid "Keep typing to narrow down"
 msgstr "सूची सानो बनाउन टाइप गरिरहनुहोस्"
 
-msgid "Get help"
-msgstr "सहायता लिनुहोस्"
-
-msgid "Get help from IT"
-msgstr "IT बाट सहायता लिनुहोस्"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "साइन इन गर्न सकिँदैन"
-
-msgid "An app"
-msgstr "एउटा एप"
-
-msgid "Screen, keys or sound"
-msgstr "स्क्रिन, कि वा आवाज"
-
-msgid "Battery"
-msgstr "ब्याट्री"
-
-msgid "Other"
-msgstr "अन्य"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "के भयो? कृपया पासवर्ड वा व्यक्तिगत विवरण नलेख्नुहोस्।"
 
@@ -152,14 +128,8 @@ msgstr "बन्द गर्नुहोस्"
 msgid "Sending…"
 msgstr "पठाउँदै…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "पठाइयो। टिकट #%s। IT लाई जानकारी दिइएको छ।"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "सुरक्षित गरियो। यो कम्प्युटर अनलाइन भएपछि पठाइनेछ।"
-
-msgid "Help requests are turned off at this school."
-msgstr "यस विद्यालयमा सहायता अनुरोधहरू बन्द गरिएका छन्।"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "तपाईंले यो घण्टामा 3 वटा अनुरोध पठाइसक्नुभयो। कृपया पछि फेरि प्रयास गर्नुहोस्।"
@@ -181,3 +151,42 @@ msgstr "मेटाउनुहोस्"
 
 msgid "Couldn't erase this computer."
 msgstr "यो कम्प्युटर मेटाउन सकिएन।"
+
+msgid "Switching to %s…"
+msgstr "%s मा स्विच गर्दै…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s मा स्विच गर्न सकिएन। फेरि प्रयास गर्नुहोस्।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "यो कम्प्युटर कुनै विद्यालयमा सामेल भएको छैन। सामेल हुन आफ्नो विद्यालयको खाताबाट साइन इन गर्नुहोस्, वा अतिथि प्रयोग गर्नुहोस्।"
+
+msgid "Remove %s…"
+msgstr "%s हटाउनुहोस्…"
+
+msgid "Remove %s from this computer?"
+msgstr "यो कम्प्युटरबाट %s हटाउने?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "यसले यो कम्प्युटरमा %s का खाताहरू र तिनका सबै फाइलहरू मेट्छ। यो पूर्ववत गर्न सकिँदैन। पुष्टि गर्न REMOVE टाइप गर्नुहोस्।"
+
+msgid "Remove"
+msgstr "हटाउनुहोस्"
+
+msgid "Couldn't remove %s."
+msgstr "%s हटाउन सकिएन।"
+
+msgid "Feedback"
+msgstr "प्रतिक्रिया"
+
+msgid "Send feedback"
+msgstr "प्रतिक्रिया पठाउनुहोस्"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "जवाफ चाहनुहुन्छ भने तपाईंको इमेल ठेगाना (ऐच्छिक)"
+
+msgid "This email address doesn't look right."
+msgstr "यो इमेल ठेगाना सही देखिँदैन।"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "पठाइयो। टिकट #%s। सहायता टोलीलाई जानकारी दिइएको छ।"

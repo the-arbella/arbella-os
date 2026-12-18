@@ -68,8 +68,6 @@ pub const DETAIL_REMOVED: &str = "removed this school from the computer; the oth
 /// The ack detail of a `collect-diagnostics` from a school that is not the selected one.
 pub const DETAIL_DIAG_NOT_SELECTED: &str =
     "diagnostics only for the selected school of a computer with several schools";
-/// The ack detail (for IT, not end-user text) when this release offers no diagnostics.
-pub const DETAIL_DIAG_UNAVAILABLE: &str = "diagnostics are not available in this release";
 
 /// The earliest plausible machine time ([`CLOCK_FLOOR_SECS`]).
 pub fn clock_floor() -> DateTime<Utc> {
@@ -90,8 +88,6 @@ pub struct InboxCtx<'a> {
     pub persist: &'a (dyn Fn(u64) + Send + Sync),
     /// The upload queue `collect-diagnostics` goes into.
     pub upload_queue: crate::upload::queue::Queue,
-    /// This release offers help requests and diagnostics ([`crate::support::HELP_AVAILABLE`]).
-    pub help_available: bool,
     /// The joined school whose inbox this is, and whether it is the selected school.
     pub school_id: String,
     pub selected: bool,
@@ -366,10 +362,6 @@ async fn erase(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
 
 async fn collect_diagnostics(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
     let seq = m.seq;
-    if !cx.help_available {
-        log::info!("inbox: collect-diagnostics (seq {seq}) refused: not available in this release");
-        return ack(cx, seq, InboxResultState::Failed, DETAIL_DIAG_UNAVAILABLE).await;
-    }
     // Orchestrator's call, 2026-12-19: the logs are the whole computer's, so only the selected school's IT gets them.
     if !cx.selected {
         log::info!("inbox: collect-diagnostics (seq {seq}) refused: not the selected school");
@@ -634,29 +626,16 @@ mod tests {
         clock: &(dyn Fn() -> DateTime<Utc> + Send + Sync),
         after: u64,
     ) -> (SyncOutcome, Vec<u64>) {
-        run_help(m, runner, s, clock, after, true).await
+        run_as(m, runner, s, clock, after, ("s-1", true)).await
     }
 
-    /// Like `run_clock`, with `help_available` set as given.
-    async fn run_help(
-        m: &Box_,
-        runner: Arc<dyn Runner>,
-        s: &Srv,
-        clock: &(dyn Fn() -> DateTime<Utc> + Send + Sync),
-        after: u64,
-        help: bool,
-    ) -> (SyncOutcome, Vec<u64>) {
-        run_as(m, runner, s, clock, after, help, ("s-1", true)).await
-    }
-
-    /// Like `run_help`, as the inbox of `school` (its id, and whether it is the selected one).
+    /// Like `run_clock`, as the inbox of `school` (its id, and whether it is the selected one).
     async fn run_as(
         m: &Box_,
         runner: Arc<dyn Runner>,
         s: &Srv,
         clock: &(dyn Fn() -> DateTime<Utc> + Send + Sync),
         after: u64,
-        help: bool,
         school: (&str, bool),
     ) -> (SyncOutcome, Vec<u64>) {
         let saved = Mutex::new(vec![]);
@@ -671,7 +650,6 @@ mod tests {
                 clock,
                 persist: &persist,
                 upload_queue: m.queue(),
-                help_available: help,
                 school_id: school.0.into(),
                 selected: school.1,
                 state_dir: m.state().to_path_buf(),
@@ -1133,30 +1111,6 @@ mod tests {
         assert!(m.queue().list().unwrap().is_empty());
     }
 
-    /// Without help in this release: a failed ack, nothing queued, nothing started, the next
-    /// message goes on.
-    #[tokio::test]
-    async fn collect_is_refused_when_help_is_unavailable() {
-        let m = machine(true);
-        let s = server(vec![collect_msg(5, serde_json::json!({"boots": 2}))], 204).await;
-        let r = spy(true, &s.events);
-        let clock = now;
-        let (out, saved) = run_help(&m, r, &s, &clock, 4, false).await;
-        assert!(out.error.is_none(), "{:?}", out.error);
-        assert_eq!(out.inbox_after, 5);
-        assert_eq!(saved, [5]);
-        assert_eq!(
-            acks(&s),
-            [(
-                5,
-                InboxResultState::Failed,
-                "diagnostics are not available in this release".to_string()
-            )]
-        );
-        assert!(cmds(&s.events).is_empty());
-        assert!(m.queue().list().unwrap().is_empty());
-    }
-
     /// Two schools on the computer: A (selected) and B, each with a person's home folder.
     const SCHOOL_A: &str = "00000000-0000-4000-8000-00000000000a";
     const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
@@ -1193,7 +1147,7 @@ mod tests {
         let s = server(vec![reset_msg(3)], 204).await;
         let r = spy(true, &s.events);
         let clock = now;
-        let (out, saved) = run_as(&m, r, &s, &clock, 2, true, (SCHOOL_A, true)).await;
+        let (out, saved) = run_as(&m, r, &s, &clock, 2, (SCHOOL_A, true)).await;
         assert!(out.error.is_none(), "{:?}", out.error);
         assert!(out.removed && !out.resetting);
         assert_eq!(out.inbox_after, 3);
@@ -1237,7 +1191,7 @@ mod tests {
             Output::ok(r#"[{"uid":60001,"user":"alice@a.example"}]"#),
         );
         let clock = now;
-        let (out, saved) = run_as(&m, Arc::new(f), &s, &clock, 2, true, (SCHOOL_A, true)).await;
+        let (out, saved) = run_as(&m, Arc::new(f), &s, &clock, 2, (SCHOOL_A, true)).await;
         assert!(out.error.is_some());
         assert!(!out.removed && !out.resetting);
         assert_eq!(out.inbox_after, 2);
@@ -1256,7 +1210,7 @@ mod tests {
         let s = server(vec![reset_msg(3)], 204).await;
         let r = spy(true, &s.events);
         let clock = now;
-        let (out, _) = run_as(&m, r, &s, &clock, 2, true, (SCHOOL_A, true)).await;
+        let (out, _) = run_as(&m, r, &s, &clock, 2, (SCHOOL_A, true)).await;
         assert!(out.resetting && !out.removed, "{:?}", out.error);
         assert!(cmds(&s.events).iter().any(|c| c.contains(REQUEST)));
     }
@@ -1270,7 +1224,7 @@ mod tests {
         let s = server(vec![collect_msg(5, serde_json::json!({"boots": 2}))], 204).await;
         let r = spy(true, &s.events);
         let clock = now;
-        let (out, _) = run_as(&m, r, &s, &clock, 4, true, (SCHOOL_B, false)).await;
+        let (out, _) = run_as(&m, r, &s, &clock, 4, (SCHOOL_B, false)).await;
         assert!(out.error.is_none(), "{:?}", out.error);
         assert_eq!(
             acks(&s),

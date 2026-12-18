@@ -210,10 +210,12 @@ fn cred() -> crate::credential::DeviceCred {
 async fn pass(m: &Machine, c: &Cloud, runner: Arc<dyn Runner>, now: &str) -> Pass {
     let client = Client::new(&c.srv.uri(), cred());
     let now = t(now);
+    let support = SupportClient::new(&c.srv.uri());
     let clock = move || now;
     let cx = DrainCtx {
         queue: &m.queue,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner,
         paths: m.paths(),
         clock: &clock,
@@ -602,10 +604,12 @@ async fn queue_over_cap_drops_oldest_archive() {
     }
     let c = cloud(None, 200, 204).await;
     let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &m.queue,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner: spy(&m),
         paths: m.paths(),
         clock: &clock,
@@ -654,10 +658,12 @@ async fn queue_over_cap_drops_the_oldest_of_any_school() {
     let a = Queue::for_device(m.tmp.path(), "dev-1", true);
     let c = cloud(None, 200, 204).await;
     let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &a,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner: spy(&m),
         paths: m.paths(),
         clock: &clock,
@@ -702,10 +708,12 @@ async fn item_queued_during_a_pass_is_drained_by_the_same_run() {
             .unwrap();
     }));
     let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &m.queue,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner: r.clone(),
         paths: m.paths(),
         clock: &clock,
@@ -771,19 +779,15 @@ fn join_school(m: &Machine) -> crate::school::School {
     crate::school::test_join(m.tmp.path(), &root, crate::testutil::SCHOOL_ID, "alice")
 }
 
-/// Phase 1: the drain entry point sends nothing and leaves the queue as it is. The same machine
-/// with help available does send, with the selected school's credential to the descriptor's
-/// origin, so the test fails when the guard is gone.
+/// The drain entry point of a joined computer sends with the selected school's credential to the descriptor's
+/// origin.
 #[tokio::test]
-async fn drain_main_sends_nothing_in_phase_1() {
+async fn drain_main_sends_with_the_stored_credential() {
     let m = Machine::new();
     let school = join_school(&m);
     let c = cloud(None, 200, 204).await;
     let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&school.credential.device_id));
-    drain_main_with(&cfg, false).await.unwrap();
-    assert!(c.srv.received_requests().await.unwrap().is_empty());
-    assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
-    drain_main_with(&cfg, true).await.unwrap();
+    drain_main(&cfg).await.unwrap();
     assert_eq!(
         acks(&c),
         [(9, InboxResultState::Done, "diag:abc123".to_string())]
@@ -798,15 +802,16 @@ async fn drain_main_sends_nothing_in_phase_1() {
     assert_eq!(h("x-arbella-device-secret"), Some(school.credential.secret));
 }
 
-/// A computer that has not joined a school has nothing to upload to: a clean exit, nothing sent, the queue stays.
+/// A computer that has not joined a school has no inbox to answer: a clean exit, nothing sent, and an inbox item of a
+/// school no longer on the computer is dropped.
 #[tokio::test]
-async fn drain_main_on_a_free_computer_sends_nothing() {
+async fn drain_main_on_a_free_computer_sends_no_inbox_item() {
     let m = Machine::new();
     let c = cloud(None, 200, 204).await;
     let cfg = sendable_cfg(&m, &c.srv.uri(), Some("dev-1"));
-    drain_main_with(&cfg, true).await.unwrap();
+    drain_main(&cfg).await.unwrap();
     assert!(c.srv.received_requests().await.unwrap().is_empty());
-    assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
+    assert!(m.queue.list().unwrap().is_empty(), "{:?}", m.queue.list());
 }
 
 /// A final `done` ack of inbox message `seq`, queued by the inbox of the school whose credential is `device`.
@@ -836,7 +841,7 @@ async fn items_go_with_their_schools_credential() {
     let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&a.credential.device_id));
     m.queue.enqueue(&ack_of(Some("removed-device"), 5)).unwrap();
     m.queue.enqueue(&ack_of(None, 6)).unwrap();
-    drain_main_with(&cfg, true).await.unwrap();
+    drain_main(&cfg).await.unwrap();
     assert_eq!(
         acks(&c),
         [(9, InboxResultState::Done, "diag:abc123".to_string())]

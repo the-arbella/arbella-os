@@ -113,30 +113,6 @@ msgstr "Name oder Schul-E-Mail"
 msgid "Keep typing to narrow down"
 msgstr "Weiter tippen, um die Auswahl einzugrenzen"
 
-msgid "Get help"
-msgstr "Hilfe holen"
-
-msgid "Get help from IT"
-msgstr "Hilfe von der IT"
-
-msgid "Wi-Fi"
-msgstr "WLAN"
-
-msgid "Can't sign in"
-msgstr "Anmeldung klappt nicht"
-
-msgid "An app"
-msgstr "Eine App"
-
-msgid "Screen, keys or sound"
-msgstr "Bildschirm, Tasten oder Ton"
-
-msgid "Battery"
-msgstr "Akku"
-
-msgid "Other"
-msgstr "Sonstiges"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Was ist passiert? Bitte keine Passwörter oder persönlichen Daten angeben."
 
@@ -152,14 +128,8 @@ msgstr "Schließen"
 msgid "Sending…"
 msgstr "Wird gesendet…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Gesendet. Ticket #%s. Die IT wurde informiert."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Gespeichert. Wird gesendet, sobald dieser Computer online ist."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hilfeanfragen sind an dieser Schule deaktiviert."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Sie haben in dieser Stunde 3 Anfragen gesendet. Bitte versuchen Sie es später erneut."
@@ -181,3 +151,42 @@ msgstr "Löschen"
 
 msgid "Couldn't erase this computer."
 msgstr "Dieser Computer konnte nicht gelöscht werden."
+
+msgid "Switching to %s…"
+msgstr "Wechsel zu %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Wechsel zu %s fehlgeschlagen. Versuchen Sie es erneut."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Dieser Computer ist keiner Schule beigetreten. Melden Sie sich mit Ihrem Schulkonto an, um beizutreten, oder nutzen Sie den Gast-Modus."
+
+msgid "Remove %s…"
+msgstr "%s entfernen…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s von diesem Computer entfernen?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dadurch werden die Konten von %s auf diesem Computer und alle zugehörigen Dateien gelöscht. Dies kann nicht rückgängig gemacht werden. Geben Sie zur Bestätigung REMOVE ein."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Couldn't remove %s."
+msgstr "%s konnte nicht entfernt werden."
+
+msgid "Feedback"
+msgstr "Feedback"
+
+msgid "Send feedback"
+msgstr "Feedback senden"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ihre E-Mail-Adresse, falls Sie eine Antwort möchten (optional)"
+
+msgid "This email address doesn't look right."
+msgstr "Diese E-Mail-Adresse scheint nicht zu stimmen."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Gesendet. Ticket #%s. Der Support wurde informiert."

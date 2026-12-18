@@ -1,0 +1,117 @@
+// Unit tests for the sign-in screen's several-schools logic (os-login@arbellalabs.com/schools-model.js).
+// Run with: bash image/tests/schools-model-test.sh
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const {COPY, REMOVE_WORD, schoolsState, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
+    replyOk, schoolMenu, selectRequest, selectedSchool} = await import(process.env.ARBELLA_OS_SCHOOLS_MODEL_MJS);
+
+const A = '0193abcd-ef01-7000-8000-00000000a001';
+const B = '0193abcd-ef01-7000-8000-00000000a002';
+const two = () => ({
+    selected: A,
+    schools: [{id: A, name: 'North School', logo: '/var/lib/os-public/schools/a/logo'}, {id: B, name: 'South School', logo: null}],
+    people: {'ann@north.example': A, 'bob@south.example': B},
+});
+const one = () => ({selected: A, schools: [{id: A, name: 'North School', logo: null}], people: {'ann@north.example': A}});
+
+test('a good file is read as it is, in join order', () => {
+    const s = readSchools(two());
+    assert.equal(s.selected, A);
+    assert.deepEqual(s.schools.map(x => x.id), [A, B]);
+    assert.equal(s.schools[0].logo, '/var/lib/os-public/schools/a/logo');
+    assert.equal(s.schools[1].logo, null);
+    assert.deepEqual(s.people, {'ann@north.example': A, 'bob@south.example': B});
+});
+
+test('no file, no schools, or a selection that is not a joined school: a free computer', () => {
+    for (const data of [null, undefined, [], 'x', {}, {selected: A, schools: []}, {selected: B, schools: one().schools},
+        {schools: one().schools}])
+        assert.equal(readSchools(data), null, JSON.stringify(data));
+});
+
+test('text is cleaned, bad schools and relative logos are dropped, people of unknown schools too', () => {
+    const data = two();
+    data.schools[0].name = '  North\u202e School\n ';
+    data.schools[1].logo = 'relative/logo';
+    data.schools.push({id: 42, name: 'No id'}, {name: 'No id either'}, null);
+    data.people['eve@x.example'] = '0193abcd-ef01-7000-8000-00000000ffff';
+    data.people['mia@x.example'] = 7;
+    const s = readSchools(data);
+    assert.equal(s.schools[0].name, 'North School');
+    assert.equal(s.schools[1].logo, null);
+    assert.equal(s.schools.length, 2);
+    assert.deepEqual(Object.keys(s.people).sort(), ['ann@north.example', 'bob@south.example']);
+});
+
+test('a person of another school than the selected one selects that school first', () => {
+    const s = readSchools(two());
+    assert.deepEqual(planSignIn('bob@south.example', true, s), {kind: 'select', school: s.schools[1]});
+    assert.deepEqual(planSignIn('ann@north.example', true, s), {kind: 'plain'});
+});
+
+test('a local person of no known school, guest and locked apps just sign in', () => {
+    const s = readSchools(two());
+    for (const name of ['guest', 'kiosk-nwea', 'zed@north.example'])
+        assert.deepEqual(planSignIn(name, true, s), {kind: 'plain'}, name);
+    assert.deepEqual(planSignIn('bob@south.example', true, null), {kind: 'plain'});
+});
+
+test('an address that is not a person of this computer is a new person', () => {
+    const s = readSchools(two());
+    assert.deepEqual(planSignIn('cy@east.example', false, s), {kind: 'new'});
+    assert.deepEqual(planSignIn('cy@east.example', false, null), {kind: 'new'}, 'also on a free computer');
+    assert.deepEqual(planSignIn('someone', false, s), {kind: 'plain'}, 'no address: not a school sign-in');
+});
+
+test('a person never shows another school than their own, and only with several schools', () => {
+    assert.equal(personSchoolName(readSchools(two()), 'bob@south.example'), 'South School');
+    assert.equal(personSchoolName(readSchools(two()), 'nobody'), null);
+    assert.equal(personSchoolName(readSchools(one()), 'ann@north.example'), null);
+    assert.equal(personSchoolName(null, 'ann@north.example'), null);
+});
+
+test('the shelf line: nothing when free, "<school> ▾" with several, "Managed by <school> ▾" with one', () => {
+    const managed = 'Managed by %s';
+    assert.equal(schoolMenu(null, managed), null);
+    const m = schoolMenu(readSchools(two()), managed);
+    assert.equal(m.label, 'North School ▾');
+    assert.equal(m.several, true);
+    assert.deepEqual(m.schools.map(x => [x.id, x.selected]), [[A, true], [B, false]]);
+    const o = schoolMenu(readSchools(one()), managed);
+    assert.equal(o.label, 'Managed by North School ▾');
+    assert.equal(o.several, false);
+    assert.equal(selectedSchool(readSchools(two())).name, 'North School');
+});
+
+test('the requests are the interface of the plan, nothing more', () => {
+    assert.deepEqual(selectRequest(B), {op: 'select', school: B});
+    assert.deepEqual(removeRequest(B), {op: 'remove', school: B, confirm: 'REMOVE'});
+    assert.deepEqual(newPersonRequest(true), {op: 'new_person', open: true});
+    assert.deepEqual(newPersonRequest(false), {op: 'new_person', open: false});
+});
+
+test('only a clear ok from the agent counts', () => {
+    assert.equal(replyOk({ok: true}), true);
+    for (const reply of [null, undefined, {}, {ok: false, error: 'failed'}, {ok: 'true'}])
+        assert.equal(replyOk(reply), false, JSON.stringify(reply));
+});
+
+test('only the exact, case-sensitive word confirms a removal', () => {
+    assert.equal(REMOVE_WORD, 'REMOVE');
+    assert.equal(removeConfirmed('REMOVE'), true);
+    for (const t of ['remove', 'Remove', 'REMOVE ', ' REMOVE', 'REMOV', 'ERASE', '', null, undefined])
+        assert.equal(removeConfirmed(t), false, JSON.stringify(t));
+    assert.ok(COPY.removeBody.includes('REMOVE'));
+});
+
+test('no file is a free computer; a file that is not a school list shows nothing, never "free"', () => {
+    assert.deepEqual(schoolsState(null), {schools: null, free: true});
+    const good = schoolsState(JSON.stringify(two()));
+    assert.equal(good.free, false);
+    assert.equal(good.schools.selected, A);
+    for (const text of ['', '{', 'null', '[]', '{}', JSON.stringify({selected: B, schools: one().schools}),
+        JSON.stringify({selected: A, schools: []})])
+        assert.deepEqual(schoolsState(text), {schools: null, free: false}, text);
+});

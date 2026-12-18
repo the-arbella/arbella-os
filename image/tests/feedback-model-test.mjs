@@ -1,30 +1,32 @@
-// Unit tests for the Get help dialog's pure logic (os-login@arbellalabs.com/help-model.js, the same file in
+// Unit tests for the Feedback dialog's pure logic (os-login@arbellalabs.com/feedback-model.js, the same file in
 // os-managed@arbellalabs.com). The wire format is the agent's support socket (plan 2026-11-05 Task 5).
-// Run with: bash image/tests/help-model-test.sh
+// Run with: bash image/tests/feedback-model-test.sh
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// help-model-test.sh copies help-model.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
-const M = await import(process.env.ARBELLA_OS_HELP_MODEL_MJS);
+// feedback-model-test.sh copies feedback-model.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
+const M = await import(process.env.ARBELLA_OS_FEEDBACK_MODEL_MJS);
 const {
-    CATEGORIES, COPY, MAX_TEXT, MAX_SCREENSHOT_BYTES, POLL_MS, POLL_LIMIT_MS,
+    COPY, MAX_TEXT, MAX_SCREENSHOT_BYTES, POLL_MS, POLL_LIMIT_MS,
     afterStatus, afterSubmit, b64Bytes, buildSubmit, canSend, collectingFor, counterText, encode, message, parseReply,
-    statusRequest, supportEnabled, textLength,
+    statusRequest, textLength, validReplyEmail,
 } = M;
 
-const form = (over = {}) => ({category: 'wifi', text: 'It keeps dropping', session: 'login', screenshot: null, attach: false,
+const form = (over = {}) => ({text: 'It keeps dropping', session: 'login', replyEmail: '', screenshot: null, attach: false,
     ...over});
 
-test('the six categories, in order, with their wire ids and the fixed English labels', () => {
-    assert.deepEqual(CATEGORIES.map(c => c.id), ['wifi', 'sign_in', 'app', 'hardware', 'battery', 'other']);
-    assert.deepEqual(CATEGORIES.map(c => c.label),
-        ['Wi-Fi', "Can't sign in", 'An app', 'Screen, keys or sound', 'Battery', 'Other']);
+test('there are no categories, no disabled outcome and no support.json switch any more', () => {
+    for (const gone of ['CATEGORIES', 'supportEnabled'])
+        assert.equal(M[gone], undefined, gone);
+    assert.equal('disabled' in COPY, false);
 });
 
 test('the fixed English copy, word for word', () => {
-    assert.equal(COPY.entry, 'Get help');
-    assert.equal(COPY.title, 'Get help from IT');
+    assert.equal(COPY.entry, 'Feedback');
+    assert.equal(COPY.title, 'Send feedback');
+    assert.equal(COPY.replyEmail, 'Your email address, if you want an answer (optional)');
+    assert.equal(COPY.replyEmailInvalid, "This email address doesn't look right.");
     assert.equal(COPY.placeholder, "What happened? Please don't include passwords or personal details.");
     assert.equal(COPY.attach, 'Attach a screenshot');
     assert.equal(COPY.cancel, 'Cancel');
@@ -39,13 +41,34 @@ test('limits and timing', () => {
     assert.equal(POLL_LIMIT_MS, 60000);
 });
 
-test('buildSubmit: exactly op, category, text, session, screenshot_png_b64, in that order', () => {
+test('buildSubmit: exactly op, text, session, reply_email, screenshot_png_b64, in that order', () => {
     assert.equal(JSON.stringify(buildSubmit(form())),
-        '{"op":"submit","category":"wifi","text":"It keeps dropping","session":"login","screenshot_png_b64":null}');
+        '{"op":"submit","text":"It keeps dropping","session":"login","reply_email":null,"screenshot_png_b64":null}');
     const withShot = buildSubmit(form({session: 'desktop', screenshot: 'iVBORw0KGgo=', attach: true}));
-    assert.deepEqual(Object.keys(withShot), ['op', 'category', 'text', 'session', 'screenshot_png_b64']);
+    assert.deepEqual(Object.keys(withShot), ['op', 'text', 'session', 'reply_email', 'screenshot_png_b64']);
     assert.equal(withShot.screenshot_png_b64, 'iVBORw0KGgo=');
     assert.equal(withShot.session, 'desktop');
+});
+
+test('reply_email: only the sign-in screen sends one, trimmed; an empty field is null', () => {
+    assert.equal(buildSubmit(form({replyEmail: '  a@b.example '})).reply_email, 'a@b.example');
+    assert.equal(buildSubmit(form({replyEmail: '   '})).reply_email, null);
+    assert.equal(buildSubmit(form({replyEmail: undefined})).reply_email, null);
+    assert.equal(buildSubmit(form({session: 'desktop', replyEmail: 'a@b.example'})).reply_email, null);
+    assert.throws(() => buildSubmit(form({replyEmail: 'nobody'})), /email/);
+});
+
+test('validReplyEmail: exactly one @, no whitespace or control characters, at most 254 bytes', () => {
+    for (const ok of ['a@b', 'sam.lee@school.example', 'ß@例え.jp'])
+        assert.equal(validReplyEmail(ok), true, ok);
+    for (const bad of ['', 'a', 'a@', '@b', 'a@@b', 'a@b@c', 'a @b', 'a@b\n', 'a@b\tc', 'a\u0000@b', 'a\u007f@b', 'a\u00a0@b'])
+        assert.equal(validReplyEmail(bad), false, JSON.stringify(bad));
+    const local = 'x'.repeat(254 - '@b'.length);
+    assert.equal(validReplyEmail(`${local}@b`), true);
+    assert.equal(validReplyEmail(`${local}x@b`), false);
+    // Bytes, not characters: 3 bytes each.
+    assert.equal(validReplyEmail(`${'例'.repeat(84)}@b`), true); // 252 + 2
+    assert.equal(validReplyEmail(`${'例'.repeat(85)}@b`), false); // 255 + 2
 });
 
 test('buildSubmit: the screenshot goes only when ticked', () => {
@@ -69,18 +92,19 @@ test('b64Bytes counts the decoded bytes', () => {
     assert.equal(b64Bytes('QUJD'), 3);
 });
 
-test('category is required and must be one of the six', () => {
-    assert.equal(canSend(form({category: null})), false);
-    assert.equal(canSend(form({category: 'printer'})), false);
-    assert.throws(() => buildSubmit(form({category: null})), /category/);
-    assert.throws(() => buildSubmit(form({category: 'printer'})), /category/);
+test('the text is required: Send needs something after trimming', () => {
     assert.equal(canSend(form()), true);
+    assert.equal(canSend(form({text: ''})), false);
+    assert.equal(canSend(form({text: '   \n '})), false);
+    assert.throws(() => buildSubmit(form({text: ''})), /empty/);
+    assert.throws(() => buildSubmit(form({text: '   \n '})), /empty/);
 });
 
-test('an empty description may be sent', () => {
-    assert.equal(canSend(form({text: ''})), true);
-    assert.equal(buildSubmit(form({text: ''})).text, '');
-    assert.equal(buildSubmit(form({text: '   \n '})).text, '');
+test('a filled-in but invalid answer email blocks Send; an empty one does not', () => {
+    assert.equal(canSend(form({replyEmail: ''})), true);
+    assert.equal(canSend(form({replyEmail: 'a@b.example'})), true);
+    assert.equal(canSend(form({replyEmail: 'nobody'})), false);
+    assert.equal(canSend(form({replyEmail: 'a b@c'})), false);
 });
 
 test('the description is trimmed, its inner lines kept', () => {
@@ -124,7 +148,8 @@ test('parseReply: one JSON object, or null', () => {
 test('afterSubmit: queued with its client id, or the error kind', () => {
     assert.deepEqual(afterSubmit({ok: true, client_id: 'c-1', state: 'queued'}), {state: 'queued', clientId: 'c-1'});
     assert.deepEqual(afterSubmit({ok: false, error: 'rate_limited'}), {state: 'rate_limited'});
-    assert.deepEqual(afterSubmit({ok: false, error: 'disabled'}), {state: 'disabled'});
+    // The platform being unable to take the ticket is not a refusal here: the agent answers "queued".
+    assert.deepEqual(afterSubmit({ok: false, error: 'disabled'}), {state: 'error'});
     assert.deepEqual(afterSubmit({ok: false, error: 'invalid'}), {state: 'error'});
     assert.deepEqual(afterSubmit({ok: false, error: 'something new'}), {state: 'error'});
     assert.deepEqual(afterSubmit({ok: true}), {state: 'error'});
@@ -138,7 +163,7 @@ test('afterStatus: a ticket ends it, queued keeps polling until 60 s', () => {
     assert.deepEqual(afterStatus({ok: true, state: 'queued'}, 3000), {state: 'poll'});
     assert.deepEqual(afterStatus({ok: true, state: 'queued'}, 57000), {state: 'poll'});
     assert.deepEqual(afterStatus({ok: true, state: 'queued'}, 60000), {state: 'queued'});
-    assert.deepEqual(afterStatus({ok: true, state: 'disabled'}, 3000), {state: 'disabled'});
+    assert.deepEqual(afterStatus({ok: true, state: 'disabled'}, 3000), {state: 'poll'});
     assert.deepEqual(afterStatus({ok: true, state: 'failed'}, 3000), {state: 'error'});
 });
 
@@ -152,25 +177,16 @@ test('afterStatus: the request is saved, so anything unclear is polled again, th
 });
 
 test('message: each outcome has its exact words', () => {
-    assert.equal(message({state: 'sent', ticket: '1042'}), 'Sent. Ticket #1042. IT has been told.');
+    assert.equal(message({state: 'sent', ticket: '1042'}), 'Sent. Ticket #1042. Support has been told.');
     assert.equal(message({state: 'queued'}), 'Saved. It will be sent when this computer is online.');
     assert.equal(message({state: 'rate_limited'}), "You've sent 3 requests this hour. Please try again later.");
-    assert.equal(message({state: 'disabled'}), 'Help requests are turned off at this school.');
     assert.equal(message({state: 'error'}), "Couldn't send. Please tell a teacher.");
     assert.equal(message({state: 'sending'}), 'Sending…');
 });
 
 test('message: through the gettext it is given, %s filled in after', () => {
-    const fr = {'Sent. Ticket #%s. IT has been told.': 'Envoyé. Ticket n° %s.'};
+    const fr = {'Sent. Ticket #%s. Support has been told.': 'Envoyé. Ticket n° %s.'};
     assert.equal(message({state: 'sent', ticket: '7'}, s => fr[s] ?? s), 'Envoyé. Ticket n° 7.');
-});
-
-test('supportEnabled: only an explicit true shows the entry', () => {
-    assert.equal(supportEnabled({enabled: true}), true);
-    assert.equal(supportEnabled({enabled: false}), false);
-    assert.equal(supportEnabled({enabled: 'yes'}), false);
-    assert.equal(supportEnabled({}), false);
-    assert.equal(supportEnabled(null), false);
 });
 
 test('collectingFor: how long the collecting notice stays up', () => {

@@ -113,30 +113,6 @@ msgstr "အမည် သို့မဟုတ် ကျောင်းအီး�
 msgid "Keep typing to narrow down"
 msgstr "စာရင်းကို ကျဉ်းစေရန် ဆက်ရိုက်ပါ"
 
-msgid "Get help"
-msgstr "အကူအညီ ရယူရန်"
-
-msgid "Get help from IT"
-msgstr "IT ထံမှ အကူအညီ ရယူရန်"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "လော့ဂ်အင်ဝင်၍ မရပါ"
-
-msgid "An app"
-msgstr "အက်ပ်တစ်ခု"
-
-msgid "Screen, keys or sound"
-msgstr "မျက်နှာပြင်၊ ကီးများ သို့မဟုတ် အသံ"
-
-msgid "Battery"
-msgstr "ဘက်ထရီ"
-
-msgid "Other"
-msgstr "အခြား"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "ဘာဖြစ်ခဲ့သလဲ။ စကားဝှက်များ သို့မဟုတ် ကိုယ်ရေးအချက်အလက်များ မထည့်ပါနှင့်။"
 
@@ -152,14 +128,8 @@ msgstr "ပိတ်မည်"
 msgid "Sending…"
 msgstr "ပို့နေသည်…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "ပို့ပြီးပါပြီ။ လက်မှတ် #%s။ IT ကို အသိပေးပြီးပါပြီ။"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "သိမ်းထားပါပြီ။ ဤကွန်ပျူတာ အွန်လိုင်းဖြစ်သည့်အခါ ပို့ပါမည်။"
-
-msgid "Help requests are turned off at this school."
-msgstr "ဤကျောင်းတွင် အကူအညီတောင်းခံမှုများကို ပိတ်ထားပါသည်။"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ဤတစ်နာရီအတွင်း တောင်းခံမှု 3 ခု ပို့ပြီးပါပြီ။ နောက်မှ ထပ်ကြိုးစားပါ။"
@@ -181,3 +151,42 @@ msgstr "ဖျက်ရန်"
 
 msgid "Couldn't erase this computer."
 msgstr "ဤကွန်ပျူတာကို ဖျက်၍ မရခဲ့ပါ။"
+
+msgid "Switching to %s…"
+msgstr "%s သို့ ပြောင်းနေသည်…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s သို့ မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ဤကွန်ပျူတာသည် ကျောင်းတစ်ခုနှင့် မချိတ်ဆက်ရသေးပါ။ ချိတ်ဆက်ရန် သင့်ကျောင်းအကောင့်ဖြင့် လက်မှတ်ထိုးဝင်ပါ၊ သို့မဟုတ် ဧည့်သည်ကို အသုံးပြုပါ။"
+
+msgid "Remove %s…"
+msgstr "%s ကို ဖယ်ရှားရန်…"
+
+msgid "Remove %s from this computer?"
+msgstr "ဤကွန်ပျူတာမှ %s ကို ဖယ်ရှားမလား။"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "၎င်းသည် ဤကွန်ပျူတာပေါ်ရှိ %s ၏ အကောင့်များနှင့် ၎င်းတို့၏ ဖိုင်အားလုံးကို ဖျက်ပစ်မည်ဖြစ်သည်။ ပြန်ပြင်၍ မရပါ။ အတည်ပြုရန် REMOVE ဟု ရိုက်ထည့်ပါ။"
+
+msgid "Remove"
+msgstr "ဖယ်ရှားမည်"
+
+msgid "Couldn't remove %s."
+msgstr "%s ကို ဖယ်ရှား၍ မရပါ။"
+
+msgid "Feedback"
+msgstr "အကြံပြုချက်"
+
+msgid "Send feedback"
+msgstr "အကြံပြုချက် ပို့ရန်"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "အဖြေလိုချင်ပါက သင့်အီးမေးလ်လိပ်စာ (မဖြည့်လည်းရ)"
+
+msgid "This email address doesn't look right."
+msgstr "ဤအီးမေးလ်လိပ်စာ မမှန်ကန်ပုံရပါသည်။"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "ပို့ပြီးပါပြီ။ လက်မှတ် #%s။ ပံ့ပိုးမှုအဖွဲ့ကို အသိပေးပြီးပါပြီ။"

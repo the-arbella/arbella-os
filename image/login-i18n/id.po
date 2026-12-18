@@ -113,30 +113,6 @@ msgstr "Nama atau email sekolah"
 msgid "Keep typing to narrow down"
 msgstr "Terus mengetik untuk mempersempit daftar"
 
-msgid "Get help"
-msgstr "Minta bantuan"
-
-msgid "Get help from IT"
-msgstr "Minta bantuan IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Tidak bisa masuk"
-
-msgid "An app"
-msgstr "Aplikasi"
-
-msgid "Screen, keys or sound"
-msgstr "Layar, tombol, atau suara"
-
-msgid "Battery"
-msgstr "Baterai"
-
-msgid "Other"
-msgstr "Lainnya"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Apa yang terjadi? Jangan sertakan kata sandi atau data pribadi."
 
@@ -152,14 +128,8 @@ msgstr "Tutup"
 msgid "Sending…"
 msgstr "Mengirim…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Terkirim. Tiket #%s. IT sudah diberi tahu."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Disimpan. Akan dikirim saat komputer ini online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Permintaan bantuan dinonaktifkan di sekolah ini."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Anda sudah mengirim 3 permintaan dalam jam ini. Silakan coba lagi nanti."
@@ -181,3 +151,42 @@ msgstr "Hapus"
 
 msgid "Couldn't erase this computer."
 msgstr "Tidak dapat menghapus komputer ini."
+
+msgid "Switching to %s…"
+msgstr "Beralih ke %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Tidak dapat beralih ke %s. Coba lagi."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Komputer ini belum bergabung dengan sekolah. Masuk dengan akun sekolah Anda untuk bergabung, atau gunakan Tamu."
+
+msgid "Remove %s…"
+msgstr "Hapus %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Hapus %s dari komputer ini?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tindakan ini menghapus akun %s di komputer ini beserta semua filenya. Tidak dapat dibatalkan. Ketik REMOVE untuk mengonfirmasi."
+
+msgid "Remove"
+msgstr "Hapus"
+
+msgid "Couldn't remove %s."
+msgstr "Tidak dapat menghapus %s."
+
+msgid "Feedback"
+msgstr "Masukan"
+
+msgid "Send feedback"
+msgstr "Kirim masukan"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Alamat email Anda, jika Anda ingin jawaban (opsional)"
+
+msgid "This email address doesn't look right."
+msgstr "Alamat email ini tampaknya tidak benar."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Terkirim. Tiket #%s. Tim dukungan sudah diberi tahu."

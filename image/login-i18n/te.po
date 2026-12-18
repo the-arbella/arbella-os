@@ -113,30 +113,6 @@ msgstr "పేరు లేదా పాఠశాల ఇమెయిల్"
 msgid "Keep typing to narrow down"
 msgstr "జాబితాను తగ్గించడానికి టైప్ చేస్తూ ఉండండి"
 
-msgid "Get help"
-msgstr "సహాయం పొందండి"
-
-msgid "Get help from IT"
-msgstr "IT నుండి సహాయం పొందండి"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "సైన్ ఇన్ చేయలేకపోతున్నాను"
-
-msgid "An app"
-msgstr "ఒక యాప్"
-
-msgid "Screen, keys or sound"
-msgstr "స్క్రీన్, కీలు లేదా సౌండ్"
-
-msgid "Battery"
-msgstr "బ్యాటరీ"
-
-msgid "Other"
-msgstr "ఇతరం"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "ఏం జరిగింది? దయచేసి పాస్‌వర్డ్‌లు లేదా వ్యక్తిగత వివరాలు చేర్చవద్దు."
 
@@ -152,14 +128,8 @@ msgstr "మూసివేయండి"
 msgid "Sending…"
 msgstr "పంపుతోంది…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "పంపబడింది. టికెట్ #%s. IT కి తెలియజేయబడింది."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "సేవ్ చేయబడింది. ఈ కంప్యూటర్ ఆన్‌లైన్‌కి వచ్చినప్పుడు పంపబడుతుంది."
-
-msgid "Help requests are turned off at this school."
-msgstr "ఈ పాఠశాలలో సహాయ అభ్యర్థనలు ఆఫ్ చేయబడ్డాయి."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "మీరు ఈ గంటలో 3 అభ్యర్థనలు పంపారు. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి."
@@ -181,3 +151,42 @@ msgstr "తొలగించు"
 
 msgid "Couldn't erase this computer."
 msgstr "ఈ కంప్యూటర్‌ను తొలగించడం సాధ్యం కాలేదు."
+
+msgid "Switching to %s…"
+msgstr "%sకి మారుతోంది…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%sకి మారడం సాధ్యం కాలేదు. మళ్లీ ప్రయత్నించండి."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ఈ కంప్యూటర్ ఏ పాఠశాలలోనూ చేరలేదు. చేరడానికి మీ పాఠశాల ఖాతాతో సైన్ ఇన్ చేయండి, లేదా అతిథిని ఉపయోగించండి."
+
+msgid "Remove %s…"
+msgstr "%s‌ను తీసివేయండి…"
+
+msgid "Remove %s from this computer?"
+msgstr "ఈ కంప్యూటర్ నుండి %s‌ను తీసివేయాలా?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ఇది ఈ కంప్యూటర్‌లోని %s ఖాతాలను మరియు వాటి ఫైళ్లన్నింటినీ తొలగిస్తుంది. దీనిని రద్దు చేయలేరు. నిర్ధారించడానికి REMOVE అని టైప్ చేయండి."
+
+msgid "Remove"
+msgstr "తీసివేయండి"
+
+msgid "Couldn't remove %s."
+msgstr "%s‌ను తీసివేయడం సాధ్యం కాలేదు."
+
+msgid "Feedback"
+msgstr "అభిప్రాయం"
+
+msgid "Send feedback"
+msgstr "అభిప్రాయాన్ని పంపండి"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "మీకు సమాధానం కావాలంటే మీ ఇమెయిల్ చిరునామా (ఐచ్ఛికం)"
+
+msgid "This email address doesn't look right."
+msgstr "ఈ ఇమెయిల్ చిరునామా సరైనదిగా కనిపించడం లేదు."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "పంపబడింది. టికెట్ #%s. సపోర్ట్ బృందానికి తెలియజేయబడింది."

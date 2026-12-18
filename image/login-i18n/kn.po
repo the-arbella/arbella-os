@@ -113,30 +113,6 @@ msgstr "ಹೆಸರು ಅಥವಾ ಶಾಲೆಯ ಇಮೇಲ್"
 msgid "Keep typing to narrow down"
 msgstr "ಪಟ್ಟಿಯನ್ನು ಕಿರಿದಾಗಿಸಲು ಟೈಪ್ ಮಾಡುತ್ತಲೇ ಇರಿ"
 
-msgid "Get help"
-msgstr "ಸಹಾಯ ಪಡೆಯಿರಿ"
-
-msgid "Get help from IT"
-msgstr "IT ಯಿಂದ ಸಹಾಯ ಪಡೆಯಿರಿ"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "ಸೈನ್ ಇನ್ ಆಗುತ್ತಿಲ್ಲ"
-
-msgid "An app"
-msgstr "ಒಂದು ಆ್ಯಪ್"
-
-msgid "Screen, keys or sound"
-msgstr "ಪರದೆ, ಕೀಗಳು ಅಥವಾ ಧ್ವನಿ"
-
-msgid "Battery"
-msgstr "ಬ್ಯಾಟರಿ"
-
-msgid "Other"
-msgstr "ಇತರೆ"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "ಏನಾಯಿತು? ದಯವಿಟ್ಟು ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಅಥವಾ ವೈಯಕ್ತಿಕ ವಿವರಗಳನ್ನು ಸೇರಿಸಬೇಡಿ."
 
@@ -152,14 +128,8 @@ msgstr "ಮುಚ್ಚಿ"
 msgid "Sending…"
 msgstr "ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "ಕಳುಹಿಸಲಾಗಿದೆ. ಟಿಕೆಟ್ #%s. IT ಗೆ ತಿಳಿಸಲಾಗಿದೆ."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "ಉಳಿಸಲಾಗಿದೆ. ಈ ಕಂಪ್ಯೂಟರ್ ಆನ್‌ಲೈನ್‌ಗೆ ಬಂದಾಗ ಕಳುಹಿಸಲಾಗುತ್ತದೆ."
-
-msgid "Help requests are turned off at this school."
-msgstr "ಈ ಶಾಲೆಯಲ್ಲಿ ಸಹಾಯ ವಿನಂತಿಗಳನ್ನು ಆಫ್ ಮಾಡಲಾಗಿದೆ."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ನೀವು ಈ ಗಂಟೆಯಲ್ಲಿ 3 ವಿನಂತಿಗಳನ್ನು ಕಳುಹಿಸಿದ್ದೀರಿ. ದಯವಿಟ್ಟು ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
@@ -181,3 +151,42 @@ msgstr "ಅಳಿಸು"
 
 msgid "Couldn't erase this computer."
 msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ಅನ್ನು ಅಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+
+msgid "Switching to %s…"
+msgstr "%s ಗೆ ಬದಲಾಯಿಸಲಾಗುತ್ತಿದೆ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s ಗೆ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ಯಾವುದೇ ಶಾಲೆಗೆ ಸೇರಿಲ್ಲ. ಸೇರಲು ನಿಮ್ಮ ಶಾಲೆಯ ಖಾತೆಯೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ, ಅಥವಾ ಅತಿಥಿಯನ್ನು ಬಳಸಿ."
+
+msgid "Remove %s…"
+msgstr "%s ತೆಗೆದುಹಾಕಿ…"
+
+msgid "Remove %s from this computer?"
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್‌ನಿಂದ %s ಅನ್ನು ತೆಗೆದುಹಾಕಬೇಕೆ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ಇದು ಈ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿರುವ %s ಖಾತೆಗಳನ್ನು ಮತ್ತು ಅವುಗಳ ಎಲ್ಲಾ ಫೈಲ್‌ಗಳನ್ನು ಅಳಿಸುತ್ತದೆ. ಇದನ್ನು ರದ್ದುಗೊಳಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ದೃಢೀಕರಿಸಲು REMOVE ಎಂದು ಟೈಪ್ ಮಾಡಿ."
+
+msgid "Remove"
+msgstr "ತೆಗೆದುಹಾಕಿ"
+
+msgid "Couldn't remove %s."
+msgstr "%s ಅನ್ನು ತೆಗೆದುಹಾಕಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+
+msgid "Feedback"
+msgstr "ಪ್ರತಿಕ್ರಿಯೆ"
+
+msgid "Send feedback"
+msgstr "ಪ್ರತಿಕ್ರಿಯೆ ಕಳುಹಿಸಿ"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "ನಿಮಗೆ ಉತ್ತರ ಬೇಕಿದ್ದರೆ ನಿಮ್ಮ ಇಮೇಲ್ ವಿಳಾಸ (ಐಚ್ಛಿಕ)"
+
+msgid "This email address doesn't look right."
+msgstr "ಈ ಇಮೇಲ್ ವಿಳಾಸ ಸರಿಯಾಗಿಲ್ಲ ಎಂದು ತೋರುತ್ತದೆ."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "ಕಳುಹಿಸಲಾಗಿದೆ. ಟಿಕೆಟ್ #%s. ಬೆಂಬಲ ತಂಡಕ್ಕೆ ತಿಳಿಸಲಾಗಿದೆ."

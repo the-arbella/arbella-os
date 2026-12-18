@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use bundle::package::ContentKey;
-use bundle::wire::Status;
+use bundle::wire::{Status, SupportRequest};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -15,6 +15,8 @@ pub struct State {
     pub devices: BTreeMap<String, Device>,
     pub tokens: BTreeMap<String, Person>,
     pub escrows: Vec<Escrow>,
+    #[serde(default)]
+    pub tickets: Vec<Ticket>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -44,7 +46,7 @@ pub struct Latest {
     pub envelope: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Device {
     pub device_id: String,
     /// b64url of HMAC-SHA256(server key, secret).
@@ -73,4 +75,23 @@ pub struct Escrow {
     pub sha256: String,
     pub recovery_key_age: String,
     pub created_at: i64,
+}
+
+/// A stored feedback ticket (protocol §4.7 rule 5).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Ticket {
+    /// The platform's ticket id.
+    pub ticket: String,
+    /// The credential's device id; none for a ticket sent without credential headers.
+    pub device_id: Option<String>,
+    /// The credential's school; none without credential headers.
+    pub school_id: Option<String>,
+    /// The member of `school_id` the request named, when there is one.
+    pub person: Option<String>,
+    pub request: SupportRequest,
+    /// The sender's address (the rate limit of rule 3 counts per address).
+    pub source: String,
+    pub created_at: i64,
+    /// The logs archive has been `PUT` and matched `request.logs`.
+    pub logs_received: bool,
 }

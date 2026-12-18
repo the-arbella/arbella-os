@@ -1470,7 +1470,6 @@ impl Agent {
                 &client.cred().device_id,
                 false,
             ),
-            help_available: crate::support::HELP_AVAILABLE,
             school_id,
             selected,
             state_dir: self.cfg.state_dir.clone(),

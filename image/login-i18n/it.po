@@ -113,30 +113,6 @@ msgstr "Nome o email della scuola"
 msgid "Keep typing to narrow down"
 msgstr "Continua a digitare per restringere l'elenco"
 
-msgid "Get help"
-msgstr "Chiedi aiuto"
-
-msgid "Get help from IT"
-msgstr "Chiedi aiuto all’assistenza IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Non riesco ad accedere"
-
-msgid "An app"
-msgstr "Un’app"
-
-msgid "Screen, keys or sound"
-msgstr "Schermo, tasti o audio"
-
-msgid "Battery"
-msgstr "Batteria"
-
-msgid "Other"
-msgstr "Altro"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Cosa è successo? Non inserire password o dati personali."
 
@@ -152,14 +128,8 @@ msgstr "Chiudi"
 msgid "Sending…"
 msgstr "Invio in corso…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Inviata. Ticket #%s. L’assistenza IT è stata avvisata."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Salvata. Verrà inviata quando questo computer sarà online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Le richieste di aiuto sono disattivate in questa scuola."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Hai inviato 3 richieste in quest’ora. Riprova più tardi."
@@ -181,3 +151,42 @@ msgstr "Cancella"
 
 msgid "Couldn't erase this computer."
 msgstr "Impossibile cancellare questo computer."
+
+msgid "Switching to %s…"
+msgstr "Passaggio a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossibile passare a %s. Riprova."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Questo computer non è stato associato a una scuola. Accedi con il tuo account scolastico per associarlo, oppure usa Ospite."
+
+msgid "Remove %s…"
+msgstr "Rimuovi %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Rimuovere %s da questo computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Questa operazione elimina gli account di %s su questo computer e tutti i loro file. Non può essere annullata. Digita REMOVE per confermare."
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Couldn't remove %s."
+msgstr "Impossibile rimuovere %s."
+
+msgid "Feedback"
+msgstr "Feedback"
+
+msgid "Send feedback"
+msgstr "Invia feedback"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Il tuo indirizzo email, se vuoi una risposta (facoltativo)"
+
+msgid "This email address doesn't look right."
+msgstr "Questo indirizzo email non sembra corretto."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Inviata. Ticket #%s. L’assistenza è stata avvisata."

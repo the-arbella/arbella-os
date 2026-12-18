@@ -113,30 +113,6 @@ msgstr "Meno alebo školský e-mail"
 msgid "Keep typing to narrow down"
 msgstr "Píšte ďalej, aby ste výber zúžili"
 
-msgid "Get help"
-msgstr "Získať pomoc"
-
-msgid "Get help from IT"
-msgstr "Pomoc od oddelenia IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nedá sa prihlásiť"
-
-msgid "An app"
-msgstr "Aplikácia"
-
-msgid "Screen, keys or sound"
-msgstr "Obrazovka, klávesy alebo zvuk"
-
-msgid "Battery"
-msgstr "Batéria"
-
-msgid "Other"
-msgstr "Iné"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Čo sa stalo? Neuvádzajte heslá ani osobné údaje."
 
@@ -152,14 +128,8 @@ msgstr "Zavrieť"
 msgid "Sending…"
 msgstr "Odosiela sa…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Odoslané. Požiadavka č. %s. Oddelenie IT bolo upozornené."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Uložené. Odošle sa, keď bude tento počítač online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Žiadosti o pomoc sú v tejto škole vypnuté."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Túto hodinu ste odoslali 3 žiadosti. Skúste to neskôr."
@@ -181,3 +151,42 @@ msgstr "Vymazať"
 
 msgid "Couldn't erase this computer."
 msgstr "Tento počítač sa nepodarilo vymazať."
+
+msgid "Switching to %s…"
+msgstr "Prepína sa na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Prepnutie na %s sa nepodarilo. Skúste to znova."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Tento počítač sa nepripojil k žiadnej škole. Prihláste sa školským účtom, aby sa pripojil, alebo použite hosťa."
+
+msgid "Remove %s…"
+msgstr "Odstrániť %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Odstrániť %s z tohto počítača?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tým sa na tomto počítači odstránia účty školy %s a všetky ich súbory. Nedá sa to vrátiť späť. Potvrďte napísaním REMOVE."
+
+msgid "Remove"
+msgstr "Odstrániť"
+
+msgid "Couldn't remove %s."
+msgstr "%s sa nepodarilo odstrániť."
+
+msgid "Feedback"
+msgstr "Spätná väzba"
+
+msgid "Send feedback"
+msgstr "Odoslať spätnú väzbu"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Vaša e-mailová adresa, ak chcete odpoveď (nepovinné)"
+
+msgid "This email address doesn't look right."
+msgstr "Táto e-mailová adresa nevyzerá správne."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Odoslané. Požiadavka č. %s. Podpora bola upozornená."

@@ -1,5 +1,5 @@
 /* Arbella OS login screen: shelf, notice, sign-in card, language screen, the list under the email field. */
-/* "Managed by <school>": plain text. */
+/* "Managed by <school> ▾" or "<school> ▾": the button that opens the school menu. */
 .os-login-managed {
     color: rgba(255, 255, 255, 0.72);
     font-size: 10pt;
@@ -7,6 +7,20 @@
     margin-bottom: 7px;
     border-radius: 6px;
     transition-duration: 100ms;
+}
+
+.os-login-managed:hover,
+.os-login-managed:focus {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+/* The sign-in area on a computer that has not joined a school. */
+.os-login-free {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 10pt;
+    text-align: center;
+    padding: 8px 4px 0 4px;
+    max-width: 24em;
 }
 
 .os-shelf-row {
@@ -264,9 +278,9 @@
     border-radius: 14px;
 }
 
-/* Get help dialog (help.js). The same block is in both extensions' stylesheet.css (check-tree rule 65): the night card of the
-   login screen, pill categories that turn brand orange when picked, the 2px light-orange focus ring used everywhere else. */
-.os-help.modal-dialog {
+/* Feedback dialog (feedback.js). The same block is in both extensions' stylesheet.css (check-tree rule 65): the night card of the
+   login screen, the 2px light-orange focus ring used everywhere else. */
+.os-feedback.modal-dialog {
     background-color: #17152b;
     color: #f2f3f5;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -275,58 +289,28 @@
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
 }
 
-.os-help .modal-dialog-content-box {
+.os-feedback .modal-dialog-content-box {
     padding: 28px 32px 4px 32px;
     margin: 0;
     spacing: 0;
 }
 
-.os-help-body {
+.os-feedback-body {
     width: 460px;
     spacing: 18px;
 }
 
-.os-help-title {
+.os-feedback-title {
     color: #ffffff;
     font-size: 16pt;
     font-weight: 700;
 }
 
-.os-help-form {
+.os-feedback-form {
     spacing: 14px;
 }
 
-.os-help-category {
-    background-color: rgba(255, 255, 255, 0.10);
-    color: #f2f3f5;
-    border-radius: 18px;
-    padding: 8px 16px;
-    font-size: 11pt;
-    transition-duration: 100ms;
-}
-
-.os-help-category:hover {
-    background-color: rgba(255, 255, 255, 0.18);
-}
-
-.os-help-category:active {
-    background-color: rgba(255, 255, 255, 0.26);
-}
-
-.os-help-category:checked {
-    background-color: #b8512e;
-    color: #ffffff;
-}
-
-.os-help-category:checked:hover {
-    background-color: #9c4426;
-}
-
-.os-help-category:focus {
-    box-shadow: inset 0 0 0 2px #ffb35c;
-}
-
-.os-help-text {
+.os-feedback-text {
     min-height: 96px;
     background-color: rgba(255, 255, 255, 0.06);
     color: #f2f3f5;
@@ -339,32 +323,41 @@
     selected-color: #ffffff;
 }
 
-.os-help-text:focus {
+.os-feedback-text:focus {
     border-color: rgba(255, 190, 130, 0.75);
     box-shadow: 0 0 0 3px rgba(255, 154, 77, 0.22);
 }
 
-.os-help-hint {
+.os-feedback-email {
+    min-height: 0;
+}
+
+.os-feedback-invalid {
+    color: #ffb35c;
+    font-size: 9pt;
+}
+
+.os-feedback-hint {
     color: rgba(255, 255, 255, 0.50);
 }
 
-.os-help-counter {
+.os-feedback-counter {
     color: rgba(255, 255, 255, 0.60);
     font-size: 9pt;
 }
 
-.os-help-attach {
+.os-feedback-attach {
     color: #f2f3f5;
     font-size: 11pt;
     border-radius: 8px;
     padding: 4px 6px;
 }
 
-.os-help-attach StBoxLayout {
+.os-feedback-attach StBoxLayout {
     spacing: 10px;
 }
 
-.os-help-attach StBin {
+.os-feedback-attach StBin {
     width: 20px;
     height: 20px;
     border-radius: 6px;
@@ -372,69 +365,68 @@
     border: 1px solid rgba(255, 255, 255, 0.32);
 }
 
-.os-help-attach StIcon {
+.os-feedback-attach StIcon {
     icon-size: 14px;
     color: transparent;
 }
 
-.os-help-attach:checked StBin {
+.os-feedback-attach:checked StBin {
     background-color: #b8512e;
     border-color: #b8512e;
 }
 
-.os-help-attach:checked StIcon {
+.os-feedback-attach:checked StIcon {
     color: #ffffff;
 }
 
-.os-help-attach:focus {
+.os-feedback-attach:focus {
     box-shadow: inset 0 0 0 2px #ffb35c;
 }
 
 /* 160 px wide, under the tick box, in a thin light frame. */
-.os-help-preview {
+.os-feedback-preview {
     padding: 1px;
     margin-left: 34px;
     background-color: rgba(255, 255, 255, 0.28);
     border-radius: 4px;
 }
 
-.os-help-result {
+.os-feedback-result {
     spacing: 14px;
     padding: 6px 0 2px 0;
     min-height: 40px;
 }
 
-.os-help-result-text {
+.os-feedback-result-text {
     color: #f2f3f5;
     font-size: 12pt;
 }
 
-.os-help-icon {
+.os-feedback-icon {
     icon-size: 24px;
     color: #f2f3f5;
 }
 
-.os-help-sent .os-help-icon {
+.os-feedback-sent .os-feedback-icon {
     color: #7ed69b;
 }
 
-.os-help-queued .os-help-icon {
+.os-feedback-queued .os-feedback-icon {
     color: #ffb35c;
 }
 
-.os-help-rate-limited .os-help-icon,
-.os-help-disabled .os-help-icon,
-.os-help-error .os-help-icon {
+.os-feedback-rate-limited .os-feedback-icon,
+.os-feedback-error .os-feedback-icon {
     color: #f2b8b5;
 }
 
-.os-help .modal-dialog-button-box {
+.os-feedback .modal-dialog-button-box {
     padding: 20px 32px 28px 32px;
     border-top-width: 0;
     background-color: transparent;
 }
 
-.os-help .modal-dialog-button {
+.os-feedback .modal-dialog-button {
     background-color: rgba(255, 255, 255, 0.10);
     color: #f2f3f5;
     border: none;
@@ -445,29 +437,50 @@
     font-weight: 600;
 }
 
-.os-help .modal-dialog-button:hover {
+.os-feedback .modal-dialog-button:hover {
     background-color: rgba(255, 255, 255, 0.18);
 }
 
-.os-help .modal-dialog-button:active {
+.os-feedback .modal-dialog-button:active {
     background-color: rgba(255, 255, 255, 0.26);
 }
 
-.os-help .modal-dialog-button:focus {
+.os-feedback .modal-dialog-button:focus {
     box-shadow: inset 0 0 0 2px #ffb35c;
 }
 
-.os-help .modal-dialog-button.os-help-send {
+.os-feedback .modal-dialog-button.os-feedback-send {
     background-color: #b8512e;
     color: #ffffff;
 }
 
-.os-help .modal-dialog-button.os-help-send:hover {
+.os-feedback .modal-dialog-button.os-feedback-send:hover {
     background-color: #9c4426;
 }
 
-.os-help .modal-dialog-button.os-help-send:insensitive {
+.os-feedback .modal-dialog-button.os-feedback-send:insensitive {
     background-color: rgba(255, 255, 255, 0.06);
     color: rgba(255, 255, 255, 0.38);
 }
-/* End of the Get help dialog. */
+.os-feedback-fab {
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background-color: rgba(23, 21, 43, 0.72);
+    color: #f2f3f5;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    transition-duration: 100ms;
+}
+
+.os-feedback-fab:hover {
+    background-color: rgba(60, 56, 98, 0.85);
+}
+
+.os-feedback-fab:active {
+    background-color: rgba(80, 75, 128, 0.9);
+}
+
+.os-feedback-fab:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+/* End of the Feedback dialog. */

@@ -113,30 +113,6 @@ msgstr "Імя або школьная электронная пошта"
 msgid "Keep typing to narrow down"
 msgstr "Працягвайце ўводзіць, каб звузіць спіс"
 
-msgid "Get help"
-msgstr "Атрымаць дапамогу"
-
-msgid "Get help from IT"
-msgstr "Дапамога ад ІТ-службы"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не атрымліваецца ўвайсці"
-
-msgid "An app"
-msgstr "Праграма"
-
-msgid "Screen, keys or sound"
-msgstr "Экран, клавішы або гук"
-
-msgid "Battery"
-msgstr "Акумулятар"
-
-msgid "Other"
-msgstr "Іншае"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Што здарылася? Не пішыце пароляў і асабістых даных."
 
@@ -152,14 +128,8 @@ msgstr "Закрыць"
 msgid "Sending…"
 msgstr "Адпраўка…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Адпраўлена. Заяўка №%s. ІТ-службе паведамлена."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Захавана. Будзе адпраўлена, калі гэты кампутар падключыцца да сеткі."
-
-msgid "Help requests are turned off at this school."
-msgstr "Запыты аб дапамозе ў гэтай школе адключаныя."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Вы адправілі 3 запыты за гэтую гадзіну. Паспрабуйце пазней."
@@ -181,3 +151,42 @@ msgstr "Ачысціць"
 
 msgid "Couldn't erase this computer."
 msgstr "Не ўдалося ачысціць гэты камп’ютар."
+
+msgid "Switching to %s…"
+msgstr "Пераключэнне на %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Не ўдалося пераключыцца на %s. Паспрабуйце яшчэ раз."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Гэты камп’ютар не далучаны да школы. Увайдзіце са школьным акаўнтам, каб далучыць яго, або выкарыстоўвайце рэжым госця."
+
+msgid "Remove %s…"
+msgstr "Выдаліць %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Выдаліць %s з гэтага камп’ютара?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Гэта выдаліць акаўнты %s на гэтым камп’ютары і ўсе іх файлы. Гэта дзеянне нельга адмяніць. Каб пацвердзіць, увядзіце REMOVE."
+
+msgid "Remove"
+msgstr "Выдаліць"
+
+msgid "Couldn't remove %s."
+msgstr "Не ўдалося выдаліць %s."
+
+msgid "Feedback"
+msgstr "Водгук"
+
+msgid "Send feedback"
+msgstr "Адправіць водгук"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ваш адрас электроннай пошты, калі хочаце атрымаць адказ (неабавязкова)"
+
+msgid "This email address doesn't look right."
+msgstr "Гэты адрас электроннай пошты выглядае няправільным."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Адпраўлена. Заяўка №%s. Службе падтрымкі паведамлена."

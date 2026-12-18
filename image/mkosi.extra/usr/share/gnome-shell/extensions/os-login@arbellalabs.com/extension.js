@@ -1,7 +1,11 @@
 // Arbella OS login-screen extension. Runs only in the GDM greeter session mode (os-gdm).
 //   - one entry, no user list: typing finds the people of this computer below it, a new school email signs someone new in
-//   - bottom shelf: Shut down, Browse as Guest, Apps, Get help (shelf.js, help.js), and "Managed by <school_name>"; above it a
-//     line while IT collects diagnostics (status.json diag_collecting_until)
+//   - bottom shelf: Shut down, Browse as Guest, Apps (shelf.js), and the school line, a menu that selects a
+//     school and removes one (schools.json, schools.js); above it a line while IT collects diagnostics (status.json
+//     diag_collecting_until)
+//   - several schools: a person of another school than the selected one selects it first, a person new to this computer
+//     marks the card open for the agent (new_person), a free computer says it has not joined a school (design 6.10)
+//   - a small round Feedback button at the bottom right (FeedbackFab in feedback.js), the one way to the Feedback dialog
 //   - sign-in card: the school's page in a locked-down Chrome instead of the login code dialog (card.js)
 //   - a school account has no password on this computer: its only way in is that card, online
 //   - hides what a student should not see: kiosk accounts and guest in the user list, Not listed?, the broker and
@@ -11,14 +15,15 @@
 //   - first run without a language from the school: only the language and keyboard screen (setup.js), and a Language item in
 //     the keyboard menu afterwards
 // Never reads passwords or tokens: everything secret stays in PAM, authd and the school's page. Reads
-// /var/lib/os-public/branding/branding.json; missing, broken or empty values show nothing and never throw. New settings
-// (branding.json, the locked apps) are applied while the login screen is up (watch.js).
+// /var/lib/os-public/branding/branding.json and schools.json; missing, broken or empty values show nothing and never throw. New settings
+// (branding.json, schools.json, the locked apps) are applied while the login screen is up (watch.js).
 //
 // The GDM internals patched here are pinned to one gnome-shell version by build.sh: retest when it moves.
 
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import Pango from 'gi://Pango';
 import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -33,14 +38,16 @@ import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.j
 import {loginArea} from './area.js';
 import {addBrandMark} from './brand.js';
 import {LoginCard} from './card.js';
-import {EraseDialog, askAllowed} from './erase.js';
+import {EraseDialog} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
-import {HelpDialog, readSupportEnabled} from './help.js';
-import {collectingFor} from './help-model.js';
+import {FeedbackDialog, FeedbackFab} from './feedback.js';
+import {collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
+import {COPY as SCHOOL_COPY, newPersonRequest, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
+import {RemoveDialog, SELECT_OP_S, ask, askOk, loadSchools} from './schools.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
-import {agentRefusal, bannerText, brokerText, cleanText, fmt, strings, tr} from './strings.js';
+import {agentRefusal, bannerText, brokerText, fmt, strings, tr} from './strings.js';
 import {Watch} from './watch.js';
 
 const PUBLIC_DIR = '/var/lib/os-public';
@@ -106,10 +113,6 @@ function localeManaged(b) {
     return b?.locale_managed === true;
 }
 
-function schoolName(b) {
-    return cleanText(b?.school_name, 100);
-}
-
 // Which choice to make for the person: an address goes to the school's broker, anything else (the IT account, a local
 // user) to the local one; among auth modes the first is what the broker prefers (for a school account, the card).
 export function pickChoice(id, choices, userName) {
@@ -146,14 +149,16 @@ export default class OsLoginExtension extends Extension {
         this._language = null;
         this._firstRun = false;
         this._firstRunTicks = 0;
-        this._helpDialog = null;
+        this._feedbackDialog = null;
+        this._fab = null;
         this._eraseDialog = null;
-        this._eraseAsking = false;
+        this._removeDialog = null;
         this._collectingId = 0;
-        const b = readBranding();
-        const name = schoolName(b);
-        this._managed = name ? fmt(this._text.managed, name) : null;
-        this._localeManaged = localeManaged(b);
+        ({schools: this._schools, free: this._free} = loadSchools());
+        this._switching = false;
+        this._newPerson = false;
+        this._freeNote = null;
+        this._localeManaged = localeManaged(readBranding());
         this._card = new LoginCard(this._text);
         try {
             this._brand = addBrandMark(); // os-brand-corner
@@ -176,7 +181,7 @@ export default class OsLoginExtension extends Extension {
         });
         // The agent may apply new settings while this screen is up (a new settings version on a computer left at login).
         this._watch = new Watch([BRANDING_DIR, KIOSK_DIR], () => this._settingsChanged());
-        // support.json (Get help on or off) and status.json (IT collecting) sit in the public directory itself.
+        // status.json (IT collecting) sits in the public directory itself.
         this._publicWatch = new Watch([PUBLIC_DIR], () => this._publicChanged());
         // The login dialog and the username entry appear later: poll until they do.
         this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
@@ -189,30 +194,35 @@ export default class OsLoginExtension extends Extension {
         });
     }
 
-    // Take what the agent just wrote: "Managed by", whether the language is the school's, the Apps list. Nothing
+    // Take what the agent just wrote: whether the language is the school's, the Apps list. Nothing
     // here touches the sign-in in progress or an open card; an open Apps menu closes when its apps change.
     _settingsChanged() {
-        const b = readBranding();
-        const name = schoolName(b);
-        this._managed = name ? fmt(this._text.managed, name) : null;
-        this._localeManaged = localeManaged(b);
+        this._localeManaged = localeManaged(readBranding());
         if (this._localeManaged && this._languageItem) {
             this._languageItem.destroy();
             this._languageItem = null;
         }
-        this._shelf?.setManaged(this._managed);
         this._shelf?.refreshApps();
     }
 
-    // Get help shows when the school allows it; the collecting line shows until diag_collecting_until, then goes by itself.
+    // schools.json (the schools, the selected one, each person's school) sits in the public directory itself.
+    _schoolsChanged() {
+        ({schools: this._schools, free: this._free} = loadSchools());
+        this._shelf?.setSchools(schoolMenu(this._schools, this._text.managed));
+        this._syncFreeNote();
+        if (this._matchBox?.visible)
+            this._renderMatches();
+    }
+
+    // The collecting line shows until diag_collecting_until, then goes by itself.
     _publicChanged() {
+        this._schoolsChanged();
         if (this._collectingId) {
             GLib.source_remove(this._collectingId);
             this._collectingId = 0;
         }
         if (!this._shelf)
             return;
-        this._shelf.setHelpAvailable(readSupportEnabled());
         const ms = collectingFor(readJson(STATUS), Date.now());
         this._shelf.setCollecting(ms > 0);
         if (ms > 0) {
@@ -224,14 +234,9 @@ export default class OsLoginExtension extends Extension {
         }
     }
 
-    // The agent says whether this computer may be erased (not when the school locks it); only a yes opens the dialog.
-    async _openErase() {
-        if (this._eraseDialog || this._eraseAsking)
-            return;
-        this._eraseAsking = true;
-        const allowed = await askAllowed();
-        this._eraseAsking = false;
-        if (!allowed || !this._dialog || this._eraseDialog)
+    // Every computer may be erased (design 6.6): the dialog opens at once.
+    _openErase() {
+        if (this._eraseDialog || !this._dialog)
             return;
         this._eraseDialog = new EraseDialog({gettext: tr});
         this._eraseDialog.connect('destroy', () => {
@@ -240,14 +245,77 @@ export default class OsLoginExtension extends Extension {
         this._eraseDialog.open();
     }
 
-    _openHelp() {
-        if (this._helpDialog)
+    _openRemove(school) {
+        if (this._removeDialog)
             return;
-        this._helpDialog = new HelpDialog({session: 'login', gettext: tr});
-        this._helpDialog.connect('destroy', () => {
-            this._helpDialog = null;
+        this._removeDialog = new RemoveDialog({gettext: tr, school});
+        this._removeDialog.connect('destroy', () => {
+            this._removeDialog = null;
         });
-        this._helpDialog.open();
+        this._removeDialog.open();
+    }
+
+    // Select a school and wait for the agent (its cached settings are applied first): "Switching to <school>..." meanwhile.
+    // False when it did not work: a plain error beside the shelf, and the person stays where they are.
+    async _switchTo(school) {
+        if (this._switching)
+            return false;
+        this._switching = true;
+        this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switching), school.name), null);
+        const ok = await askOk(selectRequest(school.id), SELECT_OP_S);
+        this._switching = false;
+        if (ok)
+            this._shelf?.hideNotice();
+        else
+            this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switchFailed), school.name), null);
+        return ok;
+    }
+
+    // The card of a person new to this computer opens without a school: the agent marks it from now on until the card ends.
+    async _setNewPerson(open) {
+        if (this._newPerson === open)
+            return;
+        this._newPerson = open;
+        await ask(newPersonRequest(open));
+    }
+
+    // What has to be true before the sign-in of this name starts (design 6.10). False: do not start it.
+    async _prepareSignIn(userName) {
+        const plan = planSignIn(userName, this._isLocalPerson(userName), this._schools);
+        if (plan.kind === 'select')
+            return this._switchTo(plan.school);
+        if (plan.kind === 'new')
+            await this._setNewPerson(true);
+        return true;
+    }
+
+    _isLocalPerson(userName) {
+        return !!this._dialog?._userManager?.list_users().some(u => u.get_user_name() === userName);
+    }
+
+    // On a free computer the sign-in area says what signing in does.
+    _syncFreeNote() {
+        const prompt = this._dialog?._authPrompt;
+        const show = this._free && !!prompt && !!this._atUsernameStep(prompt._entry);
+        if (show && !this._freeNote) {
+            this._freeNote = new St.Label({text: tr(SCHOOL_COPY.free), style_class: 'os-login-free'});
+            this._freeNote.clutter_text.line_wrap = true;
+            this._freeNote.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+            prompt._inputWell.add_child(this._freeNote);
+        } else if (!show && this._freeNote) {
+            this._freeNote.destroy();
+            this._freeNote = null;
+        }
+    }
+
+    _openFeedback() {
+        if (this._feedbackDialog)
+            return;
+        this._feedbackDialog = new FeedbackDialog({session: 'login', gettext: tr});
+        this._feedbackDialog.connect('destroy', () => {
+            this._feedbackDialog = null;
+        });
+        this._feedbackDialog.open();
     }
 
     _tick() {
@@ -257,6 +325,7 @@ export default class OsLoginExtension extends Extension {
         if (dlg && this._shelf && dlg._userManager?.is_loaded)
             this._shelf.setGuestAvailable(dlg._userManager.list_users().some(u => u.get_user_name() === GUEST));
         this._tryHookEntry();
+        this._syncFreeNote();
         this._syncLanguageItem();
         if (dlg && this._firstRun && ++this._firstRunTicks % FIRST_RUN_TICKS === 0)
             this._syncFirstRun();
@@ -552,18 +621,25 @@ export default class OsLoginExtension extends Extension {
                 // step, where "Managed by" opens the IT sign-in: leave it on. Leaving that step turns it off (_beginVerification).
                 this._card?.close();
                 this._hideMatches();
+                this._setNewPerson(false);
                 this._shelf?.refreshApps();
             }),
         ];
 
         Main.screenShield._lockDialogGroup?.add_style_class_name('os-login-background');
 
-        this._shelf = new Shelf(this._text, this._managed, {
+        this._shelf = new Shelf(this._text, schoolMenu(this._schools, this._text.managed), {
             shutDown: () => SystemActions.getDefault().activatePowerOff(),
             guest: () => this._signInAs(GUEST),
             openApp: app => this._openApp(app),
-            help: () => this._openHelp(),
+            selectSchool: id => {
+                const school = this._schools?.schools.find(x => x.id === id);
+                if (school && id !== this._schools.selected)
+                    this._switchTo(school);
+            },
+            removeSchool: school => this._openRemove(school),
         });
+        this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup);
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.
@@ -655,7 +731,7 @@ export default class OsLoginExtension extends Extension {
     }
 
     // Guest and the locked apps sign in without a password, the same way the user list did.
-    _signInAs(userName) {
+    async _signInAs(userName) {
         const dlg = this._dialog;
         this._leaveCurrentSignIn();
         // Leaving the username step for a set account: its Enter handler must not take the password as a user name.
@@ -666,6 +742,13 @@ export default class OsLoginExtension extends Extension {
         this._hideMatches();
         // What was typed must not become the start of the password (AuthPrompt copies the text entry into it).
         dlg._authPrompt.clear();
+        if (!await this._prepareSignIn(userName)) {
+            if (this._dialog === dlg)
+                dlg._authPrompt.reset({beginRequestType: AuthPrompt.BeginRequestType.PROVIDE_USERNAME});
+            return;
+        }
+        if (this._dialog !== dlg)
+            return;
         const user = dlg._userManager.get_user(userName);
         dlg._user = user;
         dlg._hideUserList();
@@ -798,12 +881,25 @@ export default class OsLoginExtension extends Extension {
             const typed = prompt.getAnswer();
             const answer = this._picked ?? this._defaultPick(typed) ?? typed;
             this._hideMatches();
-            dlg._user = dlg._userManager.get_user(answer);
-            if (answer !== typed)
-                prompt.setUser(dlg._user);
-            prompt.clear();
-            dlg._beginVerification({userName: answer});
+            this._beginTyped(dlg, typed, answer);
         });
+    }
+
+    async _beginTyped(dlg, typed, answer) {
+        const prompt = dlg._authPrompt;
+        if (!await this._prepareSignIn(answer)) {
+            // The person stays at the name step (the notice says why); the step is built anew.
+            if (this._dialog === dlg)
+                prompt.reset({beginRequestType: AuthPrompt.BeginRequestType.PROVIDE_USERNAME});
+            return;
+        }
+        if (this._dialog !== dlg)
+            return;
+        dlg._user = dlg._userManager.get_user(answer);
+        if (answer !== typed)
+            prompt.setUser(dlg._user);
+        prompt.clear();
+        dlg._beginVerification({userName: answer});
     }
 
     // The person Enter takes when none was chosen with the arrow keys or the mouse, worked out from the text itself.
@@ -882,6 +978,9 @@ export default class OsLoginExtension extends Extension {
             names.add_child(new St.Label({text: p.realName, style_class: 'os-person-name'}));
             if (p.realName !== p.userName)
                 names.add_child(new St.Label({text: p.userName, style_class: 'os-person-user'}));
+            const school = personSchoolName(this._schools, p.userName);
+            if (school)
+                names.add_child(new St.Label({text: school, style_class: 'os-person-user'}));
             row.add_child(names);
             // Not focusable: the keyboard stays in the entry, where typing goes on.
             const button = new St.Button({child: row, style_class: 'os-person', can_focus: false, x_expand: true});
@@ -909,10 +1008,15 @@ export default class OsLoginExtension extends Extension {
             GLib.source_remove(this._collectingId);
             this._collectingId = 0;
         }
-        this._helpDialog?.destroy();
-        this._helpDialog = null;
+        this._feedbackDialog?.destroy();
+        this._feedbackDialog = null;
         this._eraseDialog?.destroy();
         this._eraseDialog = null;
+        this._removeDialog?.destroy();
+        this._removeDialog = null;
+        this._setNewPerson(false);
+        this._freeNote?.destroy();
+        this._freeNote = null;
         if (this._eraseKeyId) {
             global.stage.disconnect(this._eraseKeyId);
             this._eraseKeyId = 0;
@@ -936,6 +1040,8 @@ export default class OsLoginExtension extends Extension {
         this._card = null;
         this._shelf?.destroy();
         this._shelf = null;
+        this._fab?.destroy();
+        this._fab = null;
         const prompt = this._dialog?._authPrompt;
         for (const id of this._dialogIds)
             prompt?.disconnect(id);

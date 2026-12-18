@@ -1,68 +1,60 @@
-//! Sending help requests (plan 2026-11-05 Task 5b, spec design 2 and 3), inside
-//! `agent upload drain`: the upload queue's `support` item for a request ([`step`]).
+//! Sending feedback tickets (protocol §4.7), inside `agent upload drain`: the upload queue's `support` item for a
+//! ticket ([`step`]).
 //!
-//! The support store ([`Store`]) stays the record of each request (what the student sent, who,
-//! its state and ticket, which `status` answers); the upload queue item only says "send it" and
-//! carries the retry state, so backoff, `Retry-After`, kicks and the lost-wakeup rerun are the
-//! queue's. Every read-modify-write of the store holds [`Store::lock`] (the host writes too),
-//! never across a network call.
+//! The support store ([`Store`]) stays the record of each ticket (what the person sent, who, its state and number,
+//! which `status` answers) and holds its logs archive; the upload queue item only says "send it" and carries the retry
+//! state, so backoff, `Retry-After`, kicks and the lost-wakeup rerun are the queue's. Every read-modify-write of the
+//! store holds [`Store::lock`] (the host writes too), never across a network call.
 //!
-//! 1. `queued`: fill the snapshot's `network` (NetworkManager, now) and `status` (the latest
-//!    status report the agent kept, [`crate::report::LAST_REPORT_FILE`]) when missing, keep the
-//!    filled request (a resend is the same request), `POST /api/device/v2/support`, record the
-//!    ticket, state `sent`. Failures by [`ErrorAction`] (Ruling P5), never by status code:
-//!    `too_many` waits for `Retry-After`, other keep-actions back off; `support_disabled` turns
-//!    every queued request `disabled` and drops their items; `invalid` (and any drop or give-up)
-//!    turns this one `failed`. Not held for low battery: it is a small JSON.
-//! 2. `sent`: collect the attachment (the journal from [`ATTACH_BEFORE_MINUTES`] minutes before
-//!    the request was made to [`ATTACH_AFTER_MINUTES`] after, however late it is sent; the
-//!    screenshot if the student attached one) into an `archive` item for [`Target::Ticket`]; the
-//!    archive then uploads like any other (held for power, trimmed for room). The screenshot
-//!    leaves the store as soon as it is in the archive. The archive arriving or being given up
-//!    (`expired` after the server's 48 hours, `not_yours`, dropped for room) marks the request's
-//!    attachment done ([`attachment_finished`]); the ticket stays `sent`.
+//! One pass of an item:
+//! 1. The logs: collect the journal from [`ATTACH_BEFORE_MINUTES`] minutes before the ticket was made to
+//!    [`ATTACH_AFTER_MINUTES`] after (however late it is sent), and the screenshot if the person attached one, into
+//!    `<client_id>.tar.zst` of at most 5 MiB (the collector leaves out the oldest logs to fit). The ticket announces
+//!    their size and SHA-256, so they come first. Never held for low battery: it is a few seconds of work and the
+//!    person is waiting for their ticket number. A collection that fails or never finishes ([`MAX_COLLECT_TRIES`]
+//!    starts) fails the ticket.
+//! 2. `POST support` with the credential of [`ticket_credential`], or none. `401`: the same ticket again without
+//!    credential headers (and without `login_name`, which needs them), and every later send of it too. `400`: the
+//!    ticket failed for good. `429`, `5xx`, no answer: the queue's backoff or the
+//!    answer's `Retry-After`. The answer's number is recorded, state `sent`.
+//! 3. `PUT` the logs to the URL of the answer (none: the platform holds them). `403`, or a URL whose `expires_in`
+//!    has passed on the monotonic clock: back to step 2 for a fresh URL ([`ROUNDS`] times a pass). `400`: the logs
+//!    differ from what the ticket announced; the ticket is made again under a new `client_id` ([`rebuild`]).
+//!    `429`, `5xx`, no answer: backoff. `2xx`: the ticket is finished; its logs and screenshot go.
 //!
-//! [`sweep`] (every pass) deletes finished requests after [`FINISHED_KEEP_DAYS`] days and orphan
-//! screenshots, and repairs a request whose upload item was lost.
+//! [`sweep`] (every pass) deletes finished tickets after [`FINISHED_KEEP_DAYS`] days and orphan screenshots, and
+//! repairs a ticket whose upload item was lost.
 
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use bundle::diag::{
-    DiagKind, ErrorAction, SupportRequest, DIAG_TICKET_MAX_BYTES, SUPPORT_SNAPSHOT_MAX_BYTES,
-};
+use bundle::diag::{DiagKind, ErrorAction};
+use bundle::wire::{SupportAnswer, SupportLogs, SUPPORT_LOGS_MAX_BYTES};
 use chrono::{DateTime, TimeDelta, Utc};
 
 use super::store::{Item, ItemState, Store};
+use crate::client::DiagUploadError;
 use crate::diag::{collect, CollectOpts};
-use crate::runner::{Cmd, Runner};
-use crate::system::SysPaths;
 use crate::upload::drain::{self, DrainCtx, MAX_COLLECT_TRIES};
-use crate::upload::queue::{
-    archive_file, archive_name, support_name, Item as QueueItem, Job, Target,
-};
+use crate::upload::queue::{support_name, Item as QueueItem, Job};
 
 /// The support store under the agent's state directory ([`super::QUEUE_DIR`] in production).
 pub const STORE_DIR: &str = "support-queue";
-/// A finished request (ticket and attachment in, or refused) is kept this long for `status`.
+/// A finished ticket (number and logs in, or refused) is kept this long for `status`.
 pub const FINISHED_KEEP_DAYS: i64 = 7;
-/// The attachment's journal is the window around the request's `created_at`, never around the
-/// send (sent hours later, the latest logs may be another student's or the login screen's): from
-/// this many minutes before …
+/// The logs' journal is the window around the ticket's `created_at`, never around the send (sent hours later, the
+/// latest logs may be another person's or the sign-in screen's): from this many minutes before …
 pub const ATTACH_BEFORE_MINUTES: i64 = 30;
 /// … to this many after.
 pub const ATTACH_AFTER_MINUTES: i64 = 2;
-/// A screenshot without its request (a crash between the two writes) older than this is deleted.
+/// A screenshot without its ticket (a crash between the two writes) older than this is deleted.
 pub const ORPHAN_SCREENSHOT_AGE: Duration = Duration::from_secs(10 * 60);
-/// The snapshot's network line is at most this long.
-pub const NETWORK_MAX_CHARS: usize = 200;
-/// Sent this much later than it was made, the network line says it is from sending time.
-const NETWORK_LATE: TimeDelta = TimeDelta::minutes(10);
-const NMCLI_TIMEOUT: Duration = Duration::from_secs(5);
+/// `POST support` and `PUT` rounds in one pass: a fresh URL is asked for this many times.
+pub const ROUNDS: u32 = 3;
 
 /// The support store of the machine at `paths`.
-pub fn store(paths: &SysPaths) -> Store {
+pub fn store(paths: &crate::system::SysPaths) -> Store {
     Store::new(paths.state_dir.join(STORE_DIR))
 }
 
@@ -82,19 +74,33 @@ fn locked<T>(store: &Store, f: impl FnOnce(&Store) -> Result<T>) -> Option<T> {
     }
 }
 
-/// The upload queue's `support` item of `client_id` (only its name matters to remove it).
-fn support_job(client_id: &str, now: DateTime<Utc>) -> QueueItem {
-    QueueItem::new(
-        Job::Support {
-            client_id: client_id.to_string(),
-            tries: 0,
-        },
-        now,
-    )
+/// `f` on the stored ticket `id`, kept; the item as kept, or `None` when that failed.
+fn update(store: &Store, id: &str, f: impl FnOnce(&mut Item)) -> Option<Item> {
+    locked(store, |s| {
+        let mut cur = s.get(id)?.context("the ticket vanished")?;
+        f(&mut cur);
+        s.update(&cur)?;
+        Ok(cur)
+    })
+}
+
+/// The credential a ticket is sent with (protocol §4.7), as its upload item names it: the school of the person who
+/// made it (`login_name`), else the selected school ([`crate::school::ticket_credential`]). `None`: a free computer.
+/// The item goes in that school's drain pass and is sent with the pass's credential.
+pub fn ticket_device(state_dir: &Path, login_name: Option<&str>) -> Result<Option<String>> {
+    Ok(crate::school::ticket_credential(state_dir, login_name)?.map(|c| c.device_id))
+}
+
+/// What a failed call leaves to do.
+enum Next {
+    /// Try again later: after `Some` wait, else the queue's backoff.
+    Retry(Option<Duration>),
+    /// The ticket is lost for good, and why.
+    Fail(String),
 }
 
 /// The upload queue's `support` item `job` (see the module docs).
-pub async fn step(cx: &DrainCtx<'_>, mut job: QueueItem, now: DateTime<Utc>, low: bool) {
+pub async fn step(cx: &DrainCtx<'_>, mut job: QueueItem, now: DateTime<Utc>) {
     let Job::Support { client_id, tries } = job.job.clone() else {
         return;
     };
@@ -109,325 +115,255 @@ pub async fn step(cx: &DrainCtx<'_>, mut job: QueueItem, now: DateTime<Utc>, low
     if item.finished() {
         return drain::remove(cx, &job);
     }
-    if item.state == ItemState::Queued {
-        let kicked = cx.queue.kicked_at();
-        if !job.retry.due(now, kicked) {
-            return;
-        }
-        job.retry.take_kick(kicked);
-        match send(cx, &store, &mut job, item).await {
-            Some(sent) => item = sent,
-            None => return,
-        }
+    let kicked = cx.queue.kicked_at();
+    if !job.retry.due(now, kicked) {
+        return;
     }
-    attach(cx, &store, job, &item, tries, low).await;
-}
-
-/// `POST /api/device/v2/support`; the item as recorded `sent`, or `None` when nothing more happens
-/// now.
-async fn send(cx: &DrainCtx<'_>, store: &Store, job: &mut QueueItem, item: Item) -> Option<Item> {
-    let id = item.request.client_id.clone();
-    let request = filled(cx, &item.request).await;
-    if request != item.request {
-        // Kept, so that a resend is the same request.
-        locked(store, |s| {
-            if let Some(mut cur) = s.get(&id)? {
-                if cur.state == ItemState::Queued {
-                    cur.request = request.clone();
-                    s.update(&cur)?;
-                }
+    job.retry.take_kick(kicked);
+    let held = item
+        .logs
+        .clone()
+        .filter(|_| store.archive_path(&client_id).is_ok_and(|p| p.is_file()));
+    let logs = match held {
+        Some(l) => l,
+        None => {
+            if tries >= MAX_COLLECT_TRIES {
+                let why = format!("collect: did not finish in {tries} tries");
+                return fail(cx, &store, &job, &client_id, &why);
             }
-            Ok(())
-        });
-    }
-    match cx.client.support(&request).await {
-        Ok(r) => {
-            log::info!("support: {id} is ticket {}", r.ticket);
-            let saved = locked(store, |s| {
-                let mut cur = s.get(&id)?.context("the request vanished")?;
-                cur.state = ItemState::Sent;
-                cur.ticket = Some(r.ticket.clone());
-                s.update(&cur)?;
-                Ok(cur)
-            });
-            if saved.is_none() {
-                // Sent again later: the same client id gets the same ticket.
-                job.retry.failed((cx.clock)(), None, cx.jitter.unit());
-                drain::put(cx, job);
+            if let Job::Support { tries, .. } = &mut job.job {
+                *tries += 1;
             }
-            saved
-        }
-        Err(e) => {
-            match e.action {
-                ErrorAction::RetryAfter | ErrorAction::Backoff | ErrorAction::Restart => {
-                    log::warn!(
-                        "support: sending {id} failed: {}; trying again later",
-                        e.detail
-                    );
-                    let after = e
-                        .retry_after
-                        .filter(|_| e.action == ErrorAction::RetryAfter);
-                    job.retry.failed((cx.clock)(), after, cx.jitter.unit());
-                    drain::put(cx, job);
-                }
-                ErrorAction::DropSupportDisabled => disable_all(cx, store),
-                ErrorAction::Drop | ErrorAction::GiveUp => {
-                    log::error!("support: the cloud refused {id} for good: {}", e.detail);
-                    let done = locked(store, |s| {
-                        if let Some(mut cur) = s.get(&id)? {
-                            cur.state = ItemState::Failed;
-                            s.update(&cur)?;
-                        }
-                        s.remove_screenshot(&id)
-                    });
-                    if done.is_some() {
-                        drain::remove(cx, job);
+            if !drain::put(cx, &job) {
+                return;
+            }
+            match collect_logs(cx, &store, &item).await {
+                Ok(l) => {
+                    let kept = l.clone();
+                    match update(&store, &client_id, |i| i.logs = Some(kept)) {
+                        Some(i) => item = i,
+                        None => return,
                     }
+                    l
                 }
-            }
-            None
-        }
-    }
-}
-
-/// `support_disabled`: every request not sent yet becomes `disabled` (the dialog says help
-/// requests are turned off) and its upload item goes; their screenshots are deleted.
-fn disable_all(cx: &DrainCtx<'_>, store: &Store) {
-    log::warn!("support: help requests are turned off at this school; dropping the queued ones");
-    let ids = locked(store, |s| {
-        let mut ids = vec![];
-        for mut i in s.list()? {
-            if i.state == ItemState::Queued {
-                i.state = ItemState::Disabled;
-                s.update(&i)?;
-                s.remove_screenshot(&i.request.client_id)?;
-                ids.push(i.request.client_id);
+                Err(e) => return fail(cx, &store, &job, &client_id, &format!("collect: {e:#}")),
             }
         }
-        Ok(ids)
-    });
-    let now = (cx.clock)();
-    for id in ids.unwrap_or_default() {
-        drain::remove(cx, &support_job(&id, now));
-    }
-}
-
-/// The request with the snapshot's missing `network` and `status` filled in, as long as it
-/// still validates (a status report that makes it too big is left out).
-async fn filled(cx: &DrainCtx<'_>, req: &SupportRequest) -> SupportRequest {
-    let need_net = req.snapshot.network.is_none();
-    let need_status = req.snapshot.status.is_none();
-    if !need_net && !need_status {
-        return req.clone();
-    }
-    let runner = cx.runner.clone();
-    let state_dir = cx.paths.state_dir.clone();
-    let late = (cx.clock)() - req.created_at > NETWORK_LATE;
-    let (net, status) = tokio::task::spawn_blocking(move || {
-        let net = need_net.then(|| network(runner.as_ref(), late)).flatten();
-        let status = need_status
-            .then(|| crate::report::load_last(&state_dir, SUPPORT_SNAPSHOT_MAX_BYTES as u64))
-            .flatten();
-        (net, status)
-    })
-    .await
-    .unwrap_or_default();
-    let mut r = req.clone();
-    if need_net {
-        r.snapshot.network = net;
-    }
-    if need_status {
-        r.snapshot.status = status;
-        if r.validate().is_err() {
-            r.snapshot.status = None;
-        }
-    }
-    if r.validate().is_err() {
-        return req.clone();
-    }
-    r
-}
-
-/// `nmcli -t` fields of one line: split on `:`, `\:` and `\\` unescaped.
-fn fields(line: &str) -> Vec<String> {
-    let mut out = vec![String::new()];
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                if let Some(n) = chars.next() {
-                    out.last_mut().expect("never empty").push(n);
-                }
-            }
-            ':' => out.push(String::new()),
-            c => out.last_mut().expect("never empty").push(c),
-        }
-    }
-    out
-}
-
-/// NetworkManager now, in one line: `connected (full); wifi: <connection>`. `late`: the request
-/// was made a while ago, so the line says it is from sending time.
-fn network(runner: &dyn Runner, late: bool) -> Option<String> {
-    let run = |args: &[&str]| {
-        runner
-            .run(&Cmd::new("nmcli", args).timeout(NMCLI_TIMEOUT))
-            .ok()
-            .filter(|o| o.code == 0)
-            .map(|o| o.stdout)
     };
-    let general = run(&["-t", "-f", "STATE,CONNECTIVITY", "general"])?;
-    let g = fields(general.lines().next()?.trim());
-    let state = g.first().filter(|s| !s.is_empty())?;
-    let connectivity = g.get(1).map(String::as_str).unwrap_or("unknown");
-    let mut out = format!("{state} ({connectivity})");
-    let devices = run(&["-t", "-f", "TYPE,STATE,CONNECTION", "device"]).unwrap_or_default();
-    for line in devices.lines() {
-        let f = fields(line);
-        if let [kind, st, conn, ..] = f.as_slice() {
-            if matches!(kind.as_str(), "wifi" | "ethernet") && st.starts_with("connected") {
-                out.push_str(&format!("; {kind}: {conn}"));
-            }
-        }
-    }
-    if late {
-        out = format!("when sent: {out}");
-    }
-    Some(out.chars().take(NETWORK_MAX_CHARS).collect())
+    deliver(cx, &store, job, item, logs).await
 }
 
-/// The ticket is in: collect the attachment into a ticket archive and start its upload.
-async fn attach(
+/// Steps 2 and 3 of the module docs.
+async fn deliver(
     cx: &DrainCtx<'_>,
     store: &Store,
     mut job: QueueItem,
-    item: &Item,
-    tries: u32,
-    low: bool,
+    mut item: Item,
+    logs: SupportLogs,
 ) {
-    let id = item.request.client_id.as_str();
-    let target = Target::Ticket {
-        client_id: id.to_string(),
+    let id = item.client_id().to_string();
+    let archive = match store.archive_path(&id) {
+        Ok(p) => p,
+        Err(e) => return fail(cx, store, &job, &id, &format!("{e:#}")),
     };
-    if cx.queue.has(&archive_name(&target)) {
-        // Collected already (a crash before this item went).
-        return drain::remove(cx, &job);
-    }
-    if low {
-        log::info!("support: battery low, the attachment of {id} waits for power");
-        return;
-    }
-    if tries >= MAX_COLLECT_TRIES {
-        attachment_finished(cx, id, &format!("collect: did not finish in {tries} tries"));
-        return drain::remove(cx, &job);
-    }
-    if let Job::Support { tries, .. } = &mut job.job {
-        *tries += 1;
-    }
-    if !drain::put(cx, &job) {
-        return;
-    }
-    let shot = item
-        .request
-        .screenshot
-        .then(|| store.dir().join(format!("{id}.png")));
-    let c = match run_collect(cx, shot, item.request.created_at).await {
-        Ok(c) => c,
-        Err(e) => {
-            attachment_finished(cx, id, &format!("collect: {e:#}"));
-            return drain::remove(cx, &job);
+    for round in 1..=ROUNDS {
+        let asked = Instant::now();
+        let answer = match post(cx, store, &mut item, &logs).await {
+            Ok(a) => a,
+            Err(next) => return next_step(cx, store, &mut job, &id, next),
+        };
+        let Some(upload) = answer.upload else {
+            return done(cx, store, &job, &id);
+        };
+        if asked.elapsed() >= Duration::from_secs(upload.expires_in) {
+            log::info!("support: the logs URL of {id} expired before the PUT (round {round})");
+            continue;
         }
-    };
-    let file = archive_file(&target);
-    if let Err(e) = std::fs::rename(&c.path, cx.queue.path(&file)) {
-        log::warn!("support: keeping the attachment of {id} failed: {e}");
-        let _ = std::fs::remove_file(&c.path);
-        return;
+        match cx.support.put(&upload, &archive).await {
+            Ok(_) => return done(cx, store, &job, &id),
+            Err(e) if e.status == Some(403) => {
+                log::info!("support: the logs URL of {id} was refused (403); asking for a new one");
+            }
+            Err(e) if e.status == Some(400) => return rebuild(cx, store, &job, &item),
+            Err(e) => {
+                log::warn!("support: sending the logs of {id} failed: {e}; trying again later");
+                return next_step(cx, store, &mut job, &id, Next::Retry(e.retry_after));
+            }
+        }
     }
-    let archive = QueueItem::new(
-        Job::Archive {
-            target,
-            file,
-            bytes: c.bytes,
-            sha256: c.sha256,
-            expires_at: None,
-            last_error: None,
-        },
-        (cx.clock)(),
-    );
-    if !drain::put(cx, &archive) {
-        return;
-    }
-    drain::remove(cx, &job);
-    // In the archive now: the store's copy only takes room.
-    locked(store, |s| s.remove_screenshot(id));
-    drain::trim(cx).await;
-    if cx.queue.has(&archive.name()) {
-        drain::archive_item(cx, archive, (cx.clock)(), low).await;
+    next_step(cx, store, &mut job, &id, Next::Retry(None))
+}
+
+fn next_step(cx: &DrainCtx<'_>, store: &Store, job: &mut QueueItem, id: &str, next: Next) {
+    match next {
+        Next::Retry(after) => {
+            job.retry.failed((cx.clock)(), after, cx.jitter.unit());
+            drain::put(cx, job);
+        }
+        Next::Fail(why) => fail(cx, store, job, id, &why),
     }
 }
 
-/// The ticket attachment: the journal around `created_at` (the request's moment, however late it
-/// is sent) and the screenshot (`shot`, in the store; the collector reads it through the root and
-/// checks only its size and PNG signature).
-async fn run_collect(
+/// `POST support` (step 2): the answer, with the ticket recorded `sent`.
+async fn post(
     cx: &DrainCtx<'_>,
-    shot: Option<PathBuf>,
-    created_at: DateTime<Utc>,
-) -> Result<crate::diag::Collected> {
-    let root = cx.paths.root.clone();
-    let screenshot = shot.and_then(|p| match p.strip_prefix(&root) {
-        Ok(rel) => Some(PathBuf::from("/").join(rel)),
-        Err(_) => {
-            log::warn!("support: the screenshot is outside the system root; not attached");
-            None
+    store: &Store,
+    item: &mut Item,
+    logs: &SupportLogs,
+) -> Result<SupportAnswer, Next> {
+    let id = item.client_id().to_string();
+    loop {
+        // The pass's credential: the school the upload item names ([`ticket_device`]).
+        let cred = match cx.client {
+            Some(c) if !item.anonymous => Some(c.cred().clone()),
+            _ => None,
+        };
+        let req = item
+            .ticket
+            .request(item.created_at, logs.clone(), cred.is_none());
+        match cx.support.post(cred.as_ref(), &req).await {
+            Ok(a) => {
+                log::info!("support: {id} is ticket {}", a.ticket);
+                let anonymous = cred.is_none();
+                let number = a.ticket.clone();
+                let kept = update(store, &id, |i| {
+                    i.state = ItemState::Sent;
+                    i.number = Some(number);
+                    i.anonymous = anonymous;
+                });
+                // Not kept: sent again later, the same client id gets the same ticket.
+                *item = kept.ok_or(Next::Retry(None))?;
+                return Ok(a);
+            }
+            Err(e) if e.status == Some(401) && cred.is_some() => {
+                log::info!("support: the platform does not know the credential; {id} goes without");
+                *item = update(store, &id, |i| i.anonymous = true).ok_or(Next::Retry(None))?;
+            }
+            Err(e) => return Err(classify(e)),
         }
+    }
+}
+
+/// How a refused or failed `POST support` goes on (§4.7).
+fn classify(e: DiagUploadError) -> Next {
+    match (e.status, e.action) {
+        (Some(400), _) | (None, ErrorAction::Drop) => Next::Fail(e.detail),
+        _ => {
+            log::warn!("support: sending the ticket failed: {e}; trying again later");
+            Next::Retry(e.retry_after)
+        }
+    }
+}
+
+/// The ticket failed for good: the dialog says so; its logs and screenshot go.
+fn fail(cx: &DrainCtx<'_>, store: &Store, job: &QueueItem, id: &str, why: &str) {
+    log::error!("support: giving up {id}: {why}");
+    let done = locked(store, |s| {
+        if let Some(mut cur) = s.get(id)? {
+            cur.state = ItemState::Failed;
+            s.update(&cur)?;
+        }
+        s.remove_screenshot(id)?;
+        s.remove_archive(id)
     });
+    if done.is_some() {
+        drain::remove(cx, job);
+    }
+}
+
+/// The platform has the logs: the ticket is finished; its logs and screenshot go.
+fn done(cx: &DrainCtx<'_>, store: &Store, job: &QueueItem, id: &str) {
+    log::info!("support: the logs of {id} are in");
+    let kept = locked(store, |s| {
+        if let Some(mut cur) = s.get(id)? {
+            cur.logs_done = true;
+            s.update(&cur)?;
+        }
+        s.remove_screenshot(id)?;
+        s.remove_archive(id)
+    });
+    if kept.is_some() {
+        drain::remove(cx, job);
+    }
+}
+
+/// The platform refused the logs as not the announced ones (`400` on the `PUT`): the ticket is made again under a
+/// new `client_id`, its logs collected again, and the old one forgotten (§4.7: the old `client_id` would be answered
+/// with the old size and SHA-256).
+fn rebuild(cx: &DrainCtx<'_>, store: &Store, job: &QueueItem, item: &Item) {
+    let old = item.client_id().to_string();
+    let fresh_id = uuid::Uuid::new_v4().to_string();
+    log::warn!("support: the logs of {old} do not match; making the ticket again as {fresh_id}");
+    let moved = locked(store, |s| {
+        let png = s.screenshot(&old)?;
+        let mut fresh = item.clone();
+        fresh.ticket.client_id = fresh_id.clone();
+        fresh.state = ItemState::Queued;
+        fresh.number = None;
+        fresh.logs = None;
+        fresh.logs_done = false;
+        // The sender's item first, as the host does.
+        cx.queue
+            .enqueue_support(&fresh_id, job.device.clone(), item.created_at)?;
+        s.put_new(&fresh, png.as_deref())?;
+        s.remove(&old)
+    });
+    if moved.is_some() {
+        drain::remove(cx, job);
+    }
+}
+
+/// The logs of `item` collected into the store (step 1): their size and SHA-256.
+async fn collect_logs(cx: &DrainCtx<'_>, store: &Store, item: &Item) -> Result<SupportLogs> {
+    let id = item.client_id().to_string();
+    let root = cx.paths.root.clone();
+    // The collector reads the screenshot through the root and checks only its size and PNG signature.
+    let screenshot = item
+        .ticket
+        .screenshot
+        .then(|| store.dir().join(format!("{id}.png")))
+        .and_then(|p| match p.strip_prefix(&root) {
+            Ok(rel) => Some(PathBuf::from("/").join(rel)),
+            Err(_) => {
+                log::warn!("support: the screenshot is outside the system root; not attached");
+                None
+            }
+        });
     let o = CollectOpts {
         root,
         kind: DiagKind::Ticket,
         boots: 1,
         since_minutes: None,
         journal_window: Some((
-            created_at - TimeDelta::minutes(ATTACH_BEFORE_MINUTES),
-            created_at + TimeDelta::minutes(ATTACH_AFTER_MINUTES),
+            item.created_at - TimeDelta::minutes(ATTACH_BEFORE_MINUTES),
+            item.created_at + TimeDelta::minutes(ATTACH_AFTER_MINUTES),
         )),
         screenshot,
-        max_bytes: DIAG_TICKET_MAX_BYTES,
+        max_bytes: SUPPORT_LOGS_MAX_BYTES,
     };
     let runner = cx.runner.clone();
-    let device_id = cx.client.cred().device_id.clone();
-    let out = cx.queue.dir().to_path_buf();
+    let out = store.dir().to_path_buf();
     let now = (cx.clock)();
-    cx.queue.ensure()?;
-    tokio::task::spawn_blocking(move || collect(&o, &device_id, &out, runner.as_ref(), now))
+    // The manifest names the ticket where a device id would go: a free computer has none.
+    let name = id.clone();
+    let c = tokio::task::spawn_blocking(move || collect(&o, &name, &out, runner.as_ref(), now))
         .await
-        .context("the collector stopped")?
-}
-
-/// The attachment of `client_id` arrived or was given up (`why`): nothing left to send for it.
-/// Its screenshot goes; the ticket stays. False when that could not be recorded: the caller keeps
-/// its archive item, so the next pass records it (a second upload try finds the cloud complete
-/// and skips the `PUT`) instead of collecting again.
-pub fn attachment_finished(cx: &DrainCtx<'_>, client_id: &str, why: &str) -> bool {
-    log::info!("support: the attachment of {client_id}: {why}");
-    let store = store(&cx.paths);
-    locked(&store, |s| {
-        if let Some(mut i) = s.get(client_id)? {
-            i.attach_done = true;
-            s.update(&i)?;
-        }
-        s.remove_screenshot(client_id)
+        .context("the collector stopped")??;
+    let dest = store.archive_path(&id)?;
+    if let Err(e) = std::fs::rename(&c.path, &dest) {
+        let _ = std::fs::remove_file(&c.path);
+        return Err(anyhow::Error::new(e).context("keeping the logs"));
+    }
+    Ok(SupportLogs {
+        bytes: c.bytes,
+        sha256: c.sha256,
     })
-    .is_some()
 }
 
 /// Every pass, under the store's lock:
-/// - deletes requests finished [`FINISHED_KEEP_DAYS`] days after they were made;
-/// - queues again a `queued` request that has nothing in the upload queue;
-/// - marks done the attachment of a `sent` request that has neither its upload item nor its
-///   archive (the record of its end was lost): never collected and uploaded twice;
-/// - deletes screenshots older than [`ORPHAN_SCREENSHOT_AGE`] that have no request.
+/// - deletes tickets finished [`FINISHED_KEEP_DAYS`] days after they were made;
+/// - queues again an unfinished ticket that has nothing in the upload queue;
+/// - deletes screenshots older than [`ORPHAN_SCREENSHOT_AGE`] that have no ticket.
 pub fn sweep(cx: &DrainCtx<'_>, now: DateTime<Utc>) {
     let store = store(&cx.paths);
     if !store.dir().is_dir() {
@@ -436,7 +372,7 @@ pub fn sweep(cx: &DrainCtx<'_>, now: DateTime<Utc>) {
     locked(&store, |s| {
         let items = s.list()?;
         for i in &items {
-            let id = i.request.client_id.as_str();
+            let id = i.client_id();
             if i.finished() {
                 if i.created_at + TimeDelta::days(FINISHED_KEEP_DAYS) <= now {
                     log::info!("support: forgetting {id}");
@@ -444,28 +380,15 @@ pub fn sweep(cx: &DrainCtx<'_>, now: DateTime<Utc>) {
                 }
                 continue;
             }
-            let archive = archive_name(&Target::Ticket {
-                client_id: id.to_string(),
-            });
-            if cx.queue.has(&support_name(id)) || cx.queue.has(&archive) {
-                continue;
-            }
-            if i.state == ItemState::Queued {
+            if !cx.queue.has(&support_name(id)) {
                 log::warn!("support: {id} had nothing queued to send it; queueing it again");
-                cx.queue.enqueue_support(id, i.created_at)?;
-            } else {
-                log::warn!(
-                    "support: the attachment of {id} has nothing left queued; marking it done"
-                );
-                let mut done = i.clone();
-                done.attach_done = true;
-                s.update(&done)?;
-                s.remove_screenshot(id)?;
+                let device = ticket_device(&cx.paths.state_dir, i.ticket.login_name.as_deref())?;
+                cx.queue.enqueue_support(id, device, i.created_at)?;
             }
         }
         for id in s.screenshots_older_than(ORPHAN_SCREENSHOT_AGE)? {
-            if !items.iter().any(|i| i.request.client_id == id) {
-                log::warn!("support: removing the screenshot {id}.png, which has no request");
+            if !items.iter().any(|i| i.client_id() == id) {
+                log::warn!("support: removing the screenshot {id}.png, which has no ticket");
                 s.remove_screenshot(&id)?;
             }
         }

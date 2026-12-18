@@ -113,30 +113,6 @@ msgstr "Nombre u correu d'a escuela"
 msgid "Keep typing to narrow down"
 msgstr "Contina escribindo pa reducir a lista"
 
-msgid "Get help"
-msgstr "Demandar aduya"
-
-msgid "Get help from IT"
-msgstr "Demandar aduya a TI"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "No puedo iniciar sesión"
-
-msgid "An app"
-msgstr "Una aplicación"
-
-msgid "Screen, keys or sound"
-msgstr "Pantalla, teclas u son"
-
-msgid "Battery"
-msgstr "Batería"
-
-msgid "Other"
-msgstr "Atro"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Qué ha pasau? No i metas contrasenyas ni datos personals."
 
@@ -152,14 +128,8 @@ msgstr "Zarrar"
 msgid "Sending…"
 msgstr "Ninviando…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Ninviau. Incidencia #%s. S'ha avisau a TI."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Alzau. Se ninviará quan este ordenador tienga connexión."
-
-msgid "Help requests are turned off at this school."
-msgstr "As demandas d'aduya son desactivadas en esta escuela."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Has ninviau 3 demandas en esta hora. Torna a intentar-lo mas tarde."
@@ -181,3 +151,42 @@ msgstr "Esborrar"
 
 msgid "Couldn't erase this computer."
 msgstr "No s'ha puesto esborrar este ordinador."
+
+msgid "Switching to %s…"
+msgstr "Cambiando a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "No s'ha puesto cambiar a %s. Torna a intentar-lo."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Este ordinador no s'ha unito a garra escuela. Inicia sesión con a tuya cuenta d'escuela ta unir-te u utiliza convidau."
+
+msgid "Remove %s…"
+msgstr "Eliminar %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "¿Eliminar %s d'este ordinador?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Isto elimina as cuentas de %s en este ordinador y todos os suyos fichers. No se puede desfer. Escribe REMOVE ta confirmar."
+
+msgid "Remove"
+msgstr "Eliminar"
+
+msgid "Couldn't remove %s."
+msgstr "No s'ha puesto eliminar %s."
+
+msgid "Feedback"
+msgstr "Comentarios"
+
+msgid "Send feedback"
+msgstr "Ninviar comentarios"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "A tuya adreza de correu electronico, si quiers una respuesta (opcional)"
+
+msgid "This email address doesn't look right."
+msgstr "Ista adreza de correu electronico no pareix correcta."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Ninviau. Incidencia #%s. S'ha avisau a l'asistencia."

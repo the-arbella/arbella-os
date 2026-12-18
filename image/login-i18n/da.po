@@ -113,30 +113,6 @@ msgstr "Navn eller skolemail"
 msgid "Keep typing to narrow down"
 msgstr "Skriv videre for at indsnævre listen"
 
-msgid "Get help"
-msgstr "Få hjælp"
-
-msgid "Get help from IT"
-msgstr "Få hjælp fra IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Kan ikke logge ind"
-
-msgid "An app"
-msgstr "En app"
-
-msgid "Screen, keys or sound"
-msgstr "Skærm, taster eller lyd"
-
-msgid "Battery"
-msgstr "Batteri"
-
-msgid "Other"
-msgstr "Andet"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Hvad skete der? Skriv ikke adgangskoder eller personlige oplysninger."
 
@@ -152,14 +128,8 @@ msgstr "Luk"
 msgid "Sending…"
 msgstr "Sender…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sendt. Sag #%s. IT har fået besked."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Gemt. Den sendes, når computeren er online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hjælpeanmodninger er slået fra på denne skole."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Du har sendt 3 anmodninger i denne time. Prøv igen senere."
@@ -181,3 +151,42 @@ msgstr "Slet"
 
 msgid "Couldn't erase this computer."
 msgstr "Computeren kunne ikke slettes."
+
+msgid "Switching to %s…"
+msgstr "Skifter til %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kunne ikke skifte til %s. Prøv igen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Denne computer er ikke tilsluttet en skole. Log ind med din skolekonto for at tilslutte den, eller brug gæst."
+
+msgid "Remove %s…"
+msgstr "Fjern %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Fjern %s fra denne computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dette sletter kontiene tilhørende %s på denne computer og alle deres filer. Det kan ikke fortrydes. Skriv REMOVE for at bekræfte."
+
+msgid "Remove"
+msgstr "Fjern"
+
+msgid "Couldn't remove %s."
+msgstr "Kunne ikke fjerne %s."
+
+msgid "Feedback"
+msgstr "Feedback"
+
+msgid "Send feedback"
+msgstr "Send feedback"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Din e-mailadresse, hvis du ønsker et svar (valgfrit)"
+
+msgid "This email address doesn't look right."
+msgstr "Denne e-mailadresse ser ikke rigtig ud."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sendt. Sag #%s. Support har fået besked."

@@ -113,30 +113,6 @@ msgstr "නම හෝ පාසල් විද්‍යුත් තැපෑ�
 msgid "Keep typing to narrow down"
 msgstr "ලැයිස්තුව අඩු කිරීමට දිගටම ටයිප් කරන්න"
 
-msgid "Get help"
-msgstr "උදව් ලබාගන්න"
-
-msgid "Get help from IT"
-msgstr "IT වෙතින් උදව් ලබාගන්න"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "පිවිසිය නොහැක"
-
-msgid "An app"
-msgstr "යෙදුමක්"
-
-msgid "Screen, keys or sound"
-msgstr "තිරය, යතුරු හෝ ශබ්දය"
-
-msgid "Battery"
-msgstr "බැටරිය"
-
-msgid "Other"
-msgstr "වෙනත්"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "කුමක් සිදු වුණේද? කරුණාකර මුරපද හෝ පුද්ගලික තොරතුරු ඇතුළත් නොකරන්න."
 
@@ -152,14 +128,8 @@ msgstr "වසන්න"
 msgid "Sending…"
 msgstr "යවමින්…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "යැව්වා. ටිකට් #%s. IT වෙත දැනුම් දුන්නා."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "සුරැකුණා. මෙම පරිගණකය සබැඳි වූ විට යවනු ලැබේ."
-
-msgid "Help requests are turned off at this school."
-msgstr "මෙම පාසලේ උදව් ඉල්ලීම් අක්‍රිය කර ඇත."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ඔබ මෙම පැයේ ඉල්ලීම් 3ක් යවා ඇත. කරුණාකර පසුව නැවත උත්සාහ කරන්න."
@@ -181,3 +151,42 @@ msgstr "මකන්න"
 
 msgid "Couldn't erase this computer."
 msgstr "මෙම පරිගණකය මකා දැමීමට නොහැකි විය."
+
+msgid "Switching to %s…"
+msgstr "%s වෙත මාරු වෙමින්…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s වෙත මාරු විය නොහැකි විය. නැවත උත්සාහ කරන්න."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "මෙම පරිගණකය පාසලකට සම්බන්ධ වී නැත. සම්බන්ධ වීමට ඔබේ පාසල් ගිණුමෙන් පිවිසෙන්න, නැතහොත් අමුත්තා භාවිතා කරන්න."
+
+msgid "Remove %s…"
+msgstr "%s ඉවත් කරන්න…"
+
+msgid "Remove %s from this computer?"
+msgstr "මෙම පරිගණකයෙන් %s ඉවත් කරන්නද?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "මෙය මෙම පරිගණකයේ %s හි ගිණුම් සහ ඒවායේ සියලු ගොනු මකා දමයි. මෙය ආපසු හැරවිය නොහැක. තහවුරු කිරීමට REMOVE ටයිප් කරන්න."
+
+msgid "Remove"
+msgstr "ඉවත් කරන්න"
+
+msgid "Couldn't remove %s."
+msgstr "%s ඉවත් කළ නොහැකි විය."
+
+msgid "Feedback"
+msgstr "ප්‍රතිපෝෂණ"
+
+msgid "Send feedback"
+msgstr "ප්‍රතිපෝෂණ යවන්න"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "ඔබට පිළිතුරක් අවශ්‍ය නම් ඔබේ ඊමේල් ලිපිනය (විකල්ප)"
+
+msgid "This email address doesn't look right."
+msgstr "මෙම ඊමේල් ලිපිනය නිවැරදි නොවන බව පෙනේ."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "යැව්වා. ටිකට් #%s. සහාය කණ්ඩායමට දැනුම් දුන්නා."

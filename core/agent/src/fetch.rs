@@ -108,6 +108,9 @@ pub struct DiagUploadError {
     pub action: ErrorAction,
     pub retry_after: Option<Duration>,
     pub detail: String,
+    /// The HTTP status of the answer; `None` for an error that is not an answer (no connection, a
+    /// local check).
+    pub status: Option<u16>,
 }
 
 impl DiagUploadError {
@@ -116,7 +119,13 @@ impl DiagUploadError {
             action,
             retry_after: None,
             detail: detail.into(),
+            status: None,
         }
+    }
+
+    fn answered(mut self, status: u16) -> Self {
+        self.status = Some(status);
+        self
     }
 }
 
@@ -252,7 +261,7 @@ pub(crate) async fn diag_put_with(
         Some(c) => format!("{STEP}: S3 answered {} {c}", status.as_u16()),
         None => format!("{STEP}: S3 answered {}", status.as_u16()),
     };
-    Err(DiagUploadError::new(action, detail))
+    Err(DiagUploadError::new(action, detail).answered(status.as_u16()))
 }
 
 /// S3's `<Code>` from an XML error body, if it is a plain word (the only part of the body that
@@ -306,7 +315,8 @@ pub(crate) async fn api_failure(step: &str, resp: reqwest::Response) -> DiagUplo
         return DiagUploadError::new(
             ErrorAction::Backoff,
             format!("{step}: not available on this server"),
-        );
+        )
+        .answered(status);
     }
     let parsed = body.map(|b| ApiError {
         code: b.code,
@@ -325,6 +335,7 @@ pub(crate) async fn api_failure(step: &str, resp: reqwest::Response) -> DiagUplo
         action,
         retry_after: retry_after.filter(|_| action == ErrorAction::RetryAfter),
         detail,
+        status: Some(status),
     }
 }
 

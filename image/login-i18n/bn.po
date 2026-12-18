@@ -113,30 +113,6 @@ msgstr "নাম বা স্কুলের ইমেইল"
 msgid "Keep typing to narrow down"
 msgstr "তালিকা ছোট করতে টাইপ করতে থাকুন"
 
-msgid "Get help"
-msgstr "সাহায্য নিন"
-
-msgid "Get help from IT"
-msgstr "আইটি থেকে সাহায্য নিন"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "সাইন ইন করা যাচ্ছে না"
-
-msgid "An app"
-msgstr "একটি অ্যাপ"
-
-msgid "Screen, keys or sound"
-msgstr "স্ক্রিন, কী বা সাউন্ড"
-
-msgid "Battery"
-msgstr "ব্যাটারি"
-
-msgid "Other"
-msgstr "অন্যান্য"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "কী হয়েছে? অনুগ্রহ করে পাসওয়ার্ড বা ব্যক্তিগত তথ্য লিখবেন না।"
 
@@ -152,14 +128,8 @@ msgstr "বন্ধ করুন"
 msgid "Sending…"
 msgstr "পাঠানো হচ্ছে…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "পাঠানো হয়েছে। টিকিট #%s। আইটি বিভাগকে জানানো হয়েছে।"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "সংরক্ষিত হয়েছে। এই কম্পিউটার অনলাইনে এলে পাঠানো হবে।"
-
-msgid "Help requests are turned off at this school."
-msgstr "এই স্কুলে সাহায্যের অনুরোধ বন্ধ করা আছে।"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "আপনি এই ঘণ্টায় 3টি অনুরোধ পাঠিয়েছেন। অনুগ্রহ করে পরে আবার চেষ্টা করুন।"
@@ -181,3 +151,42 @@ msgstr "মুছুন"
 
 msgid "Couldn't erase this computer."
 msgstr "এই কম্পিউটার মুছে ফেলা যায়নি।"
+
+msgid "Switching to %s…"
+msgstr "%s-এ পরিবর্তন করা হচ্ছে…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s-এ পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "এই কম্পিউটার কোনো স্কুলে যুক্ত হয়নি। যুক্ত হতে আপনার স্কুল অ্যাকাউন্ট দিয়ে সাইন ইন করুন, অথবা অতিথি ব্যবহার করুন।"
+
+msgid "Remove %s…"
+msgstr "%s সরান…"
+
+msgid "Remove %s from this computer?"
+msgstr "এই কম্পিউটার থেকে %s সরাবেন?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "এটি এই কম্পিউটারে %s-এর অ্যাকাউন্টগুলো এবং তাদের সব ফাইল মুছে দেয়। এটি পূর্বাবস্থায় ফেরানো যায় না। নিশ্চিত করতে REMOVE টাইপ করুন।"
+
+msgid "Remove"
+msgstr "সরান"
+
+msgid "Couldn't remove %s."
+msgstr "%s সরানো যায়নি।"
+
+msgid "Feedback"
+msgstr "মতামত"
+
+msgid "Send feedback"
+msgstr "মতামত পাঠান"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "উত্তর পেতে চাইলে আপনার ইমেইল ঠিকানা (ঐচ্ছিক)"
+
+msgid "This email address doesn't look right."
+msgstr "এই ইমেইল ঠিকানাটি সঠিক মনে হচ্ছে না।"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "পাঠানো হয়েছে। টিকিট #%s। সহায়তা দলকে জানানো হয়েছে।"

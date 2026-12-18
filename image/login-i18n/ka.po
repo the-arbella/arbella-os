@@ -113,30 +113,6 @@ msgstr "სახელი ან სკოლის ელფოსტა"
 msgid "Keep typing to narrow down"
 msgstr "განაგრძეთ აკრეფა სიის შესავიწროებლად"
 
-msgid "Get help"
-msgstr "დახმარება"
-
-msgid "Get help from IT"
-msgstr "დახმარება IT განყოფილებისგან"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "შესვლა ვერ ხერხდება"
-
-msgid "An app"
-msgstr "აპლიკაცია"
-
-msgid "Screen, keys or sound"
-msgstr "ეკრანი, კლავიშები ან ხმა"
-
-msgid "Battery"
-msgstr "ბატარეა"
-
-msgid "Other"
-msgstr "სხვა"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "რა მოხდა? გთხოვთ, ნუ მიუთითებთ პაროლებს ან პირად მონაცემებს."
 
@@ -152,14 +128,8 @@ msgstr "დახურვა"
 msgid "Sending…"
 msgstr "იგზავნება…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "გაიგზავნა. მოთხოვნა #%s. IT განყოფილებას ეცნობა."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "შენახულია. გაიგზავნება, როცა ეს კომპიუტერი ინტერნეტს დაუკავშირდება."
-
-msgid "Help requests are turned off at this school."
-msgstr "დახმარების მოთხოვნები ამ სკოლაში გამორთულია."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ამ საათში უკვე გაგზავნეთ 3 მოთხოვნა. გთხოვთ, სცადოთ მოგვიანებით."
@@ -181,3 +151,42 @@ msgstr "წაშლა"
 
 msgid "Couldn't erase this computer."
 msgstr "ამ კომპიუტერის წაშლა ვერ მოხერხდა."
+
+msgid "Switching to %s…"
+msgstr "გადართვა: %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s-ზე გადართვა ვერ მოხერხდა. სცადეთ ხელახლა."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ეს კომპიუტერი არც ერთ სკოლას არ შეერთებია. შესაერთებლად შედით თქვენი სკოლის ანგარიშით ან გამოიყენეთ სტუმარი."
+
+msgid "Remove %s…"
+msgstr "%s-ის ამოშლა…"
+
+msgid "Remove %s from this computer?"
+msgstr "ამოვშალოთ %s ამ კომპიუტერიდან?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ეს წაშლის %s-ის ანგარიშებს ამ კომპიუტერზე და მათ ყველა ფაილს. მოქმედების გაუქმება შეუძლებელია. დასადასტურებლად აკრიფეთ REMOVE."
+
+msgid "Remove"
+msgstr "ამოშლა"
+
+msgid "Couldn't remove %s."
+msgstr "%s-ის ამოშლა ვერ მოხერხდა."
+
+msgid "Feedback"
+msgstr "გამოხმაურება"
+
+msgid "Send feedback"
+msgstr "გამოხმაურების გაგზავნა"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "თქვენი ელფოსტის მისამართი, თუ პასუხი გსურთ (არასავალდებულო)"
+
+msgid "This email address doesn't look right."
+msgstr "ეს ელფოსტის მისამართი არასწორია."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "გაიგზავნა. მოთხოვნა #%s. მხარდაჭერას ეცნობა."

@@ -113,30 +113,6 @@ msgstr "Nav an e-peyama dibistanê"
 msgid "Keep typing to narrow down"
 msgstr "Ji bo teng kirina lîsteyê nivîsandinê bidomînin"
 
-msgid "Get help"
-msgstr "Alîkarî bixwaze"
-
-msgid "Get help from IT"
-msgstr "Ji IT alîkarî bixwaze"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nikarim têkevim"
-
-msgid "An app"
-msgstr "Sepanek"
-
-msgid "Screen, keys or sound"
-msgstr "Dîmender, bişkok an deng"
-
-msgid "Battery"
-msgstr "Pîl"
-
-msgid "Other"
-msgstr "Yên din"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Çi qewimî? Ji kerema xwe şîfre an agahiyên kesane nenivîse."
 
@@ -152,14 +128,8 @@ msgstr "Bigire"
 msgid "Sending…"
 msgstr "Tê şandin…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Hat şandin. Daxwaz #%s. IT hat agahdarkirin."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Hat tomarkirin. Dema ev komputer girêdayî înternetê be, wê bê şandin."
-
-msgid "Help requests are turned off at this school."
-msgstr "Daxwazên alîkariyê li vê dibistanê girtî ne."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Te vê saetê 3 daxwaz şandin. Ji kerema xwe paşê dîsa biceribîne."
@@ -181,3 +151,42 @@ msgstr "Jê bibe"
 
 msgid "Couldn't erase this computer."
 msgstr "Ev komputer nehat jêbirin."
+
+msgid "Switching to %s…"
+msgstr "Derbasbûn bo %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Derbasbûn bo %s nebû. Dîsa biceribîne."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ev komputer tevlî dibistanekê nebûye. Bi hesabê dibistana xwe têkeve da ku tevlî bibe, an jî mêvan bi kar bîne."
+
+msgid "Remove %s…"
+msgstr "%s rake…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s ji vî komputerî were rakirin?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ev hesabên %s yên li ser vî komputerî û hemû pelên wan jê dibe. Ev nayê vegerandin. Ji bo piştrastkirinê REMOVE binivîse."
+
+msgid "Remove"
+msgstr "Rake"
+
+msgid "Couldn't remove %s."
+msgstr "%s nehat rakirin."
+
+msgid "Feedback"
+msgstr "Bersiv"
+
+msgid "Send feedback"
+msgstr "Bersivê bişîne"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Navnîşana e-nameya te, heke tu bersivekê dixwazî (bijarte)"
+
+msgid "This email address doesn't look right."
+msgstr "Ev navnîşana e-nameyê ne rast xuya dike."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Hat şandin. Daxwaz #%s. Tîmê piştgiriyê hat agahdarkirin."

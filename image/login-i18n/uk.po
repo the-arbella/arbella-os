@@ -113,30 +113,6 @@ msgstr "Ім'я або шкільна електронна пошта"
 msgid "Keep typing to narrow down"
 msgstr "Продовжуйте вводити, щоб звузити список"
 
-msgid "Get help"
-msgstr "Отримати допомогу"
-
-msgid "Get help from IT"
-msgstr "Допомога від ІТ-відділу"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не вдається увійти"
-
-msgid "An app"
-msgstr "Застосунок"
-
-msgid "Screen, keys or sound"
-msgstr "Екран, клавіші або звук"
-
-msgid "Battery"
-msgstr "Акумулятор"
-
-msgid "Other"
-msgstr "Інше"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Що сталося? Не вказуйте паролів та особистих даних."
 
@@ -152,14 +128,8 @@ msgstr "Закрити"
 msgid "Sending…"
 msgstr "Надсилання…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Надіслано. Заявка №%s. ІТ-відділ повідомлено."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Збережено. Буде надіслано, коли цей комп’ютер з’явиться в мережі."
-
-msgid "Help requests are turned off at this school."
-msgstr "Запити на допомогу в цій школі вимкнено."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Ви надіслали 3 запити за цю годину. Спробуйте пізніше."
@@ -181,3 +151,42 @@ msgstr "Стерти"
 
 msgid "Couldn't erase this computer."
 msgstr "Не вдалося стерти цей комп’ютер."
+
+msgid "Switching to %s…"
+msgstr "Перемикання на %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Не вдалося перемкнутися на %s. Спробуйте ще раз."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Цей комп’ютер не приєднано до школи. Увійдіть за допомогою шкільного облікового запису, щоб приєднати його, або скористайтеся гостьовим режимом."
+
+msgid "Remove %s…"
+msgstr "Вилучити %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Вилучити %s з цього комп’ютера?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Це видалить облікові записи школи %s на цьому комп’ютері та всі їхні файли. Цю дію не можна скасувати. Щоб підтвердити, введіть REMOVE."
+
+msgid "Remove"
+msgstr "Вилучити"
+
+msgid "Couldn't remove %s."
+msgstr "Не вдалося вилучити %s."
+
+msgid "Feedback"
+msgstr "Відгук"
+
+msgid "Send feedback"
+msgstr "Надіслати відгук"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ваша адреса електронної пошти, якщо хочете отримати відповідь (необов’язково)"
+
+msgid "This email address doesn't look right."
+msgstr "Ця адреса електронної пошти виглядає неправильною."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Надіслано. Заявка №%s. Службу підтримки повідомлено."

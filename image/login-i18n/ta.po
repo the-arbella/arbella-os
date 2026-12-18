@@ -113,30 +113,6 @@ msgstr "பெயர் அல்லது பள்ளி மின்னஞ்
 msgid "Keep typing to narrow down"
 msgstr "பட்டியலைக் குறைக்கத் தொடர்ந்து தட்டச்சு செய்யுங்கள்"
 
-msgid "Get help"
-msgstr "உதவி பெறுக"
-
-msgid "Get help from IT"
-msgstr "IT-இடம் உதவி பெறுக"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "உள்நுழைய முடியவில்லை"
-
-msgid "An app"
-msgstr "ஒரு பயன்பாடு"
-
-msgid "Screen, keys or sound"
-msgstr "திரை, விசைகள் அல்லது ஒலி"
-
-msgid "Battery"
-msgstr "பேட்டரி"
-
-msgid "Other"
-msgstr "மற்றவை"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "என்ன நடந்தது? கடவுச்சொற்களையோ தனிப்பட்ட விவரங்களையோ சேர்க்க வேண்டாம்."
 
@@ -152,14 +128,8 @@ msgstr "மூடு"
 msgid "Sending…"
 msgstr "அனுப்புகிறது…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "அனுப்பப்பட்டது. டிக்கெட் #%s. IT-க்குத் தெரிவிக்கப்பட்டது."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "சேமிக்கப்பட்டது. இந்தக் கணினி இணையத்தில் இணைந்ததும் அனுப்பப்படும்."
-
-msgid "Help requests are turned off at this school."
-msgstr "இந்தப் பள்ளியில் உதவிக் கோரிக்கைகள் முடக்கப்பட்டுள்ளன."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "இந்த மணிநேரத்தில் 3 கோரிக்கைகளை அனுப்பியுள்ளீர்கள். பிறகு மீண்டும் முயலவும்."
@@ -181,3 +151,42 @@ msgstr "அழி"
 
 msgid "Couldn't erase this computer."
 msgstr "இந்தக் கணினியை அழிக்க முடியவில்லை."
+
+msgid "Switching to %s…"
+msgstr "%s க்கு மாறுகிறது…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s க்கு மாற முடியவில்லை. மீண்டும் முயலவும்."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "இந்தக் கணினி எந்தப் பள்ளியிலும் சேரவில்லை. சேர உங்கள் பள்ளிக் கணக்கில் உள்நுழையவும் அல்லது விருந்தினராகப் பயன்படுத்தவும்."
+
+msgid "Remove %s…"
+msgstr "%s ஐ அகற்று…"
+
+msgid "Remove %s from this computer?"
+msgstr "இந்தக் கணினியிலிருந்து %s ஐ அகற்றவா?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "இது இந்தக் கணினியில் %s இன் கணக்குகளையும் அவற்றின் அனைத்து கோப்புகளையும் நீக்கும். இதைச் செயல்தவிர்க்க முடியாது. உறுதிப்படுத்த REMOVE என தட்டச்சு செய்யவும்."
+
+msgid "Remove"
+msgstr "அகற்று"
+
+msgid "Couldn't remove %s."
+msgstr "%s ஐ அகற்ற முடியவில்லை."
+
+msgid "Feedback"
+msgstr "கருத்து"
+
+msgid "Send feedback"
+msgstr "கருத்தை அனுப்பு"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "பதில் வேண்டுமெனில் உங்கள் மின்னஞ்சல் முகவரி (விருப்பத்தேர்வு)"
+
+msgid "This email address doesn't look right."
+msgstr "இந்த மின்னஞ்சல் முகவரி சரியாகத் தெரியவில்லை."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "அனுப்பப்பட்டது. டிக்கெட் #%s. ஆதரவுக் குழுவுக்குத் தெரிவிக்கப்பட்டது."
