@@ -127,10 +127,7 @@ pub fn store(
     let bytes = serde_json::to_vec(&s).context("encoding the school record")?;
     safefs::write_at(&root, SCHOOL_FILE, &bytes, 0o600)
         .with_context(|| format!("writing {SCHOOL_FILE}"))?;
-    for other in safefs::list_at(&pkgs)?
-        .into_iter()
-        .filter(|n| *n != name)
-    {
+    for other in safefs::list_at(&pkgs)?.into_iter().filter(|n| *n != name) {
         if let Err(e) = safefs::remove_at(&pkgs, &other) {
             log::warn!("removing the old envelope {other} failed: {e:#}");
         }

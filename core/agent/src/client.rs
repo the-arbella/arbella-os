@@ -32,14 +32,13 @@ use bundle::{InboxPage, InboxResult, PushTokenRequest, PushTokenResponse};
 use reqwest::{Method, StatusCode};
 
 pub use crate::credential::DeviceCred;
+use crate::fetch::{
+    api_failure, diag_put_with, net_error, no_redirect_client, parse_error_body, read_capped,
+    refused, valid_diag_id, valid_ticket, CONNECT_TIMEOUT, DIAG_PUT_TIMEOUT, MAX_DIAG_BODY_BYTES,
+};
 pub use crate::fetch::{
     CompleteOutcome, DiagUploadError, InboxSeqUnknown, NotAvailable, ResultAck, ServerRefused,
     Unauthorized, NOT_AVAILABLE_RETRY,
-};
-use crate::fetch::{
-    api_failure, diag_put_with, net_error, no_redirect_client, parse_error_body, read_capped,
-    refused, valid_diag_id, valid_ticket, CONNECT_TIMEOUT, DIAG_PUT_TIMEOUT,
-    MAX_DIAG_BODY_BYTES,
 };
 
 /// Total timeout of the small calls (join, key, status, escrow, the add-ons).
