@@ -17,6 +17,8 @@
 #   ARBELLA_OS_PACKAGE_CACHE  mkosi 的软件包缓存目录（CI 在两次运行之间保留它）；默认 mkosi 自己的 /var/cache/mkosi
 #   ARBELLA_OS_CORE         core 的位置；默认 ../core（仓库里），其次 ~/os-core（sync.sh 同步的位置）
 #   ARBELLA_OS_KIOSK_EXT_SRC  考试扩展的源码；默认 ../kiosk-extension（仓库里），其次 ~/os-kiosk-extension（sync.sh 同步的位置）
+#   ARBELLA_OS_PLATFORM_ORIGIN, _ISSUER, _CLIENT_ID, _SETTINGS_KEYS, _ESCROW_RECIPIENT: the platform descriptor (platform-descriptor.sh);
+#                           or ARBELLA_OS_PLATFORM_DESCRIPTOR_FILE, a lab file copied as it is. Exactly one; the build stops without one.
 set -euo pipefail
 
 usage() {
@@ -138,6 +140,8 @@ echo "build.sh: $version profile=${profile:-正式} broken=${broken:-无} snapsh
 extra=$here/build/extra
 rm -rf "$here/build"
 mkdir -p "$extra/usr/lib/arbella-os"
+# Platform descriptor (docs/protocol.md §2): from ARBELLA_OS_PLATFORM_* or ARBELLA_OS_PLATFORM_DESCRIPTOR_FILE; exits here if neither is set
+"$here/platform-descriptor.sh" "$extra/usr/lib/arbella-os/platform.toml"
 crates=()
 for c in agent installer; do
 	if [ -f "$core/$c/Cargo.toml" ]; then

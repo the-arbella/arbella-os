@@ -113,6 +113,8 @@ jobs:
       - run: bash image/tests/shellcheck-get.sh "$RUNNER_TEMP/shellcheck" && echo "$RUNNER_TEMP/shellcheck" >>"$GITHUB_PATH"
       - run: bash image/tests/shellcheck.sh
       - run: bash image/tests/check-tree.sh
+      # The platform descriptor the build writes (docs/protocol.md §2): the variables, the refusals, the lab file
+      - run: bash image/tests/platform-descriptor-test.sh
       # The login screen's person search: matching and order (people.js, design 2026-11-03 login single field)
       - run: bash image/tests/login-people-test.sh
       # Get help: the request it sends to the support socket, what it accepts, what it says (help-model.js, plan 2026-11-05 Task 6)

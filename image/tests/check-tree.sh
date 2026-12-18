@@ -3798,4 +3798,26 @@ if [ -n "$gone" ] || grep -qE '^UnifiedKernelImageProfiles=' "$rel/mkosi.conf"; 
 fi
 [ "$r" = 0 ] && ok 87 "erase: shortcut wired on the sign-in screen, texts in the template, erase unit matches the agent, no boot-menu reset"
 
+# 88. The platform descriptor is written at build time (docs/protocol.md §2): platform-descriptor.sh is executable and build.sh
+#     calls it before mkosi; the release build step of image.yml passes the five ARBELLA_OS_PLATFORM_* values from the
+#     environment variables (not secrets); its test runs in .labtest.yml and in CI's image-lint.
+r=0
+pd=$rel/platform-descriptor.sh
+# shellcheck disable=SC2016 # the literal text of build.sh, not an expansion
+if [ ! -x "$pd" ] || ! grep -qF 'platform-descriptor.sh" "$extra/usr/lib/arbella-os/platform.toml"' "$rel/build.sh"; then
+	bad 88 "$pd should be executable and build.sh should call it for usr/lib/arbella-os/platform.toml"
+	r=1
+fi
+for v in ORIGIN ISSUER CLIENT_ID SETTINGS_KEYS ESCROW_RECIPIENT; do
+	grep -qF "ARBELLA_OS_PLATFORM_$v: \${{ vars.ARBELLA_OS_PLATFORM_$v }}" .github/workflows/image.yml || {
+		bad 88 ".github/workflows/image.yml's release build should pass ARBELLA_OS_PLATFORM_$v from vars"
+		r=1
+	}
+done
+if ! grep -qF 'platform-descriptor-test' .labtest.yml || ! grep -qF 'bash image/tests/platform-descriptor-test.sh' .github/workflows/ci.yml; then
+	bad 88 "platform-descriptor-test should run in .labtest.yml (image-tests) and in CI's image-lint"
+	r=1
+fi
+[ "$r" = 0 ] && ok 88 "platform descriptor: script executable, called by build.sh, five variables passed to the release build, test wired"
+
 exit $fail
