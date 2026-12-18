@@ -16,8 +16,8 @@ Arbella OS 的系统镜像：Ubuntu 26.04（`resolute`）+ GNOME，mkosi v27.1 �
   恢复出厂时重建）。数据分区不绑字面 PCR：首次开机只绑 UKI 里签名的 PCR 11 策略（`.pcrpkey`），恢复密钥托管之后
   agent 再加上只锁 PCR 7 的 pcrlock。TPM 2.0（带 SHA-256 PCR bank）是前提：没有可用 TPM 的机器安装器拒装（Ruling 17）。
   恢复出厂由 IT 控制（Ruling 22）：主路径是面板远程发起（签名的设置包里这台的 `[[device]].reset`，每个请求只执行一次，
-  TPM 用不了时不执行）；本机从启动菜单（主 UKI 的 profile 1）发起时，受管的机器先输这台的恢复密钥（对着 LUKS 头核对）
-  再打 `ERASE`，未受管的只打 `ERASE`。
+  TPM 用不了时不执行）；本机只有登录界面的 Ctrl+Alt+Shift+R（输入 `ERASE` 确认；学校锁定的电脑不响应），
+  启动菜单里没有恢复出厂项。
   详见 `docs/keys.md`「恢复出厂」。
 - initrd 里出事就重启（`mkosi.initrd.conf/` 给 initrd 的 `emergency.service` 换成「10 秒后重启」，命令行带
   `systemd.crash_reboot=1`），带启动计数的版本因此能退回；`rd.emergency=reboot` 是 dracut 的参数，systemd 不认（Task 2 实测）。
@@ -512,7 +512,7 @@ lab 的试验用户 `student`（与 root 口令、`authorized_keys`）**只在�
 ```bash
 image/lab/sync.sh                               # 构建机上的树与当前提交一致
 image/lab/accept-4a.sh 165 all                  # install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted
-                                                       # rollback bad_bundle_no_rollback bootloader_update factory_reset tpm_matrix tamper chrome
+                                                       # rollback bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome
 image/lab/accept-4a.sh 166 no_tpm               # 166 没有 vTPM
 image/lab/accept-4a.sh 168 offline_first_boot online_first_boot unmanaged local_password_change
 ```
@@ -539,7 +539,7 @@ bash image/tests/health-check-test.sh
 bash image/tests/luks-bootstrap-test.sh
 bash image/tests/update-done-test.sh       # /etc/.updated 在 sysext 合并之前记（os-update-done），比 /usr 新的旧记录删掉
 bash image/tests/update-run-test.sh        # update-run retries from the official source via the fallback dir when the school cache fails, and leaves a record (fake systemd-sysupdate)
-bash image/tests/factory-reset-confirm-test.sh
+bash image/tests/erase-model-test.sh       # the sign-in screen's erase shortcut and confirmation word
 bash image/tests/kiosk-ext-pack-test.sh   # 考试扩展的 crx3 打包：一次性钥匙，openssl 验签，不漏私钥（见 ../kiosk-extension/README.md）
 bash image/tests/user-units-test.sh        # /etc/systemd/user 的启用链接按允许清单搬到 /usr，清单外的拒绝构建
 bash image/tests/pam-hooks-test.sh         # pam-check / pam-session 钩子与锁定应用的 pam_namespace 的插行位置

@@ -9,11 +9,11 @@
 # Exit code = number of failures.
 #   165 all = mok_lab_only etc_upgrade login_methods sso_zitadel sso_kanidm domain_restriction modes print apply_within_10s
 #             fallback_15min offline_login authd_passwd tamper_replay scripts lock admins homes guest_wipe guest_fuse
-#             guest_tty_denied chrome_window user_units fetch_token_rotation shim_chain rollback retired_pcr_row8 reset_local reset_remote
+#             guest_tty_denied chrome_window user_units fetch_token_rotation shim_chain rollback retired_pcr_row8
 #             lab_keys_untrusted tpm_userspace_refused
 #   166 all = no_tpm_refused mok_lab_only_stick      167 all = groups mok_lab_only
-#   168 all = no_tpm_refused reset_unmanaged hw_precheck groups mok_lab_only
-#   apply_within_10s, fallback_15min and reset_remote print SKIP (push is phase 2, no held connection in v1, the bundle reset is gone).
+#   168 all = no_tpm_refused hw_precheck groups mok_lab_only
+#   apply_within_10s and fallback_15min print SKIP (push is phase 2, no held connection in v1).
 #   hw_precheck uses the warnings
 #   recorded when no_tpm_refused installed the same VM.
 # Maps to spec §6.9 items 1–10 plus the plan's ship-blocker checks (the table in the Task 20 brief). Helpers shared with
@@ -1357,129 +1357,6 @@ sleep 1; findmnt -rn -t fuse.revokefs-fuse -o TARGET,SOURCE')
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
-# --- serial console ------------------------------------------------------------------------------
-# wait for several prompts in turn on the serial console and answer each (answers only from stdin, one per line; the
-# prompt regexes are arguments). Same approach as accept-common.sh's serial_answer, but all in one connection so no
-# prompt is missed between two connections
-serial_answers() { # printf '%s\n' answers… | serial_answers <timeout seconds> <regex…>
-	local t=$1
-	shift
-	pve "pkill -f '[o]s-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
-python3 -c '
-import re, select, socket, sys, time
-answers = [l.rstrip(\"\\n\") for l in sys.stdin]
-limit = time.time() + float(sys.argv[1]); pats = sys.argv[3:]
-s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[2])
-buf = b\"\"
-for i, p in enumerate(pats):
-    pat = re.compile(p.encode())
-    while not pat.search(buf):
-        if time.time() > limit:
-            sys.exit(\"serial_answers: prompt %d never appeared: %s\" % (i + 1, p))
-        if select.select([s], [], [], 1)[0]:
-            buf = (buf + s.recv(4096))[-16384:]
-    buf = b\"\"
-    time.sleep(1)
-    for c in answers[i] + chr(13):
-        s.send(c.encode()); time.sleep(0.05)
-    print(\"answered %d: %s\" % (i + 1, p))
-out, end = b\"\", time.time() + 15
-while time.time() < end:
-    if select.select([s], [], [], 1)[0]:
-        out += s.recv(4096)
-txt = re.sub(rb\"\\x1b\\[[0-9;?]*[a-zA-Z]\", b\"\", out).decode(errors=\"replace\").replace(chr(13), \"\")
-print(\"\\n\".join([l for l in txt.splitlines() if \"os-factory-reset\" in l][:6]))
-' '$t' /var/run/qemu-server/$vmid.serial0 $(printf "'%s' " "$@")"
-	local rc=$?
-	serial_logger
-	return "$rc"
-}
-reset_entry() { gx '. /usr/lib/os-release; bootctl set-oneshot "ArbellaOS_${IMAGE_VERSION}_x86-64.efi@factory-reset" && echo "ArbellaOS_${IMAGE_VERSION}_x86-64.efi@factory-reset"' | tr -d '\n'; }
-luks_uuid() { gx 'cryptsetup luksUUID /dev/gpt-auto-root-luks' | tr -d '\n'; }
-
-# §6.9 item 7 (Task 5 Step 5): on the managed 165, three wrong recovery keys wipe nothing; the right key + ERASE wipes it
-# and the school's settings come back. Rolls back to t20-up afterwards
-c_reset_local() {
-	local name=reset_local bad="" o id luks luks2 v0 rows0 rows1 t0
-	start_wait || {
-		fail "$name" "does not boot"
-		return
-	}
-	v0=$(B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub reset-local) || bad="${bad}cannot publish; "
-	wait_bundle "$v0" 30 >/dev/null || true
-	gx 'runuser -u student -- sh -c "echo keep > /home/student/keep-me"'
-	id=$(my_id)
-	luks=$(luks_uuid)
-	rows0=$(recovery_rows "$id")
-	log "before: device $id, LUKS $luks, $rows0 recovery-key rows; boot entry $(reset_entry)"
-	pve "qm reboot $vmid --timeout 180" >/dev/null
-	o=$(printf 'WRONG-1111-2222\nWRONG-3333-4444\nWRONG-5555-6666\n' | serial_answers 300 'enter its recovery key' 'enter its recovery key' 'enter its recovery key') || bad="${bad}wrong key: the prompt did not appear three times; "
-	log "three wrong recovery keys: ${o//$'\n'/ | }"
-	wait_up 400 || bad="${bad}does not boot after the wrong keys; "
-	o=$(gx 'test -e /home/student/keep-me && echo "keep-me present"; cryptsetup luksUUID /dev/gpt-auto-root-luks')
-	log "after the wrong keys: ${o//$'\n'/ | }"
-	grep -q 'keep-me present' <<<"$o" || bad="${bad}wrong keys wiped the data; "
-	grep -q "$luks" <<<"$o" || bad="${bad}wrong keys changed the LUKS volume; "
-	shot reset-local-wrong-key-gdm
-	log "boot entry $(reset_entry)"
-	pve "qm reboot $vmid --timeout 180" >/dev/null
-	o=$({
-		recovery_key "$id" "$luks"
-		echo ERASE
-	} | serial_answers 300 'enter its recovery key' 'Type ERASE') || bad="${bad}right key: prompts did not appear; "
-	log "right recovery key + ERASE: ${o//$'\n'/ | }"
-	sleep 20
-	wait_up 600 || bad="${bad}does not boot after the factory reset; "
-	shot reset-local-erased-gdm
-	luks2=$(luks_uuid)
-	o=$(gx 'test -e /home/student/keep-me && echo "keep-me still present" || echo "keep-me gone"')
-	log "after the factory reset: LUKS $luks → $luks2; $o"
-	[ "$luks2" != "$luks" ] || bad="${bad}LUKS volume not replaced; "
-	grep -q 'still present' <<<"$o" && bad="${bad}keep-me is still there; "
-	wait_bundle "$v0" 120 >/dev/null || bad="${bad}the school's bundle (v$v0) not back within 2 min of the reset; "
-	t0=$SECONDS
-	rows1=$rows0
-	until [ "$rows1" -gt "$rows0" ] 2>/dev/null || [ $((SECONDS - t0)) -gt 240 ]; do
-		sleep 10
-		rows1=$(recovery_rows "$id" 2>/dev/null || echo "$rows0")
-	done
-	o=$(device_json "$id" | jq -c '{group, bundle_version, results: [.results[]? | select(.item | test("^(login|desktop|luks:escrow|fetch-token)$"))]}')
-	log "server: recovery-key rows $rows0 → $rows1; $o"
-	[ "$rows1" -gt "$rows0" ] 2>/dev/null || bad="${bad}no new recovery key escrowed after the reset; "
-	[ "$(jq -r .group <<<"$o")" = teacher ] || bad="${bad}group is not teacher after the reset; "
-	stop_vm
-	rollback t20-up
-	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
-}
-
-# an unmanaged machine (168, installed without a seed): the boot-menu factory reset only asks for ERASE, no recovery key
-c_reset_unmanaged() {
-	local name=reset_unmanaged bad="" o m
-	start_wait 300 || wait_vcs 'Username:' 60 || {
-		fail "$name" "does not boot"
-		return
-	}
-	gx 'test -e /var/lib/os-seed/seed.toml && echo "has a seed"' | grep -q 'has a seed' && {
-		fail "$name" "this machine has a seed (managed), not an unmanaged one"
-		return
-	}
-	log "boot entry $(reset_entry)"
-	m=$(serial_mark)
-	pve "qm reboot $vmid --timeout 180" >/dev/null
-	o=$(printf 'ERASE\n' | serial_answers 300 'Type ERASE') || bad="${bad}no ERASE prompt; "
-	log "ERASE: ${o//$'\n'/ | }"
-	sleep 20
-	serial_since "$m" | grep -qi 'enter its recovery key' && bad="${bad}the unmanaged machine asked for a recovery key; "
-	wait_vcs 'Username:' 400 || bad="${bad}not back at the first-user prompt after the reset; "
-	shot reset-unmanaged-firstrun
-	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
-}
-
-# §6.9 item 7 (Task 5 Step 6): a remote factory reset. The settings-file path (`[[device]] reset`, `reset-done`) is gone from the
-# agent: a Factory reset is now a command in the device's Inbox, sent from the Devices page, which the phase 1 command line
-# does not offer.
-c_reset_remote() { skip reset_remote "the remote Factory reset is an Inbox command; [[device]] reset is ignored by Devices and the command line cannot send one"; }
-
 # Task 22 Step 7: VM 165 updates to the bad-shim version (the same shim re-signed by a test CA, lab beta only); after a
 # good boot bootloader-update refuses to install it, the three ESP files stay, the panel's system:shim-ca fails with
 # Reset All Keys in the detail; the next reboot is normal, no recovery key. Rolls back to t20-up afterwards
@@ -1784,7 +1661,7 @@ c_no_tpm_refused() {
 	log "disk fingerprint: $fp0 → $fp1"
 	[ "$fp0" = "$fp1" ] || bad="${bad}the disk was changed; "
 	if [ "$vmid" = 168 ]; then
-		# installs once the owner password is cleared (no seed → unmanaged; reset_unmanaged uses it next)
+		# installs once the owner password is cleared (no seed → unmanaged)
 		install_from plain no-tpm-cleared up || bad="${bad}cannot install after clearing the owner password; "
 		pve "qm start $vmid" >/dev/null
 		wait_vcs 'Username:' 300 || bad="${bad}no first-user prompt after the install; "
@@ -1943,10 +1820,10 @@ c_user_units() {
 
 # ==================================================================================
 case "$vmid" in
-165) all="mok_lab_only etc_upgrade login_methods sso_zitadel sso_kanidm domain_restriction modes print apply_within_10s fallback_15min offline_login authd_passwd tamper_replay scripts lock admins homes guest_wipe guest_fuse guest_tty_denied chrome_window user_units fetch_token_rotation shim_chain rollback retired_pcr_row8 reset_local reset_remote lab_keys_untrusted tpm_userspace_refused" ;;
+165) all="mok_lab_only etc_upgrade login_methods sso_zitadel sso_kanidm domain_restriction modes print apply_within_10s fallback_15min offline_login authd_passwd tamper_replay scripts lock admins homes guest_wipe guest_fuse guest_tty_denied chrome_window user_units fetch_token_rotation shim_chain rollback retired_pcr_row8 lab_keys_untrusted tpm_userspace_refused" ;;
 166) all="no_tpm_refused mok_lab_only_stick" ;;
 167) all="groups mok_lab_only" ;;
-168) all="no_tpm_refused reset_unmanaged hw_precheck groups mok_lab_only" ;;
+168) all="no_tpm_refused hw_precheck groups mok_lab_only" ;;
 esac
 checks=()
 for c in "$@"; do

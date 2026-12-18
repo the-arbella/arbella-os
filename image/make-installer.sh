@@ -14,7 +14,7 @@
 #     installer/installer.cmdline，用同一把 Secure Boot 钥匙签），loader.conf 换成 installer/usb-loader.conf
 #     （默认启动安装器），根目录有 mok.der（第一次从 U 盘启动时 MokManager「Enroll key from disk」选它）。
 #     主 UKI 挪到 EFI/arbella-os/ArbellaOS_<v>_x86-64.efi：安装器从这里把它复制到内置盘的 EFI/Linux/（Task 10）。
-#     不留在 EFI/Linux/：systemd-boot 会把那里的每个 UKI 列进 U 盘的启动菜单，选了主系统或「恢复出厂」，
+#     不留在 EFI/Linux/：systemd-boot 会把那里的每个 UKI 列进 U 盘的启动菜单，选了主系统，
 #     initrd 的 repart 就在 U 盘上建 B 槽、种子与根分区（Task 11 复审 I-1）。EFI/Linux/ 里只许有安装器 UKI。
 # 全程不要 root、不要 loop 设备（sfdisk 改分区表，mtools 写 FAT）。
 #
@@ -96,7 +96,7 @@ work=$(mktemp -d "$out/.installer.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 # --- 安装器 UKI -----------------------------------------------------------------------
-# 主 UKI 有两个 profile（第二个是恢复出厂），.cmdline 等段名会重复：objcopy --only-section 会把同名的段
+# 旧版本的主 UKI 有两个 profile（第二个是恢复出厂），.cmdline 等段名会重复：objcopy --only-section 会把同名的段
 # 按地址拼在一起。只取第一个 .profile 之前的基础段（与 channel-common.sh 的 check_uki 同一个读法）。
 # base_sections <uki> <dir>: writes the base .linux, .initrd, .osrel and .cmdline to <dir>/{linux,initrd,osrel,cmdline}
 base_sections() {
