@@ -438,7 +438,7 @@ mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner, Output};
     use crate::system::{Env, Step, SysPaths, SystemApplier};
-    use bundle::{pack, Contents, Ed25519Signer, Seed};
+    use bundle::{Contents, Seed};
     use tokio::time::{timeout, Instant};
 
     fn bundle() -> Arc<Bundle> {
