@@ -43,3 +43,24 @@ msgstr "V tomto zariadení je stále niekto prihlásený. Musí sa najprv odhlá
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Toto zariadenie nedokázalo pripraviť vašu reláciu. Skúste to znova o chvíľu, alebo zariadenie reštartujte."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Tento účet nepatrí žiadnej škole. Prihláste sa školským účtom."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Vaša škola tento systém zatiaľ nepoužíva. Obráťte sa na IT tím svojej školy."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Vaša škola zatiaľ nezverejnila nastavenia pre svoje počítače. Obráťte sa na IT tím svojej školy."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Tento počítač patrí inej škole. Tá ho musí najprv odstrániť."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Platnosť vášho prihlásenia vypršala. Prihláste sa prosím znova."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Tento počítač sa nemohol spojiť s vašou školou. Skontrolujte sieť a skúste to znova."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Tento počítač sa nemohol pripojiť k vašej škole. Skúste to znova alebo sa obráťte na IT tím svojej školy."

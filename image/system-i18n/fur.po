@@ -43,3 +43,24 @@ msgstr "Cualchidun al è ancjemò cu la session vierte su chest dispositîf. Al 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Chest dispositîf nol è rivât a prontâ la tô session. Torne a provâ ca di un moment, o torne a inviâ il dispositîf."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Chest account nol aparten a nissune scuele. Jentre cul account de vuestre scuele."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "La vuestre scuele no dopre ancjemò chest sisteme. Domandait al grup informatic de scuele."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "La vuestre scuele no à ancjemò publicadis lis impostazions dai siei computer. Domandait al grup informatic de scuele."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Chest computer al aparten a une altre scuele. Chê scuele le à di gjavâ prime."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "La vuestre session e je scjadude. Jentrait di gnûf, par plasê."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Chest computer nol è rivât a contatâ la vuestre scuele. Controlait la rêt e tornait a provâ."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Chest computer nol è rivât a unîsi ae vuestre scuele. Tornait a provâ o domandait al grup informatic de scuele."

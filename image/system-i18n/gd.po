@@ -43,3 +43,24 @@ msgstr "Tha cuideigin fhathast clàraichte a-steach air an uidheam seo. Feumaidh
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Cha b' urrainn dhan uidheam seo an seisean agad ullachadh. Feuch ris a-rithist an ceann tiotan, no ath-thòisich an t-uidheam."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Chan eil an cunntas seo aig sgoil sam bith. Clàraich a-steach le cunntas na sgoile agad."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Chan eil an sgoil agad a' cleachdadh an t-siostaim seo fhathast. Faighnich do sgioba IT na sgoile agad."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Chan eil an sgoil agad air roghainnean fhoillseachadh airson nan coimpiutairean aice fhathast. Faighnich do sgioba IT na sgoile agad."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Buinidh an coimpiutair seo do sgoil eile. Feumaidh an sgoil sin a thoirt air falbh an toiseach."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Tha an clàradh a-steach agad air falbh. Feuch an clàraich thu a-steach a-rithist."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Cha do ràinig an coimpiutair seo an sgoil agad. Thoir sùil air an lìonra is feuch ris a-rithist."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Cha do chaidh aig a' choimpiutair seo air tighinn gu an sgoil agad. Feuch ris a-rithist no faighnich do sgioba IT na sgoile agad."

@@ -43,3 +43,24 @@ msgstr "কেউ এখনও এই ডিভাইসে সাইন ইন 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "এই ডিভাইসটি আপনার সেশন প্রস্তুত করতে পারেনি। একটু পরে আবার চেষ্টা করুন, অথবা ডিভাইসটি পুনরায় চালু করুন।"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "এই অ্যাকাউন্ট কোনো স্কুলের নয়। আপনার স্কুলের অ্যাকাউন্ট দিয়ে সাইন ইন করুন।"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "আপনার স্কুল এখনও এই সিস্টেম ব্যবহার করে না। আপনার স্কুলের আইটি দলকে জিজ্ঞাসা করুন।"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "আপনার স্কুল এখনও তার কম্পিউটারের সেটিংস প্রকাশ করেনি। আপনার স্কুলের আইটি দলকে জিজ্ঞাসা করুন।"
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "এই কম্পিউটার অন্য একটি স্কুলের। আগে সেই স্কুলকে এটি সরাতে হবে।"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "আপনার সাইন-ইনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার সাইন ইন করুন।"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "এই কম্পিউটার আপনার স্কুলের সঙ্গে যোগাযোগ করতে পারেনি। নেটওয়ার্ক পরীক্ষা করে আবার চেষ্টা করুন।"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "এই কম্পিউটার আপনার স্কুলে যোগ দিতে পারেনি। আবার চেষ্টা করুন, অথবা আপনার স্কুলের আইটি দলকে জিজ্ঞাসা করুন।"

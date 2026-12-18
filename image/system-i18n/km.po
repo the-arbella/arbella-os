@@ -43,3 +43,24 @@ msgstr "មានអ្នកណាម្នាក់នៅតែចូលគណ
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ឧបករណ៍នេះមិនអាចរៀបចំសម័យរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀតបន្តិចទៀត ឬចាប់ផ្តើមឧបករណ៍ឡើងវិញ។"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "គណនីនេះមិនមែនជារបស់សាលាទេ។ សូមចូលដោយប្រើគណនីសាលារបស់អ្នក។"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "សាលារបស់អ្នកមិនទាន់ប្រើប្រព័ន្ធនេះនៅឡើយទេ។ សូមសួរក្រុម IT របស់សាលា។"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "សាលារបស់អ្នកមិនទាន់បានផ្សាយការកំណត់សម្រាប់កុំព្យូទ័ររបស់ខ្លួននៅឡើយទេ។ សូមសួរក្រុម IT របស់សាលា។"
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "កុំព្យូទ័រនេះជារបស់សាលាផ្សេង។ សាលានោះត្រូវដកវាចេញជាមុនសិន។"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "ការចូលរបស់អ្នកបានផុតកំណត់។ សូមចូលម្តងទៀត។"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "កុំព្យូទ័រនេះមិនអាចភ្ជាប់ទៅសាលារបស់អ្នកបានទេ។ សូមពិនិត្យបណ្តាញ ហើយសាកល្បងម្តងទៀត។"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "កុំព្យូទ័រនេះមិនអាចចូលរួមសាលារបស់អ្នកបានទេ។ សូមសាកល្បងម្តងទៀត ឬសួរក្រុម IT របស់សាលា។"

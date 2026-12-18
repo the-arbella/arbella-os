@@ -43,3 +43,24 @@ msgstr "這台裝置上還有人沒有登出。他們需要先登出，或者重
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "這台裝置無法準備好你的工作階段。請稍後再試，或者重新啟動裝置。"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "此帳號不屬於任何學校。請使用您的學校帳號登入。"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "您的學校尚未使用此系統。請洽詢學校的 IT 團隊。"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "您的學校尚未為其電腦發布設定。請洽詢學校的 IT 團隊。"
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "這台電腦屬於另一所學校。須先由那所學校將其移除。"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "您的登入已過期。請重新登入。"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "這台電腦無法連線到您的學校。請檢查網路後重試。"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "這台電腦無法加入您的學校。請重試，或洽詢學校的 IT 團隊。"
