@@ -39,8 +39,8 @@ settings_keys = ["<standard base64 of a 32-byte Ed25519 public key>"]   # one, o
 escrow_recipient = "age1..."                 # age X25519 recipient for recovery keys
 ```
 
-- All keys required, no others. `origin` and `issuer` are `https://`, except `http://` to `127.0.0.1`, `::1` or
-  `localhost` on lab images. `settings_keys` has one or two distinct keys.
+- All keys required, no others. `origin` and `issuer` are `https://`, except `http://` to `127.0.0.1`, `::1`,
+  `localhost` or a name under `.localhost` (RFC 6761) on lab images. `settings_keys` has one or two distinct keys.
 - A settings key's id is `pk-` followed by the first 4 bytes of `sha256(raw public key)` in lowercase hex
   (`pk-1a2b3c4d`). The id is always computed from the key.
 - Rotation of a settings or escrow key ships in an OS release that carries both settings keys for a while (escrow:

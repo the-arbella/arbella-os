@@ -34,6 +34,15 @@ fn bad<T>(m: impl Into<String>) -> Result<T, BundleError> {
     )))
 }
 
+/// A host that only names this machine: `127.0.0.1`, `[::1]`, `localhost` or a name under `.localhost` (RFC 6761;
+/// systemd-resolved answers these with the loopback addresses). Plain `http://` is allowed only to these, in the lab.
+pub fn is_loopback_host(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "[::1]" | "localhost")
+        || host
+            .strip_suffix(".localhost")
+            .is_some_and(|label| !label.is_empty())
+}
+
 /// `https://`, or on lab images `http://` to a loopback host. Returns the part after the scheme.
 fn check_url<'a>(name: &str, url: &'a str, lab: bool) -> Result<&'a str, BundleError> {
     if let Some(rest) = url.strip_prefix("https://") {
@@ -46,7 +55,7 @@ fn check_url<'a>(name: &str, url: &'a str, lab: bool) -> Result<&'a str, BundleE
         } else {
             authority.split(':').next().unwrap_or("")
         };
-        if lab && matches!(host, "127.0.0.1" | "[::1]" | "localhost") {
+        if lab && is_loopback_host(host) {
             return Ok(rest);
         }
     }
@@ -149,6 +158,8 @@ mod tests {
             (text("https://", &[KEY1]), false),
             (text("http://p.example", &[KEY1]), true),
             (text("http://127.0.0.1:8080", &[KEY1]), false),
+            (text("http://console.os.localhost:8301", &[KEY1]), false),
+            (text("http://localhost.example:8301", &[KEY1]), true),
             (text("ftp://p.example", &[KEY1]), false),
             (text("https://p.example", &[KEY1]) + "extra = 1\n", false),
             (
@@ -170,8 +181,33 @@ mod tests {
             "http://127.0.0.1:8080",
             "http://localhost:8080",
             "http://[::1]:8080",
+            "http://console.os.localhost:8301",
         ] {
             assert!(Descriptor::parse(&text(o, &[KEY1]), true).is_ok(), "{o}");
+        }
+    }
+
+    #[test]
+    fn loopback_hosts_are_the_loopback_addresses_and_localhost_names() {
+        for h in [
+            "127.0.0.1",
+            "[::1]",
+            "localhost",
+            "console.os.localhost",
+            "a.localhost",
+        ] {
+            assert!(is_loopback_host(h), "{h}");
+        }
+        for h in [
+            "localhost.example",
+            "evil-localhost",
+            "xlocalhost",
+            ".localhost",
+            "127.0.0.2",
+            "p.example",
+            "",
+        ] {
+            assert!(!is_loopback_host(h), "{h}");
         }
     }
 }

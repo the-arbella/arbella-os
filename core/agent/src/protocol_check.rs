@@ -11,8 +11,8 @@
 //! serial and the device ids of the run, never a secret, so an operator can clean up what the
 //! run registered. Every run uses fresh credentials and a fresh serial. Neither a token, a
 //! device secret nor a content key appears in the report. `http://` is allowed only to
-//! `127.0.0.1`, `::1` or `localhost`; any other `http://` refuses every step locally and sends
-//! nothing.
+//! `127.0.0.1`, `::1`, `localhost` or a name under `.localhost`; any other `http://` refuses
+//! every step locally and sends nothing.
 
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -73,10 +73,12 @@ pub struct Step {
     pub detail: String,
 }
 
-/// `server_url` is `http://` to `127.0.0.1`, `::1` or `localhost`.
+/// `server_url` is `http://` to a loopback host (`bundle::descriptor::is_loopback_host`).
 fn is_lab(url: &str) -> bool {
     reqwest::Url::parse(url).is_ok_and(|u| {
-        u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
+        u.scheme() == "http"
+            && u.host_str()
+                .is_some_and(bundle::descriptor::is_loopback_host)
     })
 }
 
@@ -799,7 +801,7 @@ pub async fn run_check(input: &CheckInput) -> CheckReport {
         return early(
             &platform,
             "transport",
-            "the platform must be https:// (http:// only to 127.0.0.1, ::1 or localhost); nothing was sent",
+            "the platform must be https:// (http:// only to 127.0.0.1, ::1, localhost or *.localhost); nothing was sent",
         );
     }
     let text = match std::fs::read_to_string(&input.descriptor) {
@@ -855,6 +857,25 @@ pub async fn run_check(input: &CheckInput) -> CheckReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lab_is_plain_http_to_a_loopback_host() {
+        for u in [
+            "http://127.0.0.1:8301",
+            "http://[::1]:8301",
+            "http://localhost:8301",
+            "http://console.os.localhost:8301/",
+        ] {
+            assert!(is_lab(u), "{u}");
+        }
+        for u in [
+            "https://console.os.localhost",
+            "http://localhost.example:8301",
+            "http://203.0.113.7:9",
+        ] {
+            assert!(!is_lab(u), "{u}");
+        }
+    }
 
     /// A DIR owned by someone else is refused whoever runs the check (the integration test that
     /// chowns a DIR needs root); so is one group or others may write to. Read bits are fine.
