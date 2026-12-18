@@ -41,6 +41,7 @@ pub mod signin_handoff;
 pub mod state;
 pub mod status;
 pub mod support;
+pub mod sync;
 pub mod sysext;
 pub mod system;
 #[cfg(test)]

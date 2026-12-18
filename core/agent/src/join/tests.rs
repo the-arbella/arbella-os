@@ -594,3 +594,61 @@ async fn join_token_file_checks() {
     );
     assert_eq!(p.devices().await.len(), 0, "no call reached the platform");
 }
+
+// EraseWins (6): the device credential, the content key and the envelope live only in the agent's state directory,
+// which is on the encrypted root (`/var/lib/arbella-os`), private to root; nothing of them is written under `/run`,
+// `/etc` or anywhere a factory reset (which wipes the encrypted root) would leave behind. Mutation: "the credential
+// is kept on a partition the reset does not wipe" (the old seed partition, `/var/lib/os-seed`).
+#[tokio::test]
+async fn credential_and_keys_live_on_the_encrypted_root() {
+    let state = crate::config::AgentConfig::default().state_dir;
+    assert_eq!(state, PathBuf::from("/var/lib/arbella-os"));
+    let p = Platform::start().await;
+    let pc = Computer::new(&p.base, "S1");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    let Ok(Joined::Now(s)) = pc.join_as(USER).await else {
+        panic!("joins")
+    };
+    let cred = crate::credential::load(&pc.state()).unwrap().unwrap();
+    let env = school::envelope(&pc.state(), &s).unwrap();
+    let key_b64 = serde_json::to_value(&s.key).unwrap()["key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let secrets: [&[u8]; 3] = [cred.secret.as_bytes(), key_b64.as_bytes(), &env[..64]];
+    let mut holders = Vec::new();
+    for e in walkdir(pc.tmp.path()) {
+        let bytes = std::fs::read(&e).unwrap();
+        if secrets
+            .iter()
+            .any(|s| bytes.windows(s.len()).any(|w| w == *s))
+        {
+            let mode = std::fs::metadata(&e).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{} is private", e.display());
+            holders.push(e);
+        }
+    }
+    assert!(!holders.is_empty());
+    for h in &holders {
+        assert!(
+            h.starts_with(pc.state()),
+            "{} is outside the state directory",
+            h.display()
+        );
+    }
+    assert!(!pc.root().join("var/lib/os-seed").exists());
+}
+
+fn walkdir(dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let e = e.unwrap();
+        let t = e.file_type().unwrap();
+        if t.is_dir() {
+            out.extend(walkdir(&e.path()));
+        } else if t.is_file() {
+            out.push(e.path());
+        }
+    }
+    out
+}

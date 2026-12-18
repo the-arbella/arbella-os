@@ -14,7 +14,6 @@
 //!
 //! Model: `join/spec/Join.tla` (JoinSend, JoinReceive, RenewOnMismatch, OpenSession).
 
-#![allow(unused, dead_code)] // red stub
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -139,16 +138,95 @@ struct Token {
 
 /// Joins the computer for `user` (see the module docs). `now` decides whether the token has expired.
 pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Joined, Refusal> {
-    let _ = (
-        cx,
-        user,
-        now,
-        take_token,
-        Client::new,
-        refusal_code,
-        credential::load,
+    if school::load(cx.state_dir)
+        .map_err(|e| failed("reading the school record", e))?
+        .is_some()
+    {
+        return Ok(Joined::Before);
+    }
+    let token = take_token(cx, user, now)?;
+    let mut cred = {
+        let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
+            .map_err(|e| failed("taking the school lock", e))?;
+        credential::load_or_create(&lock).map_err(|e| failed("the device credential", e))?
+    };
+    let req = JoinRequest {
+        serial: crate::ident::serial_at(cx.dmi_dir),
+        model: crate::ident::model_at(cx.dmi_dir),
+    };
+    let mut renewed = false;
+    let answer = loop {
+        let client = Client::new(&cx.descriptor.origin, cred.clone());
+        match client.join(&token.access_token, &req).await {
+            Ok(a) => break a,
+            Err(e) => {
+                let code = refusal_code(&e);
+                if code.as_deref() == Some(wire::code::SECRET_MISMATCH) && !renewed {
+                    log::warn!("join: secret_mismatch; making a new device credential and joining once more");
+                    let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
+                        .map_err(|e| failed("taking the school lock", e))?;
+                    cred = credential::renew(&lock)
+                        .map_err(|e| failed("renewing the device credential", e))?;
+                    renewed = true;
+                    continue;
+                }
+                log::warn!("join refused: {e:#}");
+                return Err(Refusal::of_code(code.as_deref()));
+            }
+        }
+    };
+    if answer.school_id != token.org {
+        log::warn!("join: the answer names another school than the token's org");
+        return Err(Refusal::Failed);
+    }
+    let envelope = answer.package_bytes().map_err(|e| {
+        log::warn!("join: {e}");
+        Refusal::Failed
+    })?;
+    let opened = package::open(
+        &envelope,
+        std::slice::from_ref(&answer.content_key),
+        &cx.descriptor.trust(),
+        &answer.school_id,
+        None,
+    )
+    .map_err(|e| {
+        log::warn!("join: the settings package is refused: {}", e.code());
+        Refusal::Failed
+    })?;
+    let ident = DeviceIdent {
+        serial: req.serial.clone(),
+        device_id: cred.device_id.clone(),
+    };
+    crate::apply::load_settings(&opened.contents, &ident).map_err(|e| {
+        log::warn!("join: the settings are refused: {e}");
+        Refusal::Failed
+    })?;
+    let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
+        .map_err(|e| failed("taking the school lock", e))?;
+    if school::load(cx.state_dir)
+        .map_err(|e| failed("reading the school record", e))?
+        .is_some()
+    {
+        return Ok(Joined::Before);
+    }
+    let s = school::store(
+        &lock,
+        &answer.school_id,
+        &answer.school_name,
+        &answer.content_key,
+        opened.version,
+        &envelope,
+    )
+    .map_err(|e| failed("storing the settings", e))?;
+    crate::system::login::write_expected_org(cx.root, &s.school_id)
+        .map_err(|e| failed("writing the expected school", e))?;
+    log::info!(
+        "joined school {} with settings version {}",
+        s.school_id,
+        s.version
     );
-    Err(Refusal::Failed)
+    Ok(Joined::Now(s))
 }
 
 fn failed(what: &str, e: anyhow::Error) -> Refusal {
@@ -263,4 +341,4 @@ pub fn at_sign_in(user: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -656,7 +656,19 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
 /// school since this round started, and its os-expected-org must not be removed nor its school's policy replaced by
 /// the free one. Then this round does nothing here; the agent applies the school's settings next.
 fn run_free(descriptor: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
-    apply(env, &free_policy(), descriptor, None, Some(&[]))
+    let lock = match crate::school::lock(&env.paths.state_dir, crate::school::LOCK_TIMEOUT) {
+        Ok(l) => l,
+        Err(e) => return vec![failed(ITEM, format!("the school lock: {e:#}"))],
+    };
+    match crate::school::load(lock.state_dir()) {
+        Ok(None) => apply(env, &free_policy(), descriptor, None, Some(&[])),
+        Ok(Some(_)) => vec![ItemResult {
+            item: ITEM.into(),
+            ok: true,
+            detail: Some("the computer joined a school; its settings come next".into()),
+        }],
+        Err(e) => vec![failed(ITEM, format!("reading the school record: {e:#}"))],
+    }
 }
 
 /// Writes the policy, the broker's expected-org file (`school_id`; none on a free computer), its drop-in and
