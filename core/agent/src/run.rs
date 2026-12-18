@@ -1009,10 +1009,7 @@ impl Agent {
             let loaded = crate::apply::load_settings(&b.contents, &self.machine.ident)
                 .map_err(|e| log::warn!("cannot read the settings of the current package: {e}"))
                 .ok()?;
-            let descriptor = crate::apply::load_descriptor(&self.cfg.root)
-                .map_err(|e| log::warn!("{e:#}"))
-                .ok()?;
-            Some(Arc::new(CurrentGroup::new(&loaded, &descriptor)))
+            Some(Arc::new(CurrentGroup::new(&loaded)))
         });
         self.current.send_if_modified(|cur| {
             if *cur == now {

@@ -43,17 +43,14 @@ pub struct CurrentGroup {
     pub settings: Settings,
     /// What this computer gets (its group, the computer settings, the lock).
     pub device: DeviceView,
-    /// The recipient the LUKS job seals the recovery key to: the descriptor's `escrow_recipient`.
-    pub escrow_recipients: Vec<String>,
 }
 
 impl CurrentGroup {
-    pub fn new(loaded: &crate::apply::Loaded, descriptor: &bundle::Descriptor) -> CurrentGroup {
+    pub fn new(loaded: &crate::apply::Loaded) -> CurrentGroup {
         CurrentGroup {
             version: loaded.settings.version,
             settings: loaded.settings.clone(),
             device: loaded.device.clone(),
-            escrow_recipients: vec![descriptor.escrow_recipient.clone()],
         }
     }
 }
