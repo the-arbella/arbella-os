@@ -113,30 +113,6 @@ msgstr "പേര് അല്ലെങ്കിൽ സ്കൂൾ ഇമെയ
 msgid "Keep typing to narrow down"
 msgstr "പട്ടിക ചുരുക്കാൻ ടൈപ്പ് ചെയ്യുന്നത് തുടരുക"
 
-msgid "Get help"
-msgstr "സഹായം നേടുക"
-
-msgid "Get help from IT"
-msgstr "IT-യിൽ നിന്ന് സഹായം നേടുക"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "സൈൻ ഇൻ ചെയ്യാൻ കഴിയുന്നില്ല"
-
-msgid "An app"
-msgstr "ഒരു ആപ്പ്"
-
-msgid "Screen, keys or sound"
-msgstr "സ്ക്രീൻ, കീകൾ അല്ലെങ്കിൽ ശബ്ദം"
-
-msgid "Battery"
-msgstr "ബാറ്ററി"
-
-msgid "Other"
-msgstr "മറ്റുള്ളവ"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "എന്താണ് സംഭവിച്ചത്? ദയവായി പാസ്‌വേഡുകളോ സ്വകാര്യ വിവരങ്ങളോ ചേർക്കരുത്."
 
@@ -152,14 +128,8 @@ msgstr "അടയ്ക്കുക"
 msgid "Sending…"
 msgstr "അയയ്ക്കുന്നു…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "അയച്ചു. ടിക്കറ്റ് #%s. IT-യെ അറിയിച്ചു."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "സംരക്ഷിച്ചു. ഈ കമ്പ്യൂട്ടർ ഓൺലൈനാകുമ്പോൾ അയയ്ക്കും."
-
-msgid "Help requests are turned off at this school."
-msgstr "ഈ സ്കൂളിൽ സഹായ അഭ്യർത്ഥനകൾ ഓഫാക്കിയിരിക്കുന്നു."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ഈ മണിക്കൂറിൽ നിങ്ങൾ 3 അഭ്യർത്ഥനകൾ അയച്ചു. ദയവായി പിന്നീട് വീണ്ടും ശ്രമിക്കുക."
@@ -181,3 +151,18 @@ msgstr "മായ്ക്കുക"
 
 msgid "Couldn't erase this computer."
 msgstr "ഈ കമ്പ്യൂട്ടർ മായ്ക്കാൻ കഴിഞ്ഞില്ല."
+
+msgid "Feedback"
+msgstr "ഫീഡ്ബാക്ക്"
+
+msgid "Send feedback"
+msgstr "ഫീഡ്ബാക്ക് അയയ്ക്കുക"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "മറുപടി വേണമെങ്കിൽ നിങ്ങളുടെ ഇമെയിൽ വിലാസം (ഓപ്ഷണൽ)"
+
+msgid "This email address doesn't look right."
+msgstr "ഈ ഇമെയിൽ വിലാസം ശരിയല്ലെന്നു തോന്നുന്നു."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "അയച്ചു. ടിക്കറ്റ് #%s. പിന്തുണാ ടീമിനെ അറിയിച്ചു."

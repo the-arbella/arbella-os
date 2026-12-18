@@ -113,30 +113,6 @@ msgstr "Όνομα ή σχολικό email"
 msgid "Keep typing to narrow down"
 msgstr "Συνεχίστε να πληκτρολογείτε για να περιορίσετε τη λίστα"
 
-msgid "Get help"
-msgstr "Βοήθεια"
-
-msgid "Get help from IT"
-msgstr "Βοήθεια από το τμήμα IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Δεν μπορώ να συνδεθώ"
-
-msgid "An app"
-msgstr "Μια εφαρμογή"
-
-msgid "Screen, keys or sound"
-msgstr "Οθόνη, πλήκτρα ή ήχος"
-
-msgid "Battery"
-msgstr "Μπαταρία"
-
-msgid "Other"
-msgstr "Άλλο"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Τι συνέβη; Μην συμπεριλάβετε κωδικούς πρόσβασης ή προσωπικά στοιχεία."
 
@@ -152,14 +128,8 @@ msgstr "Κλείσιμο"
 msgid "Sending…"
 msgstr "Αποστολή…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Στάλθηκε. Αίτημα #%s. Το τμήμα IT ενημερώθηκε."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Αποθηκεύτηκε. Θα σταλεί όταν ο υπολογιστής συνδεθεί στο διαδίκτυο."
-
-msgid "Help requests are turned off at this school."
-msgstr "Τα αιτήματα βοήθειας είναι απενεργοποιημένα σε αυτό το σχολείο."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Έχετε στείλει 3 αιτήματα αυτήν την ώρα. Δοκιμάστε ξανά αργότερα."
@@ -181,3 +151,18 @@ msgstr "Διαγραφή"
 
 msgid "Couldn't erase this computer."
 msgstr "Δεν ήταν δυνατή η διαγραφή αυτού του υπολογιστή."
+
+msgid "Feedback"
+msgstr "Σχόλια"
+
+msgid "Send feedback"
+msgstr "Αποστολή σχολίων"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Η διεύθυνση email σας, αν θέλετε απάντηση (προαιρετικό)"
+
+msgid "This email address doesn't look right."
+msgstr "Αυτή η διεύθυνση email δεν φαίνεται σωστή."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Στάλθηκε. Αίτημα #%s. Η υποστήριξη ενημερώθηκε."

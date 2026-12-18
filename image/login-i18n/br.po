@@ -113,30 +113,6 @@ msgstr "Anv pe postel ar skol"
 msgid "Keep typing to narrow down"
 msgstr "Kendalc'hit da skrivañ evit strishaat ar roll"
 
-msgid "Get help"
-msgstr "Goulenn skoazell"
-
-msgid "Get help from IT"
-msgstr "Goulenn skoazell digant an TIC"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ne c'hallan ket kevreañ"
-
-msgid "An app"
-msgstr "Un arload"
-
-msgid "Screen, keys or sound"
-msgstr "Skramm, stokelloù pe son"
-
-msgid "Battery"
-msgstr "Batiri"
-
-msgid "Other"
-msgstr "All"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Petra zo c'hoarvezet? Na lakait ket gerioù-tremen na titouroù personel, mar plij."
 
@@ -152,14 +128,8 @@ msgstr "Serriñ"
 msgid "Sending…"
 msgstr "O kas…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Kaset. Tiked #%s. Kelaouet eo bet an TIC."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Enrollet. Kaset e vo pa vo kevreet ar mikrourzhiataer-mañ ouzh ar genrouedad."
-
-msgid "Help requests are turned off at this school."
-msgstr "Diweredekaet eo ar goulennoù skoazell er skol-mañ."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Kaset hoc'h eus 3 goulenn an eurvezh-mañ. Klaskit en-dro diwezhatoc'h, mar plij."
@@ -181,3 +151,18 @@ msgstr "Skarzhañ"
 
 msgid "Couldn't erase this computer."
 msgstr "N’eus ket bet gallet skarzhañ an urzhiataer-mañ."
+
+msgid "Feedback"
+msgstr "Evezhiadenn"
+
+msgid "Send feedback"
+msgstr "Kas un evezhiadenn"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ho chomlec'h postel, ma fell deoc'h kaout ur respont (diret)"
+
+msgid "This email address doesn't look right."
+msgstr "Ne seblant ket ar chomlec'h postel-mañ bezañ mat."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Kaset. Tiked #%s. Kelaouet eo bet ar skoazell."

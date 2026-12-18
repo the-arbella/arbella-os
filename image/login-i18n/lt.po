@@ -113,30 +113,6 @@ msgstr "Vardas arba mokyklos el. paštas"
 msgid "Keep typing to narrow down"
 msgstr "Rašykite toliau, kad susiaurintumėte sąrašą"
 
-msgid "Get help"
-msgstr "Gauti pagalbos"
-
-msgid "Get help from IT"
-msgstr "Kreiptis pagalbos į IT specialistus"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nepavyksta prisijungti"
-
-msgid "An app"
-msgstr "Programėlė"
-
-msgid "Screen, keys or sound"
-msgstr "Ekranas, klavišai ar garsas"
-
-msgid "Battery"
-msgstr "Baterija"
-
-msgid "Other"
-msgstr "Kita"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kas nutiko? Nerašykite slaptažodžių ar asmeninių duomenų."
 
@@ -152,14 +128,8 @@ msgstr "Uždaryti"
 msgid "Sending…"
 msgstr "Siunčiama…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Išsiųsta. Užklausa Nr. %s. IT specialistams pranešta."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Išsaugota. Bus išsiųsta, kai šis kompiuteris prisijungs prie interneto."
-
-msgid "Help requests are turned off at this school."
-msgstr "Šioje mokykloje pagalbos užklausos išjungtos."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Per šią valandą išsiuntėte 3 užklausas. Bandykite vėliau."
@@ -181,3 +151,18 @@ msgstr "Ištrinti"
 
 msgid "Couldn't erase this computer."
 msgstr "Nepavyko ištrinti šio kompiuterio."
+
+msgid "Feedback"
+msgstr "Atsiliepimas"
+
+msgid "Send feedback"
+msgstr "Siųsti atsiliepimą"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Jūsų el. pašto adresas, jei norite atsakymo (neprivaloma)"
+
+msgid "This email address doesn't look right."
+msgstr "Šis el. pašto adresas atrodo neteisingas."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Išsiųsta. Užklausa Nr. %s. Pagalbos tarnybai pranešta."

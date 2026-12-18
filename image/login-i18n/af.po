@@ -113,30 +113,6 @@ msgstr "Naam of skool-e-pos"
 msgid "Keep typing to narrow down"
 msgstr "Hou aan tik om die lys te verklein"
 
-msgid "Get help"
-msgstr "Kry hulp"
-
-msgid "Get help from IT"
-msgstr "Kry hulp van IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Kan nie aanmeld nie"
-
-msgid "An app"
-msgstr "'n Toep"
-
-msgid "Screen, keys or sound"
-msgstr "Skerm, sleutels of klank"
-
-msgid "Battery"
-msgstr "Battery"
-
-msgid "Other"
-msgstr "Ander"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Wat het gebeur? Moet asseblief nie wagwoorde of persoonlike besonderhede insluit nie."
 
@@ -152,14 +128,8 @@ msgstr "Maak toe"
 msgid "Sending…"
 msgstr "Stuur tans…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Gestuur. Kaartjie #%s. IT is ingelig."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Gestoor. Dit sal gestuur word wanneer hierdie rekenaar aanlyn is."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hulpversoeke is by hierdie skool afgeskakel."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Jy het hierdie uur al 3 versoeke gestuur. Probeer asseblief later weer."
@@ -181,3 +151,18 @@ msgstr "Vee uit"
 
 msgid "Couldn't erase this computer."
 msgstr "Kon nie hierdie rekenaar uitvee nie."
+
+msgid "Feedback"
+msgstr "Terugvoer"
+
+msgid "Send feedback"
+msgstr "Stuur terugvoer"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Jou e-posadres, as jy 'n antwoord wil hê (opsioneel)"
+
+msgid "This email address doesn't look right."
+msgstr "Hierdie e-posadres lyk nie reg nie."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Gestuur. Kaartjie #%s. Ondersteuning is ingelig."

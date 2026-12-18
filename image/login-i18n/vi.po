@@ -113,30 +113,6 @@ msgstr "Tên hoặc email trường học"
 msgid "Keep typing to narrow down"
 msgstr "Tiếp tục nhập để thu hẹp danh sách"
 
-msgid "Get help"
-msgstr "Nhận trợ giúp"
-
-msgid "Get help from IT"
-msgstr "Nhờ bộ phận IT trợ giúp"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Không đăng nhập được"
-
-msgid "An app"
-msgstr "Một ứng dụng"
-
-msgid "Screen, keys or sound"
-msgstr "Màn hình, phím hoặc âm thanh"
-
-msgid "Battery"
-msgstr "Pin"
-
-msgid "Other"
-msgstr "Khác"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Đã xảy ra chuyện gì? Vui lòng không ghi mật khẩu hoặc thông tin cá nhân."
 
@@ -152,14 +128,8 @@ msgstr "Đóng"
 msgid "Sending…"
 msgstr "Đang gửi…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Đã gửi. Phiếu #%s. Bộ phận IT đã được thông báo."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Đã lưu. Yêu cầu sẽ được gửi khi máy tính này có mạng."
-
-msgid "Help requests are turned off at this school."
-msgstr "Trường này đã tắt tính năng yêu cầu trợ giúp."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Bạn đã gửi 3 yêu cầu trong giờ này. Vui lòng thử lại sau."
@@ -181,3 +151,18 @@ msgstr "Xóa"
 
 msgid "Couldn't erase this computer."
 msgstr "Không thể xóa máy tính này."
+
+msgid "Feedback"
+msgstr "Phản hồi"
+
+msgid "Send feedback"
+msgstr "Gửi phản hồi"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Địa chỉ email của bạn, nếu bạn muốn nhận câu trả lời (không bắt buộc)"
+
+msgid "This email address doesn't look right."
+msgstr "Địa chỉ email này có vẻ không đúng."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Đã gửi. Phiếu #%s. Bộ phận hỗ trợ đã được thông báo."

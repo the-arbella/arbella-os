@@ -113,30 +113,6 @@ msgstr "Ім'я або шкільна електронна пошта"
 msgid "Keep typing to narrow down"
 msgstr "Продовжуйте вводити, щоб звузити список"
 
-msgid "Get help"
-msgstr "Отримати допомогу"
-
-msgid "Get help from IT"
-msgstr "Допомога від ІТ-відділу"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не вдається увійти"
-
-msgid "An app"
-msgstr "Застосунок"
-
-msgid "Screen, keys or sound"
-msgstr "Екран, клавіші або звук"
-
-msgid "Battery"
-msgstr "Акумулятор"
-
-msgid "Other"
-msgstr "Інше"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Що сталося? Не вказуйте паролів та особистих даних."
 
@@ -152,14 +128,8 @@ msgstr "Закрити"
 msgid "Sending…"
 msgstr "Надсилання…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Надіслано. Заявка №%s. ІТ-відділ повідомлено."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Збережено. Буде надіслано, коли цей комп’ютер з’явиться в мережі."
-
-msgid "Help requests are turned off at this school."
-msgstr "Запити на допомогу в цій школі вимкнено."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Ви надіслали 3 запити за цю годину. Спробуйте пізніше."
@@ -181,3 +151,18 @@ msgstr "Стерти"
 
 msgid "Couldn't erase this computer."
 msgstr "Не вдалося стерти цей комп’ютер."
+
+msgid "Feedback"
+msgstr "Відгук"
+
+msgid "Send feedback"
+msgstr "Надіслати відгук"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ваша адреса електронної пошти, якщо хочете отримати відповідь (необов’язково)"
+
+msgid "This email address doesn't look right."
+msgstr "Ця адреса електронної пошти виглядає неправильною."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Надіслано. Заявка №%s. Службу підтримки повідомлено."

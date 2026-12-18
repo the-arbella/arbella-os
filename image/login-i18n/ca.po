@@ -113,30 +113,6 @@ msgstr "Nom o correu de l'escola"
 msgid "Keep typing to narrow down"
 msgstr "Continueu escrivint per reduir la llista"
 
-msgid "Get help"
-msgstr "Demaneu ajuda"
-
-msgid "Get help from IT"
-msgstr "Demaneu ajuda a TI"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "No puc iniciar la sessió"
-
-msgid "An app"
-msgstr "Una aplicació"
-
-msgid "Screen, keys or sound"
-msgstr "Pantalla, tecles o so"
-
-msgid "Battery"
-msgstr "Bateria"
-
-msgid "Other"
-msgstr "Altres"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Què ha passat? No hi incloeu contrasenyes ni dades personals."
 
@@ -152,14 +128,8 @@ msgstr "Tanca"
 msgid "Sending…"
 msgstr "S'està enviant…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Enviat. Tiquet #%s. S'ha avisat TI."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Desat. S'enviarà quan aquest ordinador estigui connectat."
-
-msgid "Help requests are turned off at this school."
-msgstr "Les sol·licituds d'ajuda estan desactivades en aquesta escola."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Heu enviat 3 sol·licituds en aquesta hora. Torneu-ho a provar més tard."
@@ -181,3 +151,18 @@ msgstr "Esborra"
 
 msgid "Couldn't erase this computer."
 msgstr "No s'ha pogut esborrar aquest ordinador."
+
+msgid "Feedback"
+msgstr "Comentaris"
+
+msgid "Send feedback"
+msgstr "Envia comentaris"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "La vostra adreça electrònica, si voleu una resposta (opcional)"
+
+msgid "This email address doesn't look right."
+msgstr "Aquesta adreça electrònica no sembla correcta."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Enviat. Tiquet #%s. S'ha avisat el suport."

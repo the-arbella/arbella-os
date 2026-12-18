@@ -113,30 +113,6 @@ msgstr "Navn eller skolens e-postadresse"
 msgid "Keep typing to narrow down"
 msgstr "Fortsett å skrive for å snevre inn listen"
 
-msgid "Get help"
-msgstr "Få hjelp"
-
-msgid "Get help from IT"
-msgstr "Få hjelp fra IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Får ikke logget på"
-
-msgid "An app"
-msgstr "En app"
-
-msgid "Screen, keys or sound"
-msgstr "Skjerm, taster eller lyd"
-
-msgid "Battery"
-msgstr "Batteri"
-
-msgid "Other"
-msgstr "Annet"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Hva skjedde? Ikke skriv passord eller personopplysninger."
 
@@ -152,14 +128,8 @@ msgstr "Lukk"
 msgid "Sending…"
 msgstr "Sender…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sendt. Sak #%s. IT har fått beskjed."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Lagret. Den sendes når denne datamaskinen er på nett."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hjelpeforespørsler er slått av på denne skolen."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Du har sendt 3 forespørsler denne timen. Prøv igjen senere."
@@ -181,3 +151,18 @@ msgstr "Slett"
 
 msgid "Couldn't erase this computer."
 msgstr "Kunne ikke slette denne datamaskinen."
+
+msgid "Feedback"
+msgstr "Tilbakemelding"
+
+msgid "Send feedback"
+msgstr "Send tilbakemelding"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "E-postadressen din, hvis du vil ha svar (valgfritt)"
+
+msgid "This email address doesn't look right."
+msgstr "Denne e-postadressen ser ikke riktig ut."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sendt. Sak #%s. Brukerstøtten har fått beskjed."

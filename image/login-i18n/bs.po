@@ -113,30 +113,6 @@ msgstr "Ime ili školska e-pošta"
 msgid "Keep typing to narrow down"
 msgstr "Nastavite kucati da suzite izbor"
 
-msgid "Get help"
-msgstr "Zatraži pomoć"
-
-msgid "Get help from IT"
-msgstr "Pomoć IT službe"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ne mogu se prijaviti"
-
-msgid "An app"
-msgstr "Aplikacija"
-
-msgid "Screen, keys or sound"
-msgstr "Ekran, tipke ili zvuk"
-
-msgid "Battery"
-msgstr "Baterija"
-
-msgid "Other"
-msgstr "Ostalo"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Šta se desilo? Nemojte upisivati lozinke ni lične podatke."
 
@@ -152,14 +128,8 @@ msgstr "Zatvori"
 msgid "Sending…"
 msgstr "Slanje…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Poslano. Zahtjev br. %s. IT služba je obaviještena."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Sačuvano. Bit će poslano kada ovaj računar bude na mreži."
-
-msgid "Help requests are turned off at this school."
-msgstr "Zahtjevi za pomoć su isključeni u ovoj školi."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Ovaj sat ste poslali 3 zahtjeva. Pokušajte ponovo kasnije."
@@ -181,3 +151,18 @@ msgstr "Izbriši"
 
 msgid "Couldn't erase this computer."
 msgstr "Nije moguće izbrisati ovaj računar."
+
+msgid "Feedback"
+msgstr "Povratne informacije"
+
+msgid "Send feedback"
+msgstr "Pošalji povratne informacije"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Vaša adresa e-pošte, ako želite odgovor (nije obavezno)"
+
+msgid "This email address doesn't look right."
+msgstr "Ova adresa e-pošte ne izgleda ispravno."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Poslano. Zahtjev br. %s. Služba podrške je obaviještena."

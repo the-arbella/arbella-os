@@ -113,30 +113,6 @@ msgstr "Nom ou adresse e-mail de l'école"
 msgid "Keep typing to narrow down"
 msgstr "Continuez à taper pour affiner la liste"
 
-msgid "Get help"
-msgstr "Obtenir de l'aide"
-
-msgid "Get help from IT"
-msgstr "Demander de l'aide au service informatique"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Connexion impossible"
-
-msgid "An app"
-msgstr "Une application"
-
-msgid "Screen, keys or sound"
-msgstr "Écran, clavier ou son"
-
-msgid "Battery"
-msgstr "Batterie"
-
-msgid "Other"
-msgstr "Autre"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Que s'est-il passé ? N'indiquez pas de mots de passe ni d'informations personnelles."
 
@@ -152,14 +128,8 @@ msgstr "Fermer"
 msgid "Sending…"
 msgstr "Envoi…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Envoyé. Ticket n° %s. Le service informatique a été prévenu."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Enregistré. Il sera envoyé dès que cet ordinateur sera en ligne."
-
-msgid "Help requests are turned off at this school."
-msgstr "Les demandes d'aide sont désactivées dans cette école."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Vous avez envoyé 3 demandes au cours de cette heure. Veuillez réessayer plus tard."
@@ -181,3 +151,18 @@ msgstr "Effacer"
 
 msgid "Couldn't erase this computer."
 msgstr "Impossible d'effacer cet ordinateur."
+
+msgid "Feedback"
+msgstr "Commentaires"
+
+msgid "Send feedback"
+msgstr "Envoyer des commentaires"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Votre adresse e-mail, si vous souhaitez une réponse (facultatif)"
+
+msgid "This email address doesn't look right."
+msgstr "Cette adresse e-mail ne semble pas correcte."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Envoyé. Ticket n° %s. Le support a été prévenu."
