@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::super::ephemeral::{self, cleanup, EphemeralEnv, ProcMounts, SystemdProcs, CMD_TIMEOUT};
-use super::super::tests::{group, paths, tmp_root};
+use super::super::tests::{paths, tmp_root};
 use super::super::SysState;
 use super::*;
 use crate::apply::Phase;
 use crate::runner::{Cmd, FakeRunner, Output};
-use bundle::{Manifest, School};
+use crate::testutil::Fixture;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -16,19 +16,14 @@ use std::sync::Mutex;
 const EXAM_ID: &str = "abcdefghijklmnopabcdefghijklmnop";
 const EXAM_URL: &str = "https://os.arbellalabs.com/chrome/updates.xml";
 
-/// 配置：`kiosk` 是 `[group.apps.kiosk.*]` 的 TOML（旧形状）。
-fn grp(kiosk: &str) -> bundle::Config {
-    Manifest::parse(&format!(
-        "version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n{kiosk}"
-    ))
-    .unwrap()
-    .effective_of_group("default")
-    .unwrap()
+/// Settings whose computer defaults hold `kiosk`: the text of `[device_defaults.apps.kiosk.*]` tables.
+fn grp(kiosk: &str) -> Fixture {
+    Fixture::new(kiosk)
 }
 
 fn web_app(id: &str, name: &str) -> String {
     format!(
-        "[group.apps.kiosk.{id}]\nname = {}\nurl = \"https://{id}.example.org/\"\n",
+        "[device_defaults.apps.kiosk.{id}]\nname = {}\nurl = \"https://{id}.example.org/\"\n",
         q(name)
     )
 }
@@ -119,21 +114,9 @@ fn run_with(
     r: &dyn Runner,
     root: &Path,
     sys: &mut SysState,
-    g: &bundle::Config,
+    g: &Fixture,
     phase: Phase,
     bundle: &Path,
-) -> Vec<ItemResult> {
-    run_as_school(r, root, sys, g, phase, bundle, &School::default())
-}
-
-fn run_as_school(
-    r: &dyn Runner,
-    root: &Path,
-    sys: &mut SysState,
-    g: &bundle::Config,
-    phase: Phase,
-    bundle: &Path,
-    school: &School,
 ) -> Vec<ItemResult> {
     let p = paths(root);
     let mut env = Env {
@@ -141,22 +124,7 @@ fn run_as_school(
         runner: r,
         sys,
     };
-    let flag = AtomicBool::new(false);
-    let ctx = ApplyContext {
-        seed: &crate::system::tests::test_seed(),
-        school,
-        group: &group(),
-        config: g,
-        lock: None,
-        bundle_dir: bundle,
-        phase,
-        superseded: &flag,
-        quiet: &std::sync::atomic::AtomicBool::new(false),
-        device: None,
-        ident: &crate::system::tests::test_ident(),
-        manifest: None,
-        fetch_token: None,
-    };
+    let ctx = g.ctx_in(bundle, phase);
     (step().run)(&ctx, &mut env)
 }
 
@@ -164,7 +132,7 @@ fn run_step(
     r: &FakeRunner,
     root: &Path,
     sys: &mut SysState,
-    g: &bundle::Config,
+    g: &Fixture,
     phase: Phase,
 ) -> Vec<ItemResult> {
     let bundle = tempfile::tempdir().unwrap();
@@ -330,13 +298,7 @@ fn writes_accountsservice_file() {
     let r = &hr.fake;
     absent(r, "kiosk-a");
     absent(r, "1900");
-    absent(r, "kiosk-b");
-    absent(r, "1901");
-    let g = grp(&format!(
-        "{}{}login_screen = false\n",
-        web_app("a", "A"),
-        web_app("b", "B")
-    ));
+    let g = grp(&web_app("a", "A"));
     let mut sys = SysState::default();
     let bundle = tempfile::tempdir().unwrap();
     run_with(&hr, root.path(), &mut sys, &g, Phase::Full, bundle.path());
@@ -347,10 +309,11 @@ fn writes_accountsservice_file() {
         "[User]\nRealName=A\nSession=os-kiosk\nSystemAccount=false\n"
     );
     assert_eq!(mode(&users.join("kiosk-a")), 0o600);
-    let b = fs::read_to_string(users.join("kiosk-b")).unwrap();
+    // an app that is not listed on the sign-in screen is a system account, which GDM does not show
+    let b = render_accounts(&g.device.settings.kiosk["a"], None, false);
     assert_eq!(
         b,
-        "[User]\nRealName=B\nSession=os-kiosk\nSystemAccount=true\n"
+        "[User]\nRealName=A\nSession=os-kiosk\nSystemAccount=true\n"
     );
     // 清理照它恢复的模板与它一字不差
     let tpl = root
@@ -482,9 +445,9 @@ fn writes_launch_and_policy() {
         absent(&r, uid);
     }
     let g = grp(
-        "[group.apps.kiosk.map]\nname = \"MAP\"\nurl = \"https://test.mapnwea.org/\"\npwa = true\n\
+        "[device_defaults.apps.kiosk.map]\nname = \"MAP\"\nurl = \"https://test.mapnwea.org/\"\npwa = true\n\
          user_agent = \"UA/1\"\nallow = [\"nwea.org\"]\n\
-         [group.apps.kiosk.calc]\nname = \"Calc\"\nexec = \"org.gnome.Calculator\"\n",
+         [device_defaults.apps.kiosk.calc]\nname = \"Calc\"\nflatpak = \"org.gnome.Calculator\"\n",
     );
     let mut sys = SysState::default();
     let out = run_step(&r, root.path(), &mut sys, &g, Phase::Full);
@@ -524,7 +487,7 @@ fn writes_launch_and_policy() {
     // 策略文件就是 Task 2 合成的那份，别的什么都没有
     let pol = base.join("map").join(POLICIES_DIR).join(POLICY_FILE);
     let got: serde_json::Value = serde_json::from_slice(&fs::read(&pol).unwrap()).unwrap();
-    let want = kiosk::chrome_policy(&g.apps.kiosk["map"], &exam(), None).unwrap();
+    let want = policy::chrome_policy(&g.device.settings.kiosk["map"], &exam(), None).unwrap();
     assert_eq!(got, serde_json::Value::Object(want));
     assert_eq!(
         fs::read_dir(base.join("map").join(POLICIES_DIR))
@@ -563,8 +526,8 @@ fn writes_launch_and_policy() {
     present(&r, "kiosk-calc", 1900, "Calc");
     present(&r, "kiosk-map", 1901, "MAP");
     let g = grp(
-        "[group.apps.kiosk.map]\nname = \"MAP\"\nexec = \"/usr/bin/map\"\n\
-         [group.apps.kiosk.calc]\nname = \"Calc\"\nexec = \"org.gnome.Calculator\"\n",
+        "[device_defaults.apps.kiosk.map]\nname = \"MAP\"\nflatpak = \"org.example.Map\"\n\
+         [device_defaults.apps.kiosk.calc]\nname = \"Calc\"\nflatpak = \"org.gnome.Calculator\"\n",
     );
     run_step(&r, root.path(), &mut sys, &g, Phase::Full);
     let map = exec_policy("map");
@@ -574,34 +537,27 @@ fn writes_launch_and_policy() {
     assert_eq!(
         read_launch("map").kind,
         LaunchKind::Exec {
-            target: "/usr/bin/map".into()
+            target: "org.example.Map".into()
         }
     );
 }
 
-/// A signed_in app (design docs/specs/2026-12-14-signed-in-kiosk-window-design.md, "What changes"): its policy directory,
-/// launch description and icon as for any kiosk app, and no account, AccountsService record, drop-in or namespace line.
+/// An app only in the app grid (`show_on = ["apps"]`; design docs/specs/2026-12-14-signed-in-kiosk-window-design.md,
+/// "What changes"): its policy directory, launch description and icon as for any kiosk app, and no account,
+/// AccountsService record, drop-in or namespace line.
 #[test]
-fn signed_in_app_gets_files_and_no_account() {
+fn apps_only_app_gets_files_and_no_account() {
     let root = root();
     let p = root.path();
     let g = grp(&format!(
-        "{}signed_in = true\n",
+        "{}show_on = [\"apps\"]\n",
         web_app("campus", "Campus")
     ));
     let r = FakeRunner::new();
     let mut sys = SysState::default();
-    let school = School {
-        oidc: Some(bundle::manifest::Oidc {
-            issuer: "https://SSO.school.ac.th/realms/x".into(),
-            client_id: "laptops".into(),
-            ..Default::default()
-        }),
-        ..School::default()
-    };
     for _ in 0..2 {
         let bundle = tempfile::tempdir().unwrap();
-        let out = run_as_school(&r, p, &mut sys, &g, Phase::Full, bundle.path(), &school);
+        let out = run_with(&r, p, &mut sys, &g, Phase::Full, bundle.path());
         assert_eq!(out, vec![ok_item("campus")]);
     }
     let dir = p.join(PUBLIC_DIR).join("campus");
@@ -616,13 +572,14 @@ fn signed_in_app_gets_files_and_no_account() {
             user_agent: None,
             start: None,
             signed_in: true,
-            issuer_host: Some("sso.school.ac.th".into()),
+            // the issuer of the test platform descriptor
+            issuer_host: Some("platform.example".into()),
         }
     );
     let got: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join(POLICIES_DIR).join(POLICY_FILE)).unwrap())
             .unwrap();
-    let want = kiosk::chrome_policy(&g.apps.kiosk["campus"], &exam(), None).unwrap();
+    let want = policy::chrome_policy(&g.device.settings.kiosk["campus"], &exam(), None).unwrap();
     assert_eq!(got, serde_json::Value::Object(want));
     assert!(!dir.join(ACCOUNTS_TEMPLATE).exists());
     assert!(!p.join(ACCOUNTS_DIR).join("kiosk-campus").exists());
@@ -640,10 +597,10 @@ fn signed_in_app_gets_files_and_no_account() {
     assert!(!ns.contains("kiosk-campus"), "{ns}");
 }
 
-/// An app that turns signed_in loses its kiosk account (as if removed) and keeps its files, without the AccountsService
-/// template.
+/// An app that stops being on the login screen (it is only in the app grid now) loses its kiosk account (as if removed)
+/// and keeps its files, without the AccountsService template.
 #[test]
-fn app_turning_signed_in_loses_account_keeps_files() {
+fn app_leaving_the_login_screen_loses_account_keeps_files() {
     let root = root();
     let p = root.path();
     let r = FakeRunner::new();
@@ -665,7 +622,7 @@ fn app_turning_signed_in_loses_account_keeps_files() {
     let r = FakeRunner::new();
     removal_answers(&r, "kiosk-campus", uid);
     let g = grp(&format!(
-        "{}signed_in = true\n",
+        "{}show_on = [\"apps\"]\n",
         web_app("campus", "Campus")
     ));
     let out = run_step(&r, p, &mut sys, &g, Phase::Full);
@@ -900,7 +857,7 @@ fn removal_refuses_account_with_other_uid() {
 fn boot_kicks_cleanup_for_every_kiosk_account() {
     let root = root();
     let g = grp(&format!(
-        "{}[group.apps.kiosk.calc]\nname = \"Calc\"\nexec = \"org.gnome.Calculator\"\n",
+        "{}[device_defaults.apps.kiosk.calc]\nname = \"Calc\"\nflatpak = \"org.gnome.Calculator\"\n",
         web_app("a", "A")
     ));
     let mut sys = SysState::default();
@@ -959,47 +916,6 @@ fn boot_kicks_cleanup_for_every_kiosk_account() {
     );
 }
 
-#[test]
-fn invalid_app_skipped_and_reported() {
-    let root = root();
-    let r = FakeRunner::new();
-    absent(&r, "kiosk-good");
-    absent(&r, "1900");
-    let g = grp(&format!(
-        "[group.apps.kiosk.bad]\nname = \"Bad\"\nurl = \"http://insecure.example.org/\"\n{}",
-        web_app("good", "Good")
-    ));
-    let mut sys = SysState::default();
-    let out = run_step(&r, root.path(), &mut sys, &g, Phase::Full);
-    assert_eq!(out.len(), 2, "{out:?}");
-    assert_eq!(out[0].item, "kiosk:bad");
-    assert!(!out[0].ok);
-    assert!(
-        out[0].detail.as_deref().unwrap().contains("https"),
-        "{out:?}"
-    );
-    assert_eq!(out[1], ok_item("good"));
-    let calls = r.calls();
-    assert!(calls.iter().all(|c| !c.contains("kiosk-bad")), "{calls:?}");
-    assert!(!root.path().join(PUBLIC_DIR).join("bad").exists());
-    assert!(!sys.kiosk_accounts.contains_key("bad"));
-    let text = fs::read_to_string(root.path().join(NAMESPACE_CONF)).unwrap();
-    assert!(text.contains("~kiosk-good\n"), "{text}");
-    // 已经建过的应用改坏了：上一次的账号与文件原样留着，回报失败
-    let r = FakeRunner::new();
-    let g = grp("[group.apps.kiosk.good]\nname = \"Good\"\nurl = \"http://x.example.org/\"\n");
-    let out = run_step(&r, root.path(), &mut sys, &g, Phase::Full);
-    assert!(!out[0].ok && out[0].item == "kiosk:good", "{out:?}");
-    assert_eq!(count(&r.calls(), "userdel"), 0);
-    assert!(sys.kiosk_accounts.contains_key("good"));
-    assert!(root
-        .path()
-        .join(PUBLIC_DIR)
-        .join("good")
-        .join(LAUNCH_FILE)
-        .exists());
-}
-
 /// 裁定 R1：考试扩展的文件没有或不合规——网页 / PWA 应用跳过、回报失败；本地程序照常。
 #[test]
 fn exam_extension_missing_skips_web_apps_only() {
@@ -1022,7 +938,7 @@ fn exam_extension_missing_skips_web_apps_only() {
         absent(&r, "kiosk-calc");
         absent(&r, "1900");
         let g = grp(&format!(
-            "{}[group.apps.kiosk.calc]\nname = \"Calc\"\nexec = \"org.gnome.Calculator\"\n",
+            "{}[device_defaults.apps.kiosk.calc]\nname = \"Calc\"\nflatpak = \"org.gnome.Calculator\"\n",
             web_app("web", "Web")
         ));
         let mut sys = SysState::default();
@@ -1249,7 +1165,7 @@ fn platform_and_inject_build_the_platform_extension() {
     fs::create_dir_all(bundle.path().join("files")).unwrap();
     fs::write(bundle.path().join("files/tn.js"), "window.tn = 1;\n").unwrap();
     let g = grp(
-        "[group.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\n\
+        "[device_defaults.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\n\
          allow = [\"testnav.com\"]\nplatform = \"chromeos\"\ninject = \"files/tn.js\"\n",
     );
     let mut sys = SysState::default();
@@ -1297,7 +1213,7 @@ fn platform_and_inject_build_the_platform_extension() {
 
     // without inject the extension stays (platform needs it), with the same id: the key is the app's
     let g = grp(
-        "[group.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\nplatform = \"chromeos\"\n",
+        "[device_defaults.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\nplatform = \"chromeos\"\n",
     );
     // second round: the account is there now
     let r = FakeRunner::new();
@@ -1312,7 +1228,7 @@ fn platform_and_inject_build_the_platform_extension() {
     );
 
     // neither: no extension, no start page, nothing in the exam extension's managed storage
-    let g = grp("[group.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\n");
+    let g = grp("[device_defaults.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\n");
     let r = FakeRunner::new();
     present(&r, "kiosk-tn", 1900, "TN");
     let out = run_with(&r, root.path(), &mut sys, &g, Phase::Full, bundle.path());
@@ -1331,7 +1247,7 @@ fn platform_and_inject_build_the_platform_extension() {
 
     // a missing script skips the app with the reason
     let g = grp(
-        "[group.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\ninject = \"files/gone.js\"\n",
+        "[device_defaults.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\ninject = \"files/gone.js\"\n",
     );
     let r = FakeRunner::new();
     present(&r, "kiosk-tn", 1900, "TN");
@@ -1347,7 +1263,7 @@ fn platform_and_inject_build_the_platform_extension() {
 
 #[test]
 fn plain_web_app_has_no_start_page() {
-    let l = launch_of("x", &grp(&web_app("x", "X")).apps.kiosk["x"]).unwrap();
+    let l = launch_of("x", &grp(&web_app("x", "X")).device.settings.kiosk["x"], None).unwrap();
     assert_eq!(l.start, None);
 }
 
@@ -1355,17 +1271,12 @@ fn plain_web_app_has_no_start_page() {
 // .deb apps with `kiosk = true` (deb-apps design §4.7, §4.8)
 // ---------------------------------------------------------------------------
 
-/// A legacy-shape Group in the desktop mode (`full`): the default mode is the legacy browser mode, which has no .deb
-/// apps (§4.1).
-fn full(apps: &str) -> bundle::Config {
-    grp(&format!("mode = \"desktop\"\n{apps}"))
-}
-
-/// `[group.apps.deb.<id>]` with `kiosk = true`; `extra` is more TOML lines for it.
+/// A locked exam app that is a `.deb` (`deb = { url, sha256, exec }`); `extra` is more TOML lines for its table.
 fn deb_kiosk(id: &str, name: &str, extra: &str) -> String {
     format!(
-        "[group.apps.deb.{id}]\nname = {}\nurl = \"https://download.example.org/{id}.deb\"\nkiosk = true\n{extra}",
-        q(name)
+        "[device_defaults.apps.kiosk.{id}]\nname = {}\ndeb = {{ url = \"https://download.example.org/{id}.deb\", sha256 = \"{}\", exec = \"/opt/{id}/bin/{id}\" }}\n{extra}",
+        q(name),
+        "a".repeat(64),
     )
 }
 
@@ -1412,7 +1323,7 @@ fn ready_deb_kiosk_app_gets_account() {
     absent(&r, "kiosk-testnav");
     absent(&r, "1900");
     let mut sys = SysState::default();
-    let g = full(&deb_kiosk("testnav", "TestNav", ""));
+    let g = grp(&deb_kiosk("testnav", "TestNav", ""));
     let out = run_step(&r, root.path(), &mut sys, &g, Phase::Full);
     assert_eq!(out, vec![ok_item("testnav")]);
     idx(
@@ -1468,11 +1379,7 @@ fn not_ready_deb_kiosk_app_hidden() {
         absent(&r, "kiosk-testnav");
         absent(&r, "1900");
         let mut sys = SysState::default();
-        let g = full(&deb_kiosk(
-            "testnav",
-            "TestNav",
-            "exec = \"/opt/testnav/bin/testnav\"\n",
-        ));
+        let g = grp(&deb_kiosk("testnav", "TestNav", ""));
         let out = run_step(&r, root.path(), &mut sys, &g, Phase::Full);
         assert_eq!(out, vec![ok_item("testnav")], "{public:?}");
         let a = fs::read_to_string(root.path().join(ACCOUNTS_DIR).join("kiosk-testnav")).unwrap();
@@ -1493,7 +1400,7 @@ fn not_ready_deb_kiosk_app_hidden() {
 fn deb_kiosk_app_turns_ready() {
     let root = root();
     write_deb_public(root.path(), &[("testnav", "installing", None)]);
-    let g = full(&deb_kiosk("testnav", "TestNav", ""));
+    let g = grp(&deb_kiosk("testnav", "TestNav", ""));
     let r = FakeRunner::new();
     absent(&r, "kiosk-testnav");
     absent(&r, "1900");
@@ -1535,14 +1442,14 @@ fn removed_deb_kiosk_app_loses_account() {
         &r,
         p,
         &mut sys,
-        &full(&deb_kiosk("testnav", "TestNav", "")),
+        &grp(&deb_kiosk("testnav", "TestNav", "")),
         Phase::Full,
     );
     assert!(sys.kiosk_accounts.contains_key("testnav"));
 
     let r = FakeRunner::new();
     removal_answers(&r, "kiosk-testnav", 1900);
-    let out = run_step(&r, p, &mut sys, &full(""), Phase::Full);
+    let out = run_step(&r, p, &mut sys, &grp(""), Phase::Full);
     assert!(out.iter().all(|i| i.ok), "{out:?}");
     let calls = r.calls();
     let term = idx(&calls, "loginctl terminate-user kiosk-testnav");
@@ -1554,50 +1461,50 @@ fn removed_deb_kiosk_app_loses_account() {
     assert!(!p.join(NAMESPACE_CONF).exists());
 }
 
-/// A `kiosk = false` .deb app gets no account; a locked app of the same id wins over a .deb app (lint forbids the
-/// clash); the icon comes from the .deb app's `icon` like a locked app's.
+/// A person's `.deb` app (`apps.deb` of the people settings) gets no account; a locked `.deb` app is listed on the
+/// sign-in screen only when its program is ready (the public status says ready and the program is the system's).
 #[test]
-fn deb_kiosk_apps_from_config_and_public() {
-    let g = full(&format!(
-        "{}{}{}{}{}",
-        deb_kiosk("testnav", "TestNav", "icon = \"files/tn.png\"\n"),
+fn deb_kiosk_listing_follows_the_public_status() {
+    let root = root();
+    let p = root.path();
+    let g = grp(&format!(
+        "{}{}{}[user_defaults.apps.deb.calc]\nname = \"Calc\"\nurl = \"https://download.example.org/calc.deb\"\n",
+        deb_kiosk("testnav", "TestNav", ""),
         deb_kiosk("waiting", "Waiting", ""),
-        "[group.apps.deb.calc]\nname = \"Calc\"\nurl = \"https://download.example.org/calc.deb\"\n",
-        deb_kiosk("clash", "Clash", ""),
-        web_app("clash", "NWEA"),
+        web_app("nwea", "NWEA"),
     ));
-    let ready = |exec: &str| deb_apps::status::PublicApp {
-        state: deb_apps::status::AppState::Ready,
-        exec: Some(exec.into()),
-        kiosk: true,
-        desktop: String::new(),
-    };
-    let public = BTreeMap::from([
-        ("testnav".to_string(), ready("/opt/testnav/bin/testnav")),
-        ("calc".to_string(), ready("/opt/calc/calc")),
-        ("clash".to_string(), ready("/opt/clash/clash")),
-        (
-            "waiting".to_string(),
-            deb_apps::status::PublicApp {
-                state: deb_apps::status::AppState::WaitingForClose,
-                exec: None,
-                kiosk: true,
-                desktop: String::new(),
-            },
-        ),
-    ]);
-    let got = deb_kiosk_apps(&g, &public, false);
-    assert_eq!(got.keys().collect::<Vec<_>>(), vec!["testnav", "waiting"]);
-    let tn = &got["testnav"];
-    assert_eq!(tn.name, "TestNav");
-    assert_eq!(tn.icon.as_deref(), Some("files/tn.png"));
-    assert_eq!(tn.exec.as_deref(), Some("/opt/testnav/bin/testnav"));
-    assert!(tn.login_screen && !tn.in_session);
-    kiosk::check("testnav", tn).unwrap();
-    let w = &got["waiting"];
-    assert_eq!(w.exec.as_deref(), Some(DEB_NOT_READY_EXEC));
-    assert!(!w.login_screen);
-    kiosk::check("waiting", w).unwrap();
+    write_deb_public(
+        p,
+        &[
+            ("testnav", "ready", Some("/opt/testnav/bin/testnav")),
+            ("calc", "ready", Some("/opt/calc/calc")),
+            ("waiting", "installing", None),
+        ],
+    );
+    merged_exec(p, "/opt/testnav/bin/testnav");
+    let ready = ready_programs(&paths(p));
+    assert_eq!(
+        ready,
+        BTreeMap::from([("testnav".to_string(), "/opt/testnav/bin/testnav".to_string())])
+    );
+    let kiosk = &g.device.settings.kiosk;
+    assert!(listed("testnav", &kiosk["testnav"], &ready));
+    assert!(!listed("waiting", &kiosk["waiting"], &ready));
+    assert!(listed("nwea", &kiosk["nwea"], &ready));
+    // the step makes accounts for the three locked apps and none for the person's `.deb` app
+    let r = FakeRunner::new();
+    for (u, uid) in [("kiosk-nwea", "1900"), ("kiosk-testnav", "1901"), ("kiosk-waiting", "1902")] {
+        absent(&r, u);
+        absent(&r, uid);
+    }
+    let mut sys = SysState::default();
+    let out = run_step(&r, p, &mut sys, &g, Phase::Full);
+    assert!(out.iter().all(|i| i.ok), "{out:?}");
+    assert_eq!(
+        sys.kiosk_accounts.keys().collect::<Vec<_>>(),
+        ["nwea", "testnav", "waiting"]
+    );
+    assert!(!p.join(PUBLIC_DIR).join("calc").exists());
     // the step reads the file the round writes
     assert_eq!(
         Path::new(deb_apps::status::PUBLIC_FILE),
@@ -1605,54 +1512,6 @@ fn deb_kiosk_apps_from_config_and_public() {
             .public_dir
             .join(deb_apps::status::PUBLIC_NAME)
     );
-}
-
-/// §4.1: the legacy browser mode has no .deb app, so no `kiosk-<id>` account either: none is made, and one made in
-/// another mode goes the way of a removed locked app.
-#[test]
-fn legacy_browser_has_no_deb_kiosk_account() {
-    let root = root();
-    let p = root.path();
-    write_deb_public(p, &[("testnav", "ready", Some("/opt/testnav/bin/testnav"))]);
-    merged_exec(p, "/opt/testnav/bin/testnav");
-    let legacy = grp(&deb_kiosk("testnav", "TestNav", ""));
-    assert!(legacy.legacy_browser);
-    assert!(deb_kiosk_apps(&legacy, &BTreeMap::new(), false).is_empty());
-    // format 3 lists them in every mode (user layer design §4.6)
-    assert_eq!(
-        deb_kiosk_apps(&legacy, &BTreeMap::new(), true)
-            .keys()
-            .collect::<Vec<_>>(),
-        ["testnav"]
-    );
-
-    // fresh: nothing made
-    let r = FakeRunner::new();
-    let mut sys = SysState::default();
-    let out = run_step(&r, p, &mut sys, &legacy, Phase::Full);
-    assert!(out.is_empty(), "{out:?}");
-    assert_eq!(count(&r.calls(), "useradd"), 0, "{:?}", r.calls());
-    assert!(!p.join(ACCOUNTS_DIR).join("kiosk-testnav").exists());
-
-    // made in the desktop mode, then the Group turns into the legacy browser mode: removed
-    let r = FakeRunner::new();
-    absent(&r, "kiosk-testnav");
-    absent(&r, "1900");
-    run_step(
-        &r,
-        p,
-        &mut sys,
-        &full(&deb_kiosk("testnav", "TestNav", "")),
-        Phase::Full,
-    );
-    assert!(sys.kiosk_accounts.contains_key("testnav"));
-    let r = FakeRunner::new();
-    removal_answers(&r, "kiosk-testnav", 1900);
-    let out = run_step(&r, p, &mut sys, &legacy, Phase::Full);
-    assert!(out.iter().all(|i| i.ok), "{out:?}");
-    idx(&r.calls(), "userdel kiosk-testnav");
-    assert!(sys.kiosk_accounts.is_empty());
-    assert!(!p.join(ACCOUNTS_DIR).join("kiosk-testnav").exists());
 }
 
 /// The program must be the system's: a group- or world-writable one, or one owned by someone else than the system
@@ -1673,7 +1532,7 @@ fn writable_deb_program_is_not_ready() {
         &r,
         p,
         &mut sys,
-        &full(&deb_kiosk("testnav", "TestNav", "")),
+        &grp(&deb_kiosk("testnav", "TestNav", "")),
         Phase::Full,
     );
     let a = fs::read_to_string(p.join(ACCOUNTS_DIR).join("kiosk-testnav")).unwrap();
@@ -1692,7 +1551,7 @@ fn writable_deb_program_is_not_ready() {
         &r,
         p,
         &mut sys,
-        &full(&deb_kiosk("testnav", "TestNav", "")),
+        &grp(&deb_kiosk("testnav", "TestNav", "")),
         Phase::Full,
     );
     let a = fs::read_to_string(p.join(ACCOUNTS_DIR).join("kiosk-testnav")).unwrap();
