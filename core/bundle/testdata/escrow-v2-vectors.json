@@ -1,0 +1,10 @@
+{
+  "note": "TEST-ONLY identity. Regenerated only by ARBELLA_OS_REGEN_ESCROW=1; the platform pins the file.",
+  "identity": "AGE-SECRET-KEY-1QEWKW3GSHASXSKQW2ZJWQM8K68XGZPESCVHVA305A3EHJ4NXWW8QRLJLCC",
+  "recovery_key": "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv",
+  "request": {
+    "luks_uuid": "0193a0c2-0000-7000-8000-000000000001",
+    "recipient": "age1njknc73p9rz4u4pu40z7gqnpw0qwm57u5juxl2am9azamp8tjvcswemjks",
+    "recovery_key_age": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBDK0V5bE5qanYvSzlpaHg1\nZmMxemVNeHRJYmhpMFRrcmI3ODdlemtOS1hzCjZXWXA2L1p1MnB1VzQ1M1lWL3ZK\ncEorY3pETTZJZU01NlZrL2UyVWlOdTgKLT4gYDotZ3JlYXNlIDc+UFggQC12ISlI\nbyBeLEcgITAqewo3bktjOVp6YmtFM1dzdWt6YXJ4OG5RYk5iVmt0VzhSUy9keXY3\nckQyN0t4QzljL20ydUp2QXRIU2xRRXJLUmFXCjFGSmM2dVFZNi9wM1ErenJqMW5X\nNkgvaW9UYTdrc24yVnI4Ci0tLSBMenpDa1dtVW14M2ZQS2RONXQ2WWR1bGxXdXBY\nY2ZLcTBMREg1RlJ6dktVCn38snarE/uDiN+RYvMQbU0GibPy9rf9kRg7DcDPY6uy\nHpAnBch4yzXEJmGDrE71O5qlYVmxbkmzE23J7lLQ3KMA3msy5zk/7lAm3aJkPN5/\nkrw0uJuhm6eDUNVCX+U7D4bw7hObLS8=\n-----END AGE ENCRYPTED FILE-----\n"
+  }
+}

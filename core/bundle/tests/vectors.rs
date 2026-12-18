@@ -80,6 +80,15 @@ fn escrow_v2_vectors_decrypt() {
         .unwrap();
         return;
     }
+    // The age identity is random, so a missing file is created from a fresh vector, printed as
+    // numbered `ESCV2|` lines for a runner that cannot write back.
+    if !std::path::Path::new(&path).exists() {
+        let text = vectors::file_text(&vectors::fresh_escrow_v2_vector());
+        for (n, line) in text.lines().enumerate() {
+            println!("ESCV2|{:04}|{line}", n + 1);
+        }
+        panic!("testdata/escrow-v2-vectors.json is missing (see ESCV2 lines)");
+    }
     assert_eq!(
         vectors::check_escrow_v2_vectors(&testdata("escrow-v2-vectors.json")),
         1

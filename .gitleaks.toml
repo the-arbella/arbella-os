@@ -6,6 +6,7 @@ useDefault = true
 [allowlist]
 paths = [
   '''core/bundle/testdata/kit-vectors\.json''',
+  '''core/bundle/testdata/escrow-v2-vectors\.json''',
   '''core/bundle/docs/manifest-spec\.md''',
   '''skills/os-admin/reference/settings-reference\.md''',
   '''image/tests/fixtures/uki-v1-measured\.json''',
