@@ -13,6 +13,7 @@ reach EraseMidJoin | base one
 reach LowerVersionOffered | base one
 reach PcrlockBound | base one
 reach RemovedRetriesJoin | faults=2 one
+reach CredentialRenewed | faults=2 one
 reach LockedAtScreen | locks one
 reach ForgedOffered | leak one
 reach RotatedKeyFetched | two computers

@@ -70,7 +70,7 @@ only base one
 mutation the erase keeps the device credential (it is not on the rebuilt root)
 detects EraseWins
 only base one
--   /\ cred' = [cred EXCEPT ![c] = gen[c] + 1]
+-   /\ cred' = [cred EXCEPT ![c] = @ + 1]
 +   /\ UNCHANGED cred
 
 mutation a lost escrow answer is never retried (design 6.5: retried until it succeeds)
@@ -80,12 +80,6 @@ only live faults
 -   /\ esc' = [esc EXCEPT ![c] = "idle"]
 +   /\ faults' = faults + 1
 +   /\ esc' = [esc EXCEPT ![c] = "failed"]
-
-mutation 4.1 rule 6 refuses a retried join of the same credential and school (secret_mismatch)
-detects MemberCanJoin
-only live faults
--     [] \E r \in Rule6Record(q) : r.removed \/ r.school # s -> "secret_mismatch"
-+     [] Rule6Record(q) # {} -> "secret_mismatch"
 
 mutation the platform registers a join before the school's first publish (4.1 rule 4 missing): the answer has no package
 detects reach:NoSettingsRefused
@@ -97,3 +91,9 @@ detects TypeOK
 only base one
 -     [] pver[s] = 0 -> "no_settings"
 +     [] FALSE -> "no_settings"
+
+mutation the free computer does not renew its credential on secret_mismatch (31c42e5, before e70ff11): it stays refused
+detects MemberCanJoin
+only live faults
+- RenewOnMismatch == TRUE
++ RenewOnMismatch == FALSE

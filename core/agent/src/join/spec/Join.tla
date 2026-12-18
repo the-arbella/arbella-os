@@ -21,15 +21,19 @@
 (*    "Decisions taken while planning" 4 and 5: the broker writes the      *)
 (*    person's access token to a root-only file; pam-session joins before  *)
 (*    the session opens and refuses the session on failure.                *)
-(* Source read at 70cdcf6; docs/protocol.md at 31c42e5 (on                *)
-(* feat/settings-v2: enable publishes nothing, so a join before the first  *)
-(* publish is 409 no_settings; a removed device_id never joins again).     *)
+(* Source read at e70ff11 (docs/protocol.md as of that commit: enable      *)
+(* publishes nothing, so a join before the first publish is 409            *)
+(* no_settings; a removed device_id never joins again; a computer free on  *)
+(* its side that gets secret_mismatch makes a new credential and joins     *)
+(* once more).                                                             *)
 (*                                                                         *)
-(* Fixed in 31c42e5, found by this model on the draft at 70cdcf6: 4.1     *)
-(* rule 6 answered a retried join of a removed device_id. A free computer  *)
-(* whose join answer was lost and that was then removed got the new       *)
-(* content key while its record stayed removed (RemovedLearnsNoNewKey;     *)
-(* the mutation "4.1 rule 6 as drafted at 70cdcf6" restores it).          *)
+(* Found by this model: on the draft at 70cdcf6, 4.1 rule 6 answered a     *)
+(* retried join of a removed device_id, so a free computer whose join      *)
+(* answer was lost and that was then removed got the new content key       *)
+(* (RemovedLearnsNoNewKey; mutation "4.1 rule 6 as drafted at 70cdcf6").   *)
+(* 31c42e5 refused it, and then such a computer stayed refused by every    *)
+(* school until erased (MemberCanJoin; mutation "free computer does not    *)
+(* renew its credential"); e70ff11 renews the credential (RenewOnMismatch).*)
 (*                                                                         *)
 (* The platform, ASSUMED from protocol v2 as written (docs/protocol.md at  *)
 (* 31c42e5) and NOT yet measured against the real platform:                *)
@@ -53,6 +57,8 @@
 (*  - O3 authd: the broker grants, then PAM's session phase runs           *)
 (*    pam-session, and the session opens only when pam-session returns    *)
 (*    success (SignInFree sends the join; SessionOpen needs jpc="joined"). *)
+(*    pam-session renews the credential and sends the second join within   *)
+(*    the same sign-in.                                                    *)
 (* Measured (versions, dates): none yet.                                   *)
 (*                                                                         *)
 (* Other assumptions: TLS: join, key and escrow answers come from the      *)
@@ -140,6 +146,9 @@ platform == <<pver, pkey, plock, records, escrows, seen>>
 vars == <<root, reset, gen, mem, jreqs, jans, platform, leaked, faults>>
 
 Cred(c) == <<c, cred[c]>>
+\* 4.1 rule 6 (e70ff11): a computer free on its side answered secret_mismatch makes a new credential and joins once
+\* more. A mutation replaces this line.
+RenewOnMismatch == TRUE
 Latest(s) == [school |-> s, ver |-> pver[s], seal |-> <<s, pkey[s]>>, signed |-> TRUE, locked |-> plock[s]]
 Locked(c) == pkg[c] # {} /\ Get(pkg[c]).locked
 LiveRecord(c) == {r \in records : r.cred = Cred(c) /\ ~r.removed}
@@ -173,7 +182,7 @@ TypeOK ==
   /\ keys \in [Computers -> SUBSET (Schools \X (1..MaxKey))]
   /\ pkg \in [Computers -> SUBSET Env] /\ \A c \in Computers : Cardinality(pkg[c]) <= 1
   /\ escrowed \in [Computers -> BOOLEAN] /\ pcr \in [Computers -> BOOLEAN]
-  /\ cred \in [Computers -> 0..MaxErase] /\ gen \in [Computers -> 0..MaxErase]
+  /\ cred \in [Computers -> Nat] /\ gen \in [Computers -> 0..MaxErase]
   /\ reset \in [Computers -> BOOLEAN]
   /\ mver \in [Computers -> 0..MaxVer]
   /\ jpc \in [Computers -> {"idle", "sent", "joined"}]
@@ -247,10 +256,16 @@ JoinReceive(c) ==
               /\ mver' = [mver EXCEPT ![c] = VerOf(a.pkg)]
               /\ jpc' = [jpc EXCEPT ![c] = "joined"]
               /\ UNCHANGED jp
+              /\ UNCHANGED <<cred, jreqs>>
+         ELSE IF a.code = "secret_mismatch" /\ RenewOnMismatch
+         \* The new credential is registered nowhere, so the second join cannot meet rule 6 again.
+         THEN /\ cred' = [cred EXCEPT ![c] = @ + 1]
+              /\ jreqs' = jreqs \cup {[c |-> c, cred |-> <<c, cred[c] + 1>>, p |-> jp[c], live |-> TRUE]}
+              /\ UNCHANGED <<school, keys, pkg, mver, jpc, jp>>
          ELSE /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
-              /\ UNCHANGED <<school, keys, pkg, mver>>
+              /\ UNCHANGED <<school, keys, pkg, mver, cred, jreqs>>
   /\ jans' = [jans EXCEPT ![c] = {}]
-  /\ UNCHANGED <<escrowed, pcr, cred, reset, gen, session, esc, jreqs, platform, leaked, faults>>
+  /\ UNCHANGED <<escrowed, pcr, reset, gen, session, esc, platform, leaked, faults>>
 
 \* pam-session returns success: the session opens.
 SessionOpen(c) ==
@@ -347,7 +362,7 @@ Restart(c) ==
   /\ pkg' = [pkg EXCEPT ![c] = {}]
   /\ escrowed' = [escrowed EXCEPT ![c] = FALSE]
   /\ pcr' = [pcr EXCEPT ![c] = FALSE]
-  /\ cred' = [cred EXCEPT ![c] = gen[c] + 1]
+  /\ cred' = [cred EXCEPT ![c] = @ + 1]
   /\ gen' = [gen EXCEPT ![c] = @ + 1]
   /\ reset' = [reset EXCEPT ![c] = FALSE]
   /\ mver' = [mver EXCEPT ![c] = 0]
@@ -445,15 +460,13 @@ EraseWins ==
        /\ ~pcr'[c] /\ ~escrowed'[c] /\ cred'[c] # cred[c]]_vars
 
 \* (7a) a free computer is eventually used by a member who keeps signing in, once the member's school has published
-\* and while no other school holds the computer and its credential is not removed; or it becomes blocked so (a lost
-\* join answer registered it elsewhere, then that school removed it: only an erase frees it, protocol 4.1 rule 6).
+\* and while no other school holds its serial.
 JoinBlocked(c, s) ==
   \/ pver[s] = 0
-  \/ \E r \in records : r.cred = Cred(c) /\ (r.removed \/ r.school # s)
   \/ \E r \in records : ~r.removed /\ r.school # s /\ Serial(c) # None /\ r.serial = Serial(c)
 MemberCanJoin ==
   \A c \in Computers, p \in Members :
-    (school[c] = None /\ ~JoinBlocked(c, Org(p))) ~> ((\E m \in Members : session[c] = m) \/ JoinBlocked(c, Org(p)))
+    (school[c] = None /\ ~JoinBlocked(c, Org(p))) ~> (\E m \in Members : session[c] = m)
 
 \* (7b) a joined computer whose record is not removed eventually escrows and binds pcrlock.
 EscrowsThenBinds ==
@@ -471,4 +484,5 @@ RemovedRetriesJoin == \E c \in Computers : school[c] = None /\ jpc[c] = "sent" /
                         \E r \in records : r.cred = Cred(c) /\ r.removed
 ForgedOffered == \E c \in Computers, e \in seen : ~e.signed /\ e.seal \in keys[c]
 PcrlockBound == \E c \in Computers : pcr[c]
+CredentialRenewed == \E c \in Computers : cred[c] > gen[c]
 =============================================================================
