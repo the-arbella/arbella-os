@@ -317,14 +317,13 @@ impl Worker {
         let phase = req.phase;
         let root = self.cfg.root.clone();
         let Some(bundle) = req.bundle.clone() else {
-            let results = tokio::task::spawn_blocking(move || {
-                match crate::apply::load_descriptor(&root) {
+            let results =
+                tokio::task::spawn_blocking(move || match crate::apply::load_descriptor(&root) {
                     Ok(d) => applier.apply_free(&d, phase),
                     Err(e) => vec![failed("descriptor", format!("{e:#}"))],
-                }
-            })
-            .await
-            .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
+                })
+                .await
+                .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
             return Round::Applied(outcome(results, managed, hashes));
         };
         // 这一轮从头到尾只用这个包自己的目录（解好之后不再改动）；登记为正在用，主循环不会删它。
@@ -454,8 +453,10 @@ mod tests {
 
     fn bundle_files(rest: &str, files: &[(&str, &[u8])]) -> Arc<Bundle> {
         Arc::new(Bundle {
-            manifest: bundle::Manifest::parse("version = 1\n[[group]]\nid = \"default\"\nname = \"x\"\n")
-                .unwrap(),
+            manifest: bundle::Manifest::parse(
+                "version = 1\n[[group]]\nid = \"default\"\nname = \"x\"\n",
+            )
+            .unwrap(),
             contents: Contents {
                 manifest_text: crate::testutil::text("", rest),
                 files: files
