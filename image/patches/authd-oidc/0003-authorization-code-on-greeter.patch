@@ -239,7 +239,7 @@ index 0000000..241f87c
 +	return oauth2.Config{ClientID: "client", Endpoint: oauth2.Endpoint{AuthURL: "https://idp.test/authorize", TokenURL: tokenURL}}
 +}
 +
-+func TestMastersOSAuthCodeExchange(t *testing.T) {
++func TestArbellaAuthCodeExchange(t *testing.T) {
 +	var form url.Values
 +	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 +		require.NoError(t, r.ParseForm())
@@ -271,7 +271,7 @@ index 0000000..241f87c
 +	require.Equal(t, f.verifier, form.Get("code_verifier"))
 +}
 +
-+func TestMastersOSAuthCodeRefusesWrongState(t *testing.T) {
++func TestArbellaAuthCodeRefusesWrongState(t *testing.T) {
 +	f, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", "127.0.0.1:48125", "http://127.0.0.1:48125/callback")
 +	require.NoError(t, err)
 +	defer f.close()
@@ -283,7 +283,7 @@ index 0000000..241f87c
 +	require.Empty(t, f.results)
 +}
 +
-+func TestMastersOSAuthCodeProviderError(t *testing.T) {
++func TestArbellaAuthCodeProviderError(t *testing.T) {
 +	f, raw, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", "127.0.0.1:48126", "http://127.0.0.1:48126/callback")
 +	require.NoError(t, err)
 +	u, _ := url.Parse(raw)
@@ -295,7 +295,7 @@ index 0000000..241f87c
 +	require.ErrorContains(t, err, "access_denied")
 +}
 +
-+func TestMastersOSAuthCodeNewFlowReplacesWaitingOne(t *testing.T) {
++func TestArbellaAuthCodeNewFlowReplacesWaitingOne(t *testing.T) {
 +	a := "127.0.0.1:48127"
 +	first, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", a, "http://"+a+"/callback")
 +	require.NoError(t, err)
@@ -305,7 +305,7 @@ index 0000000..241f87c
 +	require.NotEqual(t, first.state, second.state)
 +}
 +
-+func TestMastersOSAuthCodeCancel(t *testing.T) {
++func TestArbellaAuthCodeCancel(t *testing.T) {
 +	f, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", "127.0.0.1:48128", "http://127.0.0.1:48128/callback")
 +	require.NoError(t, err)
 +	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The carried authd-oidc patches (image/patches/authd-oidc/*.patch) and their own tests, the way image/mkosi.build runs
 # them, without building an image: clone the pinned tag, check its commit, apply every patch in name order (git apply
-# --check first), fetch the pinned Go toolchain and check its sha256, then run `go test -run '^TestMastersOS'` in
-# internal/broker/ and require every top-level TestMastersOS function of the patched tree to have passed.
+# --check first), fetch the pinned Go toolchain and check its sha256, then run `go test -run '^TestArbella'` in
+# internal/broker/ and require every top-level TestArbella function of the patched tree to have passed.
 #
 # Run it as an ordinary user. mkosi.build runs the same tests as root in its chroot (in a network namespace of its own
 # set up like the one here), so they run twice here: as this user,
@@ -129,27 +129,27 @@ isolated() {
 	exit 1
 }
 
-# A pattern that matches nothing still exits 0: require every TestMastersOS function in the patched tree to have passed
-want=$(grep -rhoE '^func TestMastersOS[A-Za-z0-9_]*' internal/broker/ | sort -u | wc -l)
-# run <as> <command prefix...>: the TestMastersOS tests with the prefix, their log printed, the pass count checked
+# A pattern that matches nothing still exits 0: require every TestArbella function in the patched tree to have passed
+want=$(grep -rhoE '^func TestArbella[A-Za-z0-9_]*' internal/broker/ | sort -u | wc -l)
+# run <as> <command prefix...>: the TestArbella tests with the prefix, their log printed, the pass count checked
 run() {
 	local as=$1
 	shift
 	mkdir -p "$work/tmp-$as"
 	local log=$work/patch-tests-$as.log
-	if ! TMPDIR=$work/tmp-$as "$@" go test -count=1 -v -run '^TestMastersOS' ./internal/broker/ >"$log" 2>&1; then
+	if ! TMPDIR=$work/tmp-$as "$@" go test -count=1 -v -run '^TestArbella' ./internal/broker/ >"$log" 2>&1; then
 		cat "$log"
 		echo "authd-oidc-patch-test: patch tests failed as $as" >&2
 		exit 1
 	fi
 	cat "$log"
 	local got
-	got=$(grep -cE '^--- PASS: TestMastersOS[A-Za-z0-9_]* ' "$log" || true)
+	got=$(grep -cE '^--- PASS: TestArbella[A-Za-z0-9_]* ' "$log" || true)
 	if [ "$want" -eq 0 ] || [ "$got" -ne "$want" ]; then
-		echo "authd-oidc-patch-test: expected $want top-level TestMastersOS passes as $as, got $got" >&2
+		echo "authd-oidc-patch-test: expected $want top-level TestArbella passes as $as, got $got" >&2
 		exit 1
 	fi
-	echo "authd-oidc-patch-test: $n patches apply; $got of $want top-level TestMastersOS tests passed as $as"
+	echo "authd-oidc-patch-test: $n patches apply; $got of $want top-level TestArbella tests passed as $as"
 }
 run user isolated user
 run root isolated root

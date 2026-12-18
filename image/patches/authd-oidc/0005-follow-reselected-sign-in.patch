@@ -147,7 +147,7 @@ index 0000000..acabea1
 +	return f, u.Query().Get("state")
 +}
 +
-+func TestMastersOSAuthCodeWaitFollowsHandOver(t *testing.T) {
++func TestArbellaAuthCodeWaitFollowsHandOver(t *testing.T) {
 +	var verifier string
 +	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 +		require.NoError(t, r.ParseForm())
@@ -185,7 +185,7 @@ index 0000000..acabea1
 +	require.Equal(t, second.verifier, verifier, "the code must be exchanged with the new flow's verifier")
 +}
 +
-+func TestMastersOSAuthCodeCancelledFollowerKeepsNewFlow(t *testing.T) {
++func TestArbellaAuthCodeCancelledFollowerKeepsNewFlow(t *testing.T) {
 +	addr := "127.0.0.1:48130"
 +	first, _ := handOverTestFlow(t, "http://127.0.0.1:1", addr)
 +	second, state := handOverTestFlow(t, "http://127.0.0.1:1", addr)
@@ -205,7 +205,7 @@ index 0000000..acabea1
 +	require.Len(t, second.results, 1, "the redirect is kept for the new flow's own IsAuthenticated")
 +}
 +
-+func TestMastersOSAuthCodeHandOverOfNothing(t *testing.T) {
++func TestArbellaAuthCodeHandOverOfNothing(t *testing.T) {
 +	var none *authCodeFlow
 +	none.handOver(nil) // the first selection of a session has no previous flow
 +}
@@ -280,7 +280,7 @@ index 0000000..0c6f7f5
 +}
 +
 +// The order seen on VM 123 (2026-11-05 07:07:44): select, IsAuthenticated, select again; the card shows the second page.
-+func TestMastersOSReselectedSignInIsFollowed(t *testing.T) {
++func TestArbellaReselectedSignInIsFollowed(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBrokerWith(t, map[string]testutils.EndpointHandler{"/token": cardOnlyTokenHandler()})
 +	sessionID, _ := newSessionForTests(t, b, "", "")
@@ -299,7 +299,7 @@ index 0000000..0c6f7f5
 +
 +// A waiting call cancelled after the page was replaced ("Start again" racing the echo) must leave the new page working
 +// for the next IsAuthenticated.
-+func TestMastersOSCancelledWaitLeavesNewSignIn(t *testing.T) {
++func TestArbellaCancelledWaitLeavesNewSignIn(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBrokerWith(t, map[string]testutils.EndpointHandler{"/token": cardOnlyTokenHandler()})
 +	sessionID, _ := newSessionForTests(t, b, "", "")

@@ -88,7 +88,7 @@ export function preselect(query, shown, domains = []) {
 }
 
 // Why the person was refused for who they are rather than for what they typed, from the broker's or the agent's English text:
-//   'not-allowed'   not of the school's domains: the broker's allowed_domains (patch 0006) or the agent's pam-check, or another
+//   'not-allowed'   not of the school's domains: the agent's pam-check, or another
 //                   organisation than this school's (the issuer profile, patch 0007)
 //                   (DENY_DOMAIN in core/agent/src/system/login.rs, checked by login-people-test.mjs);
 //   'unverified'    the school's provider does not say the email address is verified (authd-oidc's generic provider);

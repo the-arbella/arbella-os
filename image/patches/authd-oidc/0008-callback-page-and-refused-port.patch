@@ -50,7 +50,7 @@ index 0000000..12197a0
 +
 +// The waiting flow closes the sign-in as soon as handleCallback hands over the code, which can be before handleCallback
 +// has written its page: close must free the port at once but still let a response under way reach the browser.
-+func TestMastersOSAuthCodeCloseFinishesResponseUnderWay(t *testing.T) {
++func TestArbellaAuthCodeCloseFinishesResponseUnderWay(t *testing.T) {
 +	l, err := net.Listen("tcp", "127.0.0.1:0")
 +	require.NoError(t, err)
 +	addr := l.Addr().String()

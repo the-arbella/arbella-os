@@ -109,7 +109,7 @@ index 00000000..b1a36010
 +	}
 +}
 +
-+func TestMastersOSRefreshRefusalOffersDeviceCode(t *testing.T) {
++func TestArbellaRefreshRefusalOffersDeviceCode(t *testing.T) {
 +	t.Parallel()
 +
 +	const correctPassword = "password"

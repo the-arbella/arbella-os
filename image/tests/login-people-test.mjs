@@ -135,7 +135,7 @@ function agentRefusal(name) {
 }
 
 test('refusals for who the person is, in the words the broker and the agent use', () => {
-    // The broker: allowed_users and allowed_domains (patch 0006), the generic provider's email_verified, patch 0004.
+    // The broker: allowed_users, the generic provider's email_verified, patch 0004.
     assert.equal(refusalKind('Authentication failure: user not allowed in broker configuration'), 'not-allowed');
     assert.equal(refusalKind('Authentication failure: email not verified'), 'unverified');
     assert.equal(refusalKind('Authentication failure: requested username "a@s.org" does not match the authenticated user "b@s.org"'),

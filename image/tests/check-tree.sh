@@ -777,7 +777,7 @@ if [ "$(grep -c '^ReadWritePaths=' "$svc" 2>/dev/null)" != 1 ] || grep -q '^\[In
 	r=1
 fi
 # The skeleton has no identity provider (the agent writes issuer into broker.conf.d) and allowed_users = ALL (the
-# school's domains go to os-allowed-domains beside it, patch 0006, and pam-check checks them again)
+# school's domains are checked by pam-check)
 bc=$ex/etc/authd/oidc/broker.conf
 if grep -qE '^[[:space:]]*(issuer|client_id|client_secret)[[:space:]]*=' "$bc" 2>/dev/null ||
 	! grep -qxF 'allowed_users = ALL' "$bc" 2>/dev/null; then
@@ -1344,7 +1344,7 @@ fi
 [ "$r" = 0 ] && ok 31 "os-update.service runs update-run; fallback directory and record names match between agent and script"
 
 # 32. Carried authd-oidc patches (plan 5 Task 13): patches/ holds only patches/authd-oidc/NNNN-<name>.patch; each one
-#     changes only authd-oidc-brokers/ and brings its own Go test (func TestMastersOS…, the tests mkosi.build runs);
+#     changes only authd-oidc-brokers/ and brings its own Go test (func TestArbella…, the tests mkosi.build runs);
 #     mkosi.build applies the whole directory in name order (git apply --check first) and records every patch's
 #     sha256 in authd-oidc.build-info, and build.sh requires that line and compares it with the directory
 r=0
@@ -1364,15 +1364,15 @@ for f in "${files[@]}"; do
 		bad 32 "$f should be a git patch against the authd repository root that changes only authd-oidc-brokers/"
 		r=1
 	fi
-	if ! grep -q '^+func TestMastersOS' "$f"; then
-		bad 32 "$f should bring its own test (func TestMastersOS…, run by mkosi.build)"
+	if ! grep -q '^+func TestArbella' "$f"; then
+		bad 32 "$f should bring its own test (func TestArbella…, run by mkosi.build)"
 		r=1
 	fi
 done
 # shellcheck disable=SC2016 # the patterns are literal text of mkosi.build / build.sh
 if ! grep -qF 'for p in "$SRCDIR"/patches/authd-oidc/*.patch; do' "$mb" || ! grep -qF 'git -C "$work/authd" apply --check "$p"' "$mb" ||
-	! grep -qF 'echo "authd_oidc_patches=$patches"' "$mb" || ! grep -qF "go test -count=1 -v -run '^TestMastersOS' ./internal/broker/" "$mb"; then
-	bad 32 "$mb should apply every patches/authd-oidc/*.patch (git apply --check first), run their TestMastersOS tests and write authd_oidc_patches= into the build-info"
+	! grep -qF 'echo "authd_oidc_patches=$patches"' "$mb" || ! grep -qF "go test -count=1 -v -run '^TestArbella' ./internal/broker/" "$mb"; then
+	bad 32 "$mb should apply every patches/authd-oidc/*.patch (git apply --check first), run their TestArbella tests and write authd_oidc_patches= into the build-info"
 	r=1
 fi
 # shellcheck disable=SC2016 # the patterns are literal text of build.sh
@@ -1380,7 +1380,7 @@ if ! grep -qE '^for k in .*authd_oidc_patches' "$rel/build.sh" || ! grep -qF 'fo
 	bad 32 "build.sh should require authd_oidc_patches in the image's authd-oidc.build-info and compare it with patches/authd-oidc/"
 	r=1
 fi
-[ "$r" = 0 ] && ok 32 "authd-oidc patches: $n in $pdir, each only under authd-oidc-brokers/ with its own TestMastersOS test; mkosi.build applies and records them, build.sh compares"
+[ "$r" = 0 ] && ok 32 "authd-oidc patches: $n in $pdir, each only under authd-oidc-brokers/ with its own TestArbella test; mkosi.build applies and records them, build.sh compares"
 
 # 33. 锁定应用的两个入口（计划 9 Task 6）：/usr/lib/arbella-os/kiosk 与 native messaging 宿主的包装（宿主清单的 path 带不了参数）
 #     都只是 exec 进 agent 的 kiosk 子命令（core 的 kiosk_session.rs）；可执行、进 CI 的 shellcheck；desktop.rs 的启动器执行前者
@@ -3670,18 +3670,22 @@ if ! { grep -qxF 'const CARD_LIFETIME_S = 10 * 60 - 30;' "$card" &&
 fi
 [ "$r" = 0 ] && ok 80 "sign-in card: its policies are checked in a real Chrome from fixtures kept equal to the agent's code; it closes just before the broker's 10 minutes"
 
-# 81. The broker's facts directory (2026-11-19, user layer plan C): tmpfiles makes /run/arbella-os/facts root 0700, and the
-#     broker's drop-in lets the broker write there. The "-" prefix: a missing directory must not stop the broker, so school
+# 81. The broker's facts and join directories (2026-11-19, user layer plan C; join: settings v2): tmpfiles makes
+#     /run/arbella-os/facts and /run/arbella-os/join root 0700, and the broker's drop-in lets the broker write there. The "-" prefix: a missing directory must not stop the broker, so school
 #     sign-in keeps working and the person just gets the fallback config. No other drop-in may open a writable path.
 r=0
 grep -qxF 'd /run/arbella-os/facts 0700 root root -' image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf || {
 	bad 81 "image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf should have the line d /run/arbella-os/facts 0700 root root -"
 	r=1
 }
+grep -qxF 'd /run/arbella-os/join 0700 root root -' image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf || {
+	bad 81 "image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf should have the line d /run/arbella-os/join 0700 root root -"
+	r=1
+}
 fd=image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/50-os-facts.conf
 # shellcheck disable=SC2016 # the $ in the grep pattern is a regex anchor, not an expansion
-if [ "$(grep -vE '^[[:space:]]*(#|$)' "$fd" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ReadWritePaths=-/run/arbella-os/facts')" ]; then
-	bad 81 "$fd should hold only [Service] and ReadWritePaths=-/run/arbella-os/facts (comments aside)"
+if [ "$(grep -vE '^[[:space:]]*(#|$)' "$fd" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ReadWritePaths=-/run/arbella-os/facts' 'ReadWritePaths=-/run/arbella-os/join')" ]; then
+	bad 81 "$fd should hold only [Service], ReadWritePaths=-/run/arbella-os/facts and ReadWritePaths=-/run/arbella-os/join (comments aside)"
 	r=1
 fi
 for d in image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/*.conf; do
@@ -3691,7 +3695,7 @@ for d in image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/*.conf; d
 		r=1
 	}
 done
-[ "$r" = 0 ] && ok 81 "broker may write /run/arbella-os/facts (root 0700 via tmpfiles, optional via ReadWritePaths=-), and no other drop-in opens a writable path"
+[ "$r" = 0 ] && ok 81 "broker may write /run/arbella-os/facts and /run/arbella-os/join (root 0700 via tmpfiles, optional via ReadWritePaths=-), and no other drop-in opens a writable path"
 
 # 82. GitHub's latest release is always a command line release (2026-12-05): install.sh and install.ps1 install
 #     releases/latest. Image releases are made as prereleases, and promote makes them stable without taking latest;

@@ -271,7 +271,7 @@ new file mode 100644
 +	require.Equal(t, http.StatusOK, res.StatusCode)
 +}
 +
-+func TestMastersOSCardOnlyFirstLoginHasNoLocalPassword(t *testing.T) {
++func TestArbellaCardOnlyFirstLoginHasNoLocalPassword(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBroker(t)
 +	sessionID, _ := newSessionForTests(t, b, "", "")
@@ -289,7 +289,7 @@ new file mode 100644
 +	require.ErrorIs(t, err, os.ErrNotExist, "no local password may exist after a card login")
 +}
 +
-+func TestMastersOSCardOnlyIgnoresAndRemovesAnOldLocalPassword(t *testing.T) {
++func TestArbellaCardOnlyIgnoresAndRemovesAnOldLocalPassword(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBroker(t)
 +	sessionID, _ := newSessionForTests(t, b, "", "")
@@ -306,7 +306,7 @@ new file mode 100644
 +	require.ErrorIs(t, err, os.ErrNotExist, "the old hash should be gone")
 +}
 +
-+func TestMastersOSCardOnlyRefusesPasswordMode(t *testing.T) {
++func TestArbellaCardOnlyRefusesPasswordMode(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBroker(t)
 +	sessionID, _ := newSessionForTests(t, b, "", "")
@@ -318,7 +318,7 @@ new file mode 100644
 +	require.Error(t, err, "a client must not be able to pick the local password by name")
 +}
 +
-+func TestMastersOSCardOnlyWithoutProviderNoSession(t *testing.T) {
++func TestArbellaCardOnlyWithoutProviderNoSession(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := newBrokerForTests(t, &brokerForTestConfig{
 +		Config:       broker.Config{DataDir: t.TempDir()},
@@ -371,7 +371,7 @@ new file mode 100644
 +	require.Equal(t, broker.AuthGranted, access, "data: %s", data)
 +}
 +
-+func TestMastersOSCardOnlyLoginsNeedNoRefreshToken(t *testing.T) {
++func TestArbellaCardOnlyLoginsNeedNoRefreshToken(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBrokerWith(t, map[string]testutils.EndpointHandler{"/token": withoutRefreshToken(cardOnlyTokenHandler())})
 +
@@ -392,7 +392,7 @@ new file mode 100644
 +	require.Empty(t, b.GetNextAuthModes(sessionID), "nothing may follow the school's page")
 +}
 +
-+func TestMastersOSCardOnlyExpiredCacheDoesNotDeadEnd(t *testing.T) {
++func TestArbellaCardOnlyExpiredCacheDoesNotDeadEnd(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	for name, opts := range map[string]tokenOptions{
 +		"no refresh token":      {noRefreshToken: true, expired: true},
@@ -415,7 +415,7 @@ new file mode 100644
 +	}
 +}
 +
-+func TestMastersOSCardOnlyNeedsNoDeviceEndpoint(t *testing.T) {
++func TestArbellaCardOnlyNeedsNoDeviceEndpoint(t *testing.T) {
 +	serverURL := "http://" + cardOnlyAddress
 +	handlers := map[string]testutils.EndpointHandler{
 +		"/.well-known/openid-configuration": testutils.OpenIDHandlerWithNoDeviceEndpoint(serverURL),
@@ -439,7 +439,7 @@ new file mode 100644
 +	})
 +}
 +
-+func TestMastersOSCardOnlySendsLanguageToThePage(t *testing.T) {
++func TestArbellaCardOnlySendsLanguageToThePage(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	t.Setenv("LANG", "de_DE.UTF-8")
 +
@@ -478,7 +478,7 @@ new file mode 100644
 +	}
 +}
 +
-+func TestMastersOSBCP47Tags(t *testing.T) {
++func TestArbellaBCP47Tags(t *testing.T) {
 +	for in, want := range map[string]string{
 +		"th_TH.UTF-8":  "th-TH",
 +		"th_TH":        "th-TH",
@@ -499,7 +499,7 @@ new file mode 100644
 +	}
 +}
 +
-+func TestMastersOSSystemLangFallsBackToEnvironment(t *testing.T) {
++func TestArbellaSystemLangFallsBackToEnvironment(t *testing.T) {
 +	broker.SetSystemLocaleFiles(t, filepath.Join(t.TempDir(), "absent"))
 +	t.Setenv("LANG", "ar_SA.UTF-8")
 +	require.Equal(t, "ar_SA.UTF-8", broker.SystemLang())
@@ -507,7 +507,7 @@ new file mode 100644
 +
 +// The school's page accepted a different account from the person picked on the greeter. The greeter matches this text to
 +// show its refusal, so a changed message would turn a refusal into a generic failure.
-+func TestMastersOSCardOnlyDeniesAnotherAccount(t *testing.T) {
++func TestArbellaCardOnlyDeniesAnotherAccount(t *testing.T) {
 +	t.Setenv("MASTERSOS_AUTH_CODE", "1")
 +	b := cardOnlyBrokerWith(t, map[string]testutils.EndpointHandler{
 +		"/token": testutils.TokenHandler("http://"+cardOnlyAddress, &testutils.TokenHandlerOptions{
