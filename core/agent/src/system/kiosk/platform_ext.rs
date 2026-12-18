@@ -1035,17 +1035,7 @@ mod tests {
             Some(br#"{"server": "https://x.example/"}"#),
         );
         let app = kiosk_app("device_attributes = true\nmanaged_config = \"files/testnav.json\"");
-        let p = prepare(
-            &bundle,
-            &var,
-            &root,
-            "testnav",
-            &app,
-            EXAM,
-            &dev,
-            &ident(),
-        )
-        .unwrap();
+        let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &dev, &ident()).unwrap();
         assert_eq!(
             prepared_data(&p).unwrap(),
             serde_json::json!({"v": 1, "origin": "https://home.testnav.com", "device_methods": true,
