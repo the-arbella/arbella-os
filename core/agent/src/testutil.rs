@@ -132,3 +132,10 @@ impl Fixture {
         }
     }
 }
+
+/// Writes the test descriptor where the agent reads it below the system root `root`.
+pub fn write_descriptor(root: &Path) {
+    let path = root.join(bundle::DESCRIPTOR_PATH.trim_start_matches('/'));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, descriptor_text()).unwrap();
+}

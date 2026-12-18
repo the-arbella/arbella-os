@@ -439,26 +439,31 @@ mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner, Output};
     use crate::system::{Env, Step, SysPaths, SystemApplier};
-    use bundle::{accept, pack, Contents, Ed25519Signer};
+    use bundle::{pack, Contents, Ed25519Signer};
     use tokio::time::{timeout, Instant};
 
     fn bundle() -> Arc<Bundle> {
         bundle_with("")
     }
 
-    /// 同 [`bundle`]，清单末尾再接上 `extra`（例如一条 `[[device]]`）。
-    fn bundle_with(extra: &str) -> Arc<Bundle> {
-        let s = Ed25519Signer::from_pkcs8("k1", &Ed25519Signer::generate_pkcs8()).unwrap();
-        let k = s.trust_key();
-        let manifest_text = format!(
-            "version = 1\n\n[[trust]]\nid = \"{}\"\nalg = \"ed25519\"\npublic_key = \"{}\"\n\n[[group]]\nid = \"default\"\nname = \"x\"\n{extra}",
-            k.id, k.public_key
-        );
-        let c = Contents {
-            manifest_text,
-            files: Default::default(),
-        };
-        Arc::new(accept(&pack(&c, &s).unwrap(), &[k], None).unwrap())
+    /// A package of the settings format whose text is the default `[school]` followed by `rest`. The package is
+    /// built directly: the fetch path still verifies the previous format, so `manifest` is a stand-in.
+    fn bundle_with(rest: &str) -> Arc<Bundle> {
+        bundle_files(rest, &[])
+    }
+
+    fn bundle_files(rest: &str, files: &[(&str, &[u8])]) -> Arc<Bundle> {
+        Arc::new(Bundle {
+            manifest: bundle::Manifest::parse("version = 1\n[[group]]\nid = \"default\"\nname = \"x\"\n")
+                .unwrap(),
+            contents: Contents {
+                manifest_text: crate::testutil::text("", rest),
+                files: files
+                    .iter()
+                    .map(|(n, b)| ((*n).to_string(), b.to_vec()))
+                    .collect(),
+            },
+        })
     }
 
     fn seed() -> Seed {
@@ -482,7 +487,6 @@ mod tests {
             phase: Phase::Full,
             managed_paths: BTreeMap::new(),
             script_hashes: BTreeMap::new(),
-            fetch_token: None,
         }
     }
 
@@ -511,7 +515,7 @@ mod tests {
             name,
             fast: true,
             run,
-            without_bundle: None,
+            free: None,
         }
     }
 
@@ -537,12 +541,13 @@ mod tests {
             root: d.path().join("root"),
             ..AgentConfig::default()
         };
+        crate::testutil::write_descriptor(&d.path().join("root"));
         let applier = Arc::new(SystemApplier::with_steps(paths, runner.clone(), steps));
         let ident = DeviceIdent {
             serial: None,
             device_id: "dev".into(),
         };
-        let h = spawn(applier, cfg, seed(), ident, reqwest::Client::new(), quiet);
+        let h = spawn(applier, cfg, ident, reqwest::Client::new(), quiet);
         (h, runner, d)
     }
 
@@ -656,18 +661,11 @@ mod tests {
         // The install must clearly outlast the apply even on a loaded machine; the bounds below are a third of it.
         fp.delay("systemd-run", Duration::from_secs(15));
         let d = tempfile::tempdir().unwrap();
-        let b = bundle();
-        let m = &b.manifest;
-        let mut config = m.effective_of_group(&m.groups[0].id).unwrap();
-        config.interface = bundle::Interface::Full;
-        config.apps.flatpak = vec!["org.libreoffice.LibreOffice".into()];
-        let (_tx, rx) = watch::channel(Some(Arc::new(CurrentGroup {
-            version: 1,
-            group: m.groups[0].clone(),
-            config,
-            escrow_recipients: vec![],
-            user_layer: false,
-        })));
+        let cur = crate::testutil::Fixture::new(
+            "[user_defaults]\npreset = \"full\"\n[user_defaults.apps]\nflatpak = [\"org.libreoffice.LibreOffice\"]\n",
+        )
+        .current();
+        let (_tx, rx) = watch::channel(Some(Arc::new(cur)));
         let cx = Arc::new(JobCtx {
             fetcher: crate::fetch::Fetcher::from_seed(&seed()),
             ident: DeviceIdent {
@@ -713,7 +711,7 @@ mod tests {
         let t1 = std::time::Instant::now();
         h.request(ApplyRequest {
             bundle: Some(bundle_with(
-                "\n[[device]]\ndevice_id = \"dev\"\ngroup = \"default\"\nlocked = { message = \"lost\" }\n",
+                "[[device]]\ndevice_id = \"dev\"\nlocked = { message = \"lost\" }\n",
             )),
             ..req()
         });
@@ -916,22 +914,13 @@ mod tests {
             .mount(&srv)
             .await;
         let s = Ed25519Signer::from_pkcs8("k1", &Ed25519Signer::generate_pkcs8()).unwrap();
-        let k = s.trust_key();
-        let manifest_text = format!(
-            "version = 5\n\n[[trust]]\nid = \"{}\"\nalg = \"ed25519\"\npublic_key = \"{}\"\n\n[[group]]\nid = \"default\"\nname = \"x\"\n\
-             files = [{{ src = \"files/x\", dest = \"/opt/x\" }}]\n\
-             downloads = [{{ url = \"{}/d\", sha256 = \"{}\", dest = \"/opt/d\" }}]\n",
-            k.id,
-            k.public_key,
+        let rest = format!(
+            "[device_defaults]\nfiles = [\n  {{ src = \"files/x\", dest = \"/opt/x\" }},\n  {{ url = \"{}/d\", sha256 = \"{}\", dest = \"/opt/d\" }},\n]\n",
             srv.uri(),
             crate::apply::sha256_hex(b"d")
         );
-        let c = Contents {
-            manifest_text,
-            files: [("files/x".to_string(), b"x".to_vec())].into(),
-        };
-        let archive = pack(&c, &s).unwrap();
-        let v5 = Arc::new(accept(&archive, &[k], None).unwrap());
+        let v5 = bundle_files(&rest, &[("files/x", b"x")]);
+        let archive = pack(&v5.contents, &s).unwrap();
 
         let (mut h, _r, d) = worker_quiet(vec![], qrx);
         std::fs::create_dir_all(d.path().join("root")).unwrap();
