@@ -1,15 +1,19 @@
-//! 时区与语言跟着学校的设置走（`school.timezone`、`school.locale`）。两步都是 fast，没设就什么都不做、不回报。
+//! The time zone and the language follow the school's settings (`[school] timezone`, `[school] locale`). Both steps are
+//! fast; when the key is not set they do nothing and report nothing. The settings parser has already checked the shape of
+//! both values.
 //!
-//! - `timezone`：过 `checks::timezone`、`/usr/share/zoneinfo/<tz>` 是普通文件（跟随链接；tzdata 里有些名字是链接）、
-//!   与 `timedatectl show -p Timezone --value` 不同 → `timedatectl set-timezone`。`/etc/localtime` 在策略表里是 copy。
-//! - `locale`：过 `checks::locale`、出现在 `locale -a` 里（`/usr` 只读，语言只能在构建时生成，4a Task 1；`locale -a`
-//!   写的是 `th_TH.utf8` 这种形式，按规范化后的名字比较）——不在就回报「镜像里没有这个语言」；与 `localectl status`
-//!   的 `LANG` 不同 → `localectl set-locale LANG=<locale>`。26.04 的 localed 写 `/etc/locale.conf`（先写临时文件再改名；
-//!   GDM 的 pam_env 读的 `/etc/default/locale` 是指向 `../locale.conf` 的兼容链接），所以策略表里 `/etc/locale.conf`
-//!   是 copy、`/etc/default` 是 dir（否则那个相对链接解析到 factory 里镜像的那份）。
+//! - `timezone`: `/usr/share/zoneinfo/<tz>` is a regular file (links are followed; some names in tzdata are links) and
+//!   differs from `timedatectl show -p Timezone --value` → `timedatectl set-timezone`. `/etc/localtime` is a copy in the
+//!   policy table.
+//! - `locale`: it appears in `locale -a` (`/usr` is read-only, so languages can only be generated when the image is
+//!   built; `locale -a` writes forms such as `th_TH.utf8`, so names are compared normalized), otherwise the step reports
+//!   "not in the image"; and it differs from `localectl status`' `LANG` → `localectl set-locale LANG=<locale>`. The
+//!   localed of 26.04 writes `/etc/locale.conf` (a temporary file, then a rename; GDM's pam_env reads
+//!   `/etc/default/locale`, a compatibility link to `../locale.conf`), so `/etc/locale.conf` is a copy in the policy
+//!   table and `/etc/default` a dir (otherwise the relative link would resolve into the factory copy of the image).
 
 use anyhow::{bail, Result};
-use bundle::{checks, ItemResult};
+use bundle::ItemResult;
 
 use super::{failed, ok, Env, Step};
 use crate::apply::ApplyContext;
@@ -17,7 +21,7 @@ use crate::runner::{run_ok, Cmd};
 
 pub const TIMEZONE_ITEM: &str = "timezone";
 pub const LOCALE_ITEM: &str = "locale";
-/// 时区文件的目录（相对系统根）。
+/// The directory of the time zone files (relative to the system root).
 const ZONEINFO: &str = "usr/share/zoneinfo";
 
 pub fn timezone_step() -> Step {
@@ -25,7 +29,7 @@ pub fn timezone_step() -> Step {
         name: "timezone",
         fast: true,
         run: run_timezone,
-        without_bundle: None,
+        free: None,
     }
 }
 
@@ -34,7 +38,7 @@ pub fn locale_step() -> Step {
         name: "locale",
         fast: true,
         run: run_locale,
-        without_bundle: None,
+        free: None,
     }
 }
 
@@ -46,16 +50,13 @@ fn report(item: &str, r: Result<()>) -> Vec<ItemResult> {
 }
 
 fn run_timezone(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    match ctx.school.timezone.as_deref() {
+    match ctx.settings.school.timezone.as_deref() {
         None => Vec::new(),
         Some(tz) => report(TIMEZONE_ITEM, apply_timezone(env, tz)),
     }
 }
 
 fn apply_timezone(env: &mut Env, tz: &str) -> Result<()> {
-    if let Err(e) = checks::timezone(tz) {
-        bail!("{e}; not setting it");
-    }
     let file = env.paths.root.join(ZONEINFO).join(tz);
     if !std::fs::metadata(&file).is_ok_and(|m| m.is_file()) {
         bail!("time zone {tz} is not in the image (/{ZONEINFO}/{tz} is not a regular file); not setting it");
@@ -72,13 +73,13 @@ fn apply_timezone(env: &mut Env, tz: &str) -> Result<()> {
 }
 
 fn run_locale(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    match ctx.school.locale.as_deref() {
+    match ctx.settings.school.locale.as_deref() {
         None => Vec::new(),
         Some(l) => report(LOCALE_ITEM, apply_locale(env, l)),
     }
 }
 
-/// glibc 的规范化名字：编码部分小写、去掉 `-`（`th_TH.UTF-8` 与 `locale -a` 的 `th_TH.utf8` 相同）。
+/// glibc's normalized name: the codeset lowercased without `-` (`th_TH.UTF-8` equals `locale -a`'s `th_TH.utf8`).
 pub fn normalize_locale(l: &str) -> String {
     match l.split_once('.') {
         Some((name, codeset)) => {
@@ -97,7 +98,7 @@ pub fn normalize_locale(l: &str) -> String {
     }
 }
 
-/// `localectl status` 里的 `LANG=`（第一行是 `System Locale: LANG=…`，其余 `LC_*` 各占一行）。
+/// The `LANG=` of `localectl status` (the first line is `System Locale: LANG=...`, each `LC_*` has its own line).
 pub fn current_lang(status: &str) -> Option<&str> {
     status.lines().find_map(|line| {
         let line = line.trim();
@@ -107,9 +108,6 @@ pub fn current_lang(status: &str) -> Option<&str> {
 }
 
 fn apply_locale(env: &mut Env, l: &str) -> Result<()> {
-    if let Err(e) = checks::locale(l) {
-        bail!("{e}; not setting it");
-    }
     let available = run_ok(env.runner, Cmd::new("locale", &["-a"]))?;
     let want = normalize_locale(l);
     if !available
@@ -136,18 +134,16 @@ mod tests {
     use super::*;
     use crate::apply::Phase;
     use crate::runner::{FakeRunner, Output};
-    use bundle::School;
+    use crate::testutil::Fixture;
     use std::path::Path;
-    use std::sync::atomic::AtomicBool;
 
     const LOCALES: &str = "C\nC.utf8\nPOSIX\nen_GB.utf8\nen_US.utf8\nth_TH.utf8\nzh_CN.utf8\n";
     const STATUS_EN: &str = "System Locale: LANG=en_US.UTF-8\n                LC_TIME=en_GB.UTF-8\n    VC Keymap: (unset)\n   X11 Layout: us\n";
 
-    fn run_step(root: &Path, school: &School, runner: &FakeRunner, tz: bool) -> Vec<ItemResult> {
+    fn run_step(root: &Path, fx: &Fixture, runner: &FakeRunner, tz: bool) -> Vec<ItemResult> {
         let p = paths(root);
         let mut sys = SysState::default();
-        let flag = AtomicBool::new(false);
-        with_ctx(school, Phase::Boot, &flag, |ctx| {
+        with_ctx(fx, Phase::Boot, |ctx| {
             let mut env = Env {
                 paths: &p,
                 runner,
@@ -161,21 +157,15 @@ mod tests {
         })
     }
 
-    fn tz_school(tz: &str) -> School {
-        School {
-            timezone: Some(tz.into()),
-            ..School::default()
-        }
+    fn tz_school(tz: &str) -> Fixture {
+        Fixture::with_school(&format!("timezone = \"{tz}\"\n"), "")
     }
 
-    fn locale_school(l: &str) -> School {
-        School {
-            locale: Some(l.into()),
-            ..School::default()
-        }
+    fn locale_school(l: &str) -> Fixture {
+        Fixture::with_school(&format!("locale = \"{l}\"\n"), "")
     }
 
-    /// 临时根里放一个 `usr/share/zoneinfo/Asia/Bangkok`。
+    /// A temporary root with `usr/share/zoneinfo/Asia/Bangkok`。
     fn root_with_zone() -> tempfile::TempDir {
         let root = tmp_root();
         let d = root.path().join(ZONEINFO).join("Asia");
@@ -194,7 +184,7 @@ mod tests {
     #[test]
     fn unknown_timezone_is_reported_not_applied() {
         let root = root_with_zone();
-        for tz in ["Mars/Olympus", "Asia", "../../etc/shadow"] {
+        for tz in ["Mars/Olympus", "Asia"] {
             let r = FakeRunner::new();
             let out = run_step(root.path(), &tz_school(tz), &r, true);
             assert_eq!(out.len(), 1, "{tz}");
@@ -230,7 +220,7 @@ mod tests {
         );
         // 没设时区：什么都不做、不回报。
         let r = FakeRunner::new();
-        assert!(run_step(root.path(), &School::default(), &r, true).is_empty());
+        assert!(run_step(root.path(), &Fixture::new(""), &r, true).is_empty());
         assert!(r.calls().is_empty());
     }
 
@@ -253,11 +243,6 @@ mod tests {
             "{out:?}"
         );
         assert!(sets(&r, "localectl set-locale").is_empty());
-        // 格式不对的也不设。
-        let r = FakeRunner::new();
-        let out = run_step(root.path(), &locale_school("th_TH"), &r, false);
-        assert!(!out[0].ok);
-        assert!(r.calls().is_empty());
     }
 
     #[test]
