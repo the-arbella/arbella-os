@@ -51,28 +51,25 @@ enum Cmd {
     },
     /// Builds and merges the .deb app extensions once, then exits (os-deb-apps.service). Exit code 1 when an app failed.
     DebApps,
-    /// Runs one protocol v1 network cycle against the server named by a seed and reports each call
-    /// (needs no root; uses neither --state-dir nor --seed-dir). Exit code 1 when a call failed.
+    /// Runs the protocol v2 conformance run against a platform and prints one JSON report
+    /// (needs no root). Exit code 1 when a step failed.
     ProtocolCheck {
-        /// The seed file (seed.toml).
+        /// The platform's origin (https://, or http:// to loopback).
         #[arg(long)]
-        seed: PathBuf,
-        /// The working folder; the check writes only under it and reuses it on a re-run.
+        platform: String,
+        /// The descriptor file (platform.toml) whose settings keys and escrow recipient are trusted.
         #[arg(long)]
-        state: PathBuf,
-        /// Prints one JSON object instead of one line per call.
+        descriptor: PathBuf,
+        /// A command that prints an access token; run with the argument `member-a`, `member-b` or
+        /// `no-school` appended.
         #[arg(long)]
-        json: bool,
-        /// A recovery key file to escrow (a throwaway key; its text is never printed).
-        #[arg(long, requires = "luks_uuid")]
-        recovery_key: Option<PathBuf>,
-        /// The LUKS UUID the recovery key belongs to.
-        #[arg(long, requires = "recovery_key")]
-        luks_uuid: Option<String>,
-        /// Leaves a feature out of the status report (repeatable; a test tool for the server's
-        /// feature gate). Must be a feature this agent reports.
-        #[arg(long = "omit-feature", value_name = "NAME")]
-        omit_features: Vec<String>,
+        token_cmd: String,
+        /// A command that removes a computer from its school; run with its device id appended.
+        #[arg(long)]
+        remove_cmd: String,
+        /// The working folder; the run writes only under it.
+        #[arg(long)]
+        dir: PathBuf,
     },
     /// Remote diagnostics.
     Diag {
@@ -354,43 +351,22 @@ async fn agent_main() -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::ProtocolCheck {
-            seed,
-            state,
-            json,
-            recovery_key,
-            luks_uuid,
-            omit_features,
+            platform,
+            descriptor,
+            token_cmd,
+            remove_cmd,
+            dir,
         } => {
             use agent::protocol_check::{run_check, CheckInput};
-            let input = CheckInput {
-                seed,
-                dir: state,
-                recovery_key,
-                luks_uuid,
-                omit_features,
-            };
-            let report = run_check(&input, chrono::Utc::now()).await;
-            if json {
-                println!("{}", serde_json::to_string(&report)?);
-            } else {
-                for c in &report.calls {
-                    let verdict = if c.skipped {
-                        "skipped"
-                    } else if c.ok {
-                        "ok"
-                    } else {
-                        "FAIL"
-                    };
-                    println!(
-                        "{} {} {} {} {}",
-                        c.step,
-                        c.route.as_deref().unwrap_or("-"),
-                        c.status.map_or("-".to_string(), |s| s.to_string()),
-                        verdict,
-                        c.detail
-                    );
-                }
-            }
+            let report = run_check(&CheckInput {
+                platform,
+                descriptor,
+                token_cmd,
+                remove_cmd,
+                dir,
+            })
+            .await;
+            println!("{}", serde_json::to_string(&report)?);
             if !report.ok {
                 std::process::exit(1);
             }

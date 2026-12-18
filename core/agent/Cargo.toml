@@ -33,6 +33,7 @@ zstd.workspace = true
 
 [dev-dependencies]
 bundle = { path = "../bundle", features = ["test-util"] }
+standin = { path = "../standin" }
 axum.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

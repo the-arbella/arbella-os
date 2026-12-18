@@ -1,7 +1,7 @@
 //! The source commit a binary was built from, shown by `--version` of `arbella-os` and `agent`.
 //!
 //! Set by `ARBELLA_OS_SOURCE_COMMIT` at build time (40 lowercase hex digits; the `linux-bins` labtest build sets
-//! it from `.source-commit`, written by `tools/e2e/stamp-source.sh`); every other build says `unknown`. A test
+//! it from `.source-commit`, written by `tools/stamp-source.sh`); every other build says `unknown`. A test
 //! harness that runs these binaries against a protocol script checks the commit (platform's os-e2e suite).
 
 /// The commit, or `unknown`.
