@@ -50,9 +50,6 @@ msgstr "Vaša škola tento systém zatiaľ nepoužíva. Obráťte sa na IT tím 
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Vaša škola zatiaľ nezverejnila nastavenia pre svoje počítače. Obráťte sa na IT tím svojej školy."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Tento počítač patrí inej škole. Tá ho musí najprv odstrániť."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Platnosť vášho prihlásenia vypršala. Prihláste sa prosím znova."
 
@@ -61,3 +58,6 @@ msgstr "Tento počítač sa nemohol spojiť s vašou školou. Skontrolujte sieť
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Tento počítač sa nemohol pripojiť k vašej škole. Skúste to znova alebo sa obráťte na IT tím svojej školy."
+
+msgid "This computer joined %s."
+msgstr "Tento počítač sa pripojil k %s."

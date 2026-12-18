@@ -50,9 +50,6 @@ msgstr "โรงเรียนของคุณยังไม่ได้ใ
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "โรงเรียนของคุณยังไม่ได้เผยแพร่การตั้งค่าสำหรับคอมพิวเตอร์ โปรดสอบถามทีมไอทีของโรงเรียน"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "คอมพิวเตอร์เครื่องนี้เป็นของโรงเรียนอื่น โรงเรียนนั้นต้องนำออกก่อน"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "การลงชื่อเข้าใช้ของคุณหมดอายุแล้ว โปรดลงชื่อเข้าใช้อีกครั้ง"
 
@@ -61,3 +58,6 @@ msgstr "คอมพิวเตอร์เครื่องนี้ติด
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "คอมพิวเตอร์เครื่องนี้เข้าร่วมโรงเรียนของคุณไม่ได้ โปรดลองอีกครั้ง หรือสอบถามทีมไอทีของโรงเรียน"
+
+msgid "This computer joined %s."
+msgstr "คอมพิวเตอร์เครื่องนี้เข้าร่วม %s แล้ว"

@@ -1,12 +1,14 @@
-//! Fetching the school's settings on a joined computer (protocol §4.2, §4.3, §5.3).
+//! Fetching one joined school's settings (protocol §4.2, §4.3, §5.3), with that school's credential.
 //!
-//! `GET settings?after=<the stored version>`: `204` nothing new; `200` an envelope. When the envelope names a key
+//! `GET settings?after=<the school's stored version>`: `204` nothing new; `200` an envelope. When the envelope names a key
 //! number the computer does not hold, it asks `GET key` once; if the answer is still not that number the envelope is
 //! dropped and reported `key_unavailable`, and the same envelope (by its SHA-256) is never asked about again
 //! (RemovedLearnsNoNewKey: a removed computer learns no new key and keeps what it has). The envelope opens with the
 //! stored version as the floor (a lower one is `rollback`, an equal one changes nothing), the settings are checked,
-//! and the envelope with its key and version is stored on the encrypted root ([`crate::school::store`]) before
-//! anything applies it (VersionNeverDecreases: the floor survives restarts because it is read from there).
+//! and the envelope with its key and version is stored for that school on the encrypted root
+//! ([`crate::school::store_version`]) before anything applies it (VersionNeverDecreases: the floor survives restarts
+//! because it is read from there). An envelope opens only for the school whose credential fetched it
+//! (PackageOfItsSchool: the school id is checked inside the signed package), and only with that school's keys.
 //!
 //! Errors of the call (no answer, `401` on a removed computer, `503`) come back as errors: the computer keeps its
 //! settings and stays joined.
@@ -40,9 +42,12 @@ pub enum Fetched {
     RefusedBefore,
 }
 
-/// One fetch for `school` (see the module docs). `refused_before` tells an envelope this agent build refused before.
+/// One fetch for `school` with `client`, built from `school`'s credential (see the module docs). `refused_before` tells
+/// an envelope this agent build refused before. A school removed from the computer meanwhile stores nothing. An
+/// accepted version's logo goes to the public view under `root` ([`school::publish_logo`]) while the lock is held.
 pub async fn fetch(
     client: &Client,
+    root: &Path,
     state_dir: &Path,
     descriptor: &Descriptor,
     school: &School,
@@ -64,8 +69,8 @@ pub async fn fetch(
         Ok(n) => n,
         Err(e) => return Ok(refused(e)),
     };
-    let key: ContentKey = if number == school.key.number {
-        school.key.clone()
+    let key: ContentKey = if let Some(k) = school.keys.iter().find(|k| k.number == number) {
+        k.clone()
     } else {
         let k = client.key().await?;
         if k.number != number {
@@ -90,19 +95,29 @@ pub async fn fetch(
     if opened.version == school.version {
         return Ok(Fetched::Nothing);
     }
-    if let Err(e) = crate::apply::load_settings(&opened.contents, ident) {
-        log::warn!("settings v{} are refused: {e}", opened.version);
-        return Ok(refused(PackageError::SettingsInvalid(e.to_string())));
-    }
+    let settings = match crate::apply::load_settings(&opened.contents, ident) {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("settings v{} are refused: {e}", opened.version);
+            return Ok(refused(PackageError::SettingsInvalid(e.to_string())));
+        }
+    };
     let lock = school::lock(state_dir, school::LOCK_TIMEOUT)?;
-    let stored = school::store(
-        &lock,
-        &school.school_id,
-        &school.school_name,
-        &key,
-        opened.version,
-        &env.bytes,
-    )?;
+    let Some(stored) =
+        school::store_version(&lock, &school.school_id, &key, opened.version, &env.bytes)?
+    else {
+        log::info!(
+            "settings v{}: the school was removed meanwhile",
+            opened.version
+        );
+        return Ok(Fetched::Nothing);
+    };
+    let logo = school::logo_of(&opened.contents, &settings.settings);
+    if let Err(e) = school::publish_logo(root, &stored.school_id, logo.as_deref()) {
+        log::warn!("settings v{}: the school's logo: {e:#}", opened.version);
+    }
+    school::publish(root, &school::load(state_dir)?);
+    drop(lock);
     Ok(Fetched::Accepted {
         school: stored,
         opened,
@@ -114,7 +129,7 @@ pub fn open_stored(state_dir: &Path, descriptor: &Descriptor, school: &School) -
     let env = school::envelope(state_dir, school)?;
     package::open(
         &env,
-        std::slice::from_ref(&school.key),
+        &school.keys,
         &descriptor.trust(),
         &school.school_id,
         Some(school.version),

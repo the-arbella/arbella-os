@@ -34,7 +34,7 @@ use bundle::wire::{SupportAnswer, SupportLogs, SUPPORT_LOGS_MAX_BYTES};
 use chrono::{DateTime, TimeDelta, Utc};
 
 use super::store::{Item, ItemState, Store};
-use crate::client::{DeviceCred, DiagUploadError};
+use crate::client::DiagUploadError;
 use crate::diag::{collect, CollectOpts};
 use crate::upload::drain::{self, DrainCtx, MAX_COLLECT_TRIES};
 use crate::upload::queue::{support_name, Item as QueueItem, Job};
@@ -84,19 +84,11 @@ fn update(store: &Store, id: &str, f: impl FnOnce(&mut Item)) -> Option<Item> {
     })
 }
 
-/// The credential a ticket is sent with (protocol §4.7): the school of the person who made it, or the school selected
-/// on the sign-in screen (`place` `login`, no `login_name`). `None`: no credential headers, which is a free computer's.
-///
-/// Today a computer has one school, so it is that school's credential.
-fn ticket_credential(
-    state_dir: &Path,
-    _place: &str,
-    _login_name: Option<&str>,
-) -> Result<Option<DeviceCred>> {
-    if crate::school::load(state_dir)?.is_none() {
-        return Ok(None);
-    }
-    crate::credential::load(state_dir)
+/// The credential a ticket is sent with (protocol §4.7), as its upload item names it: the school of the person who
+/// made it (`login_name`), else the selected school ([`crate::school::ticket_credential`]). `None`: a free computer.
+/// The item goes in that school's drain pass and is sent with the pass's credential.
+pub fn ticket_device(state_dir: &Path, login_name: Option<&str>) -> Result<Option<String>> {
+    Ok(crate::school::ticket_credential(state_dir, login_name)?.map(|c| c.device_id))
 }
 
 /// What a failed call leaves to do.
@@ -221,20 +213,10 @@ async fn post(
 ) -> Result<SupportAnswer, Next> {
     let id = item.client_id().to_string();
     loop {
-        let cred = if item.anonymous {
-            None
-        } else {
-            match ticket_credential(
-                &cx.paths.state_dir,
-                &item.ticket.place,
-                item.ticket.login_name.as_deref(),
-            ) {
-                Ok(c) => c,
-                Err(e) => {
-                    log::warn!("support: the credential of {id}: {e:#}");
-                    return Err(Next::Retry(None));
-                }
-            }
+        // The pass's credential: the school the upload item names ([`ticket_device`]).
+        let cred = match cx.client {
+            Some(c) if !item.anonymous => Some(c.cred().clone()),
+            _ => None,
         };
         let req = item
             .ticket
@@ -321,7 +303,8 @@ fn rebuild(cx: &DrainCtx<'_>, store: &Store, job: &QueueItem, item: &Item) {
         fresh.logs = None;
         fresh.logs_done = false;
         // The sender's item first, as the host does.
-        cx.queue.enqueue_support(&fresh_id, item.created_at)?;
+        cx.queue
+            .enqueue_support(&fresh_id, job.device.clone(), item.created_at)?;
         s.put_new(&fresh, png.as_deref())?;
         s.remove(&old)
     });
@@ -399,7 +382,8 @@ pub fn sweep(cx: &DrainCtx<'_>, now: DateTime<Utc>) {
             }
             if !cx.queue.has(&support_name(id)) {
                 log::warn!("support: {id} had nothing queued to send it; queueing it again");
-                cx.queue.enqueue_support(id, i.created_at)?;
+                let device = ticket_device(&cx.paths.state_dir, i.ticket.login_name.as_deref())?;
+                cx.queue.enqueue_support(id, device, i.created_at)?;
             }
         }
         for id in s.screenshots_older_than(ORPHAN_SCREENSHOT_AGE)? {

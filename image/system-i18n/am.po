@@ -50,9 +50,6 @@ msgstr "ትምህርት ቤትዎ ይህን ሥርዓት ገና አይጠቀም�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "ትምህርት ቤትዎ ለኮምፒውተሮቹ ቅንብሮችን ገና አላወጣም። የትምህርት ቤትዎን የአይቲ ቡድን ይጠይቁ።"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ይህ ኮምፒውተር የሌላ ትምህርት ቤት ነው። መጀመሪያ ያ ትምህርት ቤት ማስወገድ አለበት።"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "መግቢያዎ ጊዜው አልፎበታል። እባክዎ እንደገና ይግቡ።"
 
@@ -61,3 +58,6 @@ msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን ማግኘት አ�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን መቀላቀል አልቻለም። እንደገና ይሞክሩ፣ ወይም የትምህርት ቤትዎን የአይቲ ቡድን ይጠይቁ።"
+
+msgid "This computer joined %s."
+msgstr "ይህ ኮምፒውተር %s ን ተቀላቅሏል።"

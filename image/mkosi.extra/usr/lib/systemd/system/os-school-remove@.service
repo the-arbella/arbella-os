@@ -1,0 +1,13 @@
+# The sign-in screen's school menu, Remove (settings design 6.7): `agent school remove <key>` deletes the joined school
+# whose key is the instance name (its credential, keys and package, its people's home folders), writes the broker's
+# expected-org file for the school selected next (none when the computer is free) and wakes the resident agent. Started
+# by `agent support host` (systemctl start, waiting); not enabled.
+# Not hardened like os-support.service: it writes the school index, /etc/authd/oidc and /home.
+[Unit]
+Description=Arbella OS: remove a school from this computer
+Documentation=file:/usr/lib/arbella-os/agent
+ConditionKernelCommandLine=!systemd.unit=os-installer.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/arbella-os/agent school remove %i

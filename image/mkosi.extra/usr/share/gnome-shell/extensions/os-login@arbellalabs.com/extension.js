@@ -45,7 +45,7 @@ import {collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
 import {COPY as SCHOOL_COPY, newPersonRequest, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
-import {RemoveDialog, SLOW_OP_S, ask, askOk, loadSchools} from './schools.js';
+import {RemoveDialog, SELECT_OP_S, ask, askOk, loadSchools} from './schools.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
 import {agentRefusal, bannerText, brokerText, fmt, strings, tr} from './strings.js';
 import {Watch} from './watch.js';
@@ -262,7 +262,7 @@ export default class OsLoginExtension extends Extension {
             return false;
         this._switching = true;
         this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switching), school.name), null);
-        const ok = await askOk(selectRequest(school.id), SLOW_OP_S);
+        const ok = await askOk(selectRequest(school.id), SELECT_OP_S);
         this._switching = false;
         if (ok)
             this._shelf?.hideNotice();

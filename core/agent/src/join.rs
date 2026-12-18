@@ -1,18 +1,28 @@
-//! Joining a school at sign-in (design §6.2, protocol §4.1): pam-session, before the session of a school account opens
-//! on a free computer.
+//! Joining a school, or selecting a held one, at sign-in (design §6.2, §6.3, §6.10, protocol §4.1): pam-session,
+//! before the session of a school account opens.
 //!
-//! The login broker (authd patch 0007) leaves the person's access token in `/run/arbella-os/join/<login name>.json`
-//! (`{"org","access_token","expires_at"}`, owner root, 0600, in a root 0700 directory). pam-session reads and deletes
-//! it, posts `join` with the computer's credential and its serial and model from DMI, opens the answer's envelope
-//! (protocol §5.3 with no current version), checks the settings, stores the school record and the envelope on the
-//! encrypted root ([`crate::school::store`]) and only then writes `os-expected-org` and lets the session open
-//! (MemberHasSchoolSettings). Any refusal or failure refuses the session with a sentence for the sign-in screen and
-//! leaves the computer free: nothing is stored before every check passed.
+//! The person's school is the `org` of the join file the login broker (authd patch 0007) left for this sign-in in
+//! `/run/arbella-os/join/<login name>.json` (`{"org","access_token","expires_at"}`, owner root, 0600, in a root 0700
+//! directory; read and deleted here), else the `org` of the person's issuer facts, else (a known person's card asked
+//! `org:<selected school>`) the selected school.
 //!
-//! A free computer answered `secret_mismatch` makes a new credential and joins once more (rule 6, MemberCanJoin); a
-//! second `secret_mismatch` refuses. A joined computer never joins.
+//! - A school the computer holds is selected (Join.tla SignInHeld): the index of schools and `os-expected-org` name
+//!   it, the account's school becomes it, and the session opens with its stored settings. No network.
+//! - Any other school is joined (SignInJoin): `POST join` with the credential made for that school only (protocol
+//!   §3.1; made and stored before the first call, reused by a retried join) and the serial and model from DMI; the
+//!   answer's envelope is opened (protocol §5.3 with no current version) and its settings checked; then, under the
+//!   school lock, `os-expected-org` names the school (CommitFirst) and the school's record with its credential, key
+//!   and envelope is stored, selected and made the account's school (CommitSecond, [`crate::school::commit_join`]).
+//!   Only then does the session open (MemberHasSchoolSettings). `secret_mismatch` renews the credential of that
+//!   unjoined school and joins once more (rule 5, MemberCanJoin); a second one refuses. A joined school's credential
+//!   is never renewed. Any refusal or failure refuses the session with a sentence for the sign-in screen and leaves
+//!   the schools as they were.
 //!
-//! Model: `join/spec/Join.tla` (JoinSend, JoinReceive, RenewOnMismatch, OpenSession).
+//! When the sign-in ends, opened or refused, the new person's marker ([`NEW_PERSON`]) goes (EndNew). pam-session wakes
+//! the resident agent at every sign-in (`login_queue`); it reads the schools again and applies the selected one.
+//!
+//! Model: `join/spec/Join.tla` (SignInHeld, SignInJoin, JoinReceive, JoinCommit, RenewOnMismatch, SessionOpen,
+//! EndNew).
 
 #![cfg_attr(
     not(test),
@@ -32,8 +42,8 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 use crate::client::{refusal_code, Client};
-use crate::school::{self, School};
-use crate::{credential, safefs};
+use crate::safefs;
+use crate::school::{self, NewSchool, School};
 
 /// Where the broker leaves the join tokens, under the system root.
 pub const JOIN_DIR: &str = "run/arbella-os/join";
@@ -49,8 +59,6 @@ pub const JOIN_SCHOOL_NOT_ENABLED: &str =
     "Your school does not use this system yet. Ask your school's IT team.";
 pub const JOIN_NO_SETTINGS: &str =
     "Your school has not published settings for its computers yet. Ask your school's IT team.";
-pub const JOIN_SERIAL_HELD: &str =
-    "This computer belongs to another school. That school has to remove it first.";
 pub const JOIN_EXPIRED: &str = "Your sign-in has expired. Please sign in again.";
 pub const JOIN_NETWORK: &str =
     "This computer could not reach your school. Check the network and try again.";
@@ -67,8 +75,6 @@ pub enum Refusal {
     Expired,
     /// No answer, `503 unavailable`, or the deadline passed.
     Network,
-    /// A joined computer: the person's issuer facts name another school.
-    OtherSchool,
     /// Anything else: no usable join file, an envelope or settings that do not check out, a second
     /// `secret_mismatch`, a failure to store.
     Failed,
@@ -81,7 +87,6 @@ impl Refusal {
             Refusal::NoSchool => JOIN_NO_SCHOOL,
             Refusal::SchoolNotEnabled => JOIN_SCHOOL_NOT_ENABLED,
             Refusal::NoSettings => JOIN_NO_SETTINGS,
-            Refusal::OtherSchool => JOIN_SERIAL_HELD,
             Refusal::Expired => JOIN_EXPIRED,
             Refusal::Network => JOIN_NETWORK,
             Refusal::Failed => JOIN_FAILED,
@@ -101,12 +106,16 @@ impl Refusal {
     }
 }
 
-/// How the join went.
+/// The marker of a new person's card on the sign-in screen (design §6.10, plan Task 10 interface item 3), under the
+/// system root: the broker admits any school's member while it exists. Volatile (`/run`), so gone at every boot.
+pub const NEW_PERSON: &str = "run/arbella-os/new-person";
+
+/// How the sign-in went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Joined {
-    /// The computer was joined before: nothing was done.
-    Before,
-    /// It joined now.
+    /// The person's school was held: it is selected now.
+    Held(String),
+    /// The computer joined the person's school now; it is selected.
     Now(School),
 }
 
@@ -135,21 +144,38 @@ struct JoinFile {
 struct Token {
     org: String,
     access_token: String,
+    expires_at: DateTime<Utc>,
 }
 
-/// Joins the computer for `user` (see the module docs). `now` decides whether the token has expired.
+/// Selects or joins the school of `user` (see the module docs). `now` decides whether the token has expired.
 pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Joined, Refusal> {
-    if let Some(s) =
-        school::load(cx.state_dir).map_err(|e| failed("reading the school record", e))?
-    {
-        discard_token(cx, user);
-        return joined_before(cx, user, now, &s);
+    let token = take_token(cx, user)?;
+    let schools = school::load(cx.state_dir).map_err(|e| failed("reading the schools", e))?;
+    let org = match &token {
+        Some(t) => Some(t.org.clone()),
+        None => {
+            facts_org(cx, user, now).or_else(|| schools.selected().map(|s| s.school_id.clone()))
+        }
+    };
+    let Some(org) = org else {
+        log::warn!("join: no join file for this sign-in on a free computer");
+        return Err(Refusal::Failed);
+    };
+    if schools.get(&org).is_some() {
+        return select_held(cx, user, &org);
     }
-    let token = take_token(cx, user, now)?;
+    let Some(token) = token else {
+        log::warn!("join: the person's school is not held and there is no join file");
+        return Err(Refusal::Failed);
+    };
+    if token.expires_at <= now {
+        log::warn!("join: the access token has expired");
+        return Err(Refusal::Expired);
+    }
     let mut cred = {
         let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
             .map_err(|e| failed("taking the school lock", e))?;
-        credential::load_or_create(&lock).map_err(|e| failed("the device credential", e))?
+        school::credential_for_join(&lock, &org).map_err(|e| failed("the device credential", e))?
     };
     let req = JoinRequest {
         serial: crate::ident::serial_at(cx.dmi_dir),
@@ -163,10 +189,12 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
             Err(e) => {
                 let code = refusal_code(&e);
                 if code.as_deref() == Some(wire::code::SECRET_MISMATCH) && !renewed {
-                    log::warn!("join: secret_mismatch; making a new device credential and joining once more");
+                    log::warn!(
+                        "join: secret_mismatch; making a new device credential for this school and joining once more"
+                    );
                     let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
                         .map_err(|e| failed("taking the school lock", e))?;
-                    cred = credential::renew(&lock)
+                    cred = school::renew_for_join(&lock, &org)
                         .map_err(|e| failed("renewing the device credential", e))?;
                     renewed = true;
                     continue;
@@ -179,7 +207,7 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
             }
         }
     };
-    if answer.school_id != token.org {
+    if answer.school_id != org {
         log::warn!("join: the answer names another school than the token's org");
         return Err(Refusal::Failed);
     }
@@ -202,40 +230,58 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
         serial: req.serial.clone(),
         device_id: cred.device_id.clone(),
     };
-    crate::apply::load_settings(&opened.contents, &ident).map_err(|e| {
+    let settings = crate::apply::load_settings(&opened.contents, &ident).map_err(|e| {
         log::warn!("join: the settings are refused: {e}");
         Refusal::Failed
     })?;
     let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
         .map_err(|e| failed("taking the school lock", e))?;
-    if let Some(s) =
-        school::load(cx.state_dir).map_err(|e| failed("reading the school record", e))?
-    {
+    let before = school::load(cx.state_dir).map_err(|e| failed("reading the schools", e))?;
+    if before.get(&org).is_some() {
         drop(lock);
-        return joined_before(cx, user, now, &s);
+        return select_held(cx, user, &org);
     }
-    // os-expected-org first: a school record without it would leave the broker treating the computer as free (any
-    // school's member could sign in). A crash after this write and before the record leaves a free computer that only
-    // the school's members can sign in to; the next free round removes the file.
-    crate::system::login::write_expected_org(cx.root, &answer.school_id)
+    // CommitFirst: os-expected-org names the school before its record exists. A crash between the two writes leaves
+    // the file naming a school (never a joined computer that admits every school); the next login step writes it
+    // again for the selected school.
+    crate::system::login::write_expected_org(cx.root, &org)
         .map_err(|e| failed("writing the expected school", e))?;
-    let stored = school::store(
+    // CommitSecond.
+    let stored = school::commit_join(
         &lock,
-        &answer.school_id,
-        &answer.school_name,
-        &answer.content_key,
-        opened.version,
-        &envelope,
+        cx.root,
+        &NewSchool {
+            school_id: &org,
+            school_name: &answer.school_name,
+            credential: &cred,
+            key: &answer.content_key,
+            version: opened.version,
+            envelope: &envelope,
+            login: user,
+        },
     );
     let s = match stored {
         Ok(s) => s,
         Err(e) => {
-            if let Err(e) = crate::system::login::remove_expected_org(cx.root) {
-                log::warn!("join: removing the expected school again: {e:#}");
+            let back = match before.selected() {
+                Some(sel) => crate::system::login::write_expected_org(cx.root, &sel.school_id),
+                None => crate::system::login::remove_expected_org(cx.root),
+            };
+            if let Err(e) = back {
+                log::warn!("join: writing the expected school back: {e:#}");
             }
             return Err(failed("storing the settings", e));
         }
     };
+    let logo = school::logo_of(&opened.contents, &settings.settings);
+    if let Err(e) = school::publish_logo(cx.root, &org, logo.as_deref()) {
+        log::warn!("join: the school's logo: {e:#}");
+    }
+    match school::load(cx.state_dir) {
+        Ok(after) => school::publish(cx.root, &after),
+        Err(e) => log::warn!("join: reading the schools back: {e:#}"),
+    }
+    drop(lock);
     log::info!(
         "joined school {} with settings version {}",
         s.school_id,
@@ -244,24 +290,29 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
     Ok(Joined::Now(s))
 }
 
-/// A joined computer: the session opens unless the person's issuer facts name another school; os-expected-org is
-/// written again for the stored school (the broker must never see a joined computer as free).
-fn joined_before(
-    cx: &JoinCtx<'_>,
-    user: &str,
-    now: DateTime<Utc>,
-    s: &School,
-) -> Result<Joined, Refusal> {
-    use crate::user_layer::facts::{peek_facts, FactsOutcome};
-    if let FactsOutcome::Facts(f) = peek_facts(cx.root, user, now.into()) {
-        if f.org != s.school_id {
-            log::warn!("join: the person's facts name another school than this computer's");
-            return Err(Refusal::OtherSchool);
-        }
+/// The person's school is held: it becomes the selected one and the account's school, and `os-expected-org` names it
+/// (SignInHeld), under the school lock.
+fn select_held(cx: &JoinCtx<'_>, user: &str, org: &str) -> Result<Joined, Refusal> {
+    let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
+        .map_err(|e| failed("taking the school lock", e))?;
+    if !school::select(&lock, cx.root, org, Some(user))
+        .map_err(|e| failed("selecting the school", e))?
+    {
+        log::warn!("join: the person's school was removed meanwhile");
+        return Err(Refusal::Failed);
     }
-    crate::system::login::write_expected_org(cx.root, &s.school_id)
+    crate::system::login::write_expected_org(cx.root, org)
         .map_err(|e| failed("writing the expected school", e))?;
-    Ok(Joined::Before)
+    Ok(Joined::Held(org.to_string()))
+}
+
+/// The `org` of the person's fresh issuer facts (read, not taken: the user layer takes them later).
+fn facts_org(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Option<String> {
+    use crate::user_layer::facts::{peek_facts, FactsOutcome};
+    match peek_facts(cx.root, user, now.into()) {
+        FactsOutcome::Facts(f) => Some(f.org),
+        _ => None,
+    }
 }
 
 fn failed(what: &str, e: anyhow::Error) -> Refusal {
@@ -269,20 +320,27 @@ fn failed(what: &str, e: anyhow::Error) -> Refusal {
     Refusal::Failed
 }
 
-/// Reads and deletes the join file of `user`. Refused: a login name that is not a safe file name, no join directory
-/// or file, a directory or file that is not owned by [`JoinCtx::owner`] with no group or other access, a symlink or
-/// anything but a regular file, a malformed file, an expired token ([`Refusal::Expired`]). The file is deleted
-/// whenever it exists (a symlink: the link itself), before any refusal.
-fn take_token(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Token, Refusal> {
+/// Reads and deletes the join file of `user`; `None` when there is none (no join directory or no file). Refused: a
+/// login name that is not a safe file name, a directory or file that is not owned by [`JoinCtx::owner`] with no group
+/// or other access, a symlink or anything but a regular file, a malformed file. The file is deleted whenever it exists
+/// (a symlink: the link itself), before any refusal. Whether the token has expired is decided where it is used.
+fn take_token(cx: &JoinCtx<'_>, user: &str) -> Result<Option<Token>, Refusal> {
     if !crate::system::login::user_name_ok(user) || user.contains('/') || user.starts_with('.') {
         log::warn!("join: the login name is not usable as a file name");
         return Err(Refusal::Failed);
     }
     let name = format!("{}.json", user.to_ascii_lowercase());
-    let dir = safefs::open_dir(cx.root, Path::new(JOIN_DIR), false)
-        .map_err(|e| failed("no join directory", e))?;
+    let dir = match safefs::open_dir(cx.root, Path::new(JOIN_DIR), false) {
+        Ok(d) => d,
+        Err(e) if crate::credential::not_found(&e) => return Ok(None),
+        Err(e) => return Err(failed("the join directory", e)),
+    };
     private_to(&dir, cx.owner).map_err(|e| failed("the join directory", e))?;
-    let bytes = read_and_delete(&dir, &name, cx.owner).map_err(|e| failed("the join file", e))?;
+    let Some(bytes) =
+        read_and_delete(&dir, &name, cx.owner).map_err(|e| failed("the join file", e))?
+    else {
+        return Ok(None);
+    };
     let f: JoinFile = serde_json::from_slice(&bytes).map_err(|_| {
         log::warn!("join: the join file is malformed");
         Refusal::Failed
@@ -295,26 +353,11 @@ fn take_token(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Token,
         log::warn!("join: the join file's expiry is not RFC 3339");
         Refusal::Failed
     })?;
-    if expires.with_timezone(&Utc) <= now {
-        log::warn!("join: the access token has expired");
-        return Err(Refusal::Expired);
-    }
-    Ok(Token {
+    Ok(Some(Token {
         org: f.org,
         access_token: f.access_token,
-    })
-}
-
-/// Deletes the join file the broker left at this sign-in, unread: on a joined computer it is a live access token
-/// nobody needs (the entry is unlinked, a symlink is not followed). Nothing to delete is no error.
-fn discard_token(cx: &JoinCtx<'_>, user: &str) {
-    if !crate::system::login::user_name_ok(user) || user.contains('/') || user.starts_with('.') {
-        return;
-    }
-    let name = format!("{}.json", user.to_ascii_lowercase());
-    if let Ok(dir) = safefs::open_dir(cx.root, Path::new(JOIN_DIR), false) {
-        let _ = rustix::fs::unlinkat(&dir, name.as_str(), rustix::fs::AtFlags::empty());
-    }
+        expires_at: expires.with_timezone(&Utc),
+    }))
 }
 
 /// `fd` is owned by `owner` with no group or other access.
@@ -331,12 +374,15 @@ fn private_to(fd: impl std::os::fd::AsFd, owner: u32) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Opens `name` (`O_NOFOLLOW`), checks it through the open file, reads it and deletes it. Any entry of that name is
-/// deleted, also when it cannot be read (a directory is left: unlink fails on it).
-fn read_and_delete(dir: &OwnedFd, name: &str, owner: u32) -> anyhow::Result<Vec<u8>> {
+/// Opens `name` (`O_NOFOLLOW`), checks it through the open file, reads it and deletes it; `None` when there is no
+/// entry of that name. Any entry of that name is deleted, also when it cannot be read (a directory is left: unlink
+/// fails on it).
+fn read_and_delete(dir: &OwnedFd, name: &str, owner: u32) -> anyhow::Result<Option<Vec<u8>>> {
     let opened = safefs::open_file_at(dir, name);
     let _ = rustix::fs::unlinkat(dir, name, rustix::fs::AtFlags::empty());
-    let f = opened?.ok_or_else(|| anyhow::anyhow!("there is no join file for this login"))?;
+    let Some(f) = opened? else {
+        return Ok(None);
+    };
     let st = rustix::fs::fstat(&f).map_err(std::io::Error::from)?;
     if rustix::fs::FileType::from_raw_mode(st.st_mode) != rustix::fs::FileType::RegularFile {
         anyhow::bail!("not a regular file");
@@ -347,13 +393,50 @@ fn read_and_delete(dir: &OwnedFd, name: &str, owner: u32) -> anyhow::Result<Vec<
     if buf.len() as u64 > MAX_JOIN_FILE {
         anyhow::bail!("larger than {MAX_JOIN_FILE} bytes");
     }
-    Ok(buf)
+    Ok(Some(buf))
 }
 
-/// pam-session's join for a school account on this computer: `None` when the session may open, else the refusal's
+/// pam-session's sign-in of a school account on this computer: `None` when the session may open, else the refusal's
 /// sentence (English). Production paths; the descriptor from the image.
 pub fn at_sign_in(user: &str) -> Option<&'static str> {
-    let root = Path::new("/");
+    sign_in_at(Path::new("/"), user)
+}
+
+/// [`at_sign_in`] under `root`. Whatever the outcome, the person's join file (with its access token) and the new
+/// person's marker go: nothing of this sign-in stays behind.
+fn sign_in_at(root: &Path, user: &str) -> Option<&'static str> {
+    let r = sign_in(root, user);
+    discard_join_file(root, user);
+    end_new_person(root);
+    r
+}
+
+/// Removes `user`'s join file when the join did not read it (a refusal before it, a timeout). A missing file is no
+/// error.
+fn discard_join_file(root: &Path, user: &str) {
+    if !crate::system::login::user_name_ok(user) || user.contains('/') || user.starts_with('.') {
+        return;
+    }
+    let p = root
+        .join(JOIN_DIR)
+        .join(format!("{}.json", user.to_ascii_lowercase()));
+    if let Err(e) = std::fs::remove_file(p) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            log::warn!("removing the join file: {e}");
+        }
+    }
+}
+
+/// The end of a sign-in, opened or refused (EndNew): the new person's marker goes. A missing marker is no error.
+pub fn end_new_person(root: &Path) {
+    if let Err(e) = std::fs::remove_file(root.join(NEW_PERSON)) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            log::warn!("removing the new person's marker: {e}");
+        }
+    }
+}
+
+fn sign_in(root: &Path, user: &str) -> Option<&'static str> {
     let descriptor = match crate::apply::load_descriptor(root) {
         Ok(d) => d,
         Err(e) => return Some(failed("the platform descriptor", e).msgid()),

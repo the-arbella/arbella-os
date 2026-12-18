@@ -624,6 +624,76 @@ async fn queue_over_cap_drops_oldest_archive() {
     assert!(m.queue.has(&archive_name(&Target::Inbox { seq: 2 })));
 }
 
+/// Over the queue's size the oldest archive of any school goes, whichever school's pass trims: one school's items
+/// never evict the other's out of age order. The dropped command's `failed` goes with its own school's credential:
+/// queued for that school's pass, never sent with this pass's.
+#[tokio::test]
+async fn queue_over_cap_drops_the_oldest_of_any_school() {
+    let m = Machine::new();
+    m.queue.ensure().unwrap();
+    let archive_of = |device: &str, seq: u64, at: &str| {
+        let target = Target::Inbox { seq };
+        let mut item = Item::new(
+            Job::Archive {
+                target: target.clone(),
+                file: String::new(),
+                bytes: 4096,
+                sha256: "a".repeat(64),
+                expires_at: Some(t(EXPIRES)),
+                last_error: None,
+            },
+            t(at),
+        );
+        item.device = Some(device.into());
+        let name = inbox_scoped(Some(device), &item.job, archive_file(&target));
+        if let Job::Archive { file, .. } = &mut item.job {
+            *file = name.clone();
+        }
+        std::fs::write(m.queue.path(&name), vec![1u8; 4096]).unwrap();
+        item.retry.failed(t(T0), None, 0.5);
+        m.queue.put(&item).unwrap();
+    };
+    archive_of("dev-b", 1, "2026-11-05T07:00:00Z");
+    archive_of("dev-1", 2, "2026-11-05T07:30:00Z");
+    let a = Queue::for_device(m.tmp.path(), "dev-1", true);
+    let c = cloud(None, 200, 204).await;
+    let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
+    let clock = || t(T0);
+    let cx = DrainCtx {
+        queue: &a,
+        client: Some(&client),
+        support: &support,
+        runner: spy(&m),
+        paths: m.paths(),
+        clock: &clock,
+        jitter: Jitter::fixed(0.5),
+        max_queue_bytes: 6000,
+    };
+    drain_once(&cx).await;
+    assert!(acks(&c).is_empty(), "{:?}", acks(&c));
+    assert!(
+        a.list()
+            .unwrap()
+            .iter()
+            .any(|i| matches!(i.job, Job::Archive { .. })),
+        "A's newer archive stays"
+    );
+    let b = Queue::for_device(m.tmp.path(), "dev-b", false);
+    let left: Vec<Job> = b.list().unwrap().into_iter().map(|i| i.job).collect();
+    assert!(
+        matches!(
+            left.as_slice(),
+            [Job::Ack {
+                seq: 1,
+                state: InboxResultState::Failed,
+                ..
+            }]
+        ),
+        "{left:?}"
+    );
+}
+
 /// The agent queues a command while a drain is mid-pass (its `systemctl start` is a no-op then):
 /// the same drain run picks it up before exiting.
 #[tokio::test]
@@ -679,9 +749,9 @@ fn device_batteries_do_not_count() {
     assert!(low_battery(&m.paths().root));
 }
 
-/// A machine that can send: the lab image (http allowed) whose descriptor names the mock as the platform, a joined
-/// school, the device credential, and one `ack` item in the queue.
-fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
+/// A machine that can send: the lab image (http allowed) whose descriptor names the mock as the platform, and one
+/// `ack` item in the queue for the credential `device`.
+fn sendable_cfg(m: &Machine, server: &str, device: Option<&str>) -> crate::AgentConfig {
     let root = m.tmp.path().join("root");
     std::fs::create_dir_all(root.join("usr/lib/arbella-os")).unwrap();
     std::fs::write(root.join("usr/lib/arbella-os/profile"), "lab\n").unwrap();
@@ -695,21 +765,7 @@ fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
             &format!("issuer = \"{server}\""),
         );
     std::fs::write(root.join("usr/lib/arbella-os/platform.toml"), text).unwrap();
-    std::fs::write(
-        m.tmp.path().join("credential.json"),
-        format!(r#"{{"device_id":"dev-1","secret":"{}"}}"#, "A".repeat(43)),
-    )
-    .unwrap();
-    m.queue
-        .enqueue(&Item::new(
-            Job::Ack {
-                seq: 9,
-                state: InboxResultState::Done,
-                detail: "diag:abc123".into(),
-            },
-            Utc::now(),
-        ))
-        .unwrap();
+    m.queue.enqueue(&ack_of(device, 9)).unwrap();
     crate::AgentConfig {
         state_dir: m.tmp.path().to_path_buf(),
         root,
@@ -717,32 +773,20 @@ fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
     }
 }
 
-/// Joins `m` to a school (the record `school.json` and its envelope).
-fn join_school(m: &Machine) {
-    let lock = crate::school::lock(m.tmp.path(), Duration::from_secs(5)).unwrap();
-    let key = bundle::package::ContentKey {
-        number: 1,
-        key: [7; 32],
-    };
-    crate::school::store(
-        &lock,
-        crate::testutil::SCHOOL_ID,
-        "Test School",
-        &key,
-        1,
-        b"envelope",
-    )
-    .unwrap();
+/// Joins `m` to a school (its record and envelope in the index of schools).
+fn join_school(m: &Machine) -> crate::school::School {
+    let root = m.tmp.path().join("root");
+    crate::school::test_join(m.tmp.path(), &root, crate::testutil::SCHOOL_ID, "alice")
 }
 
-/// The drain entry point of a joined computer sends with the credential of `credential.json` to the descriptor's
+/// The drain entry point of a joined computer sends with the selected school's credential to the descriptor's
 /// origin.
 #[tokio::test]
 async fn drain_main_sends_with_the_stored_credential() {
     let m = Machine::new();
-    join_school(&m);
+    let school = join_school(&m);
     let c = cloud(None, 200, 204).await;
-    let cfg = sendable_cfg(&m, &c.srv.uri());
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&school.credential.device_id));
     drain_main(&cfg).await.unwrap();
     assert_eq!(
         acks(&c),
@@ -751,17 +795,64 @@ async fn drain_main_sends_with_the_stored_credential() {
     assert!(m.queue.is_empty());
     let q = c.srv.received_requests().await.unwrap();
     let h = |n: &str| q[0].headers.get(n).map(|v| v.to_str().unwrap().to_string());
-    assert_eq!(h("x-arbella-device").as_deref(), Some("dev-1"));
-    assert_eq!(h("x-arbella-device-secret"), Some("A".repeat(43)));
+    assert_eq!(
+        h("x-arbella-device").as_deref(),
+        Some(school.credential.device_id.as_str())
+    );
+    assert_eq!(h("x-arbella-device-secret"), Some(school.credential.secret));
 }
 
-/// A computer that has not joined a school has nothing to upload to: a clean exit, nothing sent, the queue stays.
+/// A computer that has not joined a school has no inbox to answer: a clean exit, nothing sent, and an inbox item of a
+/// school no longer on the computer is dropped.
 #[tokio::test]
-async fn drain_main_on_a_free_computer_sends_nothing() {
+async fn drain_main_on_a_free_computer_sends_no_inbox_item() {
     let m = Machine::new();
     let c = cloud(None, 200, 204).await;
-    let cfg = sendable_cfg(&m, &c.srv.uri());
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some("dev-1"));
     drain_main(&cfg).await.unwrap();
     assert!(c.srv.received_requests().await.unwrap().is_empty());
-    assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
+    assert!(m.queue.list().unwrap().is_empty(), "{:?}", m.queue.list());
+}
+
+/// A final `done` ack of inbox message `seq`, queued by the inbox of the school whose credential is `device`.
+fn ack_of(device: Option<&str>, seq: u64) -> Item {
+    let mut i = Item::new(
+        Job::Ack {
+            seq,
+            state: InboxResultState::Done,
+            detail: "diag:abc123".into(),
+        },
+        Utc::now(),
+    );
+    i.device = device.map(str::to_string);
+    i
+}
+
+/// Each item goes with the credential of the school whose inbox queued it: school A's ack is sent with A's credential
+/// while B is selected. An item of a credential no longer on the computer, or an inbox item that names none, is
+/// dropped, never sent with another school's credential.
+#[tokio::test]
+async fn items_go_with_their_schools_credential() {
+    let m = Machine::new();
+    let a = join_school(&m);
+    let root = m.tmp.path().join("root");
+    let b = crate::school::test_join(m.tmp.path(), &root, crate::join::tests::SCHOOL_B, "bob");
+    let c = cloud(None, 200, 204).await;
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&a.credential.device_id));
+    m.queue.enqueue(&ack_of(Some("removed-device"), 5)).unwrap();
+    m.queue.enqueue(&ack_of(None, 6)).unwrap();
+    drain_main(&cfg).await.unwrap();
+    assert_eq!(
+        acks(&c),
+        [(9, InboxResultState::Done, "diag:abc123".to_string())]
+    );
+    assert!(m.queue.list().unwrap().is_empty(), "{:?}", m.queue.list());
+    for r in c.srv.received_requests().await.unwrap() {
+        let dev = r.headers.get("x-arbella-device").unwrap().to_str().unwrap();
+        assert_eq!(
+            dev, a.credential.device_id,
+            "never {}",
+            b.credential.device_id
+        );
+    }
 }

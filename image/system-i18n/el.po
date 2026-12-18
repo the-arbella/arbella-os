@@ -50,9 +50,6 @@ msgstr "Το σχολείο σας δεν χρησιμοποιεί ακόμη α
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Το σχολείο σας δεν έχει δημοσιεύσει ακόμη ρυθμίσεις για τους υπολογιστές του. Ρωτήστε την ομάδα πληροφορικής του σχολείου σας."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Αυτός ο υπολογιστής ανήκει σε άλλο σχολείο. Αυτό το σχολείο πρέπει πρώτα να τον αφαιρέσει."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Η σύνδεσή σας έχει λήξει. Συνδεθείτε ξανά."
 
@@ -61,3 +58,6 @@ msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να επικ
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να ενταχθεί στο σχολείο σας. Δοκιμάστε ξανά ή ρωτήστε την ομάδα πληροφορικής του σχολείου σας."
+
+msgid "This computer joined %s."
+msgstr "Αυτός ο υπολογιστής προστέθηκε στο %s."

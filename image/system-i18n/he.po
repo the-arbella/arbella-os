@@ -50,9 +50,6 @@ msgstr "בית הספר שלכם עדיין לא משתמש במערכת הזו.
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "בית הספר שלכם עדיין לא פרסם הגדרות עבור המחשבים שלו. פנו לצוות ה-IT של בית הספר."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "המחשב הזה שייך לבית ספר אחר. בית הספר ההוא צריך להסיר אותו קודם."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "תוקף הכניסה שלכם פג. היכנסו שוב."
 
@@ -61,3 +58,6 @@ msgstr "המחשב הזה לא הצליח להגיע לבית הספר שלכם.
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "המחשב הזה לא הצליח להצטרף לבית הספר שלכם. נסו שוב או פנו לצוות ה-IT של בית הספר."
+
+msgid "This computer joined %s."
+msgstr "מחשב זה הצטרף ל-%s."

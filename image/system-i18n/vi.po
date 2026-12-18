@@ -50,9 +50,6 @@ msgstr "Trường của bạn chưa sử dụng hệ thống này. Hãy hỏi nh
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Trường của bạn chưa công bố cài đặt cho các máy tính của trường. Hãy hỏi nhóm CNTT của trường."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Máy tính này thuộc về trường khác. Trường đó phải gỡ nó ra trước."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại."
 
@@ -61,3 +58,6 @@ msgstr "Máy tính này không kết nối được tới trường của bạn.
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Máy tính này không tham gia được vào trường của bạn. Hãy thử lại hoặc hỏi nhóm CNTT của trường."
+
+msgid "This computer joined %s."
+msgstr "Máy tính này đã tham gia %s."

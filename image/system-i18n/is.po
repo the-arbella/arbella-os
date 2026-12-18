@@ -50,9 +50,6 @@ msgstr "Skólinn þinn notar þetta kerfi ekki enn. Spurðu tölvudeild skólans
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Skólinn þinn hefur ekki enn birt stillingar fyrir tölvur sínar. Spurðu tölvudeild skólans."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Þessi tölva tilheyrir öðrum skóla. Sá skóli þarf fyrst að fjarlægja hana."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Innskráning þín er runnin út. Skráðu þig inn aftur."
 
@@ -61,3 +58,6 @@ msgstr "Þessi tölva náði ekki sambandi við skólann þinn. Athugaðu netið
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Þessi tölva gat ekki tengst skólanum þínum. Reyndu aftur eða spurðu tölvudeild skólans."
+
+msgid "This computer joined %s."
+msgstr "Þessi tölva gekk til liðs við %s."

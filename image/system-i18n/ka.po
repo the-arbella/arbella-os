@@ -50,9 +50,6 @@ msgstr "თქვენი სკოლა ამ სისტემას ჯ�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "თქვენმა სკოლამ თავისი კომპიუტერების პარამეტრები ჯერ არ გამოაქვეყნა. მიმართეთ სკოლის IT გუნდს."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ეს კომპიუტერი სხვა სკოლას ეკუთვნის. ჯერ ამ სკოლამ უნდა მოხსნას იგი."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "თქვენი შესვლის ვადა გავიდა. გთხოვთ, ხელახლა შედით."
 
@@ -61,3 +58,6 @@ msgstr "ამ კომპიუტერმა თქვენს სკოლ
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ამ კომპიუტერმა თქვენს სკოლას ვერ შეუერთდა. სცადეთ ხელახლა ან მიმართეთ სკოლის IT გუნდს."
+
+msgid "This computer joined %s."
+msgstr "ეს კომპიუტერი შეუერთდა: %s."

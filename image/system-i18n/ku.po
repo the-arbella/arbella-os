@@ -50,9 +50,6 @@ msgstr "Dibistana we hê vê pergalê bi kar nayîne. Ji tîmê IT yê dibistana
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Dibistana we hê mîhengên komputerên xwe biweşandine. Ji tîmê IT yê dibistana xwe bipirsin."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Ev komputer yê dibistaneke din e. Pêşî divê ew dibistan wî rake."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Têketina we qediya. Ji kerema xwe dîsa têkevin."
 
@@ -61,3 +58,6 @@ msgstr "Vê komputerê nekarî bigihîje dibistana we. Torê kontrol bikin û d�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Vê komputerê nekarî tevlî dibistana we bibe. Dîsa biceribînin, an ji tîmê IT yê dibistana xwe bipirsin."
+
+msgid "This computer joined %s."
+msgstr "Ev komputer tevlî %s bû."

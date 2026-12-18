@@ -50,9 +50,6 @@ msgstr "Сіздің мектебіңіз бұл жүйені әлі қолда�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Сіздің мектебіңіз компьютерлерінің параметрлерін әлі жарияламаған. Мектептің АТ тобынан сұраңыз."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Бұл компьютер басқа мектепке тиесілі. Алдымен сол мектеп оны жоюы керек."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Кіру мерзімі аяқталды. Қайтадан кіріңіз."
 
@@ -61,3 +58,6 @@ msgstr "Бұл компьютер мектебіңізге қосыла алма
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Бұл компьютер мектебіңізге қоса алмады. Қайталап көріңіз немесе мектептің АТ тобынан сұраңыз."
+
+msgid "This computer joined %s."
+msgstr "Бұл компьютер қосылды: %s."

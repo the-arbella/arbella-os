@@ -63,9 +63,10 @@ pub struct State {
     /// `"<uid>:<script path>"` → the content hash of the `login` script at this user's last successful run.
     #[serde(default)]
     pub login_script_hashes: BTreeMap<String, String>,
-    /// The highest inbox `seq` handled (MQTT push spec §6.3); the main loop is its only writer.
+    /// The highest inbox `seq` handled (MQTT push spec §6.3) of each joined school, by the device id of its
+    /// credential; the main loop is its only writer.
     #[serde(default)]
-    pub inbox_after: u64,
+    pub inbox_seen: BTreeMap<String, u64>,
 }
 
 /// This agent build, as recorded beside a refusal: the crate version and the settings `format` it reads.
@@ -320,14 +321,15 @@ mod tests {
             br#"{"version":3,"trust":[],"inbox_after":7,"school_id":"x"}"#,
         )
         .unwrap();
-        assert_eq!(load(d.path()).unwrap().inbox_after, 7);
+        // v1's single `inbox_after` is not carried over: each joined school's inbox starts afresh.
+        assert!(load(d.path()).unwrap().inbox_seen.is_empty());
     }
 
     #[test]
     fn state_save_is_atomic() {
         let d = tempfile::tempdir().unwrap();
         let good = State {
-            inbox_after: 3,
+            inbox_seen: BTreeMap::from([("dev-1".to_string(), 3)]),
             ..State::default()
         };
         save(d.path(), &good).unwrap();
@@ -339,7 +341,7 @@ mod tests {
         .unwrap();
         assert_eq!(load(d.path()).unwrap(), good);
         let next = State {
-            inbox_after: 4,
+            inbox_seen: BTreeMap::from([("dev-1".to_string(), 4)]),
             ..State::default()
         };
         save(d.path(), &next).unwrap();

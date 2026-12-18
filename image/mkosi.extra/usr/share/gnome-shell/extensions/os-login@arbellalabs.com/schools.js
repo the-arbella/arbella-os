@@ -28,8 +28,10 @@ export function loadSchools() {
     }
 }
 
-// How long select and remove may take: applying a school's settings, deleting its people's home folders.
-export const SLOW_OP_S = 300;
+// How long select and remove may take: longer than the agent's own waits (support/host.rs SELECT_TIMEOUT 120 s for
+// applying a school's settings, REMOVE_TIMEOUT 600 s for deleting its people's home folders), so the agent answers.
+export const SELECT_OP_S = 150;
+export const REMOVE_OP_S = 660;
 
 // The agent's answer, or null for no socket or a broken reply. timeoutS: as feedback.js request.
 export async function ask(req, timeoutS = undefined) {
@@ -84,7 +86,7 @@ class RemoveDialog extends ModalDialog.ModalDialog {
         this._busy = true;
         this._entry.reactive = false;
         this._sync();
-        const ok = await askOk(removeRequest(this._school.id), SLOW_OP_S);
+        const ok = await askOk(removeRequest(this._school.id), REMOVE_OP_S);
         if (ok) {
             this.close();
             return;

@@ -50,9 +50,6 @@ msgstr "ཁྱེད་ཀྱི་སློབ་གྲྭ་གིས་ ར�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "ཁྱེད་ཀྱི་སློབ་གྲྭ་གིས་ རང་གི་གློག་ཀླད་ཀྱི་སྒྲིག་བཀོད་ཚུ་ད་ལྟོ་ཡང་མ་སྤེལ་བས། ཁྱེད་ཀྱི་སློབ་གྲྭའི་ IT སྡེ་ཚན་ལུ་འདྲི།"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "གློག་ཀླད་འདི་ སློབ་གྲྭ་གཞན་ཅིག་གི་ཨིན། སློབ་གྲྭ་དེ་གིས་ དང་པ་རང་བཏོན་གཏང་དགོ།"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "ཁྱེད་ཀྱི་ནང་བསྒྱོད་ཀྱི་དུས་ཚོད་རྫོགས་སོ། ལོག་ནང་བསྒྱོད་འབད།"
 
@@ -61,3 +58,6 @@ msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀ�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀྱི་སློབ་གྲྭ་ལུ་ཞུགས་མ་ཚུགས། སླར་ཡང་འབད་རྩོལ་འབད། ཡང་ན་ ཁྱེད་ཀྱི་སློབ་གྲྭའི་ IT སྡེ་ཚན་ལུ་འདྲི།"
+
+msgid "This computer joined %s."
+msgstr "ཀའམ་པིའུ་ཊར་འདི་ %s ལུ་ཚུད་ཅི།"

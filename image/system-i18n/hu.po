@@ -50,9 +50,6 @@ msgstr "Az Ön iskolája még nem használja ezt a rendszert. Kérdezze az iskol
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Az Ön iskolája még nem tette közzé a számítógépei beállításait. Kérdezze az iskola informatikai csapatát."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Ez a számítógép egy másik iskoláé. Annak az iskolának kell először eltávolítania."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "A bejelentkezése lejárt. Kérjük, jelentkezzen be újra."
 
@@ -61,3 +58,6 @@ msgstr "Ez a számítógép nem érte el az Ön iskoláját. Ellenőrizze a hál
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ez a számítógép nem tudott csatlakozni az Ön iskolájához. Próbálja újra, vagy kérdezze az iskola informatikai csapatát."
+
+msgid "This computer joined %s."
+msgstr "Ez a számítógép csatlakozott: %s."

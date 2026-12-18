@@ -50,9 +50,6 @@ msgstr "La vostra escola encara no utilitza aquest sistema. Pregunteu a l'equip 
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "La vostra escola encara no ha publicat la configuració dels seus ordinadors. Pregunteu a l'equip informàtic de l'escola."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Aquest ordinador pertany a una altra escola. Aquesta escola l'ha d'eliminar primer."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "La sessió ha caducat. Torneu a iniciar la sessió."
 
@@ -61,3 +58,6 @@ msgstr "Aquest ordinador no ha pogut contactar amb la vostra escola. Comproveu l
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Aquest ordinador no s'ha pogut unir a la vostra escola. Torneu-ho a provar o pregunteu a l'equip informàtic de l'escola."
+
+msgid "This computer joined %s."
+msgstr "Aquest ordinador s'ha unit a %s."

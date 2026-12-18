@@ -50,9 +50,6 @@ msgstr "Ваша школа ще не використовує цю систем
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Ваша школа ще не опублікувала налаштування для своїх комп'ютерів. Зверніться до ІТ-команди школи."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Цей комп'ютер належить іншій школі. Спочатку ця школа має його видалити."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Термін дії вашого входу закінчився. Будь ласка, увійдіть знову."
 
@@ -61,3 +58,6 @@ msgstr "Цьому комп'ютеру не вдалося зв'язатися �
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Цьому комп'ютеру не вдалося приєднатися до вашої школи. Повторіть спробу або зверніться до ІТ-команди школи."
+
+msgid "This computer joined %s."
+msgstr "Цей комп’ютер приєднався до %s."

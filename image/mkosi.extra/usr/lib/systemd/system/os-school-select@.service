@@ -1,0 +1,12 @@
+# The sign-in screen's school menu, Select (settings design 6.10): `agent school select <key>` selects the joined school
+# whose key is the instance name, writes the broker's expected-org file for it and waits until the resident agent has
+# applied that school's stored package. Started by `agent support host` (systemctl start, waiting); not enabled.
+# Not hardened like os-support.service: it writes the school index, /etc/authd/oidc and /run/arbella-os.
+[Unit]
+Description=Arbella OS: select a school on this computer
+Documentation=file:/usr/lib/arbella-os/agent
+ConditionKernelCommandLine=!systemd.unit=os-installer.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/arbella-os/agent school select %i

@@ -50,9 +50,6 @@ msgstr "قوتابخانەکەت هێشتا ئەم سیستەمە بەکارنا
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "قوتابخانەکەت هێشتا ڕێکخستنەکانی کۆمپیوتەرەکانی بڵاو نەکردووەتەوە. لە تیمی ئای تی ی قوتابخانەکەت بپرسە."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ئەم کۆمپیوتەرە سەر بە قوتابخانەیەکی دیکەیە. ئەو قوتابخانەیە پێویستە سەرەتا لایببات."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "چوونەژوورەوەکەت بەسەرچووە. تکایە دووبارە بچۆ ژوورەوە."
 
@@ -61,3 +58,6 @@ msgstr "ئەم کۆمپیوتەرە نەیتوانی بگاتە قوتابخان
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ئەم کۆمپیوتەرە نەیتوانی بچێتە ناو قوتابخانەکەتەوە. دووبارە هەوڵبدەرەوە، یان لە تیمی ئای تی ی قوتابخانەکەت بپرسە."
+
+msgid "This computer joined %s."
+msgstr "ئەم کۆمپیوتەرە بەشداری %s کرد."

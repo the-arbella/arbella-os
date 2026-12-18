@@ -11,8 +11,9 @@
 //!    `escrow-pending.json` on the encrypted root, and only then is it escrowed: when the platform cannot be
 //!    reached the next round (or the next start of the agent) retries with the same key instead of enrolling
 //!    another and leaving on the disk one the platform never received.
-//! 2. **Escrow** (protocol v2, `docs/protocol.md` §4.5; design §6.5): `POST escrow` through the device API
-//!    client. Only a computer joined to a school has one, and only an image with a readable platform descriptor
+//! 2. **Escrow** (protocol v2, `docs/protocol.md` §4.5; design §6.5): `POST escrow` with the credential of the
+//!    school joined first; on `401` with the next joined school's. Only a computer joined to a school has one, and
+//!    only an image with a readable platform descriptor
 //!    names the recipient ([`escrow_mode`]): a free computer, or an image without a descriptor, waits, and
 //!    nothing is enrolled or sent. The key is sealed with age to exactly the descriptor's `escrow_recipient`
 //!    once, the armor kept in `escrow-pending.json` ([`Pending::sealed`]) and resent unchanged until the
@@ -496,6 +497,11 @@ pub struct LuksState {
     /// 恢复密钥已托管成功的分区（LUKS UUID）。恢复出厂换了分区就对不上，从登记重来。
     #[serde(default)]
     pub escrowed_luks_uuid: Option<String>,
+    /// A start used the recovery key (design §6.5; inferred from the pcrlock policy service having failed): the key
+    /// was shown to a person, so a new one is enrolled and escrowed, and only then is the old one wiped
+    /// ([`Need::Rotate`]). Cleared by the escrow of the key that replaces it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recovery_used: bool,
 }
 
 /// 下一步做什么（纯函数；规则按序，Ruling 7：恢复密钥 → 托管确认 → pcrlock）：
@@ -627,14 +633,14 @@ struct Round<'a> {
     shim: Option<crate::shim_predict::Followup>,
     /// From the client and the descriptor at the start of the round ([`escrow_mode`]).
     mode: EscrowMode,
-    /// The device API client of this round; `None` while the computer is free.
-    client: Option<Client>,
+    /// The joined schools' device API of this round, in join order; empty while the computer is free.
+    clients: Vec<Client>,
 }
 
 impl<'a> Round<'a> {
     fn new(runner: Arc<dyn Runner>, cx: &'a JobCtx) -> Self {
-        let client = cx.client.borrow().clone();
-        let mode = escrow_mode(client.is_some(), cx.descriptor.as_deref());
+        let clients = cx.clients.borrow().clone();
+        let mode = escrow_mode(!clients.is_empty(), cx.descriptor.as_deref());
         Round {
             runner,
             cx,
@@ -644,7 +650,7 @@ impl<'a> Round<'a> {
             bootstrap_slot_verified: false,
             shim: None,
             mode,
-            client,
+            clients,
         }
     }
 
@@ -704,11 +710,12 @@ impl<'a> Round<'a> {
             // 两个状态文件读不出（不是「不存在」）就整轮不动分区：把读错当成「没托管过」会重新登记，
             // 而重新登记会动已托管的恢复槽。
             // HeldKey 也一样：读不出就整轮不动（之后换槽、去临时钥匙槽都靠它解锁）。
-            let (pending, escrowed, done) = match load_pending(&self.cx.paths)
+            let (pending, (escrowed, recovery_used), done) = match load_pending(&self.cx.paths)
                 .and_then(|p| {
+                    let st = load_luks_state(&self.cx.paths)?;
                     Ok((
                         p,
-                        load_luks_state(&self.cx.paths)?.escrowed_luks_uuid,
+                        (st.escrowed_luks_uuid, st.recovery_used),
                         load_done(&self.cx.paths)?,
                     ))
                 })
@@ -729,12 +736,13 @@ impl<'a> Round<'a> {
                     break;
                 }
             };
-            let need = next_step(
-                &cur,
-                pending.as_ref(),
-                escrowed.as_deref(),
-                redo(done.as_ref(), &self.mode, &cur.uuid),
-            );
+            let again = match redo(done.as_ref(), &self.mode, &cur.uuid) {
+                Redo::None if recovery_used && !matches!(self.mode, EscrowMode::Wait(_)) => {
+                    Redo::Rotate
+                }
+                r => r,
+            };
+            let need = next_step(&cur, pending.as_ref(), escrowed.as_deref(), again);
             if matches!(need, Need::EnrollRecovery | Need::Escrow | Need::Rotate) {
                 // A free computer or an image without a descriptor: nothing is enrolled or sent.
                 if let EscrowMode::Wait(why) = &self.mode {
@@ -754,7 +762,7 @@ impl<'a> Round<'a> {
                 Need::EnrollRecovery => self.enroll_recovery(&cur, pending.as_ref()).await,
                 Need::Rotate => {
                     log::info!(
-                        "escrow recipients changed: rotating the recovery key of {}",
+                        "escrow recipients changed or a start used the recovery key: rotating the recovery key of {}",
                         cur.uuid
                     );
                     self.enroll_recovery(&cur, pending.as_ref()).await
@@ -1003,9 +1011,9 @@ impl<'a> Round<'a> {
             EscrowMode::Sealed { recipient, fp } => (recipient, fp),
             EscrowMode::Wait(why) => return Err(escrow_err((*why).into())),
         };
-        let Some(client) = &self.client else {
+        if self.clients.is_empty() {
             return Err(escrow_err(WAIT_NOT_JOINED.into()));
-        };
+        }
         let sealed = match &p.sealed {
             Some(s) if s.recipients_fp == *current_fp => s.clone(),
             // Sealed to recipients that were replaced before the server took it: that copy may
@@ -1038,15 +1046,31 @@ impl<'a> Round<'a> {
             recovery_key_age: sealed.recovery_key_age.clone(),
         };
         // `Ok` only on the platform's 204 (the key durably stored); the pcrlock step comes after the record below.
-        if let Err(e) = client.escrow(&req).await {
+        // The first joined school's credential first; a `401` (removed from that school) goes on with the next one
+        // (protocol §4.5, the model's EscrowVia).
+        let mut sent = Err(anyhow!("no school"));
+        for client in &self.clients {
+            sent = client.escrow(&req).await;
+            if !sent
+                .as_ref()
+                .is_err_and(|e| e.downcast_ref::<crate::client::Unauthorized>().is_some())
+            {
+                break;
+            }
+        }
+        if let Err(e) = sent {
             // The platform's error code goes in as it came; should the key appear in it, blot it out.
             let msg = format!("{e:#}").replace(&p.recovery_key, "<redacted>");
             return Err(escrow_err(msg));
         }
+        // The key that replaces the one a start used is now escrowed (its old slot goes below).
+        let recovery_used = p.replaces_slots.is_empty()
+            && load_luks_state(&self.cx.paths).is_ok_and(|s| s.recovery_used);
         save_luks_state(
             &self.cx.paths,
             &LuksState {
                 escrowed_luks_uuid: Some(info.uuid.clone()),
+                recovery_used,
             },
         )
         .map_err(|e| {
@@ -1286,6 +1310,12 @@ impl<'a> Round<'a> {
             .map_err(|e| step_err(item, e))?;
         if out.stdout.trim() != "failed" {
             return Ok(None);
+        }
+        // This start most likely used the recovery key: replace it (recorded before the failure is reset).
+        let mut st = load_luks_state(&self.cx.paths).map_err(|e| step_err(item, e))?;
+        if !st.recovery_used {
+            st.recovery_used = true;
+            save_luks_state(&self.cx.paths, &st).map_err(|e| step_err(item, e))?;
         }
         let pin = read_pin(&self.cx.paths)
             .map_err(|e| step_err(item, e))?

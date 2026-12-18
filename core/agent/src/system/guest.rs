@@ -263,8 +263,8 @@ pub fn session_action(
     }
 }
 
-/// Before a session of `user` opens (open_session, [`SessionAction::Enqueue`]): a school account joins the computer to
-/// its school ([`crate::join::at_sign_in`]; on a joined computer it returns at once). `Some(msgid)`: the session is
+/// Before a session of `user` opens (open_session, [`SessionAction::Enqueue`]): a school account selects its school when
+/// the computer holds it, else joins it ([`crate::join::at_sign_in`]). `Some(msgid)`: the session is
 /// refused with that sentence. Other accounts never join. Model: MemberHasSchoolSettings (the session opens only after
 /// the join stored the school's settings).
 fn join_gate(
@@ -806,9 +806,9 @@ mod tests {
         let mut asked = Vec::new();
         let refused = join_gate("alice@a.example", None, |u| {
             asked.push(u.to_string());
-            Some(crate::join::JOIN_SERIAL_HELD)
+            Some(crate::join::JOIN_FAILED)
         });
-        assert_eq!(refused, Some(crate::join::JOIN_SERIAL_HELD));
+        assert_eq!(refused, Some(crate::join::JOIN_FAILED));
         assert_eq!(asked, vec!["alice@a.example"]);
         assert_eq!(join_gate("alice@a.example", None, |_| None), None);
         for local in ["itadmin", "student"] {

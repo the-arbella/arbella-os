@@ -688,6 +688,17 @@ pub fn stale_notice(state: &State, now: DateTime<Utc>) -> Option<StaleNotice> {
     Some(StaleNotice((now - since).num_days().max(1)))
 }
 
+/// Shown in the session of the person whose sign-in joined this computer to a school (design §6.3.2, §6.10); `%s` is
+/// the school's name.
+pub const MSG_JOINED: &str = "This computer joined %s.";
+
+/// Shows `uid` that this computer joined `school` (the school's name), in `locale`; waits for the user manager like the
+/// stale notice.
+pub fn notify_joined(uid: u32, school: &str, locale: Option<&Locale>, runner: &dyn Runner) {
+    let text = i18n::text1(runner, locale, MSG_JOINED, school);
+    notify_with(uid, &text, runner, USER_WAIT, NOTIFY_PAUSE, NOTIFY_TRIES);
+}
+
 /// When the settings may be stale, shows `uid` a desktop notice in `locale` (waits for the user manager; a failed
 /// `notify-send` is retried a few times, seconds apart).
 pub fn notify_if_stale(
@@ -1270,6 +1281,20 @@ scripts = [{ path = "files/o.sh" }]
         assert!(
             n.starts_with("systemd-run --machine=1001@.host --user "),
             "{n}"
+        );
+    }
+
+    /// The person whose sign-in joined the computer sees which school it joined.
+    #[test]
+    fn joined_notice_names_the_school() {
+        let r = FakeRunner::new();
+        notify_joined(1001, "Lincoln School", None, &r);
+        let n = notices(&r);
+        assert_eq!(n.len(), 1, "{:?}", r.calls());
+        assert!(
+            n[0].ends_with(" Arbella OS This computer joined Lincoln School."),
+            "{}",
+            n[0]
         );
     }
 

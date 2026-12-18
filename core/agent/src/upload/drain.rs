@@ -34,7 +34,7 @@ use bundle::diag::{
 use bundle::push::{InboxResult, InboxResultState, INBOX_DETAIL_MAX_CHARS};
 use chrono::{DateTime, TimeDelta, Utc};
 
-use super::queue::{archive_file, Item, Job, Queue, Target, MAX_QUEUE_BYTES};
+use super::queue::{archive_file, inbox_scoped, Item, Job, Queue, Target, MAX_QUEUE_BYTES};
 use crate::backoff::Jitter;
 use crate::client::{Client, InboxSeqUnknown, SupportClient};
 use crate::diag::{collect, CollectOpts};
@@ -118,8 +118,9 @@ pub async fn drain_once(cx: &DrainCtx<'_>) -> Pass {
     let mut work = Vec::with_capacity(items.len());
     for item in items {
         if let Job::Collect { seq, .. } = item.job {
-            let archive = super::queue::archive_name(&Target::Inbox { seq });
-            if names.contains(&archive) || names.contains(&super::queue::ack_name(seq)) {
+            let scoped = |base| inbox_scoped(item.device.as_deref(), &item.job, base);
+            let archive = scoped(super::queue::archive_name(&Target::Inbox { seq }));
+            if names.contains(&archive) || names.contains(&scoped(super::queue::ack_name(seq))) {
                 remove(cx, &item);
                 continue;
             }
@@ -231,6 +232,8 @@ async fn final_ack(cx: &DrainCtx<'_>, seq: u64, state: InboxResultState, detail:
     }
     let now = (cx.clock)();
     let mut ack = Item::new(Job::Ack { seq, state, detail }, now);
+    // This pass's credential: the one of the inbox that queued the command.
+    ack.device = cx.queue.device().map(str::to_string);
     ack.retry.failed(now, None, cx.jitter.unit());
     put(cx, &ack)
 }
@@ -249,8 +252,10 @@ async fn collect_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>, low
         return;
     };
     let target = Target::Inbox { seq };
-    if cx.queue.has(&super::queue::archive_name(&target))
-        || cx.queue.has(&super::queue::ack_name(seq))
+    let (device, job) = (item.device.clone(), item.job.clone());
+    let scoped = |base| inbox_scoped(device.as_deref(), &job, base);
+    if cx.queue.has(&scoped(super::queue::archive_name(&target)))
+        || cx.queue.has(&scoped(super::queue::ack_name(seq)))
     {
         // Collected already (a crash before this item went).
         remove(cx, &item);
@@ -305,13 +310,13 @@ async fn collect_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>, low
             return;
         }
     };
-    let file = archive_file(&target);
+    let file = scoped(archive_file(&target));
     if let Err(e) = std::fs::rename(&c.path, cx.queue.path(&file)) {
         log::warn!("upload queue: keeping the archive of seq {seq} failed: {e}");
         let _ = std::fs::remove_file(&c.path);
         return;
     }
-    let archive = Item::new(
+    let mut archive = Item::new(
         Job::Archive {
             target,
             file,
@@ -322,6 +327,7 @@ async fn collect_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>, low
         },
         (cx.clock)(),
     );
+    archive.device = item.device.clone();
     if !put(cx, &archive) {
         return;
     }
@@ -483,7 +489,8 @@ async fn ack_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>) {
     }
 }
 
-/// Keeps the queue within its size: the oldest archives go, their commands acked `failed`.
+/// Keeps the queue within its size: the oldest archives go, their commands acked `failed`. A dropped command of
+/// another credential than this pass's is not sent here: its `failed` is queued for its own school's pass.
 pub(crate) async fn trim(cx: &DrainCtx<'_>) {
     let dropped = match cx.queue.trim_to(cx.max_queue_bytes) {
         Ok(d) => d,
@@ -498,12 +505,29 @@ pub(crate) async fn trim(cx: &DrainCtx<'_>) {
             cx.max_queue_bytes,
             item.name()
         );
-        if let Job::Archive {
-            target: Target::Inbox { seq },
-            ..
-        } = &item.job
-        {
-            final_ack(cx, *seq, InboxResultState::Failed, DETAIL_QUEUE_FULL).await;
+        match &item.job {
+            Job::Archive {
+                target: Target::Inbox { seq },
+                ..
+            } if item.device.as_deref() == cx.queue.device() => {
+                final_ack(cx, *seq, InboxResultState::Failed, DETAIL_QUEUE_FULL).await;
+            }
+            Job::Archive {
+                target: Target::Inbox { seq },
+                ..
+            } => {
+                let mut ack = Item::new(
+                    Job::Ack {
+                        seq: *seq,
+                        state: InboxResultState::Failed,
+                        detail: DETAIL_QUEUE_FULL.into(),
+                    },
+                    (cx.clock)(),
+                );
+                ack.device = item.device.clone();
+                put(cx, &ack);
+            }
+            _ => {}
         }
     }
 }
@@ -536,26 +560,63 @@ pub fn low_battery(root: &Path) -> bool {
     !caps.is_empty() && caps.iter().sum::<u32>() / (caps.len() as u32) < LOW_BATTERY_PERCENT
 }
 
-/// `agent upload drain` on this machine: the platform origin from the image's descriptor and, when the computer has
-/// joined a school, the device credential from `<state_dir>/credential.json`. A computer without a school has no inbox
-/// or diagnostics to send; its feedback tickets go without credential.
+/// `agent upload drain` on this machine, to the platform origin from the image's descriptor: one pass per joined
+/// school, each with that school's credential over the items stamped with it (the selected school's pass also takes
+/// the items that name no credential). Inbox items of a credential no longer on the computer, and inbox items that
+/// name none, are dropped: never sent with another school's credential. A ticket of a school no longer on the
+/// computer names none from then on (the selected school's pass sends it, §4.7). A computer without a school has no
+/// inbox or diagnostics to send: one pass without credential sends its feedback tickets.
 pub async fn drain_main(cfg: &crate::AgentConfig) -> Result<()> {
     let queue = Queue::new(&cfg.state_dir);
     if queue.list()?.is_empty() {
         queue.remove_orphans()?;
         return Ok(());
     }
+    let schools = crate::school::load(&cfg.state_dir)?;
+    let on_computer = |d: &str| schools.joined().iter().any(|s| s.credential.device_id == d);
+    for mut item in queue.list()? {
+        let foreign = item.device.as_deref().is_some_and(|d| !on_computer(d));
+        if item.job.is_inbox() && (foreign || item.device.is_none()) {
+            log::warn!(
+                "upload queue: {} belongs to no school on this computer, dropped",
+                item.name()
+            );
+            queue.remove(&item)?;
+        } else if foreign {
+            item.device = None;
+            queue.put(&item)?;
+        }
+    }
     let descriptor = crate::apply::load_descriptor(&cfg.root)?;
-    let joined = crate::school::load(&cfg.state_dir)?.is_some();
-    let client = match crate::credential::load(&cfg.state_dir)? {
-        Some(cred) if joined => Some(Client::new(&descriptor.origin, cred)),
-        _ => None,
-    };
     let support = SupportClient::new(&descriptor.origin);
+    let Some(selected) = schools.selected() else {
+        pass(cfg, &support, &queue, None).await;
+        return Ok(());
+    };
+    let others = schools
+        .joined()
+        .iter()
+        .filter(|s| s.school_id != selected.school_id);
+    for s in std::iter::once(selected).chain(others) {
+        let dev = &s.credential.device_id;
+        let queue = Queue::for_device(&cfg.state_dir, dev, s.school_id == selected.school_id);
+        let client = Client::new(&descriptor.origin, s.credential.clone());
+        pass(cfg, &support, &queue, Some(&client)).await;
+    }
+    Ok(())
+}
+
+/// One drain of `queue` with `client` (None: a free computer's tickets), as [`drain_main`] runs it.
+async fn pass(
+    cfg: &crate::AgentConfig,
+    support: &SupportClient,
+    queue: &Queue,
+    client: Option<&Client>,
+) {
     let cx = DrainCtx {
-        queue: &queue,
-        client: client.as_ref(),
-        support: &support,
+        queue,
+        client,
+        support,
         runner: Arc::new(crate::runner::RealRunner),
         paths: crate::run::sys_paths(cfg),
         clock: &Utc::now,
@@ -563,7 +624,6 @@ pub async fn drain_main(cfg: &crate::AgentConfig) -> Result<()> {
         max_queue_bytes: MAX_QUEUE_BYTES,
     };
     drain(&cx).await;
-    Ok(())
 }
 
 #[cfg(test)]

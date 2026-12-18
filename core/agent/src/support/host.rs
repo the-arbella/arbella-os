@@ -9,10 +9,18 @@
 //!   sign-in screen (anyone else sending one is `invalid`).
 //! - `{"op":"status","client_id":"…"}` → `{"ok":true,"state":"queued|sent|failed","ticket":"T-1042"?}`, only
 //!   for the uid that submitted it; any other client id is `invalid`.
-//! - `{"op":"erase_allowed"}` → `{"ok":true,"erase":bool}` and `{"op":"erase"}` → `{"ok":true}` or
-//!   `{"ok":false,"error":"invalid|failed"}`: the sign-in screen's erase shortcut (settings design §6.6). Only
-//!   the login screen may ask (`invalid` for anyone else); every computer may be erased. `erase` starts
-//!   [`crate::erase::UNIT`] (this service is sandboxed and cannot set the EFI variable itself) and does not wait.
+//! - `{"op":"erase"}` → `{"ok":true}` or `{"ok":false,"error":"invalid|failed"}`: the sign-in screen's erase shortcut
+//!   (settings design §6.6). Every computer may be erased. It starts [`crate::erase::UNIT`] (this service is
+//!   sandboxed and cannot set the EFI variable itself) and does not wait.
+//! - The sign-in screen's school menu (design §6.7, §6.10; plan Task 10 interface item 2), each `{"ok":true}` or
+//!   `{"ok":false,"error":"invalid|failed"}`: `{"op":"select","school":id}` and
+//!   `{"op":"remove","school":id,"confirm":"REMOVE"}` for a school of the public view (`schools.json`; any other is
+//!   `invalid`, as is another confirmation) run [`crate::school_cmd`]'s unit for the school's key and answer once it
+//!   finished: `failed` when it failed or took longer than [`SELECT_TIMEOUT`] / [`REMOVE_TIMEOUT`].
+//!   `{"op":"new_person","open":bool}` writes (open) or removes the new person's marker [`crate::join::NEW_PERSON`].
+//!
+//! `erase` and the school menu's ops answer only the login screen (`invalid` for anyone else); `select` and `remove`
+//! are `invalid` too while the new person's marker is there (Join.tla: Select and RemoveFirst need `~newp`).
 //!
 //! Each op takes exactly its fields (`deny_unknown_fields`): a request naming a user is refused, who sent it comes from
 //! the peer credentials only ([`super::identity`]). The session the dialog sends must look like one but is replaced by
@@ -64,6 +72,10 @@ pub const SUPPORT_TEXT_MAX_CHARS: usize = 1000;
 const ERR_INVALID: &str = "invalid";
 const ERR_RATE_LIMITED: &str = "rate_limited";
 const ERR_FAILED: &str = "failed";
+/// How long `select` may take: the unit waits up to [`crate::school_cmd::SELECT_WAIT`] for the agent's apply.
+pub const SELECT_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long `remove` may take: it deletes the school's people's home folders.
+pub const REMOVE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// One reply line.
 #[derive(Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -77,8 +89,6 @@ pub struct Reply {
     pub state: Option<ItemState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ticket: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub erase: Option<bool>,
 }
 
 impl Reply {
@@ -133,11 +143,38 @@ struct OpOnly {
     op: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct SelectReq {
+    op: String,
+    school: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RemoveReq {
+    op: String,
+    school: String,
+    confirm: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct NewPersonReq {
+    op: String,
+    open: bool,
+}
+
 enum Request {
     Submit(SubmitReq),
     Status(StatusReq),
-    EraseAllowed,
     Erase,
+    Select(SelectReq),
+    Remove(RemoveReq),
+    NewPerson(NewPersonReq),
 }
 
 /// Just the op (other fields are skipped, not kept).
@@ -160,12 +197,12 @@ fn parse(line: &[u8]) -> Option<Request> {
     match op.op.as_str() {
         "submit" => serde_json::from_slice(line).ok().map(Request::Submit),
         "status" => serde_json::from_slice(line).ok().map(Request::Status),
-        "erase_allowed" => serde_json::from_slice::<OpOnly>(line)
-            .ok()
-            .map(|_| Request::EraseAllowed),
         "erase" => serde_json::from_slice::<OpOnly>(line)
             .ok()
             .map(|_| Request::Erase),
+        "select" => serde_json::from_slice(line).ok().map(Request::Select),
+        "remove" => serde_json::from_slice(line).ok().map(Request::Remove),
+        "new_person" => serde_json::from_slice(line).ok().map(Request::NewPerson),
         _ => None,
     }
 }
@@ -218,13 +255,22 @@ impl Host {
         match req {
             None => Reply::err(ERR_INVALID),
             Some(Request::Status(r)) => self.status(&r.client_id, peer),
-            Some(Request::EraseAllowed) if !self.is_login_screen(peer) => Reply::err(ERR_INVALID),
-            Some(Request::EraseAllowed) => Reply {
-                erase: Some(true),
-                ..Reply::ok()
-            },
-            Some(Request::Erase) if !self.is_login_screen(peer) => Reply::err(ERR_INVALID),
+            Some(
+                Request::Erase | Request::Select(_) | Request::Remove(_) | Request::NewPerson(_),
+            ) if !self.is_login_screen(peer) => Reply::err(ERR_INVALID),
             Some(Request::Erase) => self.erase(),
+            // Join.tla Select and RemoveFirst need ~newp: not while a new person's card is open.
+            Some(Request::Select(_) | Request::Remove(_)) if self.new_person_open() => {
+                Reply::err(ERR_INVALID)
+            }
+            Some(Request::Select(r)) => {
+                self.school_unit(&r.school, crate::school_cmd::SELECT_UNIT, SELECT_TIMEOUT)
+            }
+            Some(Request::Remove(r)) if r.confirm != "REMOVE" => Reply::err(ERR_INVALID),
+            Some(Request::Remove(r)) => {
+                self.school_unit(&r.school, crate::school_cmd::REMOVE_UNIT, REMOVE_TIMEOUT)
+            }
+            Some(Request::NewPerson(r)) => self.new_person(r.open),
             Some(Request::Submit(r)) => match self.submit(r, peer, now) {
                 Ok(reply) => reply,
                 Err(e) => {
@@ -250,6 +296,58 @@ impl Host {
 
     fn is_login_screen(&self, peer: Peer) -> bool {
         identify(&peer, self.who.as_ref()).session == "login"
+    }
+
+    /// Runs `<unit><key>.service` for the joined school `school` (of the public view) and waits for it.
+    fn school_unit(&self, school: &str, unit: &str, timeout: Duration) -> Reply {
+        let joined = std::fs::read(self.root.join(crate::school::PUBLIC_FILE))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<crate::school::PublicSchools>(&b).ok())
+            .is_some_and(|p| p.schools.iter().any(|s| s.id == school));
+        if !joined {
+            return Reply::err(ERR_INVALID);
+        }
+        let name = format!("{unit}{}.service", crate::school::school_key(school));
+        match self
+            .runner
+            .run(&Cmd::new("systemctl", &["start", &name]).timeout(timeout))
+        {
+            Ok(o) if o.code == 0 => Reply::ok(),
+            Ok(o) => {
+                log::error!("support: {name} failed (exit code {})", o.code);
+                Reply::err(ERR_FAILED)
+            }
+            Err(e) => {
+                log::error!("support: {name}: {e:#}");
+                Reply::err(ERR_FAILED)
+            }
+        }
+    }
+
+    /// The new person's marker is there (a card for a person new to the computer is open).
+    fn new_person_open(&self) -> bool {
+        self.root.join(crate::join::NEW_PERSON).exists()
+    }
+
+    /// Writes (`open`) or removes the new person's marker.
+    fn new_person(&self, open: bool) -> Reply {
+        if !open {
+            crate::join::end_new_person(&self.root);
+            return Reply::ok();
+        }
+        let p = std::path::Path::new(crate::join::NEW_PERSON);
+        let (Some(dir), Some(name)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) else {
+            return Reply::err(ERR_FAILED);
+        };
+        match crate::safefs::open_dir(&self.root, dir, false)
+            .and_then(|d| crate::safefs::write_at(&d, name, b"", 0o644))
+        {
+            Ok(_) => Reply::ok(),
+            Err(e) => {
+                log::error!("support: writing the new person's marker failed: {e:#}");
+                Reply::err(ERR_FAILED)
+            }
+        }
     }
 
     /// Starts the erase unit (the unit is the one that acts).
@@ -353,8 +451,10 @@ impl Host {
             }
             // The sender's item first: one without its store item is dropped by the sender (which takes this lock
             // to read the store), a store item without it would never be sent.
+            let device =
+                super::send::ticket_device(self.upload.state_dir(), ticket.login_name.as_deref())?;
             self.upload
-                .enqueue_support(&ticket.client_id, now)
+                .enqueue_support(&ticket.client_id, device, now)
                 .context("queueing the ticket for the sender")?;
             self.store
                 .put_new(&Item::new(ticket.clone(), peer.uid, now), png.as_deref())?;

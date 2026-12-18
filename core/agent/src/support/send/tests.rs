@@ -155,6 +155,8 @@ impl<T: Clone> Seq<T> {
 #[derive(Clone)]
 struct Posted {
     headers: bool,
+    /// The credential's device id, when it came with one.
+    device: Option<String>,
     body: Value,
 }
 
@@ -178,6 +180,10 @@ impl Respond for PostRec {
         let body: Value = serde_json::from_slice(&r.body).unwrap();
         self.seen.lock().unwrap().push(Posted {
             headers: r.headers.contains_key("x-arbella-device"),
+            device: r
+                .headers
+                .get("x-arbella-device")
+                .map(|v| v.to_str().unwrap().to_string()),
             body,
         });
         match self.answers.next() {
@@ -268,21 +274,36 @@ async fn platform(posts: Vec<Option<ResponseTemplate>>, puts: Vec<u16>) -> Platf
     p
 }
 
-/// One drain pass (a fresh process each time) of a computer that may be joined.
+/// One drain pass (a fresh process each time) of a computer that may be joined: as `agent upload drain` does, the
+/// selected school's pass with its credential, or a free computer's without one.
 async fn pass(m: &Machine, c: &Platform, now: DateTime<Utc>) -> Pass {
-    let joined = crate::school::load(&m.paths().state_dir).unwrap().is_some();
-    let client = joined.then(|| {
-        Client::new(
-            &c.srv.uri(),
-            crate::credential::load(&m.paths().state_dir)
-                .unwrap()
-                .unwrap(),
-        )
-    });
+    let schools = crate::school::load(&m.paths().state_dir).unwrap();
+    pass_as(
+        m,
+        c,
+        now,
+        schools.selected().map(|s| (s.credential.clone(), true)),
+    )
+    .await
+}
+
+/// One pass of the school whose credential is `cred` (and whether it is the selected one); `None`: a free computer.
+async fn pass_as(
+    m: &Machine,
+    c: &Platform,
+    now: DateTime<Utc>,
+    cred: Option<(DeviceCred, bool)>,
+) -> Pass {
+    let state = m.paths().state_dir;
+    let queue = match &cred {
+        Some((d, selected)) => Queue::for_device(&state, &d.device_id, *selected),
+        None => Queue::new(&state),
+    };
+    let client = cred.map(|(d, _)| Client::new(&c.srv.uri(), d));
     let support = SupportClient::new(&c.srv.uri());
     let clock = move || now;
     let cx = DrainCtx {
-        queue: &m.queue,
+        queue: &queue,
         client: client.as_ref(),
         support: &support,
         runner: Arc::new(FakeRunner::new()),
@@ -294,16 +315,18 @@ async fn pass(m: &Machine, c: &Platform, now: DateTime<Utc>) -> Pass {
     drain_once(&cx).await
 }
 
-/// The computer joins a school: its record and credential are on disk (what `agent join` leaves).
+const SCHOOL_A: &str = "00000000-0000-4000-8000-00000000000a";
+const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
+
+/// The computer joins `school` at a sign-in of `login` (it becomes the selected school); its credential.
+fn join_as(m: &Machine, school: &str, login: &str) -> DeviceCred {
+    let p = m.paths();
+    crate::school::test_join(&p.state_dir, &p.root, school, login).credential
+}
+
+/// The computer joins a school: its record and credential are on disk (what a join leaves).
 fn join(m: &Machine) -> DeviceCred {
-    let lock =
-        crate::school::lock(&m.paths().state_dir, std::time::Duration::from_secs(5)).unwrap();
-    let key = bundle::package::ContentKey {
-        number: 1,
-        key: [7; 32],
-    };
-    crate::school::store(&lock, "sch1", "School One", &key, 1, b"envelope").unwrap();
-    crate::credential::load_or_create(&lock).unwrap()
+    join_as(m, SCHOOL_A, "alice@a.example")
 }
 
 fn count<T>(b: &Mutex<Vec<T>>) -> usize {
@@ -395,6 +418,38 @@ async fn a_joined_computer_sends_its_credential() {
     assert_eq!(posts.len(), 1);
     assert!(posts[0].headers);
     assert_eq!(count(&c.puts), 0, "the platform holds the logs already");
+    assert!(m.queue.list().unwrap().is_empty());
+}
+
+/// Interface item 4 (plan Task 10): a ticket from a session of school A's person carries A's credential while B is
+/// selected; a ticket from the sign-in screen (no person) carries B's.
+#[tokio::test]
+async fn a_ticket_carries_the_credential_of_its_persons_school() {
+    let m = Machine::new();
+    let a = join_as(&m, SCHOOL_A, &format!("user{SSO}"));
+    let b = join_as(&m, SCHOOL_B, "bob@b.example");
+    assert_eq!(
+        crate::school::load(&m.paths().state_dir)
+            .unwrap()
+            .selected()
+            .unwrap()
+            .school_id,
+        SCHOOL_B
+    );
+    let from_a = m.submit(SSO, false, t(T0));
+    let from_screen = m.submit(ME, false, t(T0));
+    let c = platform(vec![Some(held("T-7")), Some(held("T-8"))], vec![200]).await;
+    pass_as(&m, &c, at(1), Some((b.clone(), true))).await;
+    pass_as(&m, &c, at(1), Some((a.clone(), false))).await;
+    let posts = c.posts.lock().unwrap().clone();
+    let device_of = |id: &str| {
+        posts
+            .iter()
+            .find(|p| p.body["client_id"] == json!(id))
+            .and_then(|p| p.device.clone())
+    };
+    assert_eq!(device_of(&from_a), Some(a.device_id));
+    assert_eq!(device_of(&from_screen), Some(b.device_id));
     assert!(m.queue.list().unwrap().is_empty());
 }
 

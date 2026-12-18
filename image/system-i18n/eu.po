@@ -50,9 +50,6 @@ msgstr "Zure ikastetxeak ez du sistema hau erabiltzen oraindik. Galdetu zure ika
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Zure ikastetxeak ez ditu oraindik bere ordenagailuen ezarpenak argitaratu. Galdetu zure ikastetxeko IT taldeari."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Ordenagailu hau beste ikastetxe batena da. Ikastetxe horrek kendu behar du lehenik."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Zure saioa iraungi da. Hasi saioa berriro, mesedez."
 
@@ -61,3 +58,6 @@ msgstr "Ordenagailu honek ezin izan du zure ikastetxearekin konektatu. Egiaztatu
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ordenagailu honek ezin izan du zure ikastetxean sartu. Saiatu berriro edo galdetu zure ikastetxeko IT taldeari."
+
+msgid "This computer joined %s."
+msgstr "Ordenagailu hau honetara batu da: %s."

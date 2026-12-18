@@ -50,9 +50,6 @@ msgstr "您的學校尚未使用此系統。請洽詢學校的 IT 團隊。"
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "您的學校尚未為其電腦發布設定。請洽詢學校的 IT 團隊。"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "這台電腦屬於另一所學校。須先由那所學校將其移除。"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "您的登入已過期。請重新登入。"
 
@@ -61,3 +58,6 @@ msgstr "這台電腦無法連線到您的學校。請檢查網路後重試。"
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "這台電腦無法加入您的學校。請重試，或洽詢學校的 IT 團隊。"
+
+msgid "This computer joined %s."
+msgstr "這台電腦已加入 %s。"

@@ -50,9 +50,6 @@ msgstr "ਤੁਹਾਡਾ ਸਕੂਲ ਹਾਲੇ ਇਹ ਸਿਸਟਮ ਨ�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "ਤੁਹਾਡੇ ਸਕੂਲ ਨੇ ਹਾਲੇ ਆਪਣੇ ਕੰਪਿਊਟਰਾਂ ਲਈ ਸੈਟਿੰਗਾਂ ਪ੍ਰਕਾਸ਼ਿਤ ਨਹੀਂ ਕੀਤੀਆਂ। ਆਪਣੇ ਸਕੂਲ ਦੀ ਆਈਟੀ ਟੀਮ ਤੋਂ ਪੁੱਛੋ।"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ਇਹ ਕੰਪਿਊਟਰ ਕਿਸੇ ਹੋਰ ਸਕੂਲ ਦਾ ਹੈ। ਪਹਿਲਾਂ ਉਸ ਸਕੂਲ ਨੂੰ ਇਸ ਨੂੰ ਹਟਾਉਣਾ ਪਵੇਗਾ।"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "ਤੁਹਾਡੇ ਸਾਈਨ-ਇਨ ਦੀ ਮਿਆਦ ਪੁੱਗ ਗਈ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।"
 
@@ -61,3 +58,6 @@ msgstr "ਇਹ ਕੰਪਿਊਟਰ ਤੁਹਾਡੇ ਸਕੂਲ ਤੱਕ �
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ਇਹ ਕੰਪਿਊਟਰ ਤੁਹਾਡੇ ਸਕੂਲ ਨਾਲ ਨਹੀਂ ਜੁੜ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਆਪਣੇ ਸਕੂਲ ਦੀ ਆਈਟੀ ਟੀਮ ਤੋਂ ਪੁੱਛੋ।"
+
+msgid "This computer joined %s."
+msgstr "ਇਹ ਕੰਪਿਊਟਰ %s ਵਿੱਚ ਸ਼ਾਮਲ ਹੋ ਗਿਆ।"

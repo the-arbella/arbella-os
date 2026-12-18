@@ -3762,5 +3762,35 @@ if ! grep -qF 'schools-model-test' .labtest.yml || ! grep -qF 'bash image/tests/
 	r=1
 fi
 [ "$r" = 0 ] && ok 90 "several schools on the sign-in screen: schools.json read, person's school selected, new person marked, school menu and removal, texts in the template, test wired"
+# 91. The sign-in screen's school menu (settings design 6.7, 6.10): the select and remove template units run the agent's
+#     `school select|remove %i` under the names support host starts, outside the installer; support host may write the
+#     new person's marker in /run/arbella-os.
+r=0
+for op in select remove; do
+	su=$rel/mkosi.extra/usr/lib/systemd/system/os-school-$op@.service
+	if ! grep -qxF "ExecStart=/usr/lib/arbella-os/agent school $op %i" "$su" 2>/dev/null ||
+		! grep -qxF 'Type=oneshot' "$su" || ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$su" ||
+		grep -qE '^\[Install\]' "$su"; then
+		bad 91 "$su should be a oneshot running 'agent school $op %i' outside the installer, not enabled"
+		r=1
+	fi
+done
+if ! grep -qF 'pub const SELECT_UNIT: &str = "os-school-select@";' "$core/agent/src/school_cmd.rs" ||
+	! grep -qF 'pub const REMOVE_UNIT: &str = "os-school-remove@";' "$core/agent/src/school_cmd.rs" ||
+	! grep -qxF 'ReadWritePaths=/run/arbella-os' "$rel/mkosi.extra/usr/lib/systemd/system/os-support.service"; then
+	bad 91 "school_cmd's unit names should match the units, and os-support.service should write /run/arbella-os"
+	r=1
+fi
+# The screen waits longer than support host does for each op, or it reports a failure the agent then finishes.
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+for op in SELECT REMOVE; do
+	host_s=$(sed -nE "s/^pub const ${op}_TIMEOUT: Duration = Duration::from_secs\(([0-9]+)\);$/\1/p" "$core/agent/src/support/host.rs")
+	screen_s=$(sed -nE "s/^export const ${op}_OP_S = ([0-9]+);$/\1/p" "$ld/schools.js")
+	if [ -z "$host_s" ] || [ -z "$screen_s" ] || [ "$screen_s" -le "$host_s" ]; then
+		bad 91 "schools.js ${op}_OP_S (${screen_s:-missing} s) should exceed support host's ${op}_TIMEOUT (${host_s:-missing} s)"
+		r=1
+	fi
+done
+[ "$r" = 0 ] && ok 91 "school menu: select and remove units match the agent; support host writes the new person's marker; the screen outwaits the host"
 
 exit $fail

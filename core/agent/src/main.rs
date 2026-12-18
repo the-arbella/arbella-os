@@ -129,11 +129,10 @@ fn diag_collect(
     use agent::diag::{collect, CollectOpts};
     use anyhow::Context;
     use bundle::diag::{DiagKind, DIAG_INBOX_MAX_BYTES};
-    // only the device id of the credential, never its secret
-    let device_id = agent::credential::load(state_dir)
+    // only the device id of the selected school's credential, never its secret
+    let device_id = agent::school::load(state_dir)
         .ok()
-        .flatten()
-        .map(|c| c.device_id)
+        .and_then(|s| s.selected().map(|s| s.credential.device_id.clone()))
         .unwrap_or_else(|| "unknown".into());
     let dir = match out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
@@ -244,6 +243,12 @@ fn main() -> ExitCode {
     if sub.as_deref() == Some(OsStr::new("erase")) {
         let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
         return agent::erase::main();
+    }
+    // The sign-in screen's school menu (design §6.7, §6.10), started by `support host` as os-school-select@<key> and
+    // os-school-remove@<key>; synchronous
+    if sub.as_deref() == Some(OsStr::new("school")) {
+        let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
+        return agent::school_cmd::main(std::env::args_os().skip(2));
     }
     // systemd-sysext.service 合并或刷新之后（镜像里的 drop-in）：按记下的模式重挂浏览器模式的桩，同步的
     if sub.as_deref() == Some(OsStr::new("exec-block")) {

@@ -50,9 +50,6 @@ msgstr "Isikolo sakho asiyisebenzisi le nkqubo okwangoku. Buza kuqela le-IT lesi
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Isikolo sakho asikapapheli iisetingi zeekhompyuter zaso okwangoku. Buza kuqela le-IT lesikolo sakho."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Le khompyuter yeyesinye isikolo. Isikolo eso kufuneka siyisuse kuqala."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Ukungena kwakho kuphelelwe lixesha. Nceda ungene kwakhona."
 
@@ -61,3 +58,6 @@ msgstr "Le khompyuter ayikwazanga ukufikelela esikolweni sakho. Khangela inethiw
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Le khompyuter ayikwazanga ukujoyina isikolo sakho. Zama kwakhona, okanye ubuze kuqela le-IT lesikolo sakho."
+
+msgid "This computer joined %s."
+msgstr "Le khompyutha ijoyine i-%s."

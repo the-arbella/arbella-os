@@ -50,9 +50,6 @@ msgstr "Vòstra escòla utiliza pas encara aqueste sistèma. Demandatz a l'equip
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Vòstra escòla a pas encara publicat los paramètres de sos ordenadors. Demandatz a l'equipa informatica de vòstra escòla."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Aqueste ordenador aparten a una autra escòla. Aquela escòla lo deu levar d'en primièr."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Vòstra connexion a expirat. Tornatz vos connectar."
 
@@ -61,3 +58,6 @@ msgstr "Aqueste ordenador a pas pogut contactar vòstra escòla. Verificatz lo m
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Aqueste ordenador a pas pogut rejónher vòstra escòla. Tornatz ensajar o demandatz a l'equipa informatica de vòstra escòla."
+
+msgid "This computer joined %s."
+msgstr "Aqueste ordenador s'es jonch a %s."

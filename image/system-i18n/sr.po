@@ -50,9 +50,6 @@ msgstr "Ваша школа још не користи овај систем. О
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Ваша школа још није објавила подешавања за своје рачунаре. Обратите се ИТ тиму своје школе."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Овај рачунар припада другој школи. Та школа га прво мора уклонити."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Ваша пријава је истекла. Пријавите се поново."
 
@@ -61,3 +58,6 @@ msgstr "Овај рачунар није могао да ступи у везу 
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Овај рачунар није могао да се придружи вашој школи. Покушајте поново или се обратите ИТ тиму своје школе."
+
+msgid "This computer joined %s."
+msgstr "Овај рачунар се придружио: %s."

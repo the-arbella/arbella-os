@@ -1,8 +1,9 @@
 //! The school's update cache (plan 5 Task 12).
 //!
 //! The channel is the image's: `stable`, from the official update source (the image's `/usr/lib/sysupdate.d/`). The
-//! cache is `[school] update_mirror`; the settings parser has already refused an invalid cache address. A free
-//! computer (no settings) has no cache: [`free`] removes the overrides.
+//! cache is `[school] update_mirror` of the earliest joined school still on the computer (design §6.2: the one
+//! machine-wide setting; [`earliest_mirror`]), whichever school is selected; the settings parser has already refused
+//! an invalid cache address. A free computer (no settings) has no cache: [`free`] removes the overrides.
 //!
 //! When `update_mirror` is set, the templates in `/usr/lib/arbella-os/sysupdate.d.in/` get the channel
 //! (`@CHANNEL@`) filled in and the `[Source]` root replaced by the school cache, and are written as same-named files
@@ -86,7 +87,40 @@ pub fn with_mirror(template: &str, mirror: &str) -> Result<String> {
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    converge(env, ctx.settings.school.update_mirror.as_deref())
+    let own = ctx.settings.school.update_mirror.as_deref();
+    match earliest_mirror(&env.paths.state_dir, ctx.descriptor, ctx.ident, own) {
+        Ok(m) => converge(env, m.as_deref()),
+        // The overrides stay as they are: the next round tries again.
+        Err(e) => vec![failed(
+            ITEM,
+            format!("the earliest joined school's update cache: {e:#}"),
+        )],
+    }
+}
+
+/// `[school] update_mirror` of the earliest joined school: `own` (the applied settings', whose device id is
+/// `applied.device_id`) when that is the applied school, else the one in that school's stored package.
+pub fn earliest_mirror(
+    state_dir: &Path,
+    descriptor: &Descriptor,
+    applied: &bundle::settings::DeviceIdent,
+    own: Option<&str>,
+) -> Result<Option<String>> {
+    let schools = crate::school::load(state_dir)?;
+    let Some(first) = schools.joined().first() else {
+        return Ok(own.map(str::to_string));
+    };
+    if first.credential.device_id == applied.device_id {
+        return Ok(own.map(str::to_string));
+    }
+    let opened = crate::sync::open_stored(state_dir, descriptor, first)?;
+    let ident = bundle::settings::DeviceIdent {
+        serial: applied.serial.clone(),
+        device_id: first.credential.device_id.clone(),
+    };
+    let loaded = crate::apply::load_settings(&opened.contents, &ident)
+        .map_err(|e| anyhow::anyhow!("the stored settings: {e}"))?;
+    Ok(loaded.settings.school.update_mirror.clone())
 }
 
 /// A free computer has no cache.
@@ -262,6 +296,42 @@ mod tests {
                 },
             )
         })
+    }
+
+    /// Design §6.2: the update cache is the earliest joined school's, also while a later school is selected.
+    #[tokio::test]
+    async fn the_cache_comes_from_the_earliest_joined_school() {
+        use crate::join::tests::{Computer, Platform, SCHOOL_A, SCHOOL_B};
+        let p = Platform::start().await;
+        p.publish(SCHOOL_A, "update_mirror = \"https://cache.a.example/\"\n")
+            .await;
+        let pc = Computer::new(&p.base, "PF-CACHE");
+        pc.install_descriptor(&p.base);
+        for (who, school) in [("alice@a.example", SCHOOL_A), ("bob@b.example", SCHOOL_B)] {
+            pc.hand_over(who, school, &p.token(who, Some(school)).await);
+            pc.joins(who).await;
+        }
+        let d = crate::apply::load_descriptor(&pc.root()).unwrap();
+        let as_b = bundle::settings::DeviceIdent {
+            serial: None,
+            device_id: pc.cred(SCHOOL_B).device_id,
+        };
+        assert_eq!(
+            earliest_mirror(&pc.state(), &d, &as_b, None)
+                .unwrap()
+                .as_deref(),
+            Some("https://cache.a.example/")
+        );
+        let as_a = bundle::settings::DeviceIdent {
+            serial: None,
+            device_id: pc.cred(SCHOOL_A).device_id,
+        };
+        assert_eq!(
+            earliest_mirror(&pc.state(), &d, &as_a, Some("https://own.example/"))
+                .unwrap()
+                .as_deref(),
+            Some("https://own.example/")
+        );
     }
 
     #[test]

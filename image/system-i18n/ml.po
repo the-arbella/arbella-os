@@ -50,9 +50,6 @@ msgstr "നിങ്ങളുടെ സ്കൂൾ ഇതുവരെ ഈ സ�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "നിങ്ങളുടെ സ്കൂൾ ഇതുവരെ അതിന്റെ കമ്പ്യൂട്ടറുകളുടെ ക്രമീകരണങ്ങൾ പ്രസിദ്ധീകരിച്ചിട്ടില്ല. നിങ്ങളുടെ സ്കൂളിലെ ഐടി ടീമിനോട് ചോദിക്കുക."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ഈ കമ്പ്യൂട്ടർ മറ്റൊരു സ്കൂളിന്റേതാണ്. ആ സ്കൂൾ ആദ്യം ഇത് നീക്കം ചെയ്യണം."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "നിങ്ങളുടെ സൈൻ-ഇൻ കാലഹരണപ്പെട്ടു. ദയവായി വീണ്ടും സൈൻ ഇൻ ചെയ്യുക."
 
@@ -61,3 +58,6 @@ msgstr "ഈ കമ്പ്യൂട്ടറിന് നിങ്ങളുട�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ഈ കമ്പ്യൂട്ടറിന് നിങ്ങളുടെ സ്കൂളിൽ ചേരാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ നിങ്ങളുടെ സ്കൂളിലെ ഐടി ടീമിനോട് ചോദിക്കുക."
+
+msgid "This computer joined %s."
+msgstr "ഈ കമ്പ്യൂട്ടർ %s-ൽ ചേർന്നു."

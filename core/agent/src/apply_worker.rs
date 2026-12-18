@@ -663,7 +663,7 @@ mod tests {
             reapply: Default::default(),
             fetch_error: watch::channel(None).1,
             quiet: watch::channel(None).1,
-            client: watch::channel(None).1,
+            clients: watch::channel(Vec::new()).1,
             descriptor: None,
         });
         let shutdown = tokio_util::sync::CancellationToken::new();
