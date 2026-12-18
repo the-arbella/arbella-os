@@ -91,6 +91,16 @@ fn open_facts_dir(root: &Path) -> anyhow::Result<Option<OwnedFd>> {
 /// that is not safe as a file name touches nothing. The broker names the file after the login name in ASCII
 /// lower case (its login names are `[a-z0-9._-]+@[a-z0-9.-]+`), so `user` is looked up and compared lower-cased.
 pub fn take_facts(root: &Path, user: &str, now: SystemTime) -> FactsOutcome {
+    read_facts(root, user, now, true)
+}
+
+/// [`take_facts`] without deleting anything: the join's check on a joined computer reads the facts the user layer
+/// takes after it.
+pub fn peek_facts(root: &Path, user: &str, now: SystemTime) -> FactsOutcome {
+    read_facts(root, user, now, false)
+}
+
+fn read_facts(root: &Path, user: &str, now: SystemTime, take: bool) -> FactsOutcome {
     if !user_name_ok(user) || user.contains('/') || user.starts_with('.') {
         return FactsOutcome::Error("the login name is not usable as a facts file name".into());
     }
@@ -107,12 +117,16 @@ pub fn take_facts(root: &Path, user: &str, now: SystemTime) -> FactsOutcome {
         Err(e) => {
             // Unreadable (a symlink, not a regular file, ...): still remove the entry, so nothing lingers. `unlinkat`
             // removes a symlink itself, never what it points to (a directory is left: it fails with EISDIR).
-            let _ = rustix::fs::unlinkat(&dir, name.as_str(), rustix::fs::AtFlags::empty());
+            if take {
+                let _ = rustix::fs::unlinkat(&dir, name.as_str(), rustix::fs::AtFlags::empty());
+            }
             return FactsOutcome::Error(format!("{e:#}"));
         }
     };
     // Single use: a failed removal must not turn good facts into an error, and the age limit bounds a leftover.
-    let _ = safefs::remove_at(&dir, &name);
+    if take {
+        let _ = safefs::remove_at(&dir, &name);
+    }
     interpret(&bytes, &user, now)
 }
 

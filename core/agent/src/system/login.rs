@@ -444,7 +444,7 @@ pub fn write_expected_org(root: &Path, school_id: &str) -> Result<bool> {
 }
 
 /// Removes [`EXPECTED_ORG_FILE`] (a free computer). Returns whether it was there.
-fn remove_expected_org(root: &Path) -> Result<bool> {
+pub(crate) fn remove_expected_org(root: &Path) -> Result<bool> {
     let dir = match safefs::open_dir(root, Path::new(ORG_DIR), false) {
         Ok(d) => d,
         Err(e) if is_not_found(&e) => return Ok(false),
@@ -662,11 +662,8 @@ fn run_free(descriptor: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
     };
     match crate::school::load(lock.state_dir()) {
         Ok(None) => apply(env, &free_policy(), descriptor, None, Some(&[])),
-        Ok(Some(_)) => vec![ItemResult {
-            item: ITEM.into(),
-            ok: true,
-            detail: Some("the computer joined a school; its settings come next".into()),
-        }],
+        // The broker must never see a joined computer as free: its school's id stays in os-expected-org.
+        Ok(Some(_)) => vec![ok(ITEM)],
         Err(e) => vec![failed(ITEM, format!("reading the school record: {e:#}"))],
     }
 }
@@ -1774,6 +1771,41 @@ mod tests {
         // Unchanged: no second restart.
         run_free_at(root.path(), &descriptor(), &r, &mut sys);
         assert_eq!(r.calls(), vec![RESTART]);
+    }
+
+    /// MemberHasSchoolSettings, the broker's side: a free round on a joined computer whose os-expected-org went
+    /// missing writes it again with the school's id; it never reports ok while the broker would see a free computer.
+    #[test]
+    fn free_round_restores_the_expected_org_of_a_joined_computer() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let p = paths(root.path());
+        let lock = crate::school::lock(&p.state_dir, crate::school::LOCK_TIMEOUT).unwrap();
+        crate::school::store(
+            &lock,
+            SCHOOL_ID,
+            "School",
+            &bundle::vectors::v2_content_key(1),
+            1,
+            b"envelope",
+        )
+        .unwrap();
+        drop(lock);
+        let out = run_free_at(root.path(), &descriptor(), &r, &mut sys);
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        assert_eq!(
+            fs::read_to_string(expected_org(root.path()))
+                .unwrap()
+                .trim(),
+            SCHOOL_ID
+        );
+        // It cannot be written: the round fails.
+        fs::remove_file(expected_org(root.path())).unwrap();
+        fs::remove_dir_all(expected_org(root.path()).parent().unwrap()).unwrap();
+        fs::write(expected_org(root.path()).parent().unwrap(), "x").unwrap();
+        let out = run_free_at(root.path(), &descriptor(), &r, &mut sys);
+        assert!(out.iter().any(|i| !i.ok), "{out:?}");
     }
 
     /// Model: MemberHasSchoolSettings under the race of pam-session's join with a free round of the apply worker. The

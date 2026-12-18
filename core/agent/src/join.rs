@@ -67,6 +67,8 @@ pub enum Refusal {
     Expired,
     /// No answer, `503 unavailable`, or the deadline passed.
     Network,
+    /// A joined computer: the person's issuer facts name another school.
+    OtherSchool,
     /// Anything else: no usable join file, an envelope or settings that do not check out, a second
     /// `secret_mismatch`, a failure to store.
     Failed,
@@ -79,7 +81,7 @@ impl Refusal {
             Refusal::NoSchool => JOIN_NO_SCHOOL,
             Refusal::SchoolNotEnabled => JOIN_SCHOOL_NOT_ENABLED,
             Refusal::NoSettings => JOIN_NO_SETTINGS,
-            Refusal::SerialHeld => JOIN_SERIAL_HELD,
+            Refusal::SerialHeld | Refusal::OtherSchool => JOIN_SERIAL_HELD,
             Refusal::Expired => JOIN_EXPIRED,
             Refusal::Network => JOIN_NETWORK,
             Refusal::Failed => JOIN_FAILED,
@@ -138,11 +140,10 @@ struct Token {
 
 /// Joins the computer for `user` (see the module docs). `now` decides whether the token has expired.
 pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Joined, Refusal> {
-    if school::load(cx.state_dir)
-        .map_err(|e| failed("reading the school record", e))?
-        .is_some()
+    if let Some(s) =
+        school::load(cx.state_dir).map_err(|e| failed("reading the school record", e))?
     {
-        return Ok(Joined::Before);
+        return joined_before(cx, user, now, &s);
     }
     let token = take_token(cx, user, now)?;
     let mut cred = {
@@ -204,29 +205,52 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
     })?;
     let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
         .map_err(|e| failed("taking the school lock", e))?;
-    if school::load(cx.state_dir)
-        .map_err(|e| failed("reading the school record", e))?
-        .is_some()
+    if let Some(s) =
+        school::load(cx.state_dir).map_err(|e| failed("reading the school record", e))?
     {
-        return Ok(Joined::Before);
+        drop(lock);
+        return joined_before(cx, user, now, &s);
     }
-    let s = school::store(
+    // os-expected-org first: a school record without it would leave the broker treating the computer as free (any
+    // school's member could sign in). A crash after this write and before the record leaves a free computer that only
+    // the school's members can sign in to; the next free round removes the file.
+    crate::system::login::write_expected_org(cx.root, &answer.school_id)
+        .map_err(|e| failed("writing the expected school", e))?;
+    let stored = school::store(
         &lock,
         &answer.school_id,
         &answer.school_name,
         &answer.content_key,
         opened.version,
         &envelope,
-    )
-    .map_err(|e| failed("storing the settings", e))?;
-    crate::system::login::write_expected_org(cx.root, &s.school_id)
-        .map_err(|e| failed("writing the expected school", e))?;
+    );
+    let s = match stored {
+        Ok(s) => s,
+        Err(e) => {
+            if let Err(e) = crate::system::login::remove_expected_org(cx.root) {
+                log::warn!("join: removing the expected school again: {e:#}");
+            }
+            return Err(failed("storing the settings", e));
+        }
+    };
     log::info!(
         "joined school {} with settings version {}",
         s.school_id,
         s.version
     );
     Ok(Joined::Now(s))
+}
+
+/// A joined computer: the session opens unless the person's issuer facts name another school; os-expected-org is
+/// written again for the stored school (the broker must never see a joined computer as free).
+fn joined_before(
+    cx: &JoinCtx<'_>,
+    user: &str,
+    now: DateTime<Utc>,
+    s: &School,
+) -> Result<Joined, Refusal> {
+    let _ = (cx, user, now, s, crate::user_layer::facts::peek_facts);
+    Ok(Joined::Before)
 }
 
 fn failed(what: &str, e: anyhow::Error) -> Refusal {

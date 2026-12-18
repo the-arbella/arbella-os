@@ -408,6 +408,7 @@ async fn join_refusals_leave_computer_free() {
         Refusal::Expired,
         Refusal::Network,
         Refusal::Failed,
+        Refusal::OtherSchool,
     ] {
         assert!(
             crate::i18n::AGENT_MSGIDS.contains(&r.msgid()),
@@ -671,4 +672,81 @@ fn walkdir(dir: &std::path::Path) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+/// What the broker leaves for pam-session's user layer after a grant: the issuer facts of `user` naming `org`.
+fn put_facts(pc: &Computer, user: &str, org: &str) {
+    let d = pc.root().join(crate::user_layer::FACTS_DIR);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let p = d.join(format!("{user}.json"));
+    std::fs::write(
+        &p,
+        json!({"version": 1, "user": user, "granted_at": Utc::now().timestamp(),
+               "facts": {"sub": "s1", "org": org}})
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+// MemberHasSchoolSettings, the broker's side: whenever a school record exists, os-expected-org exists and names its
+// school. The join writes os-expected-org before it stores the record: when that write fails nothing is stored and
+// the session is refused; when storing fails os-expected-org is removed again (the computer stays free).
+#[tokio::test]
+async fn joined_computer_is_never_free_to_the_broker() {
+    let p = Platform::start().await;
+    // os-expected-org cannot be written.
+    let pc = Computer::new(&p.base, "S1");
+    std::fs::create_dir_all(pc.root().join("etc")).unwrap();
+    std::fs::write(pc.root().join("etc/authd"), "not a directory").unwrap();
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    assert_eq!(pc.join_as(USER).await, Err(Refusal::Failed));
+    assert_eq!(school::load(&pc.state()).unwrap(), None, "nothing stored");
+
+    // The record cannot be stored.
+    let pc = Computer::new(&p.base, "S2");
+    std::fs::create_dir_all(pc.state()).unwrap();
+    std::fs::write(pc.state().join(school::PACKAGES), "not a directory").unwrap();
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    assert_eq!(pc.join_as(USER).await, Err(Refusal::Failed));
+    assert_eq!(school::load(&pc.state()).unwrap(), None);
+    assert_eq!(pc.expected_org(), None, "os-expected-org is rolled back");
+
+    // A joined computer whose os-expected-org went missing writes it again at the next sign-in.
+    let pc = Computer::new(&p.base, "S3");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    std::fs::remove_file(pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).unwrap();
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
+    assert_eq!(pc.expected_org().as_deref().map(str::trim), Some(SCHOOL_A));
+}
+
+// MemberHasSchoolSettings, defence in depth: on a joined computer a session whose issuer facts name another school is
+// refused, whatever the broker let through. Facts of the joined school, or no facts, let it open (the broker's
+// os-expected-org check is the gate; facts can be missing when the issuer's userinfo fails).
+#[tokio::test]
+async fn joined_computer_refuses_another_schools_member() {
+    let p = Platform::start().await;
+    let pc = Computer::new(&p.base, "S1");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    let bob = "bob@b.example";
+    put_facts(&pc, bob, SCHOOL_B);
+    assert_eq!(pc.join_as(bob).await, Err(Refusal::OtherSchool));
+    assert!(
+        pc.root()
+            .join(crate::user_layer::FACTS_DIR)
+            .join(format!("{bob}.json"))
+            .exists(),
+        "the facts stay for the user layer"
+    );
+    put_facts(&pc, USER, SCHOOL_A);
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
+    assert_eq!(pc.join_as("carol@a.example").await, Ok(Joined::Before));
+    assert_eq!(
+        Refusal::OtherSchool.msgid(),
+        JOIN_SERIAL_HELD,
+        "this computer belongs to another school"
+    );
 }
