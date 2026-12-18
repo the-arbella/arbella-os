@@ -323,7 +323,7 @@ Facts are always requested (no `mastersos_claims` switch); the claim and scope n
 After binding, the agent enrols a recovery key, encrypts it to the escrow key in the image (age, as `escrow.rs` does
 today with school recipients) and sends it to the platform with the device credential. Only after the platform
 answers is pcrlock bound, as today. Escrow is the agent's background task after binding and is retried until it
- succeeds; until then the computer is bound without pcrlock, and sessions are not held back. The root is
+succeeds; until then the computer is bound without pcrlock, and sessions are not held back. The root is
 TPM-encrypted from install on every computer (signed PCR 11), bound or not. The platform decrypts on an administrator's request, with an audit record.
 Personal computers keep today's behaviour (no recovery key; the plan for an owner-held key in spec §6.12 stands).
 
