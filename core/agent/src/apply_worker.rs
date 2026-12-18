@@ -438,7 +438,7 @@ mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner, Output};
     use crate::system::{Env, Step, SysPaths, SystemApplier};
-    use bundle::{pack, Contents, Ed25519Signer};
+    use bundle::{pack, Contents, Ed25519Signer, Seed};
     use tokio::time::{timeout, Instant};
 
     fn bundle() -> Arc<Bundle> {
@@ -656,7 +656,7 @@ mod tests {
     /// 应用任务根本排不上（测试本身跑在 block_on 的线程上）。
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn slow_install_does_not_block_apply() {
-        use crate::jobs::{spawn_all, CurrentGroup, JobCtx};
+        use crate::jobs::{spawn_all, JobCtx};
         use crate::system::flatpak::FlatpakJob;
         let fp = Arc::new(FakeRunner::new());
         // The install must clearly outlast the apply even on a loaded machine; the bounds below are a third of it.

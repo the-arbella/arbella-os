@@ -25,7 +25,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{bail, Result};
-use bundle::{Descriptor, HomeMode, ItemResult};
+use bundle::settings::HomeMode;
+use bundle::{Descriptor, ItemResult};
 
 use super::ephemeral::{
     self, account, reset_password, session_open, Ephemeral, EphemeralEnv, ProcMounts, SystemdProcs,
@@ -1884,7 +1885,6 @@ mod tests {
                 dir: config_dir_name("teacher"),
                 caps: bundle::Caps::new(),
                 state,
-                reason: None,
                 opened_at: 1,
                 seen: true,
                 held: false,
@@ -1957,7 +1957,7 @@ mod tests {
         assert_eq!((d.exit_status(), out), (Some(1), unavailable()));
         // neither the chosen config nor the fallback can be switched in
         let (_root, p, index) = tests::rendered();
-        for c in index.configs.values() {
+        for c in index.views.values() {
             fs::remove_file(
                 p.var_dir
                     .join("user-layer")
@@ -1988,7 +1988,7 @@ mod tests {
             uid: Some(20000),
         };
         let (d, out) = decide(open, true, &p, Some(&pol), &r);
-        let tidy = index.configs["primary"].home == HomeMode::Tidy;
+        let tidy = index.views["defaults"].home == HomeMode::Tidy;
         assert_eq!(d, LayerDecision::Proceed { tidy: Some(tidy) });
         assert_eq!(d.exit_status(), None);
         assert!(out.is_empty());

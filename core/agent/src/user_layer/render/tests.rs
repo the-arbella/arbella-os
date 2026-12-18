@@ -697,27 +697,36 @@ fn unreadable_marker_keeps_every_dir() {
 }
 
 #[test]
-fn locks_follow_capabilities() {
-    let caps = |cs: &[Capability]| cs.iter().copied().collect::<Caps>();
-    assert_eq!(desktop::session_locks(&Caps::new()), desktop::LOCKED_KEYS);
-    assert!(desktop::session_locks(&caps(&ALL_CAPS)).is_empty());
-    let t = desktop::session_locks(&caps(&[Capability::Terminal]));
-    assert!(!t.contains(&"/org/gnome/desktop/lockdown/disable-command-line"));
-    assert!(!t.contains(&"/org/gnome/settings-daemon/plugins/media-keys/terminal"));
-    assert!(t.contains(&"/org/gnome/shell/favorite-apps"));
-    assert!(t.contains(&"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"));
-    let s = desktop::session_locks(&caps(&[Capability::Settings]));
+fn locks_follow_the_preset_and_allow() {
+    use bundle::settings::{Allow, Preset};
+    assert_eq!(
+        desktop::session_locks(Preset::Learning, &[]),
+        desktop::LOCKED_KEYS
+    );
+    assert!(desktop::session_locks(Preset::Full, &[]).is_empty());
+    let s = desktop::session_locks(Preset::Learning, &[Allow::Settings]);
     assert!(!s.contains(&"/org/gnome/desktop/lockdown/user-administration-disabled"));
     assert_eq!(s.len(), desktop::LOCKED_KEYS.len() - 1);
-    let e = desktop::session_locks(&caps(&[Capability::Extensions]));
+    let e = desktop::session_locks(Preset::Learning, &[Allow::Extensions]);
     assert_eq!(e.len(), desktop::LOCKED_KEYS.len() - 4);
     assert!(!e.iter().any(|k| k.contains("extension")));
-    // every capability but one: the keys of no capability stay locked
-    let most = caps(&ALL_CAPS[..5]);
+    // the terminal keys belong to no allow entry: they stay locked in learning
+    let all = desktop::session_locks(
+        Preset::Learning,
+        &[
+            Allow::FileManager,
+            Allow::Settings,
+            Allow::Extensions,
+            Allow::AllApps,
+            Allow::UserApps,
+        ],
+    );
     assert_eq!(
-        desktop::session_locks(&most),
+        all,
         [
             "/org/gnome/shell/favorite-apps",
+            "/org/gnome/desktop/lockdown/disable-command-line",
+            "/org/gnome/settings-daemon/plugins/media-keys/terminal",
             "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
         ]
     );

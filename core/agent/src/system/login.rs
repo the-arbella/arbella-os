@@ -1238,7 +1238,6 @@ mod tests {
             dir: crate::user_layer::config_dir_name("teacher"),
             caps: bundle::Caps::new(),
             state,
-            reason: None,
             opened_at: 1,
             seen: true,
             held: false,

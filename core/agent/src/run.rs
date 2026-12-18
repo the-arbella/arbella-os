@@ -793,7 +793,6 @@ impl Agent {
             apply_worker::spawn(
                 applier.clone(),
                 cfg.clone(),
-                seed.clone(),
                 machine.ident.clone(),
                 http.clone(),
                 quiet.clone(),

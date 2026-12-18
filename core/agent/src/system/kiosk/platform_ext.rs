@@ -1073,7 +1073,7 @@ mod tests {
             "testnav",
             &kiosk_app("platform = \"chromeos\""),
             EXAM,
-            &device,
+            &device(""),
             &ident(),
         )
         .unwrap();
@@ -1090,7 +1090,7 @@ mod tests {
             "testnav",
             &kiosk_app("inject = \"files/a.js\""),
             EXAM,
-            &device,
+            &device(""),
             &ident(),
         )
         .unwrap();
