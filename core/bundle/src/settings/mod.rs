@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 mod check;
 mod combine;
@@ -48,7 +48,7 @@ pub const MAX_SCRIPT_TIMEOUT_SECS: u64 = 30 * 60;
 
 /// The whole settings file. The four header values are required: the platform stamps them
 /// before checking.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// Always [`FORMAT`].
@@ -77,7 +77,7 @@ pub struct Settings {
 }
 
 /// `[school]`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct School {
     /// The school's id (a lowercase UUID), written by the platform at publish.
@@ -102,7 +102,7 @@ pub struct School {
 }
 
 /// A Wi-Fi network: `{ ssid, password?, hidden? }`. No password: an open network.
-#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wifi {
     /// The network name as broadcast, 1-32 bytes.
@@ -126,7 +126,7 @@ impl fmt::Debug for Wifi {
 }
 
 /// A network printer or scanner.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NetDevice {
     /// The name people see, 1-64 characters.
@@ -137,7 +137,7 @@ pub struct NetDevice {
 
 /// A file placed on the computer: `{ dest, src }` (`src` a file under `files/`) or
 /// `{ dest, url, sha256 }`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileEntry {
     /// An absolute path on the computer.
@@ -154,7 +154,7 @@ pub struct FileEntry {
 }
 
 /// A script from the package, run when settings are applied (computers) or at sign-in (people).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Script {
     /// A file under `files/` in the package.
@@ -165,7 +165,7 @@ pub struct Script {
 }
 
 /// Where a locked exam app is offered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShowOn {
     /// On the sign-in screen.
@@ -181,7 +181,7 @@ fn default_show_on() -> Vec<ShowOn> {
 }
 
 /// The `.deb` of a locked exam app: `{ url, sha256, exec, packages? }`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KioskDeb {
     /// An `https://` address of the `.deb` file.
@@ -196,7 +196,7 @@ pub struct KioskDeb {
 }
 
 /// A Chrome extension a locked exam app force-installs.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KioskExtension {
     /// 32 lowercase letters a-p.
@@ -209,7 +209,7 @@ pub struct KioskExtension {
 }
 
 /// `apps.kiosk.<id>`: a locked exam app. Exactly one of `url`, `flatpak`, `deb`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KioskApp {
     /// Shown on the sign-in screen and in the app grid, at most 64 characters.
@@ -259,7 +259,7 @@ pub struct KioskApp {
 }
 
 /// `apps` of a computer: only the locked exam apps.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceApps {
     /// Locked exam apps by id; at most [`MAX_KIOSK_APPS`]. One setting: a group that writes it
@@ -273,7 +273,7 @@ pub struct DeviceApps {
 macro_rules! device_settings_table {
     ($(#[$meta:meta])* $name:ident { $($extra:tt)* }) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
             $($extra)*
@@ -325,7 +325,7 @@ device_settings_table!(
 );
 
 /// `[[device]]`: one computer, found by serial number or device id.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Device {
     /// The hardware serial number; compared ignoring case and surrounding spaces.
@@ -349,7 +349,7 @@ pub struct Device {
 }
 
 /// `locked = { message }`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lock {
     /// Shown on the sign-in screen of the locked computer, at most 500 characters.
@@ -357,7 +357,7 @@ pub struct Lock {
 }
 
 /// `preset`: the starting point of what a person may do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Preset {
     /// Locked, like a ChromeOS student laptop.
@@ -368,7 +368,7 @@ pub enum Preset {
 }
 
 /// `home`: what happens to the home folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum HomeMode {
     /// Tidied at sign-out (the default of `learning`).
@@ -378,7 +378,7 @@ pub enum HomeMode {
 }
 
 /// What `learning` can lift (`allow`). The terminal is not in the list: it is `full`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Allow {
     /// The file manager.
@@ -394,7 +394,7 @@ pub enum Allow {
 }
 
 /// A web app: a launcher that opens `url` in its own Chrome window.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WebApp {
     /// The launcher's name.
@@ -407,7 +407,7 @@ pub struct WebApp {
 }
 
 /// A third-party `.deb` shown in a person's app grid.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DebApp {
     /// Shown in the app grid.
@@ -429,7 +429,7 @@ pub struct DebApp {
 }
 
 /// `apps` of a person: each list or map is one setting.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserApps {
     /// Web apps.
@@ -447,7 +447,7 @@ pub struct UserApps {
 macro_rules! user_settings_table {
     ($(#[$meta:meta])* $name:ident { $($extra:tt)* }) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
         #[serde(deny_unknown_fields)]
         pub struct $name {
             $($extra)*
@@ -492,7 +492,7 @@ user_settings_table!(
 );
 
 /// `match` of a people group: all written conditions hold; a list matches any element.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Match {
     /// The person is (`true`) or is not (`false`) a guest.
