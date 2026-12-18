@@ -87,6 +87,8 @@ pub enum Auth<'a> {
     Device(&'a DeviceCred),
     /// A join: the person's access token and the computer's credential.
     Join(&'a str, &'a DeviceCred),
+    /// No credential headers: a free computer's `POST support` (§4.7).
+    None,
 }
 
 /// One call: `method` on `<origin>/api/device/v2/<path>` with `auth` and a JSON `body`, answers read up to `cap`
@@ -107,15 +109,18 @@ pub async fn call(
     );
     let mut rb = http.request(method, url);
     let cred = match auth {
-        Auth::Device(c) => c,
+        Auth::Device(c) => Some(c),
         Auth::Join(token, c) => {
             rb = rb.bearer_auth(token);
-            c
+            Some(c)
         }
+        Auth::None => None,
     };
-    rb = rb
-        .header(HEADER_DEVICE, &cred.device_id)
-        .header(HEADER_DEVICE_SECRET, &cred.secret);
+    if let Some(cred) = cred {
+        rb = rb
+            .header(HEADER_DEVICE, &cred.device_id)
+            .header(HEADER_DEVICE_SECRET, &cred.secret);
+    }
     if let Some(b) = body {
         rb = rb.header("content-type", "application/json").body(b);
     }

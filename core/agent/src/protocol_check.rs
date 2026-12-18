@@ -22,7 +22,9 @@ use anyhow::Result;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use bundle::package::{self, ContentKey};
-use bundle::wire::{self, JoinAnswer, JoinRequest, Status};
+use bundle::wire::{
+    self, JoinAnswer, JoinRequest, Status, SupportAnswer, SupportLogs, SupportRequest,
+};
 use bundle::{Descriptor, ItemResult, TrustKey};
 use reqwest::{Client, Method};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -377,6 +379,12 @@ impl Run {
         self.record("status", r);
         let r = self.escrow().await;
         self.record("escrow", r);
+        let r = self.support_signed_in().await;
+        self.record("support", r);
+        let r = self.support_refused_credential().await;
+        self.record("support_credential_refused", r);
+        let r = self.support_invalid_requests().await;
+        self.record("support_invalid_requests", r);
 
         let r = self.remove().await;
         self.record("removal", r);
@@ -392,6 +400,9 @@ impl Run {
                 Err("skipped: the second computer did not join".into()),
             ),
         }
+        // Last: it uses up this address's budget of tickets without credential for an hour.
+        let r = self.support_without_credential().await;
+        self.record("support_without_credential", r);
     }
 
     fn a(&self) -> Result<&Joined, String> {
@@ -550,6 +561,151 @@ impl Run {
                 .map_err(|e| format!("escrow ({round}): {e}"))?;
         }
         Ok("204, and 204 again for the same key".into())
+    }
+
+    /// A support request with fresh logs (`data`) and a fresh client id.
+    fn support_request(
+        &self,
+        login_name: Option<&str>,
+        reply_email: Option<&str>,
+        data: &[u8],
+    ) -> SupportRequest {
+        let sha256 = ring::digest::digest(&ring::digest::SHA256, data)
+            .as_ref()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        SupportRequest {
+            client_id: uuid::Uuid::new_v4().to_string(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+            place: "desktop".into(),
+            text: "protocol-check: feedback conformance run".into(),
+            login_name: login_name.map(String::from),
+            reply_email: reply_email.map(String::from),
+            serial: Some(self.serial.clone()),
+            model: Some("protocol-check".into()),
+            os_version: Some("protocol-check".into()),
+            logs: SupportLogs {
+                bytes: data.len() as u64,
+                sha256,
+            },
+        }
+    }
+
+    async fn post_support(&self, auth: Auth<'_>, req: &SupportRequest) -> Result<Reply, String> {
+        let body = serde_json::to_vec(req).expect("serializes");
+        self.call(Method::POST, "support", auth, Some(body)).await
+    }
+
+    /// The `PUT` of `data` to the URL the platform gave: exactly the headers given, https (or
+    /// loopback http for a lab platform) only.
+    async fn put_logs(
+        &self,
+        upload: &bundle::diag::PresignedUpload,
+        data: &[u8],
+    ) -> Result<(), String> {
+        if !upload.method.eq_ignore_ascii_case("PUT")
+            || !(is_https(&upload.url) || is_lab(&upload.url))
+        {
+            return Err("the upload is not a PUT to an https:// URL".into());
+        }
+        let mut rb = self.client.put(&upload.url).body(data.to_vec());
+        for (k, v) in &upload.headers {
+            rb = rb.header(k, v);
+        }
+        let r = rb
+            .send()
+            .await
+            .map_err(|e| format!("the PUT got no answer: {}", e.without_url()))?;
+        if !r.status().is_success() {
+            return Err(format!("the PUT answered {}", r.status().as_u16()));
+        }
+        Ok(())
+    }
+
+    /// §4.7 with the credential of the first computer: `201` with a URL for the logs, the `PUT`,
+    /// and the same ticket again for the same `client_id`.
+    async fn support_signed_in(&mut self) -> Result<String, String> {
+        let cred = self.a()?.cred.clone();
+        let data = random::<64>();
+        let req = self.support_request(Some("protocol-check"), None, &data);
+        let r = self.post_support(Auth::Device(&cred), &req).await?;
+        r.expect(201)?;
+        let a: SupportAnswer = r.doc()?;
+        let upload = a
+            .upload
+            .as_ref()
+            .ok_or("a new ticket's answer has no upload")?;
+        self.put_logs(upload, &data).await?;
+        let r = self.post_support(Auth::Device(&cred), &req).await?;
+        r.expect(200)?;
+        let again: SupportAnswer = r.doc()?;
+        if again.ticket != a.ticket {
+            return Err("the same client_id got another ticket".into());
+        }
+        Ok(format!(
+            "ticket {}, logs put, the same ticket again",
+            a.ticket
+        ))
+    }
+
+    /// Rule 1: credential headers that are not valid are `401`.
+    async fn support_refused_credential(&mut self) -> Result<String, String> {
+        let stranger = fresh_cred();
+        self.secrets.push(stranger.secret.clone());
+        let req = self.support_request(None, None, b"protocol-check");
+        let r = self.post_support(Auth::Device(&stranger), &req).await?;
+        r.expect_error(401, wire::code::UNAUTHORIZED)?;
+        Ok("401 unauthorized".into())
+    }
+
+    /// Rule 2: `login_name` with `reply_email`, `login_name` without credential headers, and logs
+    /// of no bytes are `400`.
+    async fn support_invalid_requests(&mut self) -> Result<String, String> {
+        let cred = self.a()?.cred.clone();
+        let both = self.support_request(Some("protocol-check"), Some("a@b.example"), b"x");
+        let r = self.post_support(Auth::Device(&cred), &both).await?;
+        r.expect_error(400, wire::code::INVALID)
+            .map_err(|e| format!("login_name and reply_email both: {e}"))?;
+        let anonymous = self.support_request(Some("protocol-check"), None, b"x");
+        let r = self.post_support(Auth::None, &anonymous).await?;
+        r.expect_error(400, wire::code::INVALID)
+            .map_err(|e| format!("login_name without credential headers: {e}"))?;
+        let mut empty = self.support_request(None, None, b"x");
+        empty.logs.bytes = 0;
+        let r = self.post_support(Auth::Device(&cred), &empty).await?;
+        r.expect_error(400, wire::code::INVALID)
+            .map_err(|e| format!("logs of 0 bytes: {e}"))?;
+        Ok("400 invalid three times".into())
+    }
+
+    /// A free computer's tickets (rule 5 with no school) and rule 3: new tickets go on until the
+    /// platform answers `429 too_many`, which it must within four. An address that has used up its
+    /// hour already (an earlier run) is `429` at once, which is the same rule.
+    async fn support_without_credential(&mut self) -> Result<String, String> {
+        let mut first: Option<(SupportRequest, String)> = None;
+        for created in 0..4 {
+            let req = self.support_request(None, Some("reply@protocol-check.example"), b"free");
+            let r = self.post_support(Auth::None, &req).await?;
+            if r.status == 429 {
+                r.expect_error(429, wire::code::TOO_MANY)?;
+                if let Some((req, ticket)) = first {
+                    let r = self.post_support(Auth::None, &req).await?;
+                    r.expect(200)
+                        .map_err(|e| format!("a stored ticket again after the limit: {e}"))?;
+                    if r.doc::<SupportAnswer>()?.ticket != ticket {
+                        return Err("the same client_id got another ticket".into());
+                    }
+                }
+                return Ok(format!("{created} tickets, then 429 too_many"));
+            }
+            r.expect(201)?;
+            if first.is_none() {
+                let ticket = r.doc::<SupportAnswer>()?.ticket;
+                first = Some((req, ticket));
+            }
+        }
+        Err("four new tickets without credential in a row: no 429 too_many".into())
     }
 
     async fn remove(&mut self) -> Result<String, String> {

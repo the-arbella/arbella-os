@@ -15,7 +15,7 @@ const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
 const ADMIN: &str = "admin-token-for-tests";
 const RECIPIENT: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
 
-const STEPS: [&str; 13] = [
+const STEPS: [&str; 17] = [
     "join",
     "retried_join",
     "second_school_same_serial",
@@ -26,9 +26,13 @@ const STEPS: [&str; 13] = [
     "key",
     "status",
     "escrow",
+    "support",
+    "support_credential_refused",
+    "support_invalid_requests",
     "removal",
     "removed_credential_refused",
     "key_rotated",
+    "support_without_credential",
 ];
 
 struct Lab {

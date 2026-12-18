@@ -943,3 +943,342 @@ async fn devices_listing_never_shows_a_secret() {
     e.remove(&c).await;
     assert_eq!(e.admin_get("devices").await[0]["removed"], true);
 }
+
+// ---- POST support (§4.7) -------------------------------------------------------------------
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A body for the logs `data`, with a fresh client id.
+fn support_body(data: &[u8]) -> Value {
+    json!({
+        "client_id": uuid::Uuid::new_v4().to_string(),
+        "created_at": "2027-01-05T08:05:00+07:00",
+        "place": "desktop",
+        "text": "The screen flickers.",
+        "login_name": null,
+        "reply_email": null,
+        "serial": "PF2ABC12",
+        "model": "Latitude 3140",
+        "os_version": "2027.1.0",
+        "logs": {"bytes": data.len(), "sha256": hex(&sha2::Sha256::digest(data))},
+    })
+}
+
+impl Env {
+    fn support(&self, c: Option<&Cred>, body: &Value) -> reqwest::RequestBuilder {
+        let rb = self.http.post(self.url("support")).json(body);
+        match c {
+            Some(c) => rb
+                .header(wire::HEADER_DEVICE, &c.id)
+                .header(wire::HEADER_DEVICE_SECRET, &c.secret),
+            None => rb,
+        }
+    }
+
+    async fn tickets(&self) -> Value {
+        self.admin_get("tickets").await
+    }
+
+    /// The `PUT` the answer's `upload` asks for.
+    async fn put_logs(&self, upload: &Value, data: &[u8]) -> Response {
+        let mut rb = self
+            .http
+            .put(upload["url"].as_str().unwrap())
+            .body(data.to_vec());
+        for (k, v) in upload["headers"].as_object().unwrap() {
+            rb = rb.header(k, v.as_str().unwrap());
+        }
+        rb.send().await.unwrap()
+    }
+}
+
+use sha2::Digest as _;
+
+#[tokio::test]
+async fn support_from_a_member_makes_a_ticket_with_the_school_and_the_person() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let c = cred();
+    let t = e.token("lek.s", Some(SCHOOL_A)).await;
+    assert_eq!(e.join(&t, &c, Some("S1")).await.status(), 200);
+    let data = b"logs";
+    let mut body = support_body(data);
+    body["login_name"] = json!("lek.s");
+    let r = e.support(Some(&c), &body).send().await.unwrap();
+    assert_eq!(r.status(), 201);
+    assert_eq!(r.headers()["cache-control"], "no-store");
+    let a: Value = r.json().await.unwrap();
+    let ticket = a["ticket"].as_str().unwrap().to_string();
+    assert_eq!(a["upload"]["method"], "PUT");
+    assert_eq!(a["upload"]["headers"]["Content-Length"], "4");
+    let list = e.tickets().await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["ticket"], ticket.as_str());
+    assert_eq!(list[0]["school_id"], SCHOOL_A);
+    assert_eq!(list[0]["device_id"], c.id.as_str());
+    assert_eq!(list[0]["person"], "lek.s");
+    assert_eq!(list[0]["logs_received"], false);
+    // The same client id again: the same ticket, `200`, a URL again.
+    let r = e.support(Some(&c), &body).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let again: Value = r.json().await.unwrap();
+    assert_eq!(again["ticket"], ticket.as_str());
+    assert!(again["upload"].is_object());
+    assert_eq!(e.tickets().await.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn support_names_no_person_when_the_school_has_no_such_member() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let c = cred();
+    e.joined(SCHOOL_A, &c, None).await;
+    let mut body = support_body(b"x");
+    body["login_name"] = json!("nobody.here");
+    let r = e.support(Some(&c), &body).send().await.unwrap();
+    assert_eq!(r.status(), 201);
+    let list = e.tickets().await;
+    assert_eq!(list[0]["person"], Value::Null);
+    assert_eq!(list[0]["school_id"], SCHOOL_A);
+}
+
+#[tokio::test]
+async fn support_logs_put_is_checked_and_then_the_platform_holds_them() {
+    let e = start().await;
+    let data = vec![7u8; 1000];
+    let r = e.support(None, &support_body(&data)).send().await.unwrap();
+    let a: Value = r.json().await.unwrap();
+    let up = &a["upload"];
+    // Wrong bytes: 400. A changed signature: 403.
+    assert_eq!(e.put_logs(up, &vec![8u8; 1000]).await.status(), 400);
+    let mut forged = up.clone();
+    let url = forged["url"].as_str().unwrap().replace("sig=", "sig=x");
+    forged["url"] = json!(url);
+    assert_eq!(e.put_logs(&forged, &data).await.status(), 403);
+    assert_eq!(e.tickets().await[0]["logs_received"], false);
+    // The right bytes: taken.
+    assert!(e.put_logs(up, &data).await.status().is_success());
+    assert_eq!(e.tickets().await[0]["logs_received"], true);
+}
+
+#[tokio::test]
+async fn support_answers_no_upload_once_the_logs_are_held() {
+    let e = start().await;
+    let data = b"some logs";
+    let body = support_body(data);
+    let a: Value = e
+        .support(None, &body)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(e.put_logs(&a["upload"], data).await.status().is_success());
+    let r = e.support(None, &body).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let again: Value = r.json().await.unwrap();
+    assert_eq!(again["ticket"], a["ticket"]);
+    assert_eq!(again["upload"], Value::Null);
+}
+
+#[tokio::test]
+async fn support_rule_1_an_invalid_credential_is_401_before_anything_else() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let known = cred();
+    e.joined(SCHOOL_A, &known, None).await;
+    let stranger = cred();
+    let r = e
+        .support(Some(&stranger), &support_body(b"x"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        error_code(r).await,
+        (StatusCode::UNAUTHORIZED, code::UNAUTHORIZED.into())
+    );
+    // Before the body is looked at.
+    let r = e
+        .http
+        .post(e.url("support"))
+        .header(wire::HEADER_DEVICE, &stranger.id)
+        .header(wire::HEADER_DEVICE_SECRET, &stranger.secret)
+        .body("not json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    // A removed computer's credential is invalid too.
+    e.remove(&known).await;
+    let r = e
+        .support(Some(&known), &support_body(b"x"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    // Only one of the two headers is a credential that is not valid.
+    let r = e
+        .http
+        .post(e.url("support"))
+        .header(wire::HEADER_DEVICE, &known.id)
+        .json(&support_body(b"x"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    assert_eq!(e.tickets().await.as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn support_rule_2_refuses_a_malformed_body_and_a_broken_limit() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let c = cred();
+    e.joined(SCHOOL_A, &c, None).await;
+    let base = support_body(b"x");
+    let with = |k: &str, v: Value| {
+        let mut b = base.clone();
+        b[k] = v;
+        b
+    };
+    let mut cases = vec![
+        with("login_name", json!("lek.s")).also("reply_email", json!("a@b.example")),
+        with("text", json!("é".repeat(2001))),
+        with("place", json!("lab")),
+        with("client_id", json!("NOT-A-UUID")),
+        with("reply_email", json!("two@@signs")),
+        with("logs", json!({"bytes": 0, "sha256": hex(&[1; 32])})),
+        with(
+            "logs",
+            json!({"bytes": 5 * 1024 * 1024 + 1, "sha256": hex(&[1; 32])}),
+        ),
+        with("logs", json!({"bytes": 1, "sha256": "ABC"})),
+        with("extra", json!(1)),
+    ];
+    cases.push(json!({"text": "no other field"}));
+    for body in cases {
+        let r = e.support(Some(&c), &body).send().await.unwrap();
+        assert_eq!(r.status(), 400, "{body}");
+        assert_eq!(error_code(r).await.1, code::INVALID);
+    }
+    // Not JSON at all, and a body over 16 KiB: 400, not 413.
+    for raw in ["nope".to_string(), "x".repeat(17 * 1024)] {
+        let r = e
+            .http
+            .post(e.url("support"))
+            .header(wire::HEADER_DEVICE, &c.id)
+            .header(wire::HEADER_DEVICE_SECRET, &c.secret)
+            .body(raw)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            error_code(r).await,
+            (StatusCode::BAD_REQUEST, code::INVALID.into())
+        );
+    }
+    assert_eq!(e.tickets().await.as_array().unwrap().len(), 0);
+}
+
+trait Also {
+    fn also(self, k: &str, v: Value) -> Value;
+}
+
+impl Also for Value {
+    fn also(mut self, k: &str, v: Value) -> Value {
+        self[k] = v;
+        self
+    }
+}
+
+#[tokio::test]
+async fn support_rule_2_login_name_needs_the_credential_headers() {
+    let e = start().await;
+    let mut body = support_body(b"x");
+    body["login_name"] = json!("lek.s");
+    let r = e.support(None, &body).send().await.unwrap();
+    assert_eq!(
+        error_code(r).await,
+        (StatusCode::BAD_REQUEST, code::INVALID.into())
+    );
+}
+
+#[tokio::test]
+async fn support_rule_3_limits_new_tickets_without_credential_per_address() {
+    let e = start().await;
+    let first = support_body(b"x");
+    for i in 0..3 {
+        let body = if i == 0 {
+            first.clone()
+        } else {
+            support_body(b"x")
+        };
+        assert_eq!(e.support(None, &body).send().await.unwrap().status(), 201);
+    }
+    let r = e.support(None, &support_body(b"x")).send().await.unwrap();
+    assert_eq!(r.status(), 429);
+    assert!(r.headers().contains_key("retry-after"));
+    assert_eq!(error_code(r).await.1, code::TOO_MANY);
+    // A ticket already stored is not new: it still reaches rule 4.
+    let r = e.support(None, &first).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    // A computer with a credential is not under this limit.
+    e.ready(SCHOOL_A).await;
+    let c = cred();
+    e.joined(SCHOOL_A, &c, None).await;
+    for _ in 0..4 {
+        let r = e
+            .support(Some(&c), &support_body(b"x"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 201);
+    }
+}
+
+#[tokio::test]
+async fn support_rule_4_same_client_id_is_a_ticket_per_credential() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let c = cred();
+    e.joined(SCHOOL_A, &c, None).await;
+    let body = support_body(b"x");
+    let with: Value = e
+        .support(Some(&c), &body)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let r = e.support(None, &body).send().await.unwrap();
+    assert_eq!(r.status(), 201, "without a credential it is another ticket");
+    let without: Value = r.json().await.unwrap();
+    assert_ne!(with["ticket"], without["ticket"]);
+    let list = e.tickets().await;
+    assert_eq!(list[1]["school_id"], Value::Null);
+    assert_eq!(list[1]["device_id"], Value::Null);
+}
+
+#[tokio::test]
+async fn support_tickets_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("state.json");
+    let e = start_with(Some(file.clone())).await;
+    let body = support_body(b"x");
+    let a: Value = e
+        .support(None, &body)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let e2 = start_with(Some(file)).await;
+    let r = e2.support(None, &body).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.json::<Value>().await.unwrap()["ticket"], a["ticket"]);
+}
