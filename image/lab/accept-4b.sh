@@ -537,7 +537,7 @@ rm -rf \$d"
 c_mok_lab_only_stick() {
 	local name=mok_lab_only bad="" o b64
 	b64=$(base64 <"$here/../keys/mok.der" | tr -d '\n')
-	boot_stick plain
+	boot_stick
 	wait_vcs 'No usable TPM 2.0|[Tt]ype y to continue' 240 || bad="${bad}the installer on the stick did not come up; "
 	o=$(gx "echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1" || true)
 	log "before (installer environment): $o"
@@ -553,7 +553,7 @@ c_mok_lab_only_stick() {
 	if grep -q 'already in db' <<<"$o"; then
 		unstick
 		log "release certificate in the firmware db: removed $(db_remove_release) entry(ies) with the VM off"
-		boot_stick plain
+		boot_stick
 		wait_vcs 'No usable TPM 2.0|[Tt]ype y to continue' 240 || bad="${bad}the installer did not come back after editing db; "
 		o=$(gx "echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1" || true)
 		log "after editing db: $o"
@@ -1586,7 +1586,7 @@ c_groups() {
 	g=teacher
 	[ "$vmid" = 168 ] && g=cart
 	B_DEVICES="" pub groups-draft >/dev/null || bad="${bad}cannot publish the draft; "
-	install_from seeded "groups" up || {
+	install_from "groups" up || {
 		fail "$name" "the installer did not reach its final screen"
 		return
 	}
@@ -1619,9 +1619,9 @@ c_groups() {
 disk_fp() { # fingerprint of the disk: partition table + sha256 of the first 1 GiB and the last 1 MiB
 	pve "set -e; v=\$(qm config $vmid | sed -n 's/^scsi0: \([^,]*\),.*/\1/p'); d=\$(pvesm path \$v); [ -b \$d ] || lvchange -ay \$d >/dev/null; { sfdisk -d \$d 2>/dev/null; dd if=\$d bs=1M count=1024 status=none | sha256sum; dd if=\$d bs=1M skip=\$((\$(blockdev --getsize64 \$d) / 1048576 - 1)) count=1 status=none | sha256sum; } | sha256sum | cut -c1-16"
 }
-boot_stick() { # boot_stick <plain|seeded>: boot from the USB stick and stop there
+boot_stick() { # boot from the USB stick and stop there
 	local img
-	img=$(make_stick "$1")
+	img=$(make_stick)
 	stop_vm
 	pve "qm set $vmid --args '-device qemu-xhci -drive if=none,id=stick,format=raw,file=$img -device usb-storage,drive=stick,removable=on,bootindex=1'" >/dev/null
 	pve "qm start $vmid" >/dev/null
@@ -1632,19 +1632,19 @@ unstick() {
 }
 
 # Task 3 Step 6: VM 166 without a vTPM and VM 168 with a TPM owner password → the installer refuses before the confirm
-# screen and the disk is untouched; 168 installs once the owner password is cleared (no seed → unmanaged)
+# screen and the disk is untouched; 168 installs once the owner password is cleared 
 c_no_tpm_refused() {
 	local name=no_tpm_refused bad="" fp0 fp1
 	fp0=$(disk_fp)
 	if [ "$vmid" = 166 ]; then
-		boot_stick plain
+		boot_stick
 		wait_vcs 'No usable TPM 2.0|No TPM 2.0' 240 || bad="${bad}no refusal; "
 		shot no-tpm-refused
 		manual "$name/166" "$out/$ACC_SHOT-$vmid-no-tpm-refused.png (bilingual reason and the BIOS fix; disk untouched)"
 		gx 'fold -w 160 /dev/vcs1 | grep -aqE "Type y to continue|type y to continue"' 2>/dev/null && bad="${bad}a confirmation prompt after the refusal; "
 		unstick
 	else
-		boot_stick plain
+		boot_stick
 		wait_vcs '[Tt]ype y to continue' 240 || bad="${bad}the installer did not come up (before setting the owner password); "
 		newpw tpm-owner >/dev/null
 		gx_stdin 'cat > /run/t20-owner.pw; tpm2_changeauth -c owner file:/run/t20-owner.pw && tpm2_getcap properties-variable | grep -i ownerAuthSet; rm -f /run/t20-owner.pw' <"$state/tpm-owner.pw" | sed 's/^/  owner password set: /'
@@ -1661,8 +1661,8 @@ c_no_tpm_refused() {
 	log "disk fingerprint: $fp0 → $fp1"
 	[ "$fp0" = "$fp1" ] || bad="${bad}the disk was changed; "
 	if [ "$vmid" = 168 ]; then
-		# installs once the owner password is cleared (no seed → unmanaged)
-		install_from plain no-tpm-cleared up || bad="${bad}cannot install after clearing the owner password; "
+		# installs once the owner password is cleared 
+		install_from no-tpm-cleared up || bad="${bad}cannot install after clearing the owner password; "
 		pve "qm start $vmid" >/dev/null
 		wait_vcs 'Username:' 300 || bad="${bad}no first-user prompt after the install; "
 	fi
@@ -1686,7 +1686,7 @@ c_hw_precheck() {
 	pve "set -e; d=\$(mktemp -d); echo $der | base64 -d > \$d/ca2011.der; openssl x509 -inform DER -in \$d/ca2011.der -out \$d/ca2011.pem; vol=\$(qm config $vmid | sed -n 's/^efidisk0: \([^,]*\),.*/\1/p'); dev=\$(pvesm path \$vol); [ -b \$dev ] || lvchange -ay \$dev; dd if=\$dev of=\$d/v.fd bs=540672 count=1 status=none; virt-fw-vars --inplace \$d/v.fd --delete db --add-db 77fa9abd-0359-4d32-bd60-28f4e78f784b \$d/ca2011.pem >/dev/null; dd if=\$d/v.fd of=\$dev bs=540672 count=1 conv=notrunc status=none; rm -rf \$d"
 	"$here/fw-vars.sh" "$vmid" print | grep -E 'CN=' | sed 's/^/  db: /'
 	fp0=$(disk_fp)
-	boot_stick plain
+	boot_stick
 	wait_vcs 'There are warnings above' 240 || bad="${bad}no warning screen; "
 	o=$(gx 'fold -w 160 /dev/vcs1 | grep -aE "certificate|Wi-Fi|2023|Reason"')
 	log "warnings: ${o//$'\n'/ | }"

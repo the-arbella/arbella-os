@@ -152,7 +152,7 @@ PCR 签名、进到了用户态的 UKI——另一块装着 Arbella OS 的盘、
   （上「lab 的钥匙」）：正式机器的 shim 不启动 lab 签的 systemd-boot，Secure Boot 被关掉时 lab UKI 的 `.pcrpkey`
   也不是正式的那把，TPM 不放行。
 - **(a) 别的签名用户态（已修，4b Task 4）**：不带种子的**正式**镜像装在另一块盘上（或 U 盘启动），
-  `firstrun` 让装的人自己建 sudo 管理员——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
+  当时的首次开机程序让装的人自己建 sudo 管理员（现已去掉）——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
   都签，TPM 照样放行（缺口）。修法：数据盘的 PCR 签名只签 `enter-initrd`（上一段），离开 initrd 之后 TPM 不再
   放行；首次开机 / 恢复出厂时 initrd 里的 repart 用一把一次性的临时钥匙再加一个钥匙槽，agent 在用户态用它
   （不靠 TPM）登记恢复密钥、换 TPM 槽，之后去掉临时钥匙槽（下「顺序」「agent 怎么做」）。换签名阶段要连 PCR

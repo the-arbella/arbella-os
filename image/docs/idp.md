@@ -88,8 +88,6 @@ allowed_users = ALL
 
 `idp_hint` 不进 Chrome 的策略目录：agent 把它写到旁边的 `/var/lib/os-public/login-browser/card.json`（`{"idp_hint": "..."}`，没有这个键或没配 SSO 就删掉），登录界面扩展的 `card.js` 每次打开卡片时读它，经 `card-url.js` 把参数加到 authd 给的授权地址末尾（只加给 `https` 地址、只加一次，`state`、PKCE、`login_hint` 原样不动），再写进 `os-login-url`。authd 不用改。
 
-种子（`seed.toml`）带同样的 `oidc`，新机器在第一个设置包到达前就能登录。**带这几个新键（`client_secret`、`card_hosts`、`idp_hint`、`card_navigation`）的种子，旧镜像解析不了**：用到它们的学校要用不早于这一版的安装盘。
-
 ## 证书：只认公网信任的
 
 - 身份系统（以及前面的 Dex）必须用公网 CA 签的证书（Let's Encrypt 之类）。**镜像不带私有 CA**：正式 profile 的树里没有任何额外的 CA（`tests/check-tree.sh` 第 16 条）；只有 lab profile 带试验 CA。

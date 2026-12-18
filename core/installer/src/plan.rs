@@ -1,23 +1,18 @@
-//! Ordering the install steps: turns "the chosen disk + the seed + facts about the machine" into a list of commands. Runs nothing.
+//! Ordering the install steps: turns "the chosen disk + facts about the machine" into a list of commands. Runs nothing.
 
 use agent::runner::{Cmd, Runner};
 use agent::tpm::{TpmVerdict, Unusable};
 use anyhow::{bail, Result};
 
 use crate::disk::Disk;
-use crate::seed::{display_fit, wifi_summary, SeedFound};
 
 pub const MOK_PASSWORD: &str = "arbellaos";
 /// The installer's working directory (tmpfs).
 pub const INSTALL_DIR: &str = "/run/os-install";
-/// The source of repart's `CopyFiles=/run/os-install/seed:/`.
-pub const SEED_DIR: &str = "/run/os-install/seed";
 /// The new disk's ESP is mounted here.
 pub const NEW_ESP: &str = "/run/os-install/esp";
 /// The stick's ESP (read-only source), mounted here by `os-installer.service` (Task 11).
 pub const USB_ESP: &str = "/run/os-usb-esp";
-/// The stick's seed partition (mounted read-only), also mounted by Task 11.
-pub const USB_SEED_DIR: &str = "/run/os-usb-seed";
 pub const MOK_HASH_FILE: &str = "/run/os-install/mok.hash";
 pub const LOADER_CONF: &str = "/usr/lib/arbella-os/install.loader.conf";
 pub const MOK_CERT: &str = "/usr/share/arbella-os/mok.der";
@@ -100,7 +95,7 @@ pub fn esp_files(lab: bool) -> Vec<&'static str> {
 }
 
 /// GPT partition number of `os-golden-sig` on a freshly installed disk: after ESP (1), A slot (2-4)
-/// and B slot (5-7), before the seed partition. Matches the order of `install.repart.d`.
+/// and B slot (5-7). Matches the order of `install.repart.d`.
 pub const GOLDEN_SIG_PARTNO: u32 = 8;
 
 /// GPT partition number of `os-golden-esp` on a freshly installed disk (after golden-sig 8, golden-verity 9, golden-usr 10).
@@ -126,10 +121,7 @@ pub fn esp_partition(disk: &str) -> String {
     partition(disk, 1)
 }
 
-pub fn plan(target: &Disk, seed: &SeedFound, facts: &Facts) -> Result<Vec<Cmd>> {
-    if let SeedFound::Invalid(why) = seed {
-        bail!("Invalid seed, refusing to install: {why}");
-    }
+pub fn plan(target: &Disk, facts: &Facts) -> Result<Vec<Cmd>> {
     let disk = target.path.as_str();
     let mut v = vec![
         Cmd::new(
@@ -275,33 +267,16 @@ fn gib(bytes: u64) -> u64 {
     bytes / (1024 * 1024 * 1024)
 }
 
-/// The confirm screen: target disk model and size, and whether there is a seed (with a seed: `server_url` and the group,
-/// `default` when the seed names none, as on the Device). Only `y` continues.
-pub fn confirm_text(target: &Disk, seed: &SeedFound) -> String {
+/// The confirm screen: target disk model and size. Only `y` continues. Every computer installs the same way; it joins a
+/// school when someone signs in.
+pub fn confirm_text(target: &Disk) -> String {
     let model = target.model.as_deref().unwrap_or("(unknown model)");
-    let mut t = format!(
-        "This ERASES the whole disk and installs Arbella OS\n  {} ({model}, {} GiB)\n",
+    format!(
+        "This ERASES the whole disk and installs Arbella OS\n  {} ({model}, {} GiB)\n\
+         Type y to continue, anything else cancels: ",
         target.path,
         gib(target.size)
-    );
-    match seed {
-        SeedFound::Valid { seed, .. } => {
-            let wifi = if seed.wifi.is_empty() {
-                "none (connect a cable or set it up after install)".to_string()
-            } else {
-                wifi_summary(seed, 32)
-            };
-            t.push_str(&format!(
-                "Managed computer\n  Server: {}\n  Group: {}\n  School: {}\n  Wi-Fi: {wifi}\n",
-                display_fit(&seed.server_url, 60),
-                display_fit(seed.group.as_deref().unwrap_or(bundle::DEFAULT_GROUP), 60),
-                display_fit(seed.school_name.as_deref().unwrap_or("-"), 60),
-            ));
-        }
-        _ => t.push_str("No seed: will be installed as an unmanaged personal computer\n"),
-    }
-    t.push_str("Type y to continue, anything else cancels: ");
-    t
+    )
 }
 
 /// The end of the finish screen (all but `EnrollFromDisk`, whose steps say the same).

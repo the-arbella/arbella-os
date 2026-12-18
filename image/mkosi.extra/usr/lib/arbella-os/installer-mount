@@ -1,14 +1,13 @@
 #!/bin/bash
-# ExecStartPre of os-installer.service: mount the two partitions of the installer stick the machine booted from, read-only
+# ExecStartPre of os-installer.service: mount the ESP of the installer stick the machine booted from, read-only
 #   the ESP (the partition we booted from, EFI variable LoaderDevicePartUUID)    -> /run/os-usb-esp
-#   ARBELLASEED, GPT label os-usb-seed, on the same disk              -> /run/os-usb-seed
-# Only the boot disk counts: partitions with the same names on other sticks or internal disks are never looked at (same approach
-# as os-seed-generator, no udev by-label links). No ARBELLASEED on the boot disk is a failure: the installer refuses
-# instead of treating it as "no seed" (Ruling 11).
+# and record its device in /run/os-usb-esp.part: the installer takes the disk that owns it for the stick and never offers it
+# as the install target. The stick carries nothing else the installer reads (no seed: a computer joins a school at the first
+# sign-in). No by-label links: the GPT is read directly.
 #
 # Ventoy mode (kernel command line has arbella-os.ventoy=<version>): the initrd (ventoy-attach) already mounted the Ventoy
-# stick on /run/os-ventoy (the installer reads the seeds from its ArbellaOS folder) and attached the system file as a
-# read-only loop disk. Only the ESP is needed here: partition 1 of that loop disk -> /run/os-usb-esp. No seed partition.
+# stick on /run/os-ventoy and attached the system file as a read-only loop disk (the installer finds the stick through
+# /run/os-ventoy.part). Only the ESP is needed here: partition 1 of that loop disk -> /run/os-usb-esp.
 #
 # A failure prints the reason, "The disk has not been touched." (nothing here writes to any disk) and "Press Enter to restart.",
 # reads a line from the tty (the unit has StandardInput=tty) and reboots; when the line cannot be read it exits 1 and the
@@ -21,11 +20,10 @@ set -Eeuo pipefail
 # The overrides exist for tests/installer-mount-test.sh only
 sysrq=${INSTALLER_MOUNT_SYSRQ:-/proc/sysrq-trigger}
 esp_dir=${INSTALLER_MOUNT_ESP_DIR:-/run/os-usb-esp}
-seed_dir=/run/os-usb-seed
+part_file=${INSTALLER_MOUNT_PART_FILE:-/run/os-usb-esp.part}
 cmdline=${INSTALLER_MOUNT_CMDLINE:-/proc/cmdline}
 ventoy_dir=${INSTALLER_MOUNT_VENTOY_DIR:-/run/os-ventoy}
 loop_esp=${INSTALLER_MOUNT_LOOP_ESP:-/dev/disk/by-loop-ref/os-ventoy-part1}
-label=os-usb-seed
 efivar=${INSTALLER_MOUNT_EFIVAR:-/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f}
 
 # restart: systemctl reboot; when that fails (/usr gone with a pulled stick, ...), sysrq s, u, b (builtins and /proc only); >> is the same on /proc and keeps every letter in a test file
@@ -76,16 +74,12 @@ disk_of() {
 	basename "$(dirname "$sys")"
 }
 
-# find_part <field> <value> [<disk>]: the first partition whose blkid low-level probe (reads the GPT directly) has field = value,
-# only on <disk> when given
+# find_part <field> <value>: the first partition whose blkid low-level probe (reads the GPT directly) has field = value
 find_part() {
 	local pf part
 	for pf in /sys/class/block/*/partition; do
 		part=$(basename "$(dirname "$pf")")
 		[ "$(blkid -p -o value -s "$1" "/dev/$part" 2>/dev/null | tr 'A-F' 'a-f' || true)" = "$2" ] || continue
-		if [ -n "${3:-}" ] && [ "$(disk_of "/dev/$part" || true)" != "$3" ]; then
-			continue
-		fi
 		echo "/dev/$part"
 		return 0
 	done
@@ -127,10 +121,7 @@ uuid=$(tail -c +5 "$efivar" | tr -d '\0' | tr 'A-F' 'a-f')
 [ -n "$uuid" ] || die "LoaderDevicePartUUID is empty"
 esp=$(find_part PART_ENTRY_UUID "$uuid") || die "the ESP we booted from (PARTUUID $uuid) was not found"
 disk=$(disk_of "$esp") || die "$esp is not a partition"
-seed=$(find_part PART_ENTRY_NAME "$label" "$disk") ||
-	die "the boot stick /dev/$disk has no ARBELLASEED partition (GPT label $label): it was not made by make-installer.sh"
-echo "os-installer-mount: boot stick /dev/${disk}: ESP ${esp}, ARBELLASEED $seed"
+echo "os-installer-mount: boot stick /dev/${disk}: ESP ${esp}"
 
-for pair in "$esp:$esp_dir" "$seed:$seed_dir"; do
-	mount_ro "${pair%%:*}" "${pair#*:}"
-done
+mount_ro "$esp" "$esp_dir"
+echo "$esp" >"$part_file"

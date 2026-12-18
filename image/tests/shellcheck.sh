@@ -22,7 +22,6 @@ files=(
   image/mkosi.extra/usr/local/lib/systemd/user-environment-generators/30-systemd-environment-d-generator
   image/mkosi.extra/usr/local/lib/systemd/user-environment-generators/60-flatpak
   image/mkosi.extra/usr/local/lib/systemd/user-environment-generators/61-os-school
-  image/mkosi.extra/usr/lib/systemd/system-generators/os-seed-generator
   image/mkosi.extra/usr/lib/arbella-os/etc-migrate
   image/mkosi.extra/usr/lib/arbella-os/update-done
   image/mkosi.extra/usr/lib/arbella-os/update-run

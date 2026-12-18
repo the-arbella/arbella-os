@@ -7,15 +7,13 @@
 # from installer/ventoy.cmdline: usrhash=, the version and the system file's size), ArbellaOS-system_<version>_x86-64.raw (this
 # USB image, uncompressed) and README.txt. Needs zip and unzip on the build machine.
 #
-# U 盘 = mkosi 的 .raw（ESP + A 槽的 /usr 三个分区）原样，末尾加 64 MiB 的 ARBELLASEED 分区：
-#   - ARBELLASEED：FAT、GPT 类型 Microsoft basic data、GPT 标签 os-usb-seed——Windows 与 Mac 都能直接
-#     打开它、把学校的 seed.toml 拖进去；里面先放一份 README.txt；
+# U 盘 = mkosi 的 .raw（ESP + A 槽的 /usr 三个分区）原样，没有别的分区（没有种子：电脑在第一次登录时加入学校），只改 ESP：
 #   - ESP：加上安装器 UKI（EFI/Linux/ArbellaOS-installer_<v>_x86-64.efi：主 UKI 的内核与 initrd、
 #     installer/installer.cmdline，用同一把 Secure Boot 钥匙签），loader.conf 换成 installer/usb-loader.conf
 #     （默认启动安装器），根目录有 mok.der（第一次从 U 盘启动时 MokManager「Enroll key from disk」选它）。
 #     主 UKI 挪到 EFI/arbella-os/ArbellaOS_<v>_x86-64.efi：安装器从这里把它复制到内置盘的 EFI/Linux/（Task 10）。
 #     不留在 EFI/Linux/：systemd-boot 会把那里的每个 UKI 列进 U 盘的启动菜单，选了主系统，
-#     initrd 的 repart 就在 U 盘上建 B 槽、种子与根分区（Task 11 复审 I-1）。EFI/Linux/ 里只许有安装器 UKI。
+#     initrd 的 repart 就在 U 盘上建 B 槽与根分区（Task 11 复审 I-1）。EFI/Linux/ 里只许有安装器 UKI。
 # 全程不要 root、不要 loop 设备（sfdisk 改分区表，mtools 写 FAT）。
 #
 # 把关（Task 4 复审：ESP 不走更新通道，publish.sh 管不到 U 盘）：这个版本的 build-info 必须存在（build.sh
@@ -171,40 +169,16 @@ check_installer_uki "$work/$name.efi" "full-disk installer UKI"
 # --- U 盘镜像 ---------------------------------------------------------------------------
 img=$work/$name.img
 cp --sparse=always "$raw" "$img"
-truncate -s +64M "$img"
-# 备份 GPT 先挪到新的末尾，否则追加分区会失败或写坏备份表
-sfdisk -q --relocate gpt-bak-std "$img"
-printf 'type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=os-usb-seed\n' | sfdisk -q --append "$img"
 table=$(sfdisk -J "$img")
 part_of() { # $1 字段（name、type） $2 值 → 每个匹配的分区一行「start size」（扇区）
 	jq -r --arg f "$1" --arg x "$2" '.partitiontable.partitions[] | select(.[$f] == $x) | "\(.start) \(.size)"' <<<"$table"
 }
 [ "$(jq -r .partitiontable.sectorsize <<<"$table")" = 512 ] || die "扇区不是 512 字节"
-read -r seed_start seed_size < <(part_of name os-usb-seed)
 read -r esp_start _ < <(part_of type C12A7328-F81F-11D2-BA4B-00A0C93EC93B)
-if [ -z "${seed_start:-}" ] || [ -z "${esp_start:-}" ]; then die "新分区表里找不到 ESP 或 os-usb-seed：$table"; fi
-[ "$(part_of name os-usb-seed | wc -l)" = 1 ] || die "os-usb-seed 不止一个"
-echo "make-installer.sh: ARBELLASEED 起于扇区 ${seed_start}，$((seed_size / 2048)) MiB"
-seed="$img@@$((seed_start * 512))"
+if [ -z "${esp_start:-}" ]; then die "分区表里找不到 ESP：$table"; fi
+# The stick has no seed partition: nothing on it tells a school's computers from any other (see docs/install.md)
+[ "$(jq -r '[.partitiontable.partitions[] | select((.name // "") | test("seed"))] | length' <<<"$table")" = 0 ] || die "U 盘上不该有种子分区：$table"
 esp="$img@@$((esp_start * 512))"
-
-# ARBELLASEED：FAT（64 MiB 是 FAT16），卷标 ARBELLASEED；隐藏扇区数写成分区的起点
-mformat -i "$seed" -T "$seed_size" -h 64 -s 32 -H "$seed_start" -v ARBELLASEED ::
-printf '%s\r\n' \
-	'Arbella OS installer / Arbella OS 安装 U 盘' \
-	'' \
-	'Put your school'"'"'s seed.toml in this folder (ARBELLASEED), and nothing else.' \
-	'把学校的 seed.toml 放在这里（ARBELLASEED），只放这一份。' \
-	'' \
-	'- If the browser saved it as "seed (1).toml", rename it to seed.toml and delete the other copies.' \
-	'  浏览器存成「seed (1).toml」时改名为 seed.toml，并删掉多余的。' \
-	'- Without seed.toml the computer is installed as an unmanaged personal computer.' \
-	'  没有 seed.toml 时装成不受管理的个人电脑。' \
-	'- On a Mac, eject the stick before unplugging it (hidden ._ files make the installer refuse).' \
-	'  在 Mac 上先推出再拔（Mac 留下的 ._ 隐藏文件会让安装器拒装）。' \
-	'' \
-	"Image version / 镜像版本: $version" >"$work/README.txt"
-mcopy -i "$seed" "$work/README.txt" ::/README.txt
 
 # ESP：安装器 UKI、U 盘的 loader.conf、MOK 证书
 mmd -i "$esp" ::/EFI/arbella-os
@@ -302,16 +276,6 @@ printf '%s\r\n' \
 	'这个 ArbellaOS 文件夹要放在 Ventoy 盘（exFAT）的根目录。盘上只放一个 ArbellaOS 文件夹。' \
 	'To upgrade, delete the old ArbellaOS folder, then unzip the new zip.' \
 	'升级时先删掉旧的 ArbellaOS 文件夹，再解压新的 zip。' \
-	'' \
-	'Put your school'"'"'s seed.toml in this folder (ArbellaOS), and no other .toml file.' \
-	'把学校的 seed.toml 放在这个文件夹（ArbellaOS）里，不放别的 .toml 文件。' \
-	'' \
-	'- If the browser saved it as "seed (1).toml", rename it to seed.toml and delete the other copies.' \
-	'  浏览器存成「seed (1).toml」时改名为 seed.toml，并删掉多余的。' \
-	'- Without seed.toml the computer is installed as an unmanaged personal computer.' \
-	'  没有 seed.toml 时装成不受管理的个人电脑。' \
-	'- On a Mac, eject the stick before unplugging it (hidden ._ files make the installer refuse).' \
-	'  在 Mac 上先推出再拔（Mac 留下的 ._ 隐藏文件会让安装器拒装）。' \
 	'' \
 	'With Secure Boot on there are two blue screens, each only once per computer:' \
 	'Secure Boot 开着时有两次蓝屏，每台电脑各一次：' \

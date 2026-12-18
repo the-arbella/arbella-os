@@ -1486,11 +1486,9 @@ version = "0.2.0"
 dependencies = [
  "agent",
  "anyhow",
- "bundle",
  "rustix",
  "serde_json",
  "tempfile",
- "toml 0.8.23",
 ]
 
 [[package]]

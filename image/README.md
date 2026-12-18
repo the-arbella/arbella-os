@@ -11,8 +11,7 @@ Arbella OS 的系统镜像：Ubuntu 26.04（`resolute`）+ GNOME，mkosi v27.1 �
   shim → 我们签名的 systemd-boot（`grubx64.efi`）→ UKI。每台机器第一次启动时在 MokManager 里登记一次我们的
   证书 `keys/mok.der`（ESP 根目录有一份），shim、systemd-boot、MokManager 在被标好的开机之后由
   `os-bootloader-update.service` 随镜像更新。详见 `docs/secure-boot.md`。
-- 其余分区在首次开机时由 initrd 里的 systemd-repart 按 `/usr/lib/repart.d/` 建：B 槽三个分区、
-  256 MiB 的 `os-seed`（恢复出厂时保留；安装器建的盘上是 12 号分区，8–11 号是黄金副本，见「`/usr` 自动修复」）、`ArbellaOS-root`（LUKS2 + TPM2，放 `/etc`、`/var`、`/home`，
+- 其余分区在首次开机时由 initrd 里的 systemd-repart 按 `/usr/lib/repart.d/` 建：B 槽三个分区（安装器建的盘上 8–11 号是黄金副本，见「`/usr` 自动修复」；没有种子分区）、`ArbellaOS-root`（LUKS2 + TPM2，放 `/etc`、`/var`、`/home`，
   恢复出厂时重建）。数据分区不绑字面 PCR：首次开机只绑 UKI 里签名的 PCR 11 策略（`.pcrpkey`），恢复密钥托管之后
   agent 再加上只锁 PCR 7 的 pcrlock。TPM 2.0（带 SHA-256 PCR bank）是前提：没有可用 TPM 的机器安装器拒装（Ruling 17）。
   恢复出厂由 IT 控制（Ruling 22）：主路径是面板远程发起（签名的设置包里这台的 `[[device]].reset`，每个请求只执行一次，
@@ -113,7 +112,7 @@ agent 放文件只经 `agent/src/safefs.rs`：从 `/` 起逐级 `openat(O_DIRECT
 | 位置 | 能不能写 | 说明 |
 |---|---|---|
 | `dir` 列出的目录：`/etc/NetworkManager`、`/etc/NetworkManager/system-connections`、`/etc/dconf`、`/etc/dconf/db`、`/etc/opt`、`/etc/opt/chrome`、`/etc/opt/chrome/policies`、`/etc/opt/chrome/policies/managed`、`/etc/sudoers.d`、`/etc/polkit-1`、`/etc/polkit-1/rules.d`、`/etc/sane.d`、`/etc/sysupdate.d`、`/etc/authd`、`/etc/default`、`/etc/security`、`/etc/security/namespace.d`、`/etc/systemd`、`/etc/systemd/system`（后四个是计划 9 加的，未上 VM；lab 另有 `/etc/ssh`） | 能（T12：VM 165 的 `etc_policy` 核过 `/etc/NetworkManager/system-connections`、`/etc/opt/chrome/policies/managed` 是真实目录、不是链接；T6：VM 168 上 agent 经 safefs 往 `/etc/sysupdate.d` 写进、删掉四个 transfer）；其余目录只核了「`/etc` 顶层没有策略表之外的真实项」 | 目录本身是真实目录；但其中 factory 里已有的子项按同一规则是 `L`，写到它们下面照样失败（例如 factory 里有的 `/etc/dconf/db/<x>.d`），新名字可以 |
-| `copy` 列出的：`/etc/cups`、`/etc/gdm3` 之下，以及 `/etc/passwd` 等文件本身 | 能（T12：`/etc/passwd` 是真实文件；VM 168 上 `firstrun` 建用户、本机用户 `passwd` 与 GNOME 设置改口令都写成了账号文件）；`/etc/cups`、`/etc/gdm3` 之下没有单独写过 | 首次开机拷出来的真实文件/目录；账号文件别用设置包覆盖 |
+| `copy` 列出的：`/etc/cups`、`/etc/gdm3` 之下，以及 `/etc/passwd` 等文件本身 | 能（T12：`/etc/passwd` 是真实文件；VM 168 上本机用户 `passwd` 与 GNOME 设置改口令都写成了账号文件）；`/etc/cups`、`/etc/gdm3` 之下没有单独写过 | 首次开机拷出来的真实文件/目录；账号文件别用设置包覆盖 |
 | `/etc` 顶层上 factory 里不存在的新名字 | 没有验过（T12 只核了顶层的真实项都在策略表或已知的开机生成项里） | `/etc` 本身是根分区上的真实目录；包自己的 tmpfiles 建的真实目录同理（构建日志里「交给 … 建真实目录」那几行） |
 | `/etc` 里其余已有的项 | 不能 | `L` 链接，报 `symlink` |
 | `/var`、`/srv`、`/home` 之下 | 能（T6 / T12：agent 的状态 `/var/lib/arbella-os*` 都写在这里，0700）；设置包往 `/var`、`/srv`、`/home` 放文件没有验过 | 加密根分区上的真实目录（`/var/lib/arbella-os*` 是 agent 自己的 0700 状态目录，别往里放） |
@@ -209,19 +208,12 @@ agent 的 `branding` 步骤（快步骤，开机 GDM 之前也跑，但开机时
 两张图各自按设置包里的 `[school] logo_sha256` / `logo_icon_sha256` 从 `<服务端>/logos/<sha256>.png` 下载（≤ 128 KiB、20 秒），sha256 对得上才用；
 缓存里已有对得上的就不再下载，设置里没有了就删掉文件。下载失败或不匹配：那一处不显示 Logo、本项报失败、下一轮再试。旧 agent 缓存的 `logo.webp` 见到就删。
 
-## 种子分区
+## State on the encrypted root
 
-`os-seed-generator`（systemd 生成器）从 EFI 变量 `LoaderDevicePartUUID` 找到启动所在的 ESP
-（取不到时退到 `/dev/gpt-auto-root-luks`），只在**那块磁盘上**找 GPT 标签为 `os-seed` 的分区，
-按 PARTUUID 生成 `/var/lib/os-seed` 的挂载（`nosuid,nodev,noexec,nofail`）。别的盘、U 盘上
-同名的分区一律忽略，记一行到 `/run/arbella-os/seed-generator.log`。找不到或分区坏了，机器照常开机。
-任何地方都不按标签的 udev 链接找本机分区（`tests/check-tree.sh` 第 6 条）。
-
-agent 的状态在加密根分区上的 `/var/lib/arbella-os`（0700）；`/var/lib/os-system` 同样 0700。
-
-种子分区**不加密**：上面的 `fetch_token`、缓存的设置包（可能有 Wi‑Fi PSK）与 `identity.json` 里的托管凭据，拆下硬盘就读得到。
-每样秘密放在哪里、机器丢了怎么处理，见 `README.md`「运维与安全」。agent 只在 `/var/lib/arbella-os` 里没有状态时读它，
-导入时把种子 trust 的指纹随回报上送（只做检测）；4a 留给 4b 与以后的缺口列在 spec §6.12。
+There is no seed partition: the identity of the computer and the school it joined are stored on the encrypted root, so an erase
+removes them with everything else and nothing outlives it (design `docs/specs/2026-12-18-settings-and-binding-design.md` §6).
+The agent's state is in `/var/lib/arbella-os` (0700) on the encrypted root; `/var/lib/os-system` is 0700 as well.
+`tests/check-tree.sh` rule 5 refuses a repart definition that creates a seed partition.
 
 ## `/usr` 自动修复（黄金分区；设计 `docs/superpowers/specs/2026-10-27-mastersos-usr-self-repair-design.md`）
 
@@ -238,8 +230,7 @@ agent 的状态在加密根分区上的 `/var/lib/arbella-os`（0700）；`/var/
 | 9 | `os-golden-verity` | 400 MiB | `26-golden-verity.conf` |
 | 10 | `os-golden-usr` | 8 GiB | `27-golden-usr.conf` |
 | 11 | `os-golden-esp`（vfat，卷标 `MOS-GOLDEN`，`Flags=0x2` 目前不生效，见下；放当前版本的 UKI 与清单） | 512 MiB | `28-golden-esp.conf` |
-| 12 | `os-seed` | 256 MiB | `30-seed.conf` |
-| 13 | `ArbellaOS-root`（LUKS2） | 余下 | 首次开机的 repart |
+| 12 | `ArbellaOS-root`（LUKS2） | 余下 | 首次开机的 repart |
 
 黄金分区只在安装器的定义里：首次开机的 `/usr/lib/repart.d/` 不认识它们、恢复出厂不碰它们。类型 UUID 是我们自己生成的固定值
 （不是 `usr`/`esp`），gpt-auto、sysupdate 的 `MatchPartitionType=`、bootctl 都看不到。没有这四个分区的机器（试点机、安装 U 盘）
@@ -412,7 +403,7 @@ ssh mastersos@198.51.100.21 'cd ~/os-image && ./build.sh 20261012.1 --profile la
 - **(b) 已修**（4b Task 1）：lab 镜像有已知口令、sshd 与自动登录，原来与正式共用全部签名钥匙；现在 lab 用 `~/os-keys/lab/`，
   正式机器的 shim 不启动 lab 签的 systemd-boot，lab UKI 的 `.pcrpkey` 也不是正式的那把，TPM 不放行；`lab=yes` 的根只收 lab 构建。
 - **(a) 已修**（4b Task 4，§6.12 (a) 出货前必须解决）：原来数据盘的 PCR 签名覆盖了离开 initrd 之后的阶段，不带种子的正式
-  镜像装在另一块盘上（`firstrun` 让装的人自己建管理员）进到用户态也能用 TPM 解开内置盘的数据分区。修法：数据盘只签
+  镜像装在另一块盘上（当时的首次开机程序让装的人自己建管理员，现已去掉）进到用户态也能用 TPM 解开内置盘的数据分区。修法：数据盘只签
   `enter-initrd`，离开 initrd 之后 TPM 不放行；首次开机 / 恢复出厂用一把一次性临时钥匙，agent 在用户态（不靠 TPM）登记恢复
   密钥、换 TPM 槽、去掉临时钥匙槽；换签名阶段连 PCR 签名钥匙一起换新（旧钥匙退役，见上「退役的 PCR 公钥」）。
   BIOS 锁定不属于产品（用户 2026-10-14 决定），没有别的路线。VM 实测 `lab/results/2026-10-15-4b/t4-initrd-only.txt`。
@@ -426,12 +417,12 @@ ssh mastersos@198.51.100.21 'cd ~/os-image && ./build.sh 20261012.1 --profile la
 ## 安装 U 盘
 
 `build.sh` 成功后自动调 `make-installer.sh <版本>`，产出 `mkosi.output/<版本>/ArbellaOS-installer_<版本>_x86-64.img.zst`
-（`.raw` 加一个 Windows 与 Mac 都能写的 ARBELLASEED 分区、ESP 上加安装器 UKI；只给正式构建做，lab 构建要
+（`.raw` 原样、ESP 上加安装器 UKI，没有别的分区；只给正式构建做，lab 构建要
 `--profile lab`）。同时产出 Ventoy 包 `ArbellaOS-ventoy_<版本>_x86-64.zip`：解压得 `ArbellaOS/`，里面是 Ventoy 版安装器 UKI
 （`installer/ventoy.cmdline`：签名命令行带主 UKI 的 `usrhash=` 与系统文件的大小（不带 sha256：U 盘上的拷贝是信任的，拷坏了安装时发现不了，装好后表现为读 /usr 出 I/O 错，从新的拷贝重装即可），`/usr` 从 initrd attach 的 loop 盘挂）、
 `ArbellaOS-system_<版本>_x86-64.raw`（就是这次的整盘 U 盘镜像，未压缩，脚本核对 zip 里的字节与刚做好的镜像逐字节相同）与 README.txt。
 版本进了 `stable` 之后 `publish.sh <版本> installer` 把它放进 `<根>/installer/`。
-给 IT 的装机说明（写 U 盘、放种子、MOK 五步、Secure Boot 关着时的口令路线、未受管机器建用户）见 `docs/install.md`。
+给 IT 的装机说明（写 U 盘、MOK 五步、Secure Boot 关着时的口令路线）见 `docs/install.md`。
 
 ## 更新：通道、发布、回滚
 
@@ -494,9 +485,8 @@ ssh mastersos@198.51.100.21 'cd ~/os-image && ./build.sh 20261012.1 --profile la
 | `sync.sh` | 同步到构建机 |
 
 VMID（lab-pve）：120 构建机；121–129 试验机（121 起默认是诊断机）；106 是 EIS 验收机、110 开发机、101–105 学校生产服务器，工具一律拒绝。
-lab 的试验用户 `student`（与 root 口令、`authorized_keys`）**只在带种子的机器上建**：不带种子装的 lab 机器是未受管的
-个人电脑，第一个用户由 `firstrun` 在 tty1 上建（`keys.sh` 敲），之前没有 student、root 没有口令、ssh 进不去，
-检查只能走 `gx.sh`（guest agent）。不带种子的 raw 镜像首次开机同样停在 firstrun 的提示上。
+lab 的试验用户 `student`（与 root 口令、`authorized_keys`）由 lab 镜像里的 `os-lab-user.service` 在每台 lab 机器的首次开机建
+（镜像里没有首次开机建用户的程序，也没有种子来区分机器）；lab 检查经 ssh 或 guest agent（`gx.sh`）。
 从 U 盘装：`vm-create.sh … --usb <img>`；盘上已有能启动的系统时，`qm set <vmid> --args` 里给 `usb-storage` 加
 `bootindex=1` 让固件先试 U 盘（`lab/results/4a-t11-install.txt`）。
 故意做坏的版本（`--broken`）只发到 lab 根的 `beta` 或一次性的 lab 根，**不发 lab 的 `stable`**（`docs/update-channels.md`）。
@@ -511,23 +501,21 @@ lab 的试验用户 `student`（与 root 口令、`authorized_keys`）**只在�
 
 ```bash
 image/lab/sync.sh                               # 构建机上的树与当前提交一致
-image/lab/accept-4a.sh 165 all                  # install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted
+image/lab/accept-4a.sh 165 all                  # install etc_policy install_state luks_sealed channel_beta update_interrupted
                                                        # rollback bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome
 image/lab/accept-4a.sh 166 no_tpm               # 166 没有 vTPM
-image/lab/accept-4a.sh 168 offline_first_boot online_first_boot unmanaged local_password_change
+image/lab/accept-4a.sh 168 offline_first_boot online_first_boot
 ```
 
 - 每个 check 打印 `PASS <名字>` 或 `FAIL <名字>：<原因>`，输出与截图在 `lab/results/<日期>-4a/`（`<vmid>.txt`），退出码 = 失败个数。
   单个 check 也能单独跑（`accept-4a.sh 165 tpm_matrix`），但 165 的顺序有依赖：`bootloader_update` 读 `rollback` 记下的
-  「坏版本开机时引导程序更新没跑」，`local_password_change` 要 `unmanaged` 建的 owner。
+  「坏版本开机时引导程序更新没跑」。`local_password_change`（4b 用它）要 `state/owner.pw`（4b 的 `newpw owner` 写）。
 - 要的版本由脚本在 VM 161 上构建（`ARBELLA_OS_SNAPSHOT` 固定为 `A4_SNAPSHOT`，默认 `20261013T000000Z`），只发 lab 根的 **beta**
-  （坏版本也只进 beta），发完删掉构建产物；版本号见脚本开头的 `A4_V_*`。U 盘镜像做在 PVE 的 `/var/lib/vz/os-lab/a4-<版本>-{seeded,plain}.img`。
+  （坏版本也只进 beta），发完删掉构建产物；版本号见脚本开头的 `A4_V_*`。U 盘镜像做在 PVE 的 `/var/lib/vz/os-lab/a4-<版本>.img`。
 - 设置、设备、恢复密钥与种子经 VM 161 上的 protocol v1 命令行 `arbella-os`（`lab/accept-cli.sh`）；环境变量 `LAB_SERVER_URL`、
   `LAB_SCHOOL_ID`、`LAB_CONTROL_URL`、`LAB_ARBELLA_STUB` 必填，指向服务端团队的 lab harness（用之前要起好）。学校钥匙文件从 Mac 的
   `~/.config/testlab/arbella-os/os-lab-school.kit` and `os-lab-school-2.kit` 读、经 stdin 交给构建机（0600）；恢复密钥只经 stdin（`qm guest exec --pass-stdin`、串口）。
-  跨 check 的中间值（种子 sha256、试验口令）在仓库外的 `~/.cache/os-accept-4a/<日期>/`。
-- **不带种子的 lab 机器没有 `student`**（也没有 root 口令、ssh 进不去）：`unmanaged` 的第一个用户 `owner` 由 `firstrun`
-  在 tty1 上建（脚本用 `keys.sh` 敲），之后的检查都经 guest agent。
+  跨 check 的中间值（试验口令）在仓库外的 `~/.cache/os-accept-4a/<日期>/`。
 - 断网用 `qm set <vmid> --net0 …,link_down=1`；恢复密钥提示与恢复出厂的 `ERASE` 确认从串口读（lab 命令行最后是
   `console=ttyS0`），脚本往串口 socket 写之前先停掉 `serial.sh` 的记录器（QEMU 的串口 socket 只接一个客户端）。
 

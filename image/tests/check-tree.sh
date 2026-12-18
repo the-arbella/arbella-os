@@ -167,7 +167,7 @@ else
 fi
 [ "$r" = 0 ] && ok 4 "transfer 模板与 stable 一致，源都是 @BASE@"
 
-# 5. 安装器的分区定义（installer/install.repart.d）与首次开机的一致（除 40-root.conf）
+# 5. 安装器的分区定义（installer/install.repart.d）与首次开机的一致（除 40-root.conf）；任何分区定义里都没有种子分区
 seq_of() { # 按文件名排序，输出每个文件的 Type/Label/SizeMin/SizeMax
 	local d=$1 f
 	for f in "$d"/*.conf; do # glob 按文件名排好序
@@ -189,7 +189,7 @@ if [ -d "$rel/installer/install.repart.d" ]; then
 		r=1
 	fi
 	ir=$rel/installer/install.repart.d
-	# 根分区只由目标机首次开机建（TPM 登记在它自己身上）；A 槽逐块复制；ESP 不拷文件；种子从安装器摆好的目录来
+	# 根分区只由目标机首次开机建（TPM 登记在它自己身上）；A 槽逐块复制；ESP 不拷文件
 	if [ -e "$ir/40-root.conf" ]; then
 		bad 5 "$ir 里不能有 40-root.conf"
 		r=1
@@ -204,11 +204,12 @@ if [ -d "$rel/installer/install.repart.d" ]; then
 		bad 5 "$ir/00-esp.conf 不拷文件（installer 复制）"
 		r=1
 	fi
-	grep -qx 'CopyFiles=/run/os-install/seed:/' "$ir/30-seed.conf" 2>/dev/null || {
-		bad 5 "$ir/30-seed.conf 应 CopyFiles=/run/os-install/seed:/"
+	# No seed partition any more (settings v2: a computer joins a school at the first sign-in; identity lives on the encrypted root)
+	if seedhits=$(grep -rilE 'seed' "$ir" "$rel/mkosi.extra/usr/lib/repart.d" "$rel/mkosi.repart" 2>/dev/null) && [ -n "$seedhits" ]; then
+		bad 5 "no repart definition may create a seed partition: $seedhits"
 		r=1
-	}
-	[ "$r" = 0 ] && ok 5 "安装器与首次开机的分区定义一致（除根分区）、A 槽逐块复制、种子从安装器摆好的目录来"
+	fi
+	[ "$r" = 0 ] && ok 5 "安装器与首次开机的分区定义一致（除根分区）、A 槽逐块复制、没有种子分区"
 else
 	echo "check-tree: skip [5] 还没有 installer/install.repart.d（Task 11 之后生效）"
 fi
@@ -3363,14 +3364,14 @@ done
 [ "$r" = 0 ] && ok 73 "system notices: catalogues complete with login-i18n's language set, every script and agent msgid in the template, compiled into /usr/share/locale, gettext in the image, no hand-picked languages"
 
 
-# 74. /tmp and the seed mount before tmpfiles (2026-11-06): local-fs.target's start job is cancelled on this image (no dm udev rules
-#     in the main system, so coldplug stops usr.mount), so systemd-tmpfiles-setup.service must wait for tmp.mount and the seed
-#     mount itself; otherwise /tmp/.X11-unix lands under the tmpfs and the first desktop session's gnome-shell aborts. GDM also
+# 74. /tmp mounts before tmpfiles (2026-11-06): local-fs.target's start job is cancelled on this image (no dm udev rules
+#     in the main system, so coldplug stops usr.mount), so systemd-tmpfiles-setup.service must wait for tmp.mount
+#     itself; otherwise /tmp/.X11-unix lands under the tmpfs and the first desktop session's gnome-shell aborts. GDM also
 #     resets /tmp/.X11-unix and /tmp/.ICE-unix to root:root 1777 before the greeter starts.
 r=0
 tf=$ex/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/50-os-mounts.conf
-if ! grep -qxF '[Unit]' "$tf" 2>/dev/null || ! grep -qxF 'WantsMountsFor=/tmp /var/lib/os-seed' "$tf"; then
-	bad 74 "$tf should have WantsMountsFor=/tmp /var/lib/os-seed in [Unit]"
+if ! grep -qxF '[Unit]' "$tf" 2>/dev/null || ! grep -qxF 'WantsMountsFor=/tmp' "$tf"; then
+	bad 74 "$tf should have WantsMountsFor=/tmp in [Unit]"
 	r=1
 fi
 gx=$ex/usr/lib/systemd/system/gdm.service.d/50-os-x11-unix.conf
@@ -3379,7 +3380,7 @@ if ! grep -qxF '[Service]' "$gx" 2>/dev/null ||
 	bad 74 "$gx should run ExecStartPre=-/usr/bin/systemd-tmpfiles --create --boot --prefix=/tmp/.X11-unix --prefix=/tmp/.ICE-unix"
 	r=1
 fi
-[ "$r" = 0 ] && ok 74 "systemd-tmpfiles-setup waits for /tmp and the seed mount; GDM resets /tmp/.X11-unix to root:root 1777 before the greeter"
+[ "$r" = 0 ] && ok 74 "systemd-tmpfiles-setup waits for /tmp; GDM resets /tmp/.X11-unix to root:root 1777 before the greeter"
 
 # 76. On a learning-mode device the session environment comes from the system only (locked-session hardening, 2026-11-10): the
 #     user manager ignores the user's environment.d and Flatpak's per-user exports (both masked in /usr/local, reading the agent's
@@ -3744,13 +3745,6 @@ r=0
 if ! out=$(python3 -I "$rel/tests/old-name-check.py"); then
 	bad 86 "the old product name is back (a name that has to stay goes into old-name-check.py with its reason):"
 	echo "$out" >&2
-	r=1
-fi
-# The seed partition's FAT label is what IT sees on Windows and macOS: at most 11 characters (a longer one is cut,
-# as ARBELLAOS-SEED showed as ARBELLAOS-S), and the product name
-label=$(sed -n 's/^mformat .* -v \([^ ]*\) ::$/\1/p' "$rel/make-installer.sh")
-if [ "$label" != ARBELLASEED ] || [ ${#label} -gt 11 ]; then
-	bad 86 "make-installer.sh: the seed partition's FAT label is '$label', want ARBELLASEED (11 characters at most)"
 	r=1
 fi
 # Workflows recognise this repository by its id, which a rename keeps (a guard on the name would skip publishing
