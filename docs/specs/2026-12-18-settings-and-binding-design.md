@@ -20,7 +20,8 @@ After this change:
   on it for the first time. Joining is a relationship that makes the school's
   settings apply; it is not an anti-theft lock.
 - **Sign-in is only through the platform.** Its address and public keys are part of the OS release image.
-- **The platform signs the settings.** No school key, no IT ceremony, no monthly heartbeat.
+- **The platform signs the settings and encrypts them with the school's content key.** No school signing key, no IT
+  ceremony, no monthly heartbeat. A package file is unreadable wherever it is stored or copied.
 - **One settings format**, with a short list of keys (§5). A group's setting replaces the default's whole setting.
 - **Ctrl+Alt+Shift+R on the sign-in screen erases the computer**, binding included. It is the only factory reset.
 
@@ -70,6 +71,7 @@ Each choice below was made by the owner on 2026-12-18 in conversation.
 | Does binding survive a reinstall | (a) kept on the computer only; (b) also kept on the platform by serial number, like Chromebook forced re-enrolment | (a). Students cannot reinstall: booting the USB stick needs the firmware password. (b) can be added later. |
 | Forced versus optional binding | a school setting "force binding" | Dropped (owner): binding is just a relationship. Anyone can erase a computer with the shortcut; the next member who signs in joins it again. |
 | Who signs settings | (a) the school's own key (today); (b) the platform | (b). The platform already decides who is an administrator on every computer, so a school key cannot stop a compromised platform, while it costs IT a key ceremony and a monthly re-signing. |
+| Is the package encrypted | (a) no: TLS and the platform's storage encryption only; (b) yes, with one content key per school | (b) (owner). Settings also hold free-form content (scripts, files, exam vendors' managed configurations, printer addresses) and personal data (sign-in names in `match`); only whole-file encryption covers them, and it lets packages be served from plain storage or a CDN. |
 | IT emergency account | (a) `itadmin` from the settings (today); (b) `root` with a password from the settings; (c) none | (c) (owner). Root stays locked as in Ubuntu. IT signs in with a platform administrator account. |
 | How defaults and groups combine | (a) merge plus `drop` lists (today); (b) a group's setting replaces the default's; (c) no defaults | (b). One rule, no removal lists; the cost is repeating a list when a group adds one item. |
 | Guest | (a) a real switch; (b) always on, as today | (b) (owner). The setting is removed. |
@@ -312,6 +314,15 @@ Facts are always requested (no `mastersos_claims` switch); the claim and scope n
 - The platform signs each version with its key: an Ed25519 signature over `arbella-settings-v1\n` followed by the
   content digest. The computer accepts a package only if a key in the image's descriptor verifies it, its school id
   is the joined school's, and its version is not lower than the one it has (no rollback).
+- The signed package is then encrypted with the school's content key (32 random bytes, an AEAD of a standard library;
+  the builder picks it, e.g. XChaCha20-Poly1305). The file starts with the key's number. The computer decrypts, then
+  verifies; a file it cannot decrypt or verify is dropped and reported.
+- **Content key delivery.** The join answer (§6.3.2, over TLS) carries the current key with its number. The computer
+  stores keys on the encrypted root, root-only. When a package names a key number the computer lacks, it asks
+  `GET key` with its device credential; the platform answers only while the computer belongs to the school. The
+  platform rotates the key when a computer is removed from the school and re-encrypts the latest version; a removed
+  computer can no longer read new versions but keeps what it had, so IT changes the Wi-Fi password when a removed
+  computer is a concern (said in IT's documentation). The erase (§6.6) wipes the keys with the root.
 - The computer fetches the latest version with its device credential (`GET settings?after=N`, §7) at boot, on a push
   doorbell, on a wake and at each sign-in, as today. No rotation steps: platform key rotation ships in an OS release
   that carries both keys for a while.
@@ -345,14 +356,17 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
 1. **Sign-in**: the ID token carries `org` (one school or absent); the facts at userinfo as today, under `arbella`
    names; a page to pick a school for people in several.
 2. **Join**: an endpoint taking the person's access token, the serial number and the device credential; registers the
-   credential under the school; returns the school id and the latest signed package. Registration happens only
+   credential under the school; returns the school id, the current content key with its number, and the latest
+   package. Registration happens only
    here (today's first-use registration on any request goes away).
 3. **Settings editor and store**: edit, check (with the same Rust checker this repository publishes), keep every
-   version, sign with the platform key at publish, write `format`, `version` and `issued_at`.
-4. **Device API** with the device credential: `GET settings?after=N`, `POST status`, `POST escrow`, plus the existing
+   version, sign with the platform key and encrypt with the school's content key at publish, write `format`,
+   `version`, `issued_at` and `[school] id`. Packages may be served from plain storage or a CDN.
+4. **Device API** with the device credential: `GET settings?after=N`, `GET key`, `POST status`, `POST escrow`, plus the existing
    add-ons (push, inbox and remote actions, diagnostics, help).
 5. **Keys**: keep the signing and escrow private keys; publish their public halves to the release build; rotate by
-   overlapping two keys across an OS release.
+   overlapping two keys across an OS release. One content key per school, stored encrypted (e.g. in a KMS), rotated
+   when a computer is removed; old keys kept so old versions stay readable to the platform.
 6. **Removed from the platform**: fetch tokens, seeds, the CLI publish API (pending, commit, frame, feature gate as
    CLI step), heartbeats, school key and recipient registration.
 
@@ -368,10 +382,12 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
 6. **Firmware password stays the defence against reinstall** (`image/docs/install.md` §8): binding is not anti-theft;
    documentation for IT says so plainly.
 7. **Strict keys stay**: an unknown key is an error; the checker is the same code on the platform and the computer.
-8. **Wi-Fi passwords.** Every computer of the school must hold them to connect, so the package is not encrypted;
-   it travels over TLS, is cached only on the encrypted root, and NetworkManager's files are root-only there. The
-   platform encrypts stored packages at rest and masks passwords in its editor. Today, by contrast, the password is
-   plain text on the unencrypted seed partition and on the install stick.
+8. **Settings are encrypted end to end** (§6.4): Wi-Fi passwords, scripts, files, managed configurations and
+   personal data in `match` are unreadable outside the platform and the school's computers. On a computer the cache
+   and NetworkManager's files are root-only on the encrypted root, and the polkit rule
+   (`49-mastersos-network.rules`) keeps sessions from changing or reading the school's networks. The platform masks
+   passwords in its editor. Today, by contrast, the package is plain text on the unencrypted seed partition and the
+   seed on the install stick.
 9. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen;
    the next member who signs in joins it again, to their own school.
 
@@ -412,7 +428,7 @@ stick; a member signs in on each.
 
 - TLA+ model of binding, erase, settings acceptance and escrow-before-pcrlock, with the platform as an outside party
   whose behaviour is measured against the real platform before the model is trusted; mutations include binding
-  without verifying, accepting a lower version, binding pcrlock before escrow, a session opening before binding
+  without verifying, decrypting with a key the platform no longer hands out to a removed computer, accepting a lower version, binding pcrlock before escrow, a session opening before binding
   completes.
 - Unit tests for the checker (every key in §5.3, every removed key refused), the combination rule and `match`.
 - On a lab VM: install from the stick, sign in as a school member (joins, Wi-Fi and exam app appear, recovery key in
