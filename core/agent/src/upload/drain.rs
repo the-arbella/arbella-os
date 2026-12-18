@@ -14,7 +14,7 @@
 //!   backoff); past the command's `expires_at` → ack `failed` `upload: <the last error>`.
 //! - `ack`: a final result whose send failed before; sent again with the backoff, given up
 //!   after [`ACK_KEEP_DAYS`] days (the server marks the command failed by itself then).
-//! - `support`: a help request ([`crate::support::send`]): `POST /api/device/v1/support`, the
+//! - `support`: a help request ([`crate::support::send`]): `POST /api/device/v2/support`, the
 //!   ticket into the support store, then the attachment collected into a [`Target::Ticket`]
 //!   `archive`. A ticket archive that arrives or is given up (`expired`, `not_yours`, dropped for
 //!   room) marks the request's attachment done; the request keeps its ticket.
@@ -38,8 +38,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 
 use super::queue::{archive_file, Item, Job, Queue, Target, MAX_QUEUE_BYTES};
 use crate::backoff::Jitter;
+use crate::client::{Client, InboxSeqUnknown};
 use crate::diag::{collect, CollectOpts};
-use crate::fetch::{DeviceCred, Fetcher, InboxSeqUnknown};
 use crate::runner::Runner;
 use crate::system::SysPaths;
 
@@ -66,15 +66,13 @@ pub const MAX_RUN: Duration = Duration::from_secs(60 * 60);
 
 pub struct DrainCtx<'a> {
     pub queue: &'a Queue,
-    pub fetcher: &'a Fetcher,
-    pub cred: &'a DeviceCred,
+    /// The v2 device client; it carries the device credential (and so the device id).
+    pub client: &'a Client,
     /// Runs the collector's commands and the notices.
     pub runner: Arc<dyn Runner>,
     /// `root`: what the collector reads and where the batteries are; `public_dir`, `state_dir`:
     /// `status.json` and the collecting marker.
     pub paths: SysPaths,
-    pub device_id: &'a str,
-    pub lab: bool,
     pub clock: &'a (dyn Fn() -> DateTime<Utc> + Send + Sync),
     pub jitter: Jitter,
     pub max_queue_bytes: u64,
@@ -218,7 +216,7 @@ async fn final_ack(cx: &DrainCtx<'_>, seq: u64, state: InboxResultState, detail:
         state,
         detail: Some(detail.clone()),
     };
-    match cx.fetcher.inbox_result(cx.cred, seq, &r, cx.lab).await {
+    match cx.client.inbox_result(seq, &r).await {
         Ok(_) => return true,
         Err(e) if e.downcast_ref::<InboxSeqUnknown>().is_some() => {
             log::warn!("upload queue: the server no longer has inbox seq {seq} (404)");
@@ -345,7 +343,7 @@ async fn run_collect(
         max_bytes: DIAG_INBOX_MAX_BYTES,
     };
     let runner = cx.runner.clone();
-    let device_id = cx.device_id.to_string();
+    let device_id = cx.client.cred().device_id.clone();
     let out = cx.queue.dir().to_path_buf();
     let locale = crate::i18n::system_language(None, &cx.paths.root);
     cx.queue.ensure()?;
@@ -417,7 +415,7 @@ pub(crate) async fn archive_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTim
             sha256,
         },
     };
-    match crate::diag::upload::upload(cx.fetcher, cx.cred, req, &path, cx.lab).await {
+    match crate::diag::upload::upload(cx.client, req, &path).await {
         Ok(id) => {
             log::info!("upload queue: {} arrived as {id}", item.name());
             let acked = match &target {
@@ -501,7 +499,7 @@ async fn ack_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>) {
         state,
         detail: Some(detail),
     };
-    match cx.fetcher.inbox_result(cx.cred, seq, &r, cx.lab).await {
+    match cx.client.inbox_result(seq, &r).await {
         Ok(_) => remove(cx, &item),
         Err(e) if e.downcast_ref::<InboxSeqUnknown>().is_some() => remove(cx, &item),
         Err(e) => {
@@ -575,15 +573,15 @@ pub fn low_battery(root: &Path) -> bool {
     !caps.is_empty() && caps.iter().sum::<u32>() / (caps.len() as u32) < LOW_BATTERY_PERCENT
 }
 
-/// `agent upload drain` on this machine: the device credential from `state.json` and
-/// the seed partition's `identity.json` (never created here), the fetch token as the agent
-/// keeps it. Without a credential nothing can be sent: the queue stays for later.
+/// `agent upload drain` on this machine: the device credential from `<state_dir>/credential.json` and the platform
+/// origin from the image's descriptor. A computer that has not joined a school has nothing to upload to: the queue
+/// stays and the run ends cleanly.
 pub async fn drain_main(cfg: &crate::AgentConfig) -> Result<()> {
     drain_main_with(cfg, crate::support::HELP_AVAILABLE).await
 }
 
-/// [`drain_main`] with what this release offers given: without help requests and diagnostics
-/// (protocol v1 phase 1) nothing is sent and the queue stays.
+/// [`drain_main`] with what this release offers given: without help requests and diagnostics nothing is sent and the
+/// queue stays.
 async fn drain_main_with(cfg: &crate::AgentConfig, help_available: bool) -> Result<()> {
     if !help_available {
         log::info!("upload queue: help requests and diagnostics are not available in this release, nothing sent");
@@ -594,29 +592,21 @@ async fn drain_main_with(cfg: &crate::AgentConfig, help_available: bool) -> Resu
         queue.remove_orphans()?;
         return Ok(());
     }
-    let (seed, state) = crate::state::load(&cfg.state_dir)?;
-    let identity = crate::seedpart::load_identity(&cfg.seed_dir)
-        .context("reading identity.json from the seed partition")?;
-    let (Some(device_id), Some(id)) = (state.device_id.clone(), identity) else {
-        log::warn!("upload queue: no device credential yet, nothing sent");
+    if crate::school::load(&cfg.state_dir)?.is_none() {
+        log::info!("upload queue: this computer has not joined a school, nothing to upload");
+        return Ok(());
+    }
+    let Some(cred) = crate::credential::load(&cfg.state_dir)? else {
+        log::warn!("upload queue: no device credential, nothing sent");
         return Ok(());
     };
-    let cred = DeviceCred {
-        device_id: device_id.clone(),
-        secret: id.escrow_secret,
-    };
-    let fetcher = Fetcher::new(
-        &seed,
-        crate::token::effective(&cfg.state_dir, &cfg.seed_dir, &seed),
-    );
+    let descriptor = crate::apply::load_descriptor(&cfg.root)?;
+    let client = Client::new(&descriptor.origin, cred);
     let cx = DrainCtx {
         queue: &queue,
-        fetcher: &fetcher,
-        cred: &cred,
+        client: &client,
         runner: Arc::new(crate::runner::RealRunner),
         paths: crate::run::sys_paths(cfg),
-        device_id: &device_id,
-        lab: crate::luks::image_is_lab(&cfg.root),
         clock: &Utc::now,
         jitter: cfg.jitter.clone(),
         max_queue_bytes: MAX_QUEUE_BYTES,

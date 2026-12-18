@@ -730,16 +730,6 @@ impl Agent {
                 at: Utc::now(),
                 trust_fingerprints: seed.trust.iter().map(trust_fingerprint).collect(),
             });
-            // The first start after an inbox factory reset: the seed partition names the command.
-            match inbox::read_reset_seq(&cfg.seed_dir, cfg.seed_requires_mount) {
-                Ok(Some(seq)) => {
-                    log::info!("inbox: this state follows the factory reset of seq {seq}");
-                    state.inbox_after = state.inbox_after.max(seq);
-                    state.reset_done_seq = Some(seq);
-                }
-                Ok(None) => {}
-                Err(e) => log::warn!("reading {} failed: {e:#}", inbox::RESET_SEQ),
-            }
             // 立即落盘：apply-local 要到最后才 save，中途断电下次就是 Existing，指纹再也记不上。
             if let Err(e) = state::save(&cfg.state_dir, &state) {
                 log::error!("failed to save the import record: {e:#}");
@@ -1368,20 +1358,19 @@ impl Agent {
             .filter(|_| self.sync_inbox && !self.resetting && self.quiet.borrow().is_none())
     }
 
-    /// Syncs the inbox when due ([`inbox::sync`]); first reports a finished factory reset `done`.
+    /// Syncs the inbox when due ([`inbox::sync`]).
     /// A failure keeps `sync_inbox` set and retries after the backoff (ruling 59) until one sync
-    /// succeeds; a 401 on the fetch token also syncs settings, which switches tokens. A 404
+    /// succeeds; a 401 (the device credential was refused) also syncs settings. A 404
     /// `not_available` is no failure: the next sync is 6 h later (jittered), the backoff unchanged.
     async fn maybe_sync_inbox(&mut self) {
-        // Exam quiet: no fetch, and `sync_inbox` stays set so the sync happens once the quiet ends
-        // (the `reset_done` ack below is skipped as well).
+        // Exam quiet: no fetch, and `sync_inbox` stays set so the sync happens once the quiet ends.
         if !self.inbox_due() || self.quiet.borrow().is_some() {
             return;
         }
         self.sync_inbox = false;
-        let Some(cred) = self.cred.clone() else {
+        let Some(client) = self.cred.as_ref().and_then(|c| self.device_client(c)) else {
             if !self.inbox_no_cred_logged {
-                log::warn!("inbox: no device credential, not syncing");
+                log::warn!("inbox: no device credential or platform descriptor, not syncing");
                 self.inbox_no_cred_logged = true;
             }
             return;
@@ -1390,23 +1379,7 @@ impl Agent {
             "push: inbox sync requested (after {})",
             self.state.inbox_after
         );
-        // The `done` ack of a finished reset is retried on its own: its failure never holds up
-        // the inbox (a new command, a new reset, must still get through).
-        let mut done_error = None;
-        if let Some(seq) = self.state.reset_done_seq {
-            let r = {
-                let noop = |_: u64| {};
-                inbox::ack_reset_done(&self.inbox_ctx(&cred, &noop), seq).await
-            };
-            match r {
-                Ok(()) => {
-                    self.state.reset_done_seq = None;
-                    self.save();
-                }
-                Err(e) => done_error = Some(e.context("reporting the factory reset done failed")),
-            }
-        }
-        let mut error = {
+        let error = {
             let base = self.state.clone();
             let dir = self.cfg.state_dir.clone();
             let persist = move |n: u64| {
@@ -1416,7 +1389,7 @@ impl Agent {
                     log::error!("saving state.json failed: {e:#}");
                 }
             };
-            let out = inbox::sync(&self.inbox_ctx(&cred, &persist), self.state.inbox_after).await;
+            let out = inbox::sync(&self.inbox_ctx(&client, &persist), self.state.inbox_after).await;
             if out.inbox_after != self.state.inbox_after {
                 self.state.inbox_after = out.inbox_after;
                 self.save();
@@ -1428,11 +1401,6 @@ impl Agent {
             }
             out.error
         };
-        if error.is_none() {
-            error = done_error;
-        } else if let Some(e) = done_error {
-            log::warn!("{e:#}");
-        }
         match error {
             None => {
                 self.inbox_attempt = 0;
@@ -1468,22 +1436,24 @@ impl Agent {
         }
     }
 
+    /// The v2 device client for `cred` (the descriptor's origin); `None` when the image has no readable descriptor.
+    fn device_client(&self, cred: &DeviceCred) -> Option<crate::client::Client> {
+        self.descriptor
+            .as_ref()
+            .map(|d| crate::client::Client::new(&d.origin, cred.clone()))
+    }
+
     fn inbox_ctx<'a>(
         &'a self,
-        cred: &'a DeviceCred,
+        client: &'a crate::client::Client,
         persist: &'a (dyn Fn(u64) + Send + Sync),
     ) -> inbox::InboxCtx<'a> {
         inbox::InboxCtx {
-            fetcher: &self.fetcher,
-            cred,
+            client,
             runner: self.runner.clone(),
-            seed_dir: &self.cfg.seed_dir,
-            seed_requires_mount: self.cfg.seed_requires_mount,
             sysfs: self.cfg.root.join("sys"),
             dev: self.cfg.root.join("dev"),
             clock: &Utc::now,
-            status: self.status_report(),
-            lab: crate::luks::image_is_lab(&self.cfg.root),
             persist,
             upload_queue: crate::upload::queue::Queue::new(&self.cfg.state_dir),
             help_available: crate::support::HELP_AVAILABLE,
@@ -1495,15 +1465,13 @@ impl Agent {
         let Some((cred, shutdown)) = self.push_pending.take() else {
             return;
         };
+        let Some(client) = self.device_client(&cred) else {
+            log::warn!("push: no platform descriptor, not connecting");
+            self.push = Some(failed(push::ITEM, "no platform descriptor".into()));
+            return;
+        };
         let (tx, rx) = mpsc::channel(16);
-        let lab = crate::luks::image_is_lab(&self.cfg.root);
-        self.push_task = Some(push::spawn(
-            self.fetcher.clone(),
-            cred,
-            PushTiming::standard(lab),
-            tx,
-            shutdown,
-        ));
+        self.push_task = Some(push::spawn(client, PushTiming::standard(), tx, shutdown));
         self.push_rx = Some(rx);
     }
 
@@ -2316,6 +2284,14 @@ mod tests {
             .join(crate::luks::IMAGE_PROFILE.trim_start_matches('/'));
         std::fs::create_dir_all(profile.parent().unwrap()).unwrap();
         std::fs::write(profile, "lab\n").unwrap();
+        // The descriptor names the mock as the platform.
+        let text =
+            crate::testutil::descriptor_text().replace("https://platform.example", &server.uri());
+        let descriptor = dir
+            .join("root")
+            .join(bundle::DESCRIPTOR_PATH.trim_start_matches('/'));
+        std::fs::create_dir_all(descriptor.parent().unwrap()).unwrap();
+        std::fs::write(descriptor, text).unwrap();
         let cfg = AgentConfig {
             state_dir: state,
             seed_dir: seed,
@@ -2335,7 +2311,7 @@ mod tests {
     async fn inbox_server() -> MockServer {
         let srv = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/api/device/v1/inbox"))
+            .and(path("/api/device/v2/inbox"))
             .respond_with(ResponseTemplate::new(200).set_body_json(InboxPage {
                 messages: vec![],
                 last_seq: 0,
@@ -2350,7 +2326,7 @@ mod tests {
             .await
             .unwrap()
             .iter()
-            .filter(|r| r.url.path() == "/api/device/v1/inbox")
+            .filter(|r| r.url.path() == "/api/device/v2/inbox")
             .count()
     }
 
@@ -2437,7 +2413,7 @@ mod tests {
     async fn inbox_not_available_retries_in_six_hours() {
         let (dir, srv) = (tempfile::tempdir().unwrap(), MockServer::start().await);
         Mock::given(method("GET"))
-            .and(path("/api/device/v1/inbox"))
+            .and(path("/api/device/v2/inbox"))
             .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!(
                 {"error": {"code": "not_available", "message": "not offered"}}
             )))

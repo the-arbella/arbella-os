@@ -1,7 +1,7 @@
 //! The agent's MQTT task (spec §6.2): one long-lived connection to the push broker that turns
 //! doorbells into wake-ups for the main loop.
 //!
-//! The task trades the device credential for a broker grant ([`Fetcher::push_token`]), connects
+//! The task trades the device credential for a broker grant ([`Client::push_token`]), connects
 //! with the grant's `broker`, `client_id` and token (MQTT 5, clean start, no session expiry,
 //! keepalive 60 s, TLS checked against the system roots with the broker's host name, rustls with
 //! ring as reqwest), and subscribes to the grant's `topics` (the school's settings topic and the
@@ -20,8 +20,8 @@
 //!
 //! Every failure is reported as a [`PushEvent::Status`] with `ok = false` and a detail starting
 //! with `dns:`, `tcp:`, `tls:`, `auth:` or `token:` ([`classify`]), then retried after the
-//! ruling 59 backoff ([`crate::backoff`]). A 403 on `/api/device/v1/push-token` (the server does
-//! not accept the device credential) waits `backoff_max` instead. The broker token and the device
+//! ruling 59 backoff ([`crate::backoff`]). A 404 `not_available` on `/api/device/v2/push-token` waits
+//! [`NOT_AVAILABLE_RETRY`] and is no failure. The broker token and the device
 //! secret never reach a log line, an error or a status detail.
 //!
 //! Events are queued inside the task and handed to the main loop as it takes them, so a main loop
@@ -31,7 +31,7 @@
 //!
 //! The task never gives up on its own (ruling R9): there is no fallback polling, so a dead push
 //! channel would leave the machine deaf to doorbells. Failures that a quick retry will not fix
-//! (no usable system root certificates, a 403 on the token) are retried after `backoff_max`. It
+//! (no usable system root certificates) are retried after `backoff_max`. It
 //! stops only on `shutdown` or when the main loop dropped the receiving end of `events`, which
 //! means the main loop is gone and counts as shutdown.
 
@@ -53,9 +53,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::backoff::{backoff, jittered, Jitter};
-use crate::fetch::{
-    CredRejected, DeviceCred, Fetcher, NotAvailable, Unauthorized, NOT_AVAILABLE_RETRY,
-};
+use crate::client::{Client, NotAvailable, Unauthorized, NOT_AVAILABLE_RETRY};
 
 /// The status report item this task fills.
 pub const ITEM: &str = "push";
@@ -74,11 +72,8 @@ pub const RESET_BACKOFF_AFTER: Duration = KEEPALIVE;
 pub const MIN_RENEW_DELAY: Duration = Duration::from_secs(60);
 /// Events waiting for the main loop, at most, before they collapse into one `Connected`.
 pub const OUTBOX_CAP: usize = 64;
-/// The `push` status detail for a 401 on `/api/device/v1/push-token`: the fetch token was refused.
-/// The main loop answers it as it answers a 401 on `/api/device/v1/bundle` (spec §6.2): it syncs
-/// settings, whose 401 switches to another saved token; the switched token is shared with this
-/// task's `Fetcher`.
-pub const TOKEN_UNAUTHORIZED: &str = "token: the server rejected the fetch token (401)";
+/// The `push` status detail for a 401 on `/api/device/v2/push-token`: the device credential was refused (§3.1).
+pub const TOKEN_UNAUTHORIZED: &str = "token: the server rejected the device credential (401)";
 /// The `ok` status detail while the server answers the grant with 404 `not_available`.
 const NOT_OFFERED: &str = "not offered by the server yet";
 /// Resolving the broker's name gives up after this long.
@@ -101,7 +96,7 @@ pub enum PushEvent {
 pub struct PushTiming {
     /// The first wait after a failure (ruling 59: 5 s)…
     pub backoff_start: Duration,
-    /// …doubling up to this (15 min), then ×0.8–1.2. Also the wait after a 403 on the token.
+    /// …doubling up to this (15 min), then ×0.8–1.2. Also the wait after a TLS setup failure.
     pub backoff_max: Duration,
     /// Random source of the backoff factor and of the renewal time.
     pub jitter: Jitter,
@@ -109,22 +104,17 @@ pub struct PushTiming {
     pub renew_early_min: Duration,
     /// …and at most this long (60 min), uniformly in between.
     pub renew_early_max: Duration,
-    /// The image is a lab image: `/api/device/v1/push-token` may then go over plain http (the
-    /// device secret otherwise only travels over https; [`crate::fetch::escrow_transport_ok`]). The
-    /// broker connection is TLS either way.
-    pub lab: bool,
 }
 
 impl PushTiming {
     /// The spec's values: backoff 5 s to 15 min with the system jitter, renewal 10–60 min early.
-    pub fn standard(lab: bool) -> PushTiming {
+    pub fn standard() -> PushTiming {
         PushTiming {
             backoff_start: Duration::from_secs(5),
             backoff_max: Duration::from_secs(15 * 60),
             jitter: Jitter::system(),
             renew_early_min: Duration::from_secs(10 * 60),
             renew_early_max: Duration::from_secs(60 * 60),
-            lab,
         }
     }
 }
@@ -134,13 +124,12 @@ impl PushTiming {
 /// `Status` and retried. It stops only when `shutdown` is cancelled or the receiving end of
 /// `events` is dropped (the main loop is gone, which counts as shutdown).
 pub fn spawn(
-    fetcher: Fetcher,
-    cred: DeviceCred,
+    client: Client,
     cfg: PushTiming,
     events: mpsc::Sender<PushEvent>,
     shutdown: CancellationToken,
 ) -> JoinHandle<()> {
-    tokio::spawn(run(fetcher, cred, cfg, events, shutdown, tls_config))
+    tokio::spawn(run(client, cfg, events, shutdown, tls_config))
 }
 
 /// Builds the broker TLS configuration ([`tls_config`]; tests inject a failing one).
@@ -246,12 +235,10 @@ fn failure_detail(err: &ConnectionError) -> String {
     format!("{}: {}", classify(err), reason(err))
 }
 
-/// "token: <reason>" for a failed `/api/device/v1/push-token`. `push_token`'s errors never carry
+/// "token: <reason>" for a failed `/api/device/v2/push-token`. `push_token`'s errors never carry
 /// the URL, the request body or the secret.
 fn token_detail(e: &anyhow::Error) -> String {
-    if e.downcast_ref::<CredRejected>().is_some() {
-        "token: the server rejected the device credential (403)".into()
-    } else if e.downcast_ref::<Unauthorized>().is_some() {
+    if e.downcast_ref::<Unauthorized>().is_some() {
         TOKEN_UNAUTHORIZED.into()
     } else {
         format!("token: {e:#}")
@@ -422,8 +409,7 @@ enum Ended {
 }
 
 async fn run(
-    fetcher: Fetcher,
-    cred: DeviceCred,
+    client: Client,
     cfg: PushTiming,
     events: mpsc::Sender<PushEvent>,
     shutdown: CancellationToken,
@@ -462,7 +448,7 @@ async fn run(
             _ => {
                 let r = tokio::select! {
                     _ = shutdown.cancelled() => return,
-                    r = fetcher.push_token(&cred, cfg.lab) => r,
+                    r = client.push_token() => r,
                 };
                 match r.and_then(|resp| {
                     let (host, port) = split_broker(&resp.broker)
@@ -500,16 +486,12 @@ async fn run(
                     }
                     Err(e) => {
                         let detail = token_detail(&e);
-                        let wait = if e.downcast_ref::<CredRejected>().is_some() {
-                            jittered(cfg.backoff_max, cfg.jitter.unit())
-                        } else {
-                            backoff(
-                                failures,
-                                cfg.backoff_start,
-                                cfg.backoff_max,
-                                cfg.jitter.unit(),
-                            )
-                        };
+                        let wait = backoff(
+                            failures,
+                            cfg.backoff_start,
+                            cfg.backoff_max,
+                            cfg.jitter.unit(),
+                        );
                         failures = failures.saturating_add(1);
                         log::warn!("push: {detail}; retrying in {} s", wait.as_secs());
                         out.push(PushEvent::Status(failed(detail)));
@@ -714,7 +696,6 @@ mod tests {
             jitter: Jitter::fixed(unit),
             renew_early_min: Duration::from_secs(600),
             renew_early_max: Duration::from_secs(3600),
-            lab: false,
         }
     }
 
@@ -816,23 +797,8 @@ mod tests {
         }
     }
 
-    fn seed(url: &str) -> bundle::Seed {
-        bundle::Seed {
-            server_url: url.into(),
-            trust: vec![],
-            fetch_token: Some("tok".into()),
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }
-    }
-
-    fn cred() -> DeviceCred {
-        DeviceCred {
+    fn cred() -> crate::credential::DeviceCred {
+        crate::credential::DeviceCred {
             device_id: "dev-1".into(),
             secret: "DEVICE-SECRET-xyz".into(),
         }
@@ -857,21 +823,14 @@ mod tests {
         use wiremock::{Mock, MockServer, ResponseTemplate};
         let srv = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/api/device/v1/push-token"))
+            .and(path("/api/device/v2/push-token"))
             .respond_with(ResponseTemplate::new(403))
             .mount(&srv)
             .await;
         let (tx, mut rx) = mpsc::channel(8);
         let stop = CancellationToken::new();
-        let mut cfg = timing(0.5);
-        cfg.lab = true; // wiremock is plain http
-        let h = spawn(
-            Fetcher::from_seed(&seed(&srv.uri())),
-            cred(),
-            cfg,
-            tx,
-            stop.clone(),
-        );
+        let cfg = timing(0.5);
+        let h = spawn(Client::new(&srv.uri(), cred()), cfg, tx, stop.clone());
         let s = first_status(&mut rx).await;
         assert!(!s.ok);
         let d = s.detail.unwrap();
@@ -882,12 +841,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unauthorized_grant_is_reported_as_the_device_credential() {
+        use wiremock::matchers::{header, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let srv = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/device/v2/push-token"))
+            .and(header("x-arbella-device", "dev-1"))
+            .and(header("x-arbella-device-secret", "DEVICE-SECRET-xyz"))
+            .respond_with(ResponseTemplate::new(401))
+            .mount(&srv)
+            .await;
+        let (tx, mut rx) = mpsc::channel(8);
+        let stop = CancellationToken::new();
+        let h = spawn(
+            Client::new(&srv.uri(), cred()),
+            timing(0.5),
+            tx,
+            stop.clone(),
+        );
+        let s = first_status(&mut rx).await;
+        assert!(!s.ok);
+        assert_eq!(s.detail.as_deref(), Some(TOKEN_UNAUTHORIZED));
+        stop.cancel();
+        h.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn refused_broker_is_reported_as_tcp_without_secrets() {
         use wiremock::matchers::{method, path};
         use wiremock::{Mock, MockServer, ResponseTemplate};
         let srv = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/api/device/v1/push-token"))
+            .and(path("/api/device/v2/push-token"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 // Nothing listens on port 1: the TCP connect is refused.
                 "token": "BROKER-JWT-abc", "broker": "127.0.0.1:1", "client_id": "mastersos/s.dev-1",
@@ -898,15 +884,8 @@ mod tests {
             .await;
         let (tx, mut rx) = mpsc::channel(8);
         let stop = CancellationToken::new();
-        let mut cfg = timing(0.5);
-        cfg.lab = true;
-        let h = spawn(
-            Fetcher::from_seed(&seed(&srv.uri())),
-            cred(),
-            cfg,
-            tx,
-            stop.clone(),
-        );
+        let cfg = timing(0.5);
+        let h = spawn(Client::new(&srv.uri(), cred()), cfg, tx, stop.clone());
         let s = first_status(&mut rx).await;
         assert_eq!(s.item, ITEM);
         assert!(!s.ok);
@@ -973,10 +952,9 @@ mod tests {
         let stop = CancellationToken::new();
         let mut cfg = timing(0.5);
         cfg.backoff_max = Duration::from_millis(20);
-        cfg.lab = true;
         // Never reached: the task fails before asking for a token.
-        let fetcher = Fetcher::from_seed(&seed("http://127.0.0.1:1"));
-        let h = tokio::spawn(run(fetcher, cred(), cfg, tx, stop.clone(), no_roots));
+        let client = Client::new("http://127.0.0.1:1", cred());
+        let h = tokio::spawn(run(client, cfg, tx, stop.clone(), no_roots));
         for _ in 0..3 {
             let s = first_status(&mut rx).await;
             assert!(!s.ok);
@@ -998,15 +976,8 @@ mod tests {
         drop(rx);
         let mut cfg = timing(0.5);
         cfg.backoff_max = Duration::from_millis(20);
-        let fetcher = Fetcher::from_seed(&seed("http://127.0.0.1:1"));
-        let h = tokio::spawn(run(
-            fetcher,
-            cred(),
-            cfg,
-            tx,
-            CancellationToken::new(),
-            no_roots,
-        ));
+        let client = Client::new("http://127.0.0.1:1", cred());
+        let h = tokio::spawn(run(client, cfg, tx, CancellationToken::new(), no_roots));
         tokio::time::timeout(Duration::from_secs(10), h)
             .await
             .expect("the task stops once the main loop is gone")
@@ -1065,7 +1036,7 @@ mod tests {
         });
         let srv = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/api/device/v1/push-token"))
+            .and(path("/api/device/v2/push-token"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "token": "BROKER-JWT-abc", "broker": "127.0.0.1:1", "client_id": "mastersos/s.dev-1",
                 "topics": ["mastersos/s/settings", "mastersos/s/d/dev-1"],
@@ -1085,11 +1056,9 @@ mod tests {
         }
         let (tx, mut rx) = mpsc::channel(1024);
         let stop = CancellationToken::new();
-        let mut cfg = timing(0.0);
-        cfg.lab = true; // wiremock is plain http
+        let cfg = timing(0.0);
         let h = tokio::spawn(run(
-            Fetcher::from_seed(&seed(&srv.uri())),
-            cred(),
+            Client::new(&srv.uri(), cred()),
             cfg,
             tx,
             stop.clone(),
@@ -1101,7 +1070,7 @@ mod tests {
                 .await
                 .unwrap()
                 .iter()
-                .filter(|r| r.url.path() == "/api/device/v1/push-token")
+                .filter(|r| r.url.path() == "/api/device/v2/push-token")
                 .count()
         };
         // The first grant, in real time with the clock held.
@@ -1147,7 +1116,7 @@ mod tests {
         });
         let srv = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/api/device/v1/push-token"))
+            .and(path("/api/device/v2/push-token"))
             .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!(
                 {"error": {"code": "not_available", "message": "not offered"}}
             )))
@@ -1164,11 +1133,9 @@ mod tests {
         }
         let (tx, mut rx) = mpsc::channel(64);
         let stop = CancellationToken::new();
-        let mut cfg = timing(0.5);
-        cfg.lab = true; // wiremock is plain http
+        let cfg = timing(0.5);
         let h = tokio::spawn(run(
-            Fetcher::from_seed(&seed(&srv.uri())),
-            cred(),
+            Client::new(&srv.uri(), cred()),
             cfg,
             tx,
             stop.clone(),
@@ -1180,7 +1147,7 @@ mod tests {
                 .await
                 .unwrap()
                 .iter()
-                .filter(|r| r.url.path() == "/api/device/v1/push-token")
+                .filter(|r| r.url.path() == "/api/device/v2/push-token")
                 .count()
         };
         let mut statuses = vec![];

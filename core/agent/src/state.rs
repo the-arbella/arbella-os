@@ -104,11 +104,6 @@ pub struct State {
     /// The highest inbox `seq` handled (MQTT push spec §6.3); the main loop is its only writer.
     #[serde(default)]
     pub inbox_after: u64,
-    /// This state was imported fresh after an inbox factory reset whose `seq` the seed partition
-    /// named ([`crate::inbox::RESET_SEQ`]): ack it `done`, then clear this. Kept here so that a
-    /// failed ack is retried, across reboots too.
-    #[serde(default)]
-    pub reset_done_seq: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
