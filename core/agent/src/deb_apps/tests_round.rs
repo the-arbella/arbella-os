@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -142,10 +142,6 @@ struct World {
     offline: AtomicBool,
     /// Replaces the plan apt prints.
     plan: Mutex<Option<String>>,
-    sessions: Mutex<String>,
-    /// `systemctl is-active` calls so far, and from which one on (1-based; 0: never) the quiet target is active.
-    active_calls: AtomicUsize,
-    quiet_from: AtomicUsize,
     /// Every `dpkg-deb -x` target, with its mode and its parent's when it ran.
     extracts: Mutex<Vec<(PathBuf, u32, u32)>>,
 }
@@ -241,17 +237,12 @@ impl Runner for World {
         let a: Vec<&str> = cmd.args.iter().map(String::as_str).collect();
         match (cmd.program.as_str(), a.first().copied()) {
             ("systemctl", _) if a.contains(&"is-active") => {
-                let n = self.active_calls.fetch_add(1, Ordering::SeqCst) + 1;
-                let from = self.quiet_from.load(Ordering::SeqCst);
-                Ok(
-                    if self.quiet.load(Ordering::SeqCst) || (from > 0 && n >= from) {
-                        Output::ok("")
-                    } else {
-                        Output::fail(3, "")
-                    },
-                )
+                Ok(if self.quiet.load(Ordering::SeqCst) {
+                    Output::ok("")
+                } else {
+                    Output::fail(3, "")
+                })
             }
-            ("loginctl", _) => Ok(Output::ok(&self.sessions.lock().unwrap())),
             ("dpkg-deb", Some("-x")) => {
                 let (_, files) = parse_deb(&fs::read(a[1])?);
                 let root = Path::new(a[2]);
@@ -311,7 +302,6 @@ impl Fx {
             "work",
             "ext",
             "public",
-            "proc",
             "opt",
             "factory/info",
             "bundle/files",
@@ -377,7 +367,6 @@ impl Fx {
             work: r.join("work"),
             ext_dir: r.join("ext"),
             public_file: r.join("public/deb-apps.json"),
-            proc_root: r.join("proc"),
             opt_root: r.join("opt"),
             factory_info: r.join("factory/info"),
             usr_paths: r.join("usr-paths"),
@@ -672,78 +661,6 @@ async fn image_change_rebuilds_from_cache_offline() {
 }
 
 #[tokio::test]
-async fn in_use_defers_swap() {
-    let fx = Fx::new().await;
-    // the first install is not held back by a running program
-    let proc_ = fx.root().join("proc/4242");
-    fs::create_dir_all(&proc_).unwrap();
-    symlink("/opt/testnav/bin/testnav", proc_.join("exe")).unwrap();
-    ready(
-        &fx.round(&wanted(vec![("testnav", pinned(&fx))])).await,
-        "testnav",
-    );
-
-    let v2 = app(fx.url("testnav2.deb"), Some(hex(&testnav("2.0"))));
-    let w2 = wanted(vec![("testnav", v2)]);
-    let r = fx.round(&w2).await;
-    let a = &r["testnav"];
-    assert_eq!(a.state, AppState::WaitingForClose, "{a:?}");
-    assert!(
-        a.detail
-            .as_deref()
-            .unwrap_or("")
-            .contains("waiting for the app to close"),
-        "{a:?}"
-    );
-    assert_eq!(
-        fs::read_to_string(fx.ext("app-testnav/opt/testnav/VERSION")).unwrap(),
-        "1.0"
-    );
-    assert!(!fx.ext("app-testnav.new").exists());
-    assert_eq!(
-        fx.public()["testnav"].state,
-        AppState::Ready,
-        "the old version still runs"
-    );
-
-    fs::remove_dir_all(&proc_).unwrap();
-    ready(&fx.round(&w2).await, "testnav");
-    assert_eq!(
-        fs::read_to_string(fx.ext("app-testnav/opt/testnav/VERSION")).unwrap(),
-        "2.0"
-    );
-}
-
-#[tokio::test]
-async fn removed_app_uninstalled() {
-    let fx = Fx::new().await;
-    let mut a = pinned(&fx);
-    a.packages = vec!["x11-utils".into()];
-    ready(&fx.round(&wanted(vec![("testnav", a)])).await, "testnav");
-    assert!(fx.ext("app-testnav").is_dir() && fx.ext("app-deps").is_dir());
-    let refreshes = fx.world.count(REFRESH);
-
-    let r = fx.round(&wanted(vec![])).await;
-    assert!(r.is_empty(), "{r:?}");
-    assert!(!fx.ext("app-testnav").exists());
-    assert!(!fx.ext("app-deps").exists());
-    assert!(fx.world.count(REFRESH) > refreshes);
-    assert!(!fx.root().join("work/apps/testnav").exists());
-    assert!(fx.public().is_empty());
-    let archives: Vec<_> = fs::read_dir(fx.root().join("work/apt/archives"))
-        .map(|d| {
-            d.filter_map(|e| e.ok())
-                .filter(|e| e.file_name().to_string_lossy().ends_with(".deb"))
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(
-        archives.is_empty(),
-        "no app left: no cached dependency either"
-    );
-}
-
-#[tokio::test]
 async fn upgrade_conflict_reported() {
     let fx = Fx::new().await;
     *fx.world.plan.lock().unwrap() = Some(
@@ -811,8 +728,9 @@ async fn rebuild_keeps_the_merged_opt_and_drops_the_root_partitions() {
     let mut b = app(fx.url("otherapp.deb"), Some(hex(&otherapp())));
     b.name = "Other".into();
     let r = fx.round(&wanted(vec![("testnav", v2), ("other", b)])).await;
-    ready(&r, "testnav");
+    assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
     let o = ready(&r, "other");
+    fx.restart();
     assert!(fx.ext("app-testnav/opt/testnav/bin/testnav").is_file());
     assert_eq!(
         fs::read_to_string(fx.ext("app-testnav/opt/testnav/VERSION")).unwrap(),
@@ -842,59 +760,6 @@ async fn overlapping_app_fails_the_later_one() {
 }
 
 #[test]
-fn in_use_sees_kiosk_session_and_programs() {
-    let tmp = tempfile::tempdir().unwrap();
-    let proc_ = tmp.path().join("proc");
-    let ext = tmp.path().join("app-testnav");
-    fs::create_dir_all(proc_.join("self")).unwrap();
-    fs::create_dir_all(ext.join("opt/testnav/bin")).unwrap();
-    fs::write(ext.join("opt/testnav/bin/testnav"), "").unwrap();
-    let users = vec!["kiosk-testnav".to_string()];
-    let row = |user: &str, state: &str| {
-        format!(
-            r#"[{{"session":"5","uid":61234,"user":"{user}","seat":"seat0","class":"user","state":"{state}"}}]"#
-        )
-    };
-    let exts = vec![ext.clone()];
-    assert!(in_use(
-        &proc_,
-        &exts,
-        &users,
-        &row("kiosk-testnav", "active")
-    ));
-    assert!(in_use(
-        &proc_,
-        &exts,
-        &users,
-        &row("kiosk-testnav", "online")
-    ));
-    assert!(!in_use(
-        &proc_,
-        &exts,
-        &users,
-        &row("kiosk-testnav", "closing")
-    ));
-    assert!(!in_use(
-        &proc_,
-        &exts,
-        &users,
-        &row("kiosk-other", "active")
-    ));
-    assert!(!in_use(&proc_, &exts, &users, "[]"));
-    // cannot tell whether the account has a session: in use
-    assert!(in_use(&proc_, &exts, &users, "not json"));
-    assert!(!in_use(&proc_, &exts, &[], "not json"));
-
-    // a process whose program the extension provides
-    fs::create_dir_all(proc_.join("77")).unwrap();
-    symlink("/usr/bin/sh", proc_.join("77/exe")).unwrap();
-    assert!(!in_use(&proc_, &exts, &[], "[]"));
-    fs::create_dir_all(proc_.join("78")).unwrap();
-    symlink("/opt/testnav/bin/testnav (deleted)", proc_.join("78/exe")).unwrap();
-    assert!(in_use(&proc_, &exts, &[], "[]"));
-}
-
-#[test]
 fn read_public_tolerates_anything() {
     let tmp = tempfile::tempdir().unwrap();
     let f = tmp.path().join("deb-apps.json");
@@ -916,8 +781,8 @@ fn read_public_tolerates_anything() {
 #[test]
 fn app_state_is_lowercase() {
     assert_eq!(
-        serde_json::to_string(&AppState::WaitingForClose).unwrap(),
-        "\"waitingforclose\""
+        serde_json::to_string(&AppState::WaitingForRestart).unwrap(),
+        "\"waitingforrestart\""
     );
     assert_eq!(
         serde_json::to_string(&AppState::Ready).unwrap(),
@@ -1067,10 +932,9 @@ url = "https://d.example/hidden.deb"
 }
 
 impl Fx {
-    /// The quiet target becomes active from the `k`th `is-active` call on, counting from the next one.
-    fn quiet_from_next(&self, k: usize) {
-        let n = self.world.active_calls.load(Ordering::SeqCst);
-        self.world.quiet_from.store(n + k, Ordering::SeqCst);
+    /// The computer starts: what waits for it is switched, as `os-sysext-swap.service` does.
+    fn restart(&self) -> crate::sysext::Applied {
+        crate::sysext::apply_waiting(&self.root().join("ext")).unwrap()
     }
 
     fn report(&self) -> Vec<bundle::ItemResult> {
@@ -1207,7 +1071,7 @@ async fn failed_daily_mirror_check_keeps_the_previous_resolution() {
 }
 
 #[tokio::test]
-async fn quiet_starting_during_the_round_stops_merges_and_removals() {
+async fn upgrade_waits_for_the_next_start() {
     let fx = Fx::new().await;
     ready(
         &fx.round(&wanted(vec![("testnav", pinned(&fx))])).await,
@@ -1215,61 +1079,167 @@ async fn quiet_starting_during_the_round_stops_merges_and_removals() {
     );
     let refreshes = fx.world.count(REFRESH);
 
-    // an update: built, then the quiet starts before the merge
-    fx.quiet_from_next(2);
-    let r = fx.round(&wanted(vec![("testnav", testnav2(&fx))])).await;
-    let t = ready(&r, "testnav");
-    assert_eq!(t.version.as_deref(), Some("1.0"));
-    assert!(!fx.ext("app-testnav.new").exists());
+    let w2 = wanted(vec![("testnav", testnav2(&fx))]);
+    let r = fx.round(&w2).await;
+    let a = &r["testnav"];
+    assert_eq!(a.state, AppState::WaitingForRestart, "{a:?}");
+    assert_eq!(a.version.as_deref(), Some("2.0"), "{a:?}");
+    // what runs is not touched: the old tree stays, the new one waits, nothing is merged
     assert_eq!(version(&fx), "1.0");
-    assert_eq!(fx.world.count(REFRESH), refreshes);
-
-    // a removal: nothing built, the quiet still stops it
-    fx.world.quiet_from.store(0, Ordering::SeqCst);
-    fx.quiet_from_next(2);
-    fx.round(&wanted(vec![])).await;
-    assert!(fx.ext("app-testnav/opt/testnav/bin/testnav").is_file());
-    assert_eq!(fx.world.count(REFRESH), refreshes);
     assert_eq!(
-        fx.public()["testnav"].state,
-        AppState::Ready,
-        "still merged"
+        fs::read_to_string(fx.ext("app-testnav.new/opt/testnav/VERSION")).unwrap(),
+        "2.0"
     );
+    assert_eq!(fx.world.count(REFRESH), refreshes);
+    assert_eq!(fx.public()["testnav"].state, AppState::Ready);
 
-    fx.world.quiet_from.store(0, Ordering::SeqCst);
-    fx.round(&wanted(vec![])).await;
-    assert!(!fx.ext("app-testnav").exists());
-    assert!(fx.world.count(REFRESH) > refreshes);
+    // a round that follows does not build it again
+    let extracts = fx.world.count("dpkg-deb -x");
+    let r = fx.round(&w2).await;
+    assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
+    assert_eq!(fx.world.count("dpkg-deb -x"), extracts);
+    assert!(fx.ext("app-testnav.new").is_dir());
+
+    // the start switches it; the next round finds it installed and builds nothing
+    assert_eq!(fx.restart().swapped, vec!["app-testnav"]);
+    assert_eq!(version(&fx), "2.0");
+    let r = fx.round(&w2).await;
+    let t = ready(&r, "testnav");
+    assert_eq!(t.version.as_deref(), Some("2.0"));
+    assert_eq!(fx.world.count("dpkg-deb -x"), extracts);
+    assert_eq!(fx.world.count(REFRESH), refreshes);
 }
 
 #[tokio::test]
-async fn removal_waits_while_in_use() {
+async fn an_app_added_to_the_settings_is_installed_at_once_while_another_waits() {
     let fx = Fx::new().await;
     ready(
         &fx.round(&wanted(vec![("testnav", pinned(&fx))])).await,
         "testnav",
     );
-    let proc_ = fx.root().join("proc/4242");
-    fs::create_dir_all(&proc_).unwrap();
-    symlink("/opt/testnav/bin/testnav", proc_.join("exe")).unwrap();
+    let refreshes = fx.world.count(REFRESH);
+
+    let r = fx
+        .round(&wanted(vec![
+            ("testnav", testnav2(&fx)),
+            ("other", other(&fx)),
+        ]))
+        .await;
+    ready(&r, "other");
+    assert!(fx.ext("app-other/opt/otherapp/bin/otherapp").is_file());
+    assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
+    assert_eq!(version(&fx), "1.0");
+    assert_eq!(fx.world.count(REFRESH), refreshes + 1);
+    assert!(!fx.ext("app-other.new").exists());
+}
+
+#[tokio::test]
+async fn removal_waits_for_the_next_start() {
+    let fx = Fx::new().await;
+    let mut a = pinned(&fx);
+    a.packages = vec!["x11-utils".into()];
+    ready(&fx.round(&wanted(vec![("testnav", a)])).await, "testnav");
+    assert!(fx.ext("app-testnav").is_dir() && fx.ext("app-deps").is_dir());
     let refreshes = fx.world.count(REFRESH);
 
     let r = fx.round(&wanted(vec![])).await;
     let t = &r["testnav"];
-    assert_eq!(t.state, AppState::WaitingForClose, "{t:?}");
+    assert_eq!(t.state, AppState::WaitingForRestart, "{t:?}");
     assert!(fx.ext("app-testnav/opt/testnav/bin/testnav").is_file());
+    assert!(fx.ext("app-deps").is_dir());
     assert_eq!(fx.world.count(REFRESH), refreshes);
     assert_eq!(
         fx.public()["testnav"].state,
         AppState::Ready,
         "still merged"
     );
+    assert_eq!(
+        fs::read_to_string(fx.ext(".os-remove")).unwrap(),
+        "app-deps\napp-testnav\n",
+        "the dependencies go with the last app"
+    );
 
-    fs::remove_dir_all(&proc_).unwrap();
+    assert_eq!(fx.restart().removed, vec!["app-deps", "app-testnav"]);
+    assert!(!fx.ext("app-testnav").exists());
+    assert!(!fx.ext("app-deps").exists());
     let r = fx.round(&wanted(vec![])).await;
     assert!(r.is_empty(), "{r:?}");
-    assert!(!fx.ext("app-testnav").exists());
+    assert!(!fx.root().join("work/apps/testnav").exists());
     assert!(fx.public().is_empty());
+    assert_eq!(fx.world.count(REFRESH), refreshes);
+    let archives: Vec<_> = fs::read_dir(fx.root().join("work/apt/archives"))
+        .map(|d| {
+            d.filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".deb"))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(
+        archives.is_empty(),
+        "no app left: no cached dependency either"
+    );
+}
+
+#[tokio::test]
+async fn an_app_wanted_again_before_the_start_is_not_removed() {
+    let fx = Fx::new().await;
+    let w = wanted(vec![("testnav", pinned(&fx))]);
+    ready(&fx.round(&w).await, "testnav");
+    fx.round(&wanted(vec![])).await;
+    assert!(fx.ext(".os-remove").is_file());
+
+    ready(&fx.round(&w).await, "testnav");
+    assert!(!fx.ext(".os-remove").exists());
+    assert!(fx.restart().removed.is_empty());
+    assert!(fx.ext("app-testnav").is_dir());
+}
+
+#[tokio::test]
+async fn new_dependencies_wait_with_the_apps_that_need_them() {
+    let fx = Fx::new().await;
+    let mut a = pinned(&fx);
+    a.packages = vec!["x11-utils".into()];
+    ready(&fx.round(&wanted(vec![("testnav", a)])).await, "testnav");
+    let refreshes = fx.world.count(REFRESH);
+
+    // the new version needs one more package: dependencies and app change together, at the next start
+    let mut a2 = testnav2(&fx);
+    a2.packages = vec!["x11-utils".into(), "libfoo1".into()];
+    let r = fx.round(&wanted(vec![("testnav", a2.clone())])).await;
+    assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
+    assert_eq!(fx.world.count(REFRESH), refreshes);
+    assert!(fx.ext("app-deps.new").is_dir() && fx.ext("app-testnav.new").is_dir());
+    assert!(!fx
+        .ext("app-deps/usr/lib/x86_64-linux-gnu/libfoo.so.1")
+        .exists());
+    assert_eq!(version(&fx), "1.0");
+
+    assert_eq!(fx.restart().swapped, vec!["app-deps", "app-testnav"]);
+    assert!(fx
+        .ext("app-deps/usr/lib/x86_64-linux-gnu/libfoo.so.1")
+        .is_file());
+    let r = fx.round(&wanted(vec![("testnav", a2)])).await;
+    ready(&r, "testnav");
+    assert_eq!(version(&fx), "2.0");
+}
+
+#[tokio::test]
+async fn a_tree_built_for_an_older_image_is_replaced_at_once() {
+    // after an image update the old tree is not merged at all (its SYSEXT_LEVEL no longer matches): nothing runs from it
+    let fx = Fx::new().await;
+    let w = wanted(vec![("testnav", pinned(&fx))]);
+    ready(&fx.round(&w).await, "testnav");
+    let refreshes = fx.world.count(REFRESH);
+
+    *fx.level.lock().unwrap() = "1.1".into();
+    ready(&fx.round(&w).await, "testnav");
+    assert!(fx.world.count(REFRESH) > refreshes);
+    assert!(!fx.ext("app-testnav.new").exists());
+    let rel = fs::read_to_string(
+        fx.ext("app-testnav/usr/lib/extension-release.d/extension-release.app-testnav"),
+    )
+    .unwrap();
+    assert!(rel.contains("SYSEXT_LEVEL=1.1\n"), "{rel}");
 }
 
 #[tokio::test]
@@ -1294,109 +1264,6 @@ async fn unpacked_in_a_private_stage() {
         0,
         "nothing left staged"
     );
-}
-
-#[test]
-fn in_use_from_arguments_when_the_program_is_unreadable() {
-    let tmp = tempfile::tempdir().unwrap();
-    let proc_ = tmp.path().join("proc");
-    let ext = tmp.path().join("app-testnav");
-    fs::create_dir_all(ext.join("opt/testnav/bin")).unwrap();
-    fs::write(ext.join("opt/testnav/bin/testnav"), "").unwrap();
-    let exts = vec![ext];
-    let cmdline = |pid: &str, args: &[&str]| {
-        let d = proc_.join(pid);
-        fs::create_dir_all(&d).unwrap();
-        fs::write(d.join("cmdline"), args.join("\0") + "\0").unwrap();
-    };
-    // another user's process: no exe link to read
-    cmdline("90", &["/usr/bin/python3", "-u", "/usr/lib/other.py"]);
-    assert_eq!(in_use_why(&proc_, &exts, &[], "[]"), None);
-    cmdline(
-        "91",
-        &["/usr/bin/python3", "/opt/testnav/bin/testnav", "--x"],
-    );
-    assert_eq!(
-        in_use_why(&proc_, &exts, &[], "[]"),
-        Some(Evidence::Argv("/opt/testnav/bin/testnav".into()))
-    );
-    assert!(in_use(&proc_, &exts, &[], "[]"));
-    // only the first two absolute paths count
-    fs::remove_dir_all(proc_.join("91")).unwrap();
-    cmdline(
-        "92",
-        &[
-            "/usr/bin/env",
-            "/usr/bin/python3",
-            "/opt/testnav/bin/testnav",
-        ],
-    );
-    assert_eq!(in_use_why(&proc_, &exts, &[], "[]"), None);
-    // a readable program link is stronger
-    fs::create_dir_all(proc_.join("93")).unwrap();
-    symlink("/opt/testnav/bin/testnav", proc_.join("93/exe")).unwrap();
-    cmdline("94", &["/opt/testnav/bin/testnav"]);
-    assert_eq!(
-        in_use_why(&proc_, &exts, &[], "[]"),
-        Some(Evidence::Program("/opt/testnav/bin/testnav".into()))
-    );
-}
-
-#[tokio::test]
-async fn argument_evidence_defers_for_a_day_at_most() {
-    let fx = Fx::new().await;
-    let w1 = wanted(vec![("testnav", pinned(&fx))]);
-    ready(&fx.round_at(&w1, T0).await, "testnav");
-    let d = fx.root().join("proc/90");
-    fs::create_dir_all(&d).unwrap();
-    fs::write(
-        d.join("cmdline"),
-        "/usr/bin/python3\0/opt/testnav/bin/testnav\0",
-    )
-    .unwrap();
-
-    let w2 = wanted(vec![("testnav", testnav2(&fx))]);
-    for at in [T0 + HOUR, T0 + 23 * HOUR, T0 + 24 * HOUR] {
-        let r = fx.round_at(&w2, at).await;
-        assert_eq!(r["testnav"].state, AppState::WaitingForClose, "at {at}");
-        assert_eq!(version(&fx), "1.0");
-    }
-    // a day after it first held the update back
-    let r = fx.round_at(&w2, T0 + 25 * HOUR).await;
-    let t = ready(&r, "testnav");
-    assert!(detail(&t).contains("24 hours"), "{t:?}");
-    assert_eq!(version(&fx), "2.0");
-}
-
-#[tokio::test]
-async fn argument_deferral_clock_restarts_after_a_round_without_one() {
-    let fx = Fx::new().await;
-    let w1 = wanted(vec![("testnav", pinned(&fx))]);
-    ready(&fx.round_at(&w1, T0).await, "testnav");
-    let d = fx.root().join("proc/90");
-    fs::create_dir_all(&d).unwrap();
-    fs::write(
-        d.join("cmdline"),
-        "/usr/bin/python3\0/opt/testnav/bin/testnav\0",
-    )
-    .unwrap();
-    let w2 = wanted(vec![("testnav", testnav2(&fx))]);
-    let r = fx.round_at(&w2, T0 + HOUR).await;
-    assert_eq!(r["testnav"].state, AppState::WaitingForClose);
-
-    // the settings go back: nothing pending, nothing held back on arguments
-    ready(&fx.round_at(&w1, T0 + 2 * HOUR).await, "testnav");
-
-    // weeks later the update comes again: it waits a day again, from now
-    let later = T0 + 30 * 24 * HOUR;
-    let r = fx.round_at(&w2, later).await;
-    assert_eq!(r["testnav"].state, AppState::WaitingForClose, "{r:?}");
-    let r = fx.round_at(&w2, later + 23 * HOUR).await;
-    assert_eq!(r["testnav"].state, AppState::WaitingForClose, "{r:?}");
-    assert_eq!(version(&fx), "1.0");
-    let t = ready(&fx.round_at(&w2, later + 24 * HOUR).await, "testnav");
-    assert!(detail(&t).contains("24 hours"), "{t:?}");
-    assert_eq!(version(&fx), "2.0");
 }
 
 // ---- final review fixes ----

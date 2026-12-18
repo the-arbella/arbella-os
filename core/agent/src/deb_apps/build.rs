@@ -106,6 +106,9 @@ pub(crate) struct AppSpec {
     pub exec: Option<String>,
     pub deb: PathBuf,
     pub package: String,
+    /// What the tree is built from ([`super::inputs::app_key`]); written into it as its last step, so a tree that waits for
+    /// the next start can be told from an incomplete one and from the one that is merged.
+    pub key: String,
     /// IT's icon: bytes and `png` or `svg`.
     pub icon: Option<(Vec<u8>, &'static str)>,
 }
@@ -319,6 +322,7 @@ pub(crate) fn build_app(b: &Build, s: &AppSpec) -> Result<BuiltApp> {
             };
             write_desktop(root, &s.id, &s.name, &launcher, icon.as_deref(), s.kiosk)?;
             write_release(root, &name, b.level)?;
+            safefs::write_at(root, crate::sysext::READY_MARKER, s.key.as_bytes(), 0o644)?;
             out = Some(BuiltApp {
                 exec: launcher.exec,
                 pruned: pruned.len(),
@@ -330,8 +334,9 @@ pub(crate) fn build_app(b: &Build, s: &AppSpec) -> Result<BuiltApp> {
     out.ok_or_else(|| anyhow!("building {name} gave no result"))
 }
 
-/// Builds `app-deps.new` from the dependency packages (the Ubuntu deny list). The caller removes `.new` on error.
-pub(crate) fn build_deps(b: &Build, debs: &[PathBuf]) -> Result<()> {
+/// Builds `app-deps.new` from the dependency packages (the Ubuntu deny list); `key` is written into it last, as for an app.
+/// The caller removes `.new` on error.
+pub(crate) fn build_deps(b: &Build, debs: &[PathBuf], key: &str) -> Result<()> {
     staged(b, &format!("{DEPS_EXT}.new"), debs, |root| {
         let mut pruned = prune(root, &Policy::UbuntuDeny)?;
         pruned.extend(drop_image_files(root, b.owned, b.opt_root)?);
@@ -345,6 +350,7 @@ pub(crate) fn build_deps(b: &Build, debs: &[PathBuf]) -> Result<()> {
                 setid.join(", ")
             );
         }
-        write_release(root, DEPS_EXT, b.level)
+        write_release(root, DEPS_EXT, b.level)?;
+        safefs::write_at(root, crate::sysext::READY_MARKER, key.as_bytes(), 0o644).map(drop)
     })
 }

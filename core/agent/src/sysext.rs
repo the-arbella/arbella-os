@@ -3,8 +3,9 @@
 //!
 //! - [`download`]: streams a file into a private directory with a timeout and a size cap, hashing while downloading,
 //!   optionally as a conditional GET (`ETag` / `Last-Modified`).
-//! - [`swap_in`] / [`swap_in_all`] / [`remove_ext`] / [`recover_leftover`]: change what is merged and let PID 1 re-merge ([`refresh_cmd`]),
-//!   rolling back when the merge fails.
+//! - [`swap_in`] / [`swap_in_all`]: merge a first install while running and let PID 1 re-merge ([`refresh_cmd`]), rolling
+//!   back when the merge fails. [`apply_waiting`]: while the computer starts, before the merge, switch every waiting
+//!   `<name>.new` and delete what is marked for removal; nothing running is ever replaced.
 //!
 //! **One merger at a time.** A refresh replaces the whole `/usr` overlay, which every extension shares, so whoever changes
 //! the merged entries of `/var/lib/extensions` and refreshes holds [`MERGE_LOCK`] (an `flock`) for the whole
@@ -29,7 +30,7 @@ pub use boot::{
     apply_waiting, cancel_removal, queue_removal, removals, Applied, READY_MARKER, REMOVE_LIST,
 };
 pub use download::{download, download_sized, download_with, FetchOutcome, Fetched, ShaMismatch};
-pub use swap::{recover_leftover, remove_ext, swap_in, swap_in_all};
+pub use swap::{swap_in, swap_in_all};
 
 /// The merge lock; `/run/arbella-os` is created 0700 root by tmpfiles (and the initrd) and is writable for
 /// `os-chrome.service` and `os-deb-apps.service`.

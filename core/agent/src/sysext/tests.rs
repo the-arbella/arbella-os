@@ -385,104 +385,30 @@ fn swap_first_install_failure_removes_new() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
-fn swap_upgrade_exchanges_then_removes_old() {
+fn swap_back_merge_failure_keeps_new_for_the_next_start() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x", b"old");
-    tree(tmp.path(), "app-x.new", b"new");
-    let r = Probe::new(tmp.path());
-    swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").unwrap();
-    assert_eq!(names(tmp.path()), vec!["app-x"]);
-    assert_eq!(marker(tmp.path(), "app-x"), b"new");
-    // the old tree is still there while merging (it may be the merged layer), removed only after success
-    assert_eq!(
-        r.seen(),
-        vec![(vec!["app-x".to_string(), "app-x.new".to_string()], true)]
-    );
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn swap_refresh_failure_rolls_back() {
-    let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x", b"old");
-    tree(tmp.path(), "app-x.new", b"new");
-    let r = Probe::new(tmp.path());
-    r.fake.respond(REFRESH, Output::fail(1, "boom"));
-    let e = swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").unwrap_err();
-    assert!(format!("{e:#}").contains("systemctl"), "{e:#}");
-    assert_eq!(names(tmp.path()), vec!["app-x"], "the .new tree is removed");
-    assert_eq!(marker(tmp.path(), "app-x"), b"old", "the old tree is back");
-    assert_eq!(r.fake.calls(), vec![REFRESH, REFRESH]);
-    assert!(r.seen().iter().all(|(_, held)| *held));
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn swap_back_merge_failure_keeps_new_for_next_round() {
-    let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x", b"old");
     tree(tmp.path(), "app-x.new", b"new");
     let r = Probe::new(tmp.path());
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
     r.fake.respond(REFRESH, Output::fail(1, "boom again"));
     assert!(swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").is_err());
-    // the .new tree may be half merged: kept, and the next round merges before removing it
-    assert_eq!(names(tmp.path()), vec!["app-x", "app-x.new"]);
-    assert_eq!(marker(tmp.path(), "app-x"), b"old");
-    assert!(recover_leftover(&r, &open(tmp.path()), "app-x.new").unwrap());
-    assert_eq!(names(tmp.path()), vec!["app-x"]);
-    assert_eq!(r.fake.calls(), vec![REFRESH, REFRESH, REFRESH]);
-    assert_eq!(
-        r.seen().last().unwrap(),
-        &(vec!["app-x".to_string(), "app-x.new".to_string()], true),
-        "merged first, removed afterwards"
-    );
-    // nothing left over: no refresh
-    assert!(!recover_leftover(&r, &open(tmp.path()), "app-x.new").unwrap());
-    assert_eq!(r.fake.calls().len(), 3);
-}
-
-#[test]
-fn remove_ext_refreshes_then_deletes() {
-    let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x", b"old");
-    tree(tmp.path(), "app-y", b"other");
-    let r = Probe::new(tmp.path());
-    remove_ext(&r, &open(tmp.path()), "app-x").unwrap();
-    assert_eq!(names(tmp.path()), vec!["app-y"]);
-    // merged without it first (renamed away, still on disk), deleted afterwards
-    assert_eq!(
-        r.seen(),
-        vec![(vec!["app-x.old".to_string(), "app-y".to_string()], true)]
-    );
-    // already gone: nothing to do
-    remove_ext(&r, &open(tmp.path()), "app-x").unwrap();
-    assert_eq!(r.fake.calls(), vec![REFRESH]);
-}
-
-#[test]
-fn remove_ext_failure_puts_it_back() {
-    let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x", b"old");
-    let r = Probe::new(tmp.path());
-    r.fake.respond(REFRESH, Output::fail(1, "boom"));
-    assert!(remove_ext(&r, &open(tmp.path()), "app-x").is_err());
-    assert_eq!(names(tmp.path()), vec!["app-x"]);
-    assert_eq!(marker(tmp.path(), "app-x"), b"old");
+    // the tree may be half merged: it is not deleted, the next start installs it
+    assert_eq!(names(tmp.path()), vec!["app-x.new"]);
     assert_eq!(r.fake.calls(), vec![REFRESH, REFRESH]);
 }
 
 #[test]
-fn remove_ext_merges_before_clearing_a_leftover_old() {
-    // an earlier removal was cut between the rename and the merge: .old may be the merged layer
+fn swap_refuses_to_replace_an_installed_extension() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x.old", b"old");
+    tree(tmp.path(), "app-x", b"old");
+    tree(tmp.path(), "app-x.new", b"new");
     let r = Probe::new(tmp.path());
-    remove_ext(&r, &open(tmp.path()), "app-x").unwrap();
-    assert!(names(tmp.path()).is_empty());
-    assert_eq!(r.seen(), vec![(vec!["app-x.old".to_string()], true)]);
+    let e = swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").unwrap_err();
+    assert!(format!("{e:#}").contains("next start"), "{e:#}");
+    assert_eq!(names(tmp.path()), vec!["app-x", "app-x.new"]);
+    assert_eq!(marker(tmp.path(), "app-x"), b"old");
+    assert!(r.fake.calls().is_empty());
 }
 
 #[test]
@@ -501,44 +427,37 @@ fn merge_lock_waits_then_times_out() {
     waiter.join().unwrap().unwrap();
 }
 
-/// Several extensions as one change: one refresh; when it fails every one of them is back as it was.
-#[cfg(target_os = "linux")]
+/// Several extensions as one change: one refresh; when it fails every one of them is put back.
 #[test]
 fn swap_all_is_one_change() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-deps", b"old deps");
-    tree(tmp.path(), "app-deps.new", b"new deps");
-    tree(tmp.path(), "app-x", b"old x");
-    tree(tmp.path(), "app-x.new", b"new x");
-    tree(tmp.path(), "app-y.new", b"new y");
     let pairs = [
         ("app-deps", "app-deps.new"),
         ("app-x", "app-x.new"),
         ("app-y", "app-y.new"),
     ];
+    let put = || {
+        for (_, n) in pairs {
+            tree(tmp.path(), n, n.as_bytes());
+        }
+    };
+    put();
     let r = Probe::new(tmp.path());
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
     assert!(swap_in_all(&r, &open(tmp.path()), &pairs).is_err());
-    assert_eq!(names(tmp.path()), vec!["app-deps", "app-x"]);
-    assert_eq!(marker(tmp.path(), "app-deps"), b"old deps");
-    assert_eq!(marker(tmp.path(), "app-x"), b"old x");
+    assert!(names(tmp.path()).is_empty(), "{:?}", names(tmp.path()));
     assert_eq!(r.fake.calls(), vec![REFRESH, REFRESH]);
 
-    tree(tmp.path(), "app-deps.new", b"new deps");
-    tree(tmp.path(), "app-x.new", b"new x");
-    tree(tmp.path(), "app-y.new", b"new y");
+    put();
     swap_in_all(&r, &open(tmp.path()), &pairs).unwrap();
     assert_eq!(names(tmp.path()), vec!["app-deps", "app-x", "app-y"]);
-    assert_eq!(marker(tmp.path(), "app-deps"), b"new deps");
-    assert_eq!(marker(tmp.path(), "app-y"), b"new y");
+    assert_eq!(marker(tmp.path(), "app-y"), b"app-y.new");
     assert_eq!(r.fake.calls().len(), 3, "one refresh for all three");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
-fn swap_all_moves_nothing_when_a_pair_is_unreadable() {
+fn swap_all_moves_nothing_when_a_pair_is_unusable() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-deps", b"old deps");
     tree(tmp.path(), "app-deps.new", b"new deps");
     tree(tmp.path(), "app-x.new", b"new x");
     let r = Probe::new(tmp.path());
@@ -549,11 +468,10 @@ fn swap_all_moves_nothing_when_a_pair_is_unreadable() {
         ("app-y", "app-y.new"),
     ];
     assert!(swap_in_all(&r, &open(tmp.path()), &pairs).is_err());
-    // the last pair's installed name is not a directory
+    // the last pair's name is a file
     std::fs::write(tmp.path().join("app-y"), b"a file").unwrap();
     tree(tmp.path(), "app-y.new", b"new y");
     assert!(swap_in_all(&r, &open(tmp.path()), &pairs).is_err());
-    assert_eq!(marker(tmp.path(), "app-deps"), b"old deps");
     assert_eq!(marker(tmp.path(), "app-deps.new"), b"new deps");
     assert!(!tmp.path().join("app-x").exists());
     assert!(r.fake.calls().is_empty(), "{:?}", r.fake.calls());

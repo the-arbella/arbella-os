@@ -50,8 +50,8 @@ pub enum AppState {
     Ready,
     /// Not installed yet (first install under way or postponed).
     Installing,
-    /// A new version (or the removal) waits until nobody uses the app.
-    WaitingForClose,
+    /// A new version (or the removal) waits for the next start.
+    WaitingForRestart,
     Failed,
 }
 
@@ -92,7 +92,7 @@ impl AppResult {
         let state = match self.state {
             AppState::Ready => "ready",
             AppState::Installing => "installing",
-            AppState::WaitingForClose => "waiting for the app to close",
+            AppState::WaitingForRestart => "waiting for the next start",
             AppState::Failed => "failed",
         };
         let mut s = state.to_string();
