@@ -16,8 +16,8 @@ It is a smaller, simpler system with one owner of identity and settings: the pla
 After this change:
 
 - **One install stick for everybody.** No seed. A computer starts free.
-- **Joining works like Chromebook enrolment.** A free computer joins a school when someone of that school with the
-  "Add computers" permission signs in on it for the first time. Joining is a relationship that makes the school's
+- **Joining works like Chromebook enrolment.** A free computer joins a school when a member of that school signs in
+  on it for the first time. Joining is a relationship that makes the school's
   settings apply; it is not an anti-theft lock.
 - **Sign-in is only through the platform.** Its address and public keys are part of the OS release image.
 - **The platform signs the settings.** No school key, no IT ceremony, no monthly heartbeat.
@@ -65,10 +65,10 @@ Each choice below was made by the owner on 2026-12-18 in conversation.
 
 | Question | Considered | Chosen and why |
 |---|---|---|
-| How a computer learns its school | (a) a seed file on the install stick (today); (b) the first person who signs in; (c) the first person with an "Add computers" permission who signs in | (c) (owner, after ChromeOS's enrolment permission). One stick for everybody; a student cannot join or leave a computer. |
+| How a computer learns its school | (a) a seed file on the install stick (today); (b) the first person who signs in; (c) only people with an enrolment permission, as ChromeOS | (b), any member (owner: simpler than a permission). One stick for everybody. |
 | Where sign-in goes before any binding | (a) the platform's address in the image; (b) type an email, look the school up on its own domain | (a). Sign-in is only through the platform (owner); (b) only serves self-hosting, which is out of scope. |
 | Does binding survive a reinstall | (a) kept on the computer only; (b) also kept on the platform by serial number, like Chromebook forced re-enrolment | (a). Students cannot reinstall: booting the USB stick needs the firmware password. (b) can be added later. |
-| Forced versus optional binding | a school setting "force binding" | Dropped (owner): binding is just a relationship. Anyone can erase a computer with the shortcut; the next person with "Add computers" who signs in joins it again. |
+| Forced versus optional binding | a school setting "force binding" | Dropped (owner): binding is just a relationship. Anyone can erase a computer with the shortcut; the next member who signs in joins it again. |
 | Who signs settings | (a) the school's own key (today); (b) the platform | (b). The platform already decides who is an administrator on every computer, so a school key cannot stop a compromised platform, while it costs IT a key ceremony and a monthly re-signing. |
 | IT emergency account | (a) `itadmin` from the settings (today); (b) `root` with a password from the settings; (c) none | (c) (owner). Root stays locked as in Ubuntu. IT signs in with a platform administrator account. |
 | How defaults and groups combine | (a) merge plus `drop` lists (today); (b) a group's setting replaces the default's; (c) no defaults | (b). One rule, no removal lists; the cost is repeating a list when a group adds one item. |
@@ -274,12 +274,12 @@ generator and its test.
 
 ### 6.2 States of a computer
 
-- **Free**: no school. Only guest can use it. The sign-in screen says that the computer has not joined a school and
-  that someone with the "Add computers" permission joins it by signing in once.
+- **Free**: no school. The sign-in screen says that the computer has not joined a school and that signing in with a
+  school account joins it to that school.
 - **Joined to a school**: the school's settings apply; members of that school and guests sign in.
 
-There is no personal or owner state (owner, 2026-12-18): a person without a school, or a member without the
-permission, cannot sign in on a free computer. Erasing (§6.6) returns any computer to free. The joined school is
+There is no personal or owner state (owner, 2026-12-18): a person without a school cannot sign in on a free
+computer. Erasing (§6.6) returns any computer to free. The joined school is
 stored on the encrypted root, so the erase removes it with everything else. The seed partition is no longer needed
 and is removed from the layout (my call: with the shortcut as the only reset, nothing must outlive a reset).
 
@@ -289,22 +289,20 @@ and is removed from the layout (my call: with the shortcut as the only reset, no
    password, or a cable), as a computer does today after a reset (`2026-11-25-reset-keeps-settings-design.md` §4).
 1. On a free computer, the person signs in through the platform as today (the broker's card login). The ID token
    names the person's school (`org`); the platform lets a person in several schools pick one on its own page, and the
-   token carries exactly one. The facts say whether the person may add computers (`enroll`, §7).
-2. With `enroll`, the agent joins the computer before the session opens: it sends the person's access token, the
+   token carries exactly one. 2. The agent joins the computer before the session opens: it sends the person's access token, the
    computer's serial number and its device credential (today's `device_id` and secret, created at first boot) to the
-   platform's join endpoint. The platform checks the permission again, registers the credential for that school and
+   platform's join endpoint. The platform registers the credential for that school and
    answers with the school's id and the current signed settings. The agent verifies and applies the settings, then
    the session opens with the person's people settings, and a notice says the computer joined the school. If joining
    fails (network, refusal), the sign-in is refused with a plain message and the computer stays free.
-3. Without `enroll`, or without a school, the sign-in is refused: "This computer has not joined a school yet. Ask
-   someone at your school who can add computers to sign in on it once. You can use Guest meanwhile."
+3. Without a school, the sign-in is refused: "Sign in with a school account to use this computer, or use Guest."
 4. On a joined computer only members of that school (the `org` claim equals the joined school) and guests may sign
    in. This replaces `allowed_domains` (patch 0006) with the check patch 0007 already has (the expected organisation;
    it already takes `org` from the verified ID token and requires userinfo's `org` to match). Administrators are the
    people whose facts say `org_role` is `owner` or `admin`; this replaces `admin_users`.
 
-User-visible names (my call, through i18n, English first): the permission is "Add computers"; the act is "join a
-school"; the free state is "not joined to a school".
+User-visible names (my call, through i18n, English first): the act is "join a school"; the states are "not joined to
+a school" and "joined to <school name>" (shown in the quick menu).
 
 Facts are always requested (no `mastersos_claims` switch); the claim and scope names are renamed from `mastersos` to
 `arbella` in the same patch revision.
@@ -345,10 +343,9 @@ Setting the EFI variable some other way gains nothing the shortcut does not alre
 Written as `docs/protocol.md` v2 in this repository during implementation; the platform repository implements it.
 
 1. **Sign-in**: the ID token carries `org` (one school or absent); the facts at userinfo as today, under `arbella`
-   names, plus `enroll` (may add computers; on by default for the school's owners and admins, grantable to others);
-   a page to pick a school for people in several.
+   names; a page to pick a school for people in several.
 2. **Join**: an endpoint taking the person's access token, the serial number and the device credential; registers the
-   credential under the school if the person has `enroll`; returns the school id and the latest signed package. Registration happens only
+   credential under the school; returns the school id and the latest signed package. Registration happens only
    here (today's first-use registration on any request goes away).
 3. **Settings editor and store**: edit, check (with the same Rust checker this repository publishes), keep every
    version, sign with the platform key at publish, write `format`, `version` and `issued_at`.
@@ -375,10 +372,8 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
    it travels over TLS, is cached only on the encrypted root, and NetworkManager's files are root-only there. The
    platform encrypts stored packages at rest and masks passwords in its editor. Today, by contrast, the password is
    plain text on the unencrypted seed partition and on the install stick.
-9. **Only permitted people join computers.** A student who erases a school computer leaves it free; only guest works
-   until someone with "Add computers" signs in. (ChromeOS instead re-enrols a wiped device automatically, by serial
-   number, on Google's side; rejected for now, §4.)
-10. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen.
+9. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen;
+   the next member who signs in joins it again, to their own school.
 
 ## 9. What changes in this repository
 
@@ -411,7 +406,7 @@ from `exec`; one Group with one device config becomes `[device_defaults]`; user 
 fallback) and `[[user_group]]`s with each `[[assign]]` folded into `match` (an assign that names the fallback is
 dropped); `kind = "sso"` becomes `guest = false`; trust, OIDC, domains, IT account and login methods are dropped. The
 platform's importer does this once per school. Computers on the current release are reinstalled once with the new
-stick; someone with "Add computers" signs in on each.
+stick; a member signs in on each.
 
 ## 11. Verification
 
@@ -420,8 +415,8 @@ stick; someone with "Add computers" signs in on each.
   without verifying, accepting a lower version, binding pcrlock before escrow, a session opening before binding
   completes.
 - Unit tests for the checker (every key in §5.3, every removed key refused), the combination rule and `match`.
-- On a lab VM: install from the stick, sign in as a member with "Add computers" (joins, Wi-Fi and exam app appear, recovery key in
-  the platform), as a member without the permission on a free computer (refused), as a non-member (refused), erase with the
+- On a lab VM: install from the stick, sign in as a school member (joins, Wi-Fi and exam app appear, recovery key in
+  the platform), as a person without a school on a free computer (refused), as a member of another school (refused), erase with the
   shortcut and sign in again.
 
 ## 12. Left to the builder
