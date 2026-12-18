@@ -241,6 +241,12 @@ Answer (`201`, or `200` for rule 4):
 sending the ticket again (rule 4 answers with a fresh one). There is no completion call: the platform takes the
 object once it is there.
 
+The `PUT`: the URL may be on any host the platform chooses (its own or object storage); the computer assumes nothing
+about it but `https://`, sends exactly the `headers` given (they include `Content-Length`), and judges expiry by
+`expires_in` on its own monotonic clock. Answers: `2xx` taken; `403` the URL expired or its signature does not hold,
+so the computer sends the ticket again for a fresh URL; `400` the bytes do not match `logs.bytes`/`logs.sha256`, so
+the computer builds the archive again and sends the ticket with a new `client_id`; `429` and `5xx` retry with backoff.
+
 Who sees a ticket: the platform's support handles every ticket and alone reads its logs; the ticket's school sees the
 ticket (text, place, person, computer, state) but never the logs; the person sees their own tickets and the answers.
 
