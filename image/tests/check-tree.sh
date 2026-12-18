@@ -3417,7 +3417,7 @@ grep -qF 'pub const USR_PATHS: &str = "/usr/lib/arbella-os/usr-paths";' core/age
 }
 du=$qd/os-deb-apps.service
 for l in 'ExecStart=/usr/lib/arbella-os/agent deb-apps' \
-	'ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/sysext-staged /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
+	'ReadWritePaths=/var/lib/arbella-os/sysext-staged /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
 	'TimeoutStartSec=3h' 'Nice=10' 'IOSchedulingClass=idle' 'Type=oneshot' 'ProtectSystem=strict' 'NoNewPrivileges=yes' \
 	'CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_FSETID' \
 	'ConditionKernelCommandLine=!systemd.unit=os-installer.target'; do
@@ -3695,11 +3695,16 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap' "$ss" 2>/dev/nu
 	[ ! -L "$rel/mkosi.extra/usr/lib/systemd/system/sysinit.target.wants/os-sysext-swap.service" ] ||
 	! grep -qxE 'd /var/lib/arbella-os/sysext-staged 0700 root root -' "$rel/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf" ||
 	! grep -qF 'pub const STAGED_DIR: &str = "/var/lib/arbella-os/sysext-staged";' "$core/agent/src/sysext/boot.rs" ||
-	! grep -qE '^ReadWritePaths=.*(^|[ =])/var/lib/arbella-os/sysext-staged( |$)' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" ||
+	! grep -qE '^ReadWritePaths=(.* )?/var/lib/arbella-os/sysext-staged( |$)' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" ||
+	! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap --first-installs' "$rel/mkosi.extra/usr/lib/systemd/system/os-sysext-first-install.service" ||
+	grep -qE '^(ProtectSystem|ReadWritePaths|DefaultDependencies)=' "$rel/mkosi.extra/usr/lib/systemd/system/os-sysext-first-install.service" ||
+	grep -hE '^ReadWritePaths=' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" "$rel/mkosi.extra/usr/lib/systemd/system/os-deb-apps.service" | grep -qF '/var/lib/extensions' ||
+	! grep -qF 'pub fn first_install_cmd() -> Cmd {' "$core/agent/src/sysext.rs" ||
+	! grep -qF '"os-sysext-first-install.service"' "$core/agent/src/sysext.rs" ||
 	! grep -qF 'SysextSwap' "$core/agent/src/main.rs"; then
-	bad 89 "$ss should run 'agent sysext-swap' before systemd-sysext.service and sysinit.target, without default dependencies, outside the installer, after nothing that follows the merge, enabled by a sysinit.target.wants link; the staging directory is made by tmpfiles and writable for the Chrome and deb-apps units"
+	bad 89 "$ss should run 'agent sysext-swap' before systemd-sysext.service and sysinit.target, without default dependencies, outside the installer, after nothing that follows the merge, enabled by a sysinit.target.wants link; the staging directory is made by tmpfiles and is the only extension path the Chrome and deb-apps units may write (a rename into /var/lib/extensions from their mount namespace fails with EXDEV); os-sysext-first-install.service (no sandbox) moves in first installs"
 	r=1
 fi
-[ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges"
+[ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges; os-sysext-first-install.service moves in first installs; the build units write only the staging directory"
 
 exit $fail

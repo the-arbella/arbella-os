@@ -20,7 +20,7 @@
 //! installed version was built for another image (its `SYSEXT_LEVEL` no longer matches, so nothing of it is merged).
 //!
 //! **Lock order.** The work directory's `flock` for the whole round; [`sysext::MERGE_LOCK`] only inside
-//! [`sysext::swap_in_all`] (as Chrome), never the other way round.
+//! [`sysext::swap_in_all`] (in the first-install unit), never the other way round.
 //!
 //! **Work directory** (`/var/lib/arbella-os/deb-apps`, 0700): `wanted.json` (from the resident agent), `state.json` (what is
 //! installed and the last resolution), `result.json`, `apps/<id>/` (`app.deb`, `fetched.json` with the validators,
@@ -832,20 +832,23 @@ async fn round(
 
     // 8. merge what is new, all as one change (one refresh; a failure puts every one of them back)
     if !pairs.is_empty() {
-        // a tree built for another image is not merged (its SYSEXT_LEVEL does not match): nothing runs from it, so it is
-        // deleted and the new one takes its place as a first install
-        for name in &pairs {
-            safefs::remove_tree_at(&ext, name)?;
-        }
-        let (dir, staged_dir) = (p.ext_dir.clone(), p.staged_dir.clone());
+        // the services may only write the staging directory: the unit moves the trees in (a tree built for another image,
+        // which is not merged, is replaced there) and merges, all as one change
+        let names = pairs.clone();
+        let dir = p.ext_dir.clone();
         let swapped = blocking(env, move |r| {
-            let refs: Vec<&str> = pairs.iter().map(String::as_str).collect();
-            sysext::swap_in_all(
+            crate::runner::run_ok(
                 r,
-                &safefs::open_abs_dir(&dir, false)?,
-                &safefs::open_abs_dir(&staged_dir, false)?,
-                &refs,
-            )
+                sysext::first_install_cmd().timeout(std::time::Duration::from_secs(300)),
+            )?;
+            let ext = safefs::open_abs_dir(&dir, false)?;
+            for n in &names {
+                anyhow::ensure!(
+                    safefs::open_child_dir(&ext, n)?.is_some(),
+                    "{n} was not moved into place"
+                );
+            }
+            Ok(())
         })
         .await;
         match swapped {

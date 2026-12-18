@@ -46,9 +46,14 @@ enum Cmd {
         #[arg(long)]
         scheduled: bool,
     },
-    /// While the computer starts, before systemd-sysext merges (os-sysext-swap.service): puts every waiting `<ext>.new`
-    /// (Chrome, .deb apps) in place of `<ext>` and deletes the extensions marked for removal. Exit code 1 when a step failed.
-    SysextSwap,
+    /// While the computer starts, before systemd-sysext merges (os-sysext-swap.service): moves every waiting tree
+    /// (Chrome, .deb apps) from the staging directory in place of the installed one and deletes the extensions marked
+    /// for removal. With `--first-installs` (os-sysext-first-install.service, while the computer runs): moves in only the
+    /// trees whose name is not installed yet and refreshes. Exit code 1 when a step failed.
+    SysextSwap {
+        #[arg(long)]
+        first_installs: bool,
+    },
     /// Builds and merges the .deb app extensions once, then exits (os-deb-apps.service). Exit code 1 when an app failed.
     DebApps,
     /// Runs the protocol v2 conformance run against a platform and prints one JSON report
@@ -340,13 +345,21 @@ async fn agent_main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Cmd::SysextSwap => {
+        Cmd::SysextSwap { first_installs } => {
+            use agent::sysext::Mode;
+            let mode = if first_installs {
+                Mode::FirstInstalls
+            } else {
+                Mode::Boot
+            };
             let done = agent::sysext::apply_waiting(
                 std::path::Path::new("/var/lib/extensions"),
                 std::path::Path::new(agent::sysext::STAGED_DIR),
+                mode,
+                &RealRunner,
             )?;
             log::info!(
-                "sysext-swap: switched {:?}, removed {:?}, discarded incomplete {:?}",
+                "sysext-swap ({mode:?}): switched {:?}, removed {:?}, discarded incomplete {:?}",
                 done.swapped,
                 done.removed,
                 done.discarded

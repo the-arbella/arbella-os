@@ -27,6 +27,7 @@ const STABLE: &str = "google-chrome-stable";
 const RELEASE_EPOCH: i64 = 1_791_882_411;
 /// agent 跑在自己的挂载命名空间里（PrivateTmp=yes），合并要交给 PID 1 的 systemd-sysext.service 做。
 const REFRESH: &str = "systemctl reload-or-restart systemd-sysext.service";
+const FIRST_INSTALL: &str = "systemctl start os-sysext-first-install.service";
 const DEB_PATH: &str =
     "/pool/main/g/google-chrome-stable/google-chrome-stable_155.0.8059.39-1_amd64.deb";
 
@@ -154,15 +155,23 @@ struct LabRunner {
     desktop: bool,
     /// 这个程序起不来（Runner 返回错误，例如找不到可执行文件）。
     spawn_fail: std::sync::Mutex<Option<String>>,
+    /// The extension directory and the staging directory `os-sysext-first-install.service` works on.
+    dirs: (PathBuf, PathBuf),
 }
 
 impl LabRunner {
-    fn new(fake: Arc<FakeRunner>, release: String, desktop: bool) -> Self {
+    fn new(
+        fake: Arc<FakeRunner>,
+        release: String,
+        desktop: bool,
+        dirs: (PathBuf, PathBuf),
+    ) -> Self {
         LabRunner {
             fake,
             release,
             desktop,
             spawn_fail: Default::default(),
+            dirs,
         }
     }
 }
@@ -181,6 +190,16 @@ impl Runner for LabRunner {
             fs::write(&a[i + 1], &self.release)?;
         }
         if out.code != 0 {
+            return Ok(out);
+        }
+        if cmd.line() == FIRST_INSTALL {
+            // os-sysext-first-install.service: the same function the unit runs
+            crate::sysext::apply_waiting(
+                &self.dirs.0,
+                &self.dirs.1,
+                crate::sysext::Mode::FirstInstalls,
+                self,
+            )?;
             return Ok(out);
         }
         if cmd.program == "dpkg-deb" && a[0] == "-x" {
@@ -284,7 +303,12 @@ impl Lab {
         // 真机上 /var/lib/arbella-os 与 /var/lib 本来就在
         fs::create_dir_all(work.parent().unwrap()).unwrap();
         let fake = Arc::new(FakeRunner::new());
-        let runner = Arc::new(LabRunner::new(fake.clone(), release, desktop));
+        let runner = Arc::new(LabRunner::new(
+            fake.clone(),
+            release,
+            desktop,
+            (ext.parent().unwrap().to_path_buf(), staged.clone()),
+        ));
         let job = ChromeJob::with_paths(
             runner.clone(),
             &srv.uri(),
@@ -430,7 +454,12 @@ async fn packages_hash_mismatch_stops_before_download() {
     lab.installed("154.0.1-1");
     // Release 里写的 Packages 哈希换成别的
     let job = ChromeJob::with_paths(
-        Arc::new(LabRunner::new(lab.fake.clone(), RELEASE.to_string(), true)),
+        Arc::new(LabRunner::new(
+            lab.fake.clone(),
+            RELEASE.to_string(),
+            true,
+            (lab.ext.parent().unwrap().to_path_buf(), lab.staged.clone()),
+        )),
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
@@ -568,7 +597,11 @@ async fn first_install_builds_extension() {
         "155.0.8059.39-1"
     );
     assert!(!lab.staged.join("google-chrome").exists());
-    assert_eq!(lab.fake.calls().last().unwrap(), REFRESH);
+    // the service only built the tree in the staging directory; the first-install unit moved it in and merged
+    let calls = lab.fake.calls();
+    assert_eq!(calls.last().unwrap(), REFRESH);
+    assert_eq!(calls[calls.len() - 2], FIRST_INSTALL, "{calls:?}");
+    assert!(!lab.staged.join("google-chrome").exists());
     assert!(!lab.ran("dpkg --compare-versions"), "没装过就不比");
     // 两个 .desktop 都改指绝对路径
     assert!(
@@ -654,7 +687,13 @@ async fn upgrade_waits_for_the_next_start() {
         "155.0.8059.39-1"
     );
     // the start unit makes it current
-    crate::sysext::apply_waiting(lab.ext.parent().unwrap(), &lab.staged).unwrap();
+    crate::sysext::apply_waiting(
+        lab.ext.parent().unwrap(),
+        &lab.staged,
+        crate::sysext::Mode::Boot,
+        &*lab.fake,
+    )
+    .unwrap();
     assert_eq!(
         fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
         b"new deb"
@@ -715,6 +754,25 @@ async fn a_failed_build_leaves_the_current_tree_and_no_waiting_one() {
     assert!(!r.ok, "{r:?}");
     assert!(!lab.ran(REFRESH));
     lab.old_untouched();
+}
+
+#[tokio::test]
+async fn a_failed_first_install_unit_fails_the_item() {
+    let lab = Lab::new(b"good deb", b"good deb", true).await;
+    lab.fake.respond(FIRST_INSTALL, Output::fail(1, "boom"));
+    let r = lab.run().await;
+    assert!(!r.ok, "{r:?}");
+    assert!(
+        r.detail
+            .as_deref()
+            .unwrap()
+            .contains("first Chrome version"),
+        "{r:?}"
+    );
+    assert!(
+        !lab.ext.exists(),
+        "the service never renames into the extension directory"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -885,6 +943,7 @@ async fn release_without_date_refuses() {
             lab.fake.clone(),
             RELEASE.replace("Date: ", "X-Date: "),
             true,
+            (lab.ext.parent().unwrap().to_path_buf(), lab.staged.clone()),
         )),
         &lab.srv.uri(),
         lab.work.clone(),

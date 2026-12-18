@@ -1,5 +1,5 @@
-//! Merging a new extension while the computer runs (spec §4.3 last paragraph, §4.5): the first install of Chrome, of a .deb
-//! app or of the shared dependencies. Replacing and removing an installed extension is never done while running; it waits
+//! Merging new extensions while the computer runs (spec §4.3 last paragraph, §4.5), for `os-sysext-first-install.service`: the
+//! first install of Chrome, of a .deb app or of the shared dependencies. Replacing and removing an installed extension is never done while running; it waits
 //! for the next start ([`super::apply_waiting`]). Every function here holds [`super::MERGE_LOCK`] from the first change in
 //! the extension directory until the merge (and its rollback) is done.
 //!
@@ -19,16 +19,10 @@ fn refresh(runner: &dyn Runner) -> Result<()> {
     run_ok(runner, refresh_cmd()).map(drop)
 }
 
-/// Moves the complete `<staged>/<name>` to the missing `<ext_dir>/<name>` (a rename) and re-merges. When the merge fails,
-/// moves it back and merges again (the failed one may already have unmounted something); only if that succeeds is it
-/// removed. Returns the merge error as is (callers add their own context).
-pub fn swap_in(runner: &dyn Runner, ext_dir: &OwnedFd, staged: &OwnedFd, name: &str) -> Result<()> {
-    swap_in_all(runner, ext_dir, staged, &[name])
-}
-
-/// [`swap_in`] for several extensions as one change: every one is put in place, then **one** refresh; when it fails all of
-/// them are moved back and merged again. So the .deb apps' shared dependencies and the apps resolved with them are merged
-/// together or not at all. A `<name>` that exists is an error and nothing is moved.
+/// Moves complete trees `<staged>/<name>` to the missing `<ext_dir>/<name>` (renames) as one change: every one is put in
+/// place, then **one** refresh. The failed merge may already have unmounted something, so when it fails all of them are
+/// moved back and merged again, and only if that succeeds are they removed. So the .deb apps' shared dependencies and the
+/// apps resolved with them are merged together or not at all. A `<name>` that exists is an error and nothing is moved.
 pub fn swap_in_all(
     runner: &dyn Runner,
     ext_dir: &OwnedFd,

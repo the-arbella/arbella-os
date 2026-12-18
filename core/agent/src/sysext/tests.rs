@@ -368,7 +368,7 @@ fn swap_first_install_moves_the_staged_tree_in() {
     let (e, s) = dirs(tmp.path());
     tree(&s, "app-x", b"new");
     let r = Probe::new(&e);
-    swap_in(&r, &open(&e), &open(&s), "app-x").unwrap();
+    swap_in_all(&r, &open(&e), &open(&s), &["app-x"]).unwrap();
     assert_eq!(names(&e), vec!["app-x"]);
     assert!(names(&s).is_empty());
     assert_eq!(marker(&e, "app-x"), b"new");
@@ -383,7 +383,7 @@ fn swap_first_install_failure_removes_the_staged_tree() {
     tree(&s, "app-x", b"new");
     let r = Probe::new(&e);
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
-    let err = swap_in(&r, &open(&e), &open(&s), "app-x").unwrap_err();
+    let err = swap_in_all(&r, &open(&e), &open(&s), &["app-x"]).unwrap_err();
     assert!(format!("{err:#}").contains("systemctl"), "{err:#}");
     // moved back, merged again (succeeds), then the tree is removed
     assert!(names(&e).is_empty() && names(&s).is_empty());
@@ -401,7 +401,7 @@ fn swap_back_merge_failure_keeps_the_staged_tree_for_the_next_start() {
     let r = Probe::new(&e);
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
     r.fake.respond(REFRESH, Output::fail(1, "boom again"));
-    assert!(swap_in(&r, &open(&e), &open(&s), "app-x").is_err());
+    assert!(swap_in_all(&r, &open(&e), &open(&s), &["app-x"]).is_err());
     // the tree may be half merged: it is not deleted, the next start installs it
     assert!(names(&e).is_empty());
     assert_eq!(names(&s), vec!["app-x"]);
@@ -415,7 +415,7 @@ fn swap_refuses_to_replace_an_installed_extension() {
     tree(&e, "app-x", b"old");
     tree(&s, "app-x", b"new");
     let r = Probe::new(&e);
-    let err = swap_in(&r, &open(&e), &open(&s), "app-x").unwrap_err();
+    let err = swap_in_all(&r, &open(&e), &open(&s), &["app-x"]).unwrap_err();
     assert!(format!("{err:#}").contains("next start"), "{err:#}");
     assert_eq!(marker(&e, "app-x"), b"old");
     assert_eq!(marker(&s, "app-x"), b"new");

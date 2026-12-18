@@ -21,11 +21,10 @@
 //! directory [`sysext::STAGED_DIR`], outside every systemd-sysext search path), with the metadata and icons sysext needs,
 //! and the round ends there. Nothing running is replaced and nothing is refreshed; `os-sysext-swap.service` moves it in
 //! place of `<ext>` while the computer starts, before `systemd-sysext` merges ([`sysext::apply_waiting`]). The one
-//! exception is the first install (no Chrome yet): the tree is moved into `<ext>` at once and merged, and a failed merge
-//! moves it back ([`sysext::swap_in`]). A waiting tree of the source's version is not built again.
-//! Download, swap and the swap's rollback are the shared [`crate::sysext`] (the .deb apps use it too). Lock order: the
-//! `<work>` flock for the whole round first, the global merge lock [`sysext::MERGE_LOCK`] only inside [`sysext::swap_in`],
-//! never the other way round, so the job and the .deb apps' job cannot block each other for good.
+//! exception is the first install (no Chrome yet): the tree is moved into `<ext>` and merged at once by `os-sysext-first-install.service` (started
+//! with [`sysext::first_install_cmd`]; this unit may only write the staging directory, and a rename into `<ext>` would
+//! fail with EXDEV); a failed merge moves it back. A waiting tree of the source's version is not built again.
+//! Download is the shared [`crate::sysext`] (the .deb apps use it too). The `<work>` flock is held for the whole round.
 //!
 //! A timer round (`--scheduled`) stays offline and keeps the last round's result when the last successful check of the
 //! source is less than 6 hours old; running `agent chrome` by hand in a shell is not limited. A throttled round does not
@@ -89,6 +88,8 @@ const MAX_DEB_BYTES: u64 = 1024 * 1024 * 1024;
 const INDEX_TIMEOUT: Duration = Duration::from_secs(60);
 const DEB_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const EXTRACT_TIMEOUT: Duration = Duration::from_secs(600);
+/// The first install merges the system once; a refresh can take a while on a slow disk.
+const FIRST_INSTALL_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DebEntry {
@@ -592,25 +593,6 @@ impl ChromeJob {
         }
     }
 
-    /// 在阻塞线程里做一件要用 runner 与扩展目录的事（合并锁可能要等，不占住异步线程）。
-    async fn blocking<T: Send + 'static>(
-        &self,
-        ext_dir: &OwnedFd,
-        staged: &OwnedFd,
-        f: impl FnOnce(&dyn Runner, &OwnedFd, &OwnedFd) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let r = self.runner.clone();
-        let d = ext_dir
-            .try_clone()
-            .context("duplicating the extension directory fd")?;
-        let g = staged
-            .try_clone()
-            .context("duplicating the staging directory fd")?;
-        tokio::task::spawn_blocking(move || f(r.as_ref(), &d, &g))
-            .await
-            .map_err(|e| anyhow!("merging the extensions exited abnormally: {e}"))?
-    }
-
     async fn round(&self) -> Result<RoundOut> {
         let (ext_parent, ext_name) = split(&self.ext)?;
         ensure!(
@@ -760,7 +742,7 @@ impl ChromeJob {
 
         // 5. A computer with Chrome keeps running its version: the new tree waits in the staging directory for the next start. The
         // first install is merged at once (nothing of Chrome runs yet); when the merge fails it is put back and
-        // the staged copy is removed once the system is merged again ([`sysext::swap_in`], with the merge lock).
+        // the staged copy is removed once the system is merged again (by `os-sysext-first-install.service`).
         if installed.is_some() {
             log::info!(
                 "chrome: {} is ready and takes effect at the next start (running {})",
@@ -769,14 +751,13 @@ impl ChromeJob {
             );
             return done(format!("{} {WAITS}", entry.version));
         }
-        {
-            let name = ext_name.to_string();
-            self.blocking(&ext_dir, &staged, move |r, d, g| {
-                sysext::swap_in(r, d, g, &name)
-            })
+        self.exec_ok(sysext::first_install_cmd().timeout(FIRST_INSTALL_TIMEOUT))
             .await
-            .map_err(|e| e.context("merging the first Chrome install failed"))?;
-        }
+            .context("installing the first Chrome version failed")?;
+        ensure!(
+            safefs::open_child_dir(&ext_dir, ext_name)?.is_some(),
+            "the first Chrome install did not move {ext_name} into place"
+        );
         log::info!("chrome: installed {}", entry.version);
         done(entry.version)
     }

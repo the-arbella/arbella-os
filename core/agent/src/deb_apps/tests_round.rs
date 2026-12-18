@@ -21,6 +21,7 @@ use crate::runner::{Cmd, FakeRunner, Output, Runner};
 
 const HOUR: i64 = 3600;
 const T0: i64 = 1_800_000_000;
+const FIRST_INSTALL_UNIT: &str = "os-sysext-first-install.service";
 const REFRESH: &str = "systemctl reload-or-restart systemd-sysext.service";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
 
@@ -144,6 +145,10 @@ struct World {
     plan: Mutex<Option<String>>,
     /// Every `dpkg-deb -x` target, with its mode and its parent's when it ran.
     extracts: Mutex<Vec<(PathBuf, u32, u32)>>,
+    /// The extension directory and the staging directory `os-sysext-first-install.service` works on.
+    dirs: Mutex<Option<(PathBuf, PathBuf)>>,
+    /// `systemctl start os-sysext-first-install.service` fails.
+    first_install_fails: AtomicBool,
 }
 
 impl World {
@@ -242,6 +247,20 @@ impl Runner for World {
                 } else {
                     Output::fail(3, "")
                 })
+            }
+            ("systemctl", Some("start")) if a.contains(&FIRST_INSTALL_UNIT) => {
+                if self.first_install_fails.load(Ordering::SeqCst) {
+                    return Ok(Output::fail(1, "Job failed"));
+                }
+                // the unit runs the same function, with this runner for the refresh
+                let (ext, staged) = self.dirs.lock().unwrap().clone().expect("dirs are set");
+                crate::sysext::apply_waiting(
+                    &ext,
+                    &staged,
+                    crate::sysext::Mode::FirstInstalls,
+                    self,
+                )?;
+                Ok(Output::ok(""))
             }
             ("dpkg-deb", Some("-x")) => {
                 let (_, files) = parse_deb(&fs::read(a[1])?);
@@ -344,9 +363,11 @@ impl Fx {
                 .mount(&srv)
                 .await;
         }
+        let world = World::default();
+        *world.dirs.lock().unwrap() = Some((tmp.path().join("ext"), tmp.path().join("staged")));
         Fx {
             tmp,
-            world: Arc::new(World::default()),
+            world: Arc::new(world),
             srv,
             level: Mutex::new("1.0".into()),
             free: Arc::new((AtomicU64::new(u64::MAX), AtomicUsize::new(0))),
@@ -940,7 +961,13 @@ url = "https://d.example/hidden.deb"
 impl Fx {
     /// The computer starts: what waits for it is switched, as `os-sysext-swap.service` does.
     fn restart(&self) -> crate::sysext::Applied {
-        crate::sysext::apply_waiting(&self.root().join("ext"), &self.root().join("staged")).unwrap()
+        crate::sysext::apply_waiting(
+            &self.root().join("ext"),
+            &self.root().join("staged"),
+            crate::sysext::Mode::Boot,
+            &FakeRunner::new(),
+        )
+        .unwrap()
     }
 
     fn report(&self) -> Vec<bundle::ItemResult> {
@@ -1133,10 +1160,31 @@ async fn an_app_added_to_the_settings_is_installed_at_once_while_another_waits()
         .await;
     ready(&r, "other");
     assert!(fx.ext("app-other/opt/otherapp/bin/otherapp").is_file());
+    assert_eq!(
+        fx.world
+            .count(&format!("systemctl start {FIRST_INSTALL_UNIT}")),
+        2,
+        "once for each install; the round never renames into the extension directory itself"
+    );
     assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
     assert_eq!(version(&fx), "1.0");
     assert_eq!(fx.world.count(REFRESH), refreshes + 1);
     assert!(!fx.staged("app-other").exists());
+}
+
+#[tokio::test]
+async fn a_failed_first_install_unit_fails_the_app_and_leaves_it_staged() {
+    let fx = Fx::new().await;
+    fx.world.first_install_fails.store(true, Ordering::SeqCst);
+    let r = fx.round(&wanted(vec![("testnav", pinned(&fx))])).await;
+    let a = &r["testnav"];
+    assert_eq!(a.state, AppState::Failed, "{a:?}");
+    assert!(detail(a).contains("merging failed"), "{a:?}");
+    assert!(!fx.ext("app-testnav").exists());
+    assert!(
+        fx.staged("app-testnav").is_dir(),
+        "the next start installs it"
+    );
 }
 
 #[tokio::test]

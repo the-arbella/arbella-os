@@ -6,6 +6,12 @@
 //! merged yet when this runs, so there is no refresh, no merge lock and no tree in use; a plain function over the two
 //! directories (`agent sysext-swap`, `os-sysext-swap.service`).
 //!
+//! The same function also serves the services that run while the computer is up (`agent sysext-swap --first-installs`,
+//! `os-sysext-first-install.service`): they are sandboxed and cannot rename into `/var/lib/extensions`, so a first install
+//! is moved in by that unit. In that mode it moves in only the complete waiting trees whose name is absent (a present one
+//! waits for the next start; one built for another image, which is not merged, is replaced), ignores the removal list and
+//! leaves incomplete trees alone (a builder may be writing one), then refreshes once ([`super::swap_in_all`]).
+//!
 //! **Why this order.** One swap is three renames: `<ext>/<name>` -> `<ext>/<name>.old`, `<staged>/<name>` ->
 //! `<ext>/<name>`, delete `<name>.old`. A power cut after any of them leaves a state that says what to do, and `.old`
 //! never survives a start (it would sit in the search path):
@@ -25,6 +31,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
+use crate::runner::Runner;
+
 use crate::safefs;
 
 /// The file a builder writes into a tree as its last step; a `<name>.new` without it is not complete.
@@ -34,6 +42,15 @@ pub const REMOVE_LIST: &str = ".remove";
 /// Where waiting trees are kept (`<STAGED_DIR>/<name>`); created by tmpfiles, 0700 root.
 pub const STAGED_DIR: &str = "/var/lib/arbella-os/sysext-staged";
 
+/// What a call does (see the module docs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// While the computer starts, before systemd-sysext merges: everything.
+    Boot,
+    /// While the computer runs: only first installs.
+    FirstInstalls,
+}
+
 /// What one start did, by extension name.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Applied {
@@ -41,6 +58,35 @@ pub struct Applied {
     pub removed: Vec<String>,
     /// Waiting trees that were not complete and were deleted.
     pub discarded: Vec<String>,
+}
+
+/// The `SYSEXT_LEVEL` of `<dir>/<name>` (its extension-release file), if it has one.
+fn level_of(dir: &OwnedFd, name: &str) -> Result<Option<String>> {
+    let Some(tree) = safefs::open_child_dir(dir, name)? else {
+        return Ok(None);
+    };
+    let Some(rel) =
+        safefs::open_dir_at(&tree, Path::new("usr/lib/extension-release.d"), false).ok()
+    else {
+        return Ok(None);
+    };
+    Ok(
+        safefs::read_at(&rel, &format!("extension-release.{name}"))?.and_then(|b| {
+            String::from_utf8_lossy(&b).lines().find_map(|l| {
+                l.strip_prefix("SYSEXT_LEVEL=")
+                    .map(|v| v.trim().to_string())
+            })
+        }),
+    )
+}
+
+/// Is the installed `<name>` built for another image than the waiting one (both name a level and they differ)? Such a tree
+/// is not merged at all.
+fn other_image(ext: &OwnedFd, staged: &OwnedFd, name: &str) -> Result<bool> {
+    Ok(match (level_of(ext, name)?, level_of(staged, name)?) {
+        (Some(a), Some(b)) => a != b,
+        _ => false,
+    })
 }
 
 /// A name the removal list may hold: one plain directory name, nothing hidden, no path.
@@ -114,7 +160,12 @@ pub(crate) fn move_tree(from_dir: &OwnedFd, from: &str, to_dir: &OwnedFd, to: &s
 
 /// Does what the module docs say, on `ext_dir` (`/var/lib/extensions`) and `staged_dir` ([`STAGED_DIR`]). A missing
 /// extension directory is nothing waiting. A step that fails stops the start and is returned; the next start picks up from the leftovers.
-pub fn apply_waiting(ext_dir: &Path, staged_dir: &Path) -> Result<Applied> {
+pub fn apply_waiting(
+    ext_dir: &Path,
+    staged_dir: &Path,
+    mode: Mode,
+    runner: &dyn Runner,
+) -> Result<Applied> {
     let mut done = Applied::default();
     if !ext_dir.is_dir() {
         return Ok(done);
@@ -123,6 +174,28 @@ pub fn apply_waiting(ext_dir: &Path, staged_dir: &Path) -> Result<Applied> {
     // tmpfiles makes it at every boot; made here too when this runs before it
     let staged = safefs::open_abs_dir(staged_dir, true)?;
     safefs::set_mode(&staged, 0o700)?;
+    if mode == Mode::FirstInstalls {
+        let mut names = vec![];
+        for name in safefs::list_at(&staged)? {
+            if name.starts_with('.') || !is_ready(&staged, &name)? {
+                continue;
+            }
+            if exists(&ext, &name)? {
+                if !other_image(&ext, &staged, &name)? {
+                    continue;
+                }
+                // built for another image: not merged, nothing runs from it; the new one takes its place
+                safefs::remove_tree_at(&ext, &name)?;
+            }
+            names.push(name);
+        }
+        if !names.is_empty() {
+            let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+            super::swap_in_all(runner, &ext, &staged, &refs)?;
+            done.swapped = names;
+        }
+        return Ok(done);
+    }
 
     // 1. removals, with whatever a swap left of them
     let marked = removals(&staged)?;
@@ -187,6 +260,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
+    use crate::runner::FakeRunner;
 
     /// `/var/lib/extensions` and the staging directory, side by side on one file system.
     struct Lay {
@@ -205,7 +279,7 @@ mod tests {
 
     impl Lay {
         fn run(&self) -> Applied {
-            apply_waiting(&self.ext, &self.staged).unwrap()
+            apply_waiting(&self.ext, &self.staged, Mode::Boot, &FakeRunner::new()).unwrap()
         }
     }
 
@@ -244,7 +318,13 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let none = t.path().join("absent");
         assert_eq!(
-            apply_waiting(&none, &t.path().join("staged")).unwrap(),
+            apply_waiting(
+                &none,
+                &t.path().join("staged"),
+                Mode::Boot,
+                &FakeRunner::new()
+            )
+            .unwrap(),
             Applied::default()
         );
         assert!(!none.exists());
@@ -256,7 +336,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let (ext, staged) = (t.path().join("ext"), t.path().join("staged"));
         fs::create_dir(&ext).unwrap();
-        apply_waiting(&ext, &staged).unwrap();
+        apply_waiting(&ext, &staged, Mode::Boot, &FakeRunner::new()).unwrap();
         assert_eq!(
             fs::metadata(&staged).unwrap().permissions().mode() & 0o777,
             0o700
@@ -409,5 +489,97 @@ mod tests {
         cancel_removal(&st, "app-x").unwrap();
         cancel_removal(&st, "app-deps").unwrap();
         assert!(!l.staged.join(REMOVE_LIST).exists());
+    }
+
+    const REFRESH: &str = "systemctl reload-or-restart systemd-sysext.service";
+
+    impl Lay {
+        fn first(&self, r: &FakeRunner) -> Applied {
+            apply_waiting(&self.ext, &self.staged, Mode::FirstInstalls, r).unwrap()
+        }
+    }
+
+    fn release(root: &Path, name: &str, level: &str) {
+        let d = root.join(name).join("usr/lib/extension-release.d");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(
+            d.join(format!("extension-release.{name}")),
+            format!("ID=ubuntu\nSYSEXT_LEVEL={level}\nSYSEXT_SCOPE=system\n"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn first_installs_move_an_absent_name_in_and_refresh_once() {
+        let l = lay();
+        tree(&l.staged, "app-x", "new", true);
+        tree(&l.staged, "app-y", "newer", true);
+        let r = FakeRunner::new();
+        let a = l.first(&r);
+        assert_eq!(a.swapped, vec!["app-x", "app-y"]);
+        assert_eq!(names(&l.ext), vec!["app-x", "app-y"]);
+        assert!(names(&l.staged).is_empty());
+        assert_eq!(r.calls(), vec![REFRESH]);
+    }
+
+    #[test]
+    fn first_installs_leave_a_present_name_for_the_next_start() {
+        let l = lay();
+        tree(&l.ext, "google-chrome", "old", true);
+        tree(&l.staged, "google-chrome", "new", true);
+        let r = FakeRunner::new();
+        assert_eq!(l.first(&r), Applied::default());
+        assert_eq!(what(&l.ext, "google-chrome"), "old");
+        assert_eq!(what(&l.staged, "google-chrome"), "new");
+        assert!(r.calls().is_empty(), "nothing moved: no refresh");
+        // and the next start swaps it
+        assert_eq!(l.run().swapped, vec!["google-chrome"]);
+    }
+
+    #[test]
+    fn first_installs_ignore_the_removal_list_and_incomplete_trees() {
+        let l = lay();
+        tree(&l.ext, "app-x", "installed", true);
+        fs::write(l.staged.join(REMOVE_LIST), "app-x\n").unwrap();
+        tree(&l.staged, "app-half", "half", false);
+        tree(&l.staged, "app-z", "z", true);
+        let r = FakeRunner::new();
+        assert_eq!(l.first(&r).swapped, vec!["app-z"]);
+        assert_eq!(names(&l.ext), vec!["app-x", "app-z"]);
+        assert_eq!(
+            what(&l.staged, "app-half"),
+            "half",
+            "a builder may be writing it"
+        );
+        assert!(l.staged.join(REMOVE_LIST).exists());
+    }
+
+    #[test]
+    fn first_installs_replace_a_tree_built_for_another_image() {
+        let l = lay();
+        tree(&l.ext, "app-x", "stale", true);
+        release(&l.ext, "app-x", "1.0");
+        tree(&l.staged, "app-x", "fresh", true);
+        release(&l.staged, "app-x", "1.1");
+        tree(&l.ext, "app-y", "same level", true);
+        release(&l.ext, "app-y", "1.1");
+        tree(&l.staged, "app-y", "waits", true);
+        release(&l.staged, "app-y", "1.1");
+        let r = FakeRunner::new();
+        assert_eq!(l.first(&r).swapped, vec!["app-x"]);
+        assert_eq!(what(&l.ext, "app-x"), "fresh");
+        assert_eq!(what(&l.ext, "app-y"), "same level");
+        assert_eq!(what(&l.staged, "app-y"), "waits");
+    }
+
+    #[test]
+    fn first_installs_that_fail_to_merge_are_moved_back() {
+        let l = lay();
+        tree(&l.staged, "app-x", "new", true);
+        let r = FakeRunner::new();
+        r.respond(REFRESH, crate::runner::Output::fail(1, "boom"));
+        assert!(apply_waiting(&l.ext, &l.staged, Mode::FirstInstalls, &r).is_err());
+        assert!(names(&l.ext).is_empty());
+        assert_eq!(r.calls(), vec![REFRESH, REFRESH]);
     }
 }
