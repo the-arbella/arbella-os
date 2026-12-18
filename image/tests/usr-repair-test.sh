@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for the initrd /usr repair (usr self-repair Tasks 3 and 6; mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/usr-repair).
+# Tests for the initrd /usr repair (usr self-repair Tasks 3 and 6; mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/usr-repair).
 # No VM, no root:
 #   bash image/tests/usr-repair-test.sh
 # Plain files stand in for the ESP, the active slot and the golden partitions. lsblk, udevadm, mount, umount and verity_check
@@ -9,8 +9,8 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-ur=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/usr-repair
-lib=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/golden-lib
+ur=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/usr-repair
+lib=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/golden-lib
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0 n=0
@@ -28,7 +28,7 @@ has() { # has <file> <fixed text> -> yes/no
 	if grep -qF -- "$2" "$1" 2>/dev/null; then echo yes; else echo no; fi
 }
 state() { # state <esp> <name> -> the file's content, or "absent"
-	if [ -e "$1/EFI/MastersOS/$2" ]; then cat "$1/EFI/MastersOS/$2"; else echo absent; fi
+	if [ -e "$1/EFI/ArbellaOS/$2" ]; then cat "$1/EFI/ArbellaOS/$2"; else echo absent; fi
 }
 
 H=761f148cc8393db471eacaa001004df0db9fb3d3a76522869574d93a1bf3040d  # the running usrhash (VM 165, 20261027.2)
@@ -132,7 +132,7 @@ if [ -n "\$of" ]; then
 fi
 exec "$real_dd" "\$@"
 EOF
-# verity_check stand-in (MASTERSOS_VERITY_CHECK): records; fails when <data> is listed in $T/vc-fail; a signed call (no --no-sig)
+# verity_check stand-in (ARBELLA_OS_VERITY_CHECK): records; fails when <data> is listed in $T/vc-fail; a signed call (no --no-sig)
 # returns the code in $T/vc-signed-rc when that file exists
 cat >"$ibin/vc-stub" <<'EOF'
 #!/bin/bash
@@ -208,16 +208,16 @@ setup() {
 }
 # st <T> <name> <content>: put a state file on the ESP
 st() {
-	mkdir -p "$1/esp/EFI/MastersOS"
-	printf '%s\n' "$3" >"$1/esp/EFI/MastersOS/$2"
+	mkdir -p "$1/esp/EFI/ArbellaOS"
+	printf '%s\n' "$3" >"$1/esp/EFI/ArbellaOS/$2"
 }
 # run_env <T>: the environment of a run (initrd-only PATH)
 run_env() {
 	local T=$1
-	echo HOME="$T" T="$T" PATH="$ibin" MASTERSOS_GOLDEN_LIB="$lib" MASTERSOS_ESP_MNT="$T/esp" MASTERSOS_CMDLINE="$T/cmdline" \
-		MASTERSOS_BY_PARTUUID="$T/by-partuuid" MASTERSOS_PROFILE_FILE="$T/profile" MASTERSOS_CONSOLE="$T/console" \
-		MASTERSOS_VERITY_CHECK="$ibin/vc-stub" MASTERSOS_LOADER_PARTUUID_FILE="$T/efivar" MASTERSOS_GOLDEN_LSBLK="$T/golden-lsblk" \
-		MASTERSOS_SYSFS="$T/sys" MASTERSOS_RUN_DIR="$T" MASTERSOS_BOOT_DISK="$T/dev/sda"
+	echo HOME="$T" T="$T" PATH="$ibin" ARBELLA_OS_GOLDEN_LIB="$lib" ARBELLA_OS_ESP_MNT="$T/esp" ARBELLA_OS_CMDLINE="$T/cmdline" \
+		ARBELLA_OS_BY_PARTUUID="$T/by-partuuid" ARBELLA_OS_PROFILE_FILE="$T/profile" ARBELLA_OS_CONSOLE="$T/console" \
+		ARBELLA_OS_VERITY_CHECK="$ibin/vc-stub" ARBELLA_OS_LOADER_PARTUUID_FILE="$T/efivar" ARBELLA_OS_GOLDEN_LSBLK="$T/golden-lsblk" \
+		ARBELLA_OS_SYSFS="$T/sys" ARBELLA_OS_RUN_DIR="$T" ARBELLA_OS_BOOT_DISK="$T/dev/sda"
 }
 # boot <T> [VAR=value...]: run usr-repair as the unit does; output in $T/out, exit code in $T/rc
 boot() {
@@ -233,7 +233,7 @@ repair() {
 	shift
 	# shellcheck disable=SC2046
 	# $0 is not the script's path, so sourcing it only defines its functions
-	env -i $(run_env "$T") UR="$ur" "$@" "$bash_bin" -c '. "$MASTERSOS_GOLDEN_LIB"; . "$UR"; set +e
+	env -i $(run_env "$T") UR="$ur" "$@" "$bash_bin" -c '. "$ARBELLA_OS_GOLDEN_LIB"; . "$UR"; set +e
 		repair_slot "$T/dev/sda8" "$T/dev/sda9" "$T/dev/sda10" "$T/dev/sda2" "$T/dev/sda3" "$T/dev/sda4" "$T/esp" "$1"' \
 		repair-test "$H" >"$T/out" 2>&1 || rc=$?
 	echo "$rc" >"$T/rc"
@@ -280,7 +280,7 @@ st "$T" repair-count "$H 1"
 mv "$ibin/dd" "$ibin/dd.rec"
 cat >"$ibin/dd" <<'EOF'
 #!/bin/bash
-for a in "$@"; do case $a in of=*) echo "inprog=$(cat "$T/esp/EFI/MastersOS/repair-inprogress" 2>/dev/null) count=$(cat "$T/esp/EFI/MastersOS/repair-count" 2>/dev/null)" >>"$T/dd.state" ;; esac; done
+for a in "$@"; do case $a in of=*) echo "inprog=$(cat "$T/esp/EFI/ArbellaOS/repair-inprogress" 2>/dev/null) count=$(cat "$T/esp/EFI/ArbellaOS/repair-count" 2>/dev/null)" >>"$T/dd.state" ;; esac; done
 exec "${0}.rec" "$@"
 EOF
 chmod +x "$ibin/dd"
@@ -567,7 +567,7 @@ check "slot sig partition not found: rc 0, nothing written" "0 absent yes" \
 setup "$T"
 st "$T" boot-pending ""
 st "$T" repair-usr "$P $H"
-boot "$T" MASTERSOS_BOOT_DISK="$T/dev/sdz"
+boot "$T" ARBELLA_OS_BOOT_DISK="$T/dev/sdz"
 check "slot not on the boot disk: rc 0, logged, nothing checked or written" "0 yes absent absent" \
 	"$(cat "$T/rc") $(has "$T/out" "are not on the boot disk $T/dev/sdz") $([ -e "$T/vc.log" ] && echo present || echo absent) $([ -e "$T/dd.log" ] && echo present || echo absent)"
 setup "$T"
@@ -608,7 +608,7 @@ check "golden sig of another version: no comparison, slot verifies" "yes absent"
 
 # golden-lib cannot be loaded: exit 0
 setup "$T"
-boot "$T" MASTERSOS_GOLDEN_LIB="$T/nonexistent"
+boot "$T" ARBELLA_OS_GOLDEN_LIB="$T/nonexistent"
 check "golden-lib missing: rc 0" 0 "$(cat "$T/rc")"
 
 echo "usr-repair-test: $((n - fails))/$n passed"

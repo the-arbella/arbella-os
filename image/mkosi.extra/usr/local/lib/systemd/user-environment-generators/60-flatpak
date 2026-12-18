@@ -3,17 +3,17 @@
 # hardening, 2026-11-10). Flatpak's own generator of the same name (/usr/lib/systemd/user-environment-generators, masked by
 # this file) puts the user's ~/.local/share/flatpak/exports/share in front of every other data directory. gnome-shell treats
 # extensions found in XDG_DATA_DIRS as system extensions and the first copy of a uuid wins, so a student could save a
-# look-alike of mastersos-managed@mastersos.org there and have it run inside the shell under the locked profile.
-# The mode is mastersos-agent's session-mode file, read as in 30-systemd-environment-d-generator next to this file: full mode
+# look-alike of os-managed@arbellalabs.com there and have it run inside the shell under the locked profile.
+# The mode is agent's session-mode file, read as in 30-systemd-environment-d-generator next to this file: full mode
 # (teachers' devices) and a device with no settings yet keep the user's installation, as on Ubuntu.
 # Tested by image/tests/user-env-test.sh.
 set -euo pipefail
-mode_file=/var/lib/mastersos-public/session-mode
+mode_file=/var/lib/os-public/session-mode
 # Settings format 3 (user layer): the agent points the `session` link at the signed-in person's user config, whose
 # session-mode applies only to a user manager of the uid in session/uid; any other one (a tty login, systemd-run,
 # machinectl), or no readable uid, is locked. The file above is read only without the link (format 1/2); under format 3
 # it always reads `learning` (what an older image after a rollback sees).
-session_dir=/var/lib/mastersos-public/session
+session_dir=/var/lib/os-public/session
 mode=
 if [ -L "$session_dir" ] || [ -e "$session_dir" ]; then
 	mode=learning

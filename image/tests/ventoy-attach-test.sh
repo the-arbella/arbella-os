@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for the initrd Ventoy mount (mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/ventoy-attach).
+# Tests for the initrd Ventoy mount (mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/ventoy-attach).
 # No VM, no root:
 #   bash image/tests/ventoy-attach-test.sh
 # A fake /sys/class/block names the partitions; blkid answers from $T/types; mount copies a fixture tree into the mount point and
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-va=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/ventoy-attach
+va=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/ventoy-attach
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0 n=0
@@ -125,7 +125,7 @@ RAW_BYTES=9000
 # run_va [size] [version] [extra command-line words] -> runs the script; $case_dir/out has the output, $case_dir/rc the exit code
 run_va() {
 	local size=${1:-$RAW_BYTES} ver=${2:-$V}
-	echo "quiet mastersos.ventoy=$ver mastersos.ventoy_size=$size ${3:-}" >"$case_dir/cmdline"
+	echo "quiet arbella-os.ventoy=$ver arbella-os.ventoy_size=$size ${3:-}" >"$case_dir/cmdline"
 	run_cmdline
 }
 run_cmdline() { # runs the script on whatever $case_dir/cmdline holds
@@ -158,23 +158,23 @@ good_stick
 add_part sdb2 vfat # Ventoy's VTOYEFI
 run_va
 check "one_folder_attaches: exit 0" 0 "$(cat "$case_dir/rc")"
-check "one_folder_attaches: .part names the partition" /dev/sdb1 "$(cat "$case_dir/run/mastersos-ventoy.part")"
+check "one_folder_attaches: .part names the partition" /dev/sdb1 "$(cat "$case_dir/run/os-ventoy.part")"
 check "one_folder_attaches: dissect --attach with the loop ref and --read-only" \
-	"--attach --loop-ref=mastersos-ventoy --read-only $case_dir/run/mastersos-ventoy/ArbellaOS/ArbellaOS-system_${V}_x86-64.raw" \
+	"--attach --loop-ref=os-ventoy --read-only $case_dir/run/os-ventoy/ArbellaOS/ArbellaOS-system_${V}_x86-64.raw" \
 	"$(cat "$case_dir/dissect.log")"
 check "one_folder_attaches: sleep is not called" no "$(called "$case_dir/sleep.log")"
 check "one_folder_attaches: no restart question" no "$(called "$case_dir/ask.log")"
 check "one_folder_attaches: no reboot" no "$(called "$case_dir/systemctl.log")"
 check "one_folder_attaches: the final mount is read-only, nosuid, nodev, noexec" yes \
-	"$(has "$case_dir/mount.log" "-o ro,nosuid,nodev,noexec /dev/sdb1 $case_dir/run/mastersos-ventoy")"
-check "one_folder_attaches: the final mount is left in place" yes "$([ -d "$case_dir/run/mastersos-ventoy/ArbellaOS" ] && echo yes || echo no)"
+	"$(has "$case_dir/mount.log" "-o ro,nosuid,nodev,noexec /dev/sdb1 $case_dir/run/os-ventoy")"
+check "one_folder_attaches: the final mount is left in place" yes "$([ -d "$case_dir/run/os-ventoy/ArbellaOS" ] && echo yes || echo no)"
 check "one_folder_attaches: the probe mount is read-only, nosuid, nodev, noexec" yes \
-	"$(has "$case_dir/mount.log" "-o ro,nosuid,nodev,noexec /dev/sdb1 $case_dir/run/mastersos-ventoy.probe/sdb1")"
-check "one_folder_attaches: the probe directory is removed" no "$([ -e "$case_dir/run/mastersos-ventoy.probe" ] && echo yes || echo no)"
-check "one_folder_attaches: probe mounts are gone" no "$([ -n "$(find "$case_dir/run/mastersos-ventoy.probe" -mindepth 2 2>/dev/null)" ] && echo yes || echo no)"
+	"$(has "$case_dir/mount.log" "-o ro,nosuid,nodev,noexec /dev/sdb1 $case_dir/run/os-ventoy.probe/sdb1")"
+check "one_folder_attaches: the probe directory is removed" no "$([ -e "$case_dir/run/os-ventoy.probe" ] && echo yes || echo no)"
+check "one_folder_attaches: probe mounts are gone" no "$([ -n "$(find "$case_dir/run/os-ventoy.probe" -mindepth 2 2>/dev/null)" ] && echo yes || echo no)"
 check "one_folder_attaches: loop device is re-triggered and settled" yes "$(has "$case_dir/udev.log" 'trigger --action=change --settle /dev/loop0')"
 check "one_folder_attaches: waits for the by-loop-ref link of partition 4" yes \
-	"$(has "$case_dir/udev.log" 'wait --timeout=30 /dev/disk/by-loop-ref/mastersos-ventoy-part4')"
+	"$(has "$case_dir/udev.log" 'wait --timeout=30 /dev/disk/by-loop-ref/os-ventoy-part4')"
 check "one_folder_attaches: no checking progress (the file is not hashed)" no "$(has "$case_dir/out" 'Checking')"
 check "one_folder_attaches: English only" no "$(cjk "$case_dir/out")"
 
@@ -187,10 +187,10 @@ run_va
 check "damaged_bytes_attach: exit 0" 0 "$(cat "$case_dir/rc")"
 check "damaged_bytes_attach: attached" yes "$(called "$case_dir/dissect.log")"
 
-# --- an older command line that still carries mastersos.ventoy_sha256= is accepted and the value ignored ----------------------
+# --- an older command line that still carries arbella-os.ventoy_sha256= is accepted and the value ignored ----------------------
 new_case old_sha_word_ignored
 good_stick
-run_va "$RAW_BYTES" "$V" "mastersos.ventoy_sha256=0000000000000000000000000000000000000000000000000000000000000000"
+run_va "$RAW_BYTES" "$V" "arbella-os.ventoy_sha256=0000000000000000000000000000000000000000000000000000000000000000"
 check "old_sha_word_ignored: exit 0" 0 "$(cat "$case_dir/rc")"
 check "old_sha_word_ignored: attached" yes "$(called "$case_dir/dissect.log")"
 
@@ -226,7 +226,7 @@ add_part sdc1 vfat
 put_raw sdc1 "$V" "$RAW_BYTES"
 run_va
 check "two_folders_refuse: says more than one folder" yes "$(has "$case_dir/out" 'More than one ArbellaOS folder was found')"
-check "two_folders_refuse: no .part is written" no "$([ -e "$case_dir/run/mastersos-ventoy.part" ] && echo yes || echo no)"
+check "two_folders_refuse: no .part is written" no "$([ -e "$case_dir/run/os-ventoy.part" ] && echo yes || echo no)"
 refused two_folders_refuse
 
 # --- file problems ------------------------------------------------------------------------------------------------
@@ -236,7 +236,7 @@ mkdir -p "$case_dir/content/sdb1/ArbellaOS"
 echo x >"$case_dir/content/sdb1/ArbellaOS/seed.toml"
 run_va
 check "missing_raw_refuse: says the system file is missing" yes "$(has "$case_dir/out" "ArbellaOS-system_${V}_x86-64.raw is missing")"
-check "missing_raw_refuse: the final mount is released" yes "$(has "$case_dir/mount.log" "umount $case_dir/run/mastersos-ventoy")"
+check "missing_raw_refuse: the final mount is released" yes "$(has "$case_dir/mount.log" "umount $case_dir/run/os-ventoy")"
 refused missing_raw_refuse
 
 new_case two_raws_refuse
@@ -265,7 +265,7 @@ refused size_mismatch_refuse
 # --- the command line -----------------------------------------------------------------------------------------------
 new_case cmdline_missing_refuse
 good_stick
-echo "quiet mastersos.ventoy=$V" >"$case_dir/cmdline"
+echo "quiet arbella-os.ventoy=$V" >"$case_dir/cmdline"
 run_cmdline
 check "cmdline_missing_refuse: internal error is shown" yes "$(has "$case_dir/out" 'Internal error')"
 refused cmdline_missing_refuse
@@ -280,8 +280,8 @@ new_case attach_link_missing_refuse
 good_stick
 UDEV_WAIT_FAIL=1 run_va
 check "attach_link_missing_refuse: says the system file could not be opened" yes "$(has "$case_dir/out" 'could not be opened')"
-check "attach_link_missing_refuse: .part is not written" no "$([ -e "$case_dir/run/mastersos-ventoy.part" ] && echo yes || echo no)"
-check "attach_link_missing_refuse: the final mount is released" yes "$(has "$case_dir/mount.log" "umount $case_dir/run/mastersos-ventoy")"
+check "attach_link_missing_refuse: .part is not written" no "$([ -e "$case_dir/run/os-ventoy.part" ] && echo yes || echo no)"
+check "attach_link_missing_refuse: the final mount is released" yes "$(has "$case_dir/mount.log" "umount $case_dir/run/os-ventoy")"
 check "attach_link_missing_refuse: the disk-not-touched line is shown" yes "$(has "$case_dir/out" 'The disk has not been touched.')"
 check "attach_link_missing_refuse: reboots after Enter" reboot "$(cat "$case_dir/systemctl.log" 2>/dev/null || true)"
 check "attach_link_missing_refuse: stays on the screen" infinity "$(tail -n1 "$case_dir/sleep.log" 2>/dev/null || true)"
@@ -327,7 +327,7 @@ run_va
 check "late_stick_attaches: exit 0" 0 "$(cat "$case_dir/rc")"
 check "late_stick_attaches: attached after waiting" yes "$(called "$case_dir/dissect.log")"
 check "late_stick_attaches: it slept 1 s twice, not forever" "1 1" "$(tr '\n' ' ' <"$case_dir/sleep.log" | sed 's/ $//')"
-check "late_stick_attaches: .part names the late partition" /dev/sdb1 "$(cat "$case_dir/run/mastersos-ventoy.part")"
+check "late_stick_attaches: .part names the late partition" /dev/sdb1 "$(cat "$case_dir/run/os-ventoy.part")"
 
 new_case never_appears_refuse
 add_part sdb1 exfat
@@ -377,7 +377,7 @@ check "one_folder_settles: attached" yes "$(called "$case_dir/dissect.log")"
 # a failure outside every refusal check (here: the .part file cannot be written) shows the internal-error screen, no emergency exit
 new_case internal_error_trap
 good_stick
-mkdir -p "$case_dir/run/mastersos-ventoy.part" # a directory where the file should go: the redirection fails under set -e
+mkdir -p "$case_dir/run/os-ventoy.part" # a directory where the file should go: the redirection fails under set -e
 run_va
 check "internal_error_trap: internal error screen" yes "$(has "$case_dir/out" 'Internal error: the installer could not prepare the USB stick.')"
 check "internal_error_trap: the disk-not-touched line is shown" yes "$(has "$case_dir/out" 'The disk has not been touched.')"

@@ -11,8 +11,8 @@
 # the tests listen on fixed loopback ports (31391-31397, and 48123-48130, which lie inside the kernel's ephemeral port
 # range), so on a shared runner another run of these tests, or any loopback connection that drew one of those ports,
 # would make them fail with "address already in use". Needs git, curl, tar, sha256sum, unshare (util-linux), ip
-# (iproute2), and the network. The Go tarball and the module and build caches are kept in $MASTERSOS_AUTHD_CACHE (default
-# ~/.cache/mastersos-authd-oidc), so a rerun downloads nothing; the tarball's sha256 is checked on every run, cached or not.
+# (iproute2), and the network. The Go tarball and the module and build caches are kept in $ARBELLA_OS_AUTHD_CACHE (default
+# ~/.cache/os-authd-oidc), so a rerun downloads nothing; the tarball's sha256 is checked on every run, cached or not.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -40,7 +40,7 @@ if [ "$(id -u)" = 0 ]; then
 	exit 1
 fi
 
-cache=${MASTERSOS_AUTHD_CACHE:-$HOME/.cache/mastersos-authd-oidc}
+cache=${ARBELLA_OS_AUTHD_CACHE:-$HOME/.cache/os-authd-oidc}
 mkdir -p "$cache"
 work=$(mktemp -d)
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT

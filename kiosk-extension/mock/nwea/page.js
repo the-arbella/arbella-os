@@ -7,13 +7,13 @@
 //   window.kioskChromiumExit()                 -> called to close the test window
 // NWEA's extension answers isKioskChromium asynchronously (it asks its background whether chrome.audio exists);
 // ours are constants, written synchronously before any page script runs. Exit: before any page script, this script
-// posts {type: "MASTERSOS_NWEA_EXIT_PORT"} with one end of a MessageChannel to relay.js, which takes only the first
+// posts {type: "ARBELLA_OS_NWEA_EXIT_PORT"} with one end of a MessageChannel to relay.js, which takes only the first
 // such message; kioskChromiumExit() sends "exit" on the other end, which only this script holds (the functions it uses
 // are captured first). So the page ends the session through kioskChromiumExit(), as NWEA's does, and a page script
 // posting a message of its own does nothing. This script never touches chrome.runtime.
 (() => {
   "use strict";
-  const MARK = Symbol.for("mastersos.mock.nwea");
+  const MARK = Symbol.for("arbella-os.mock.nwea");
   if (window[MARK]) return;
   Object.defineProperty(window, MARK, { value: true });
 
@@ -24,7 +24,7 @@
     send = MessagePort.prototype.postMessage;
     const channel = new MessageChannel();
     port = channel.port1;
-    window.postMessage({ type: "MASTERSOS_NWEA_EXIT_PORT" }, window.location.origin, [channel.port2]);
+    window.postMessage({ type: "ARBELLA_OS_NWEA_EXIT_PORT" }, window.location.origin, [channel.port2]);
   } catch {
     port = null;
   }

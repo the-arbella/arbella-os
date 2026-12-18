@@ -13,7 +13,7 @@ export function repoFile(path) {
 /** The agent's inject.js for `script` (platform_ext.rs `wrap`: the script on lines of its own at the marker). */
 export function wrapInject(script) {
   const wrapper = repoFile("kiosk-platform/inject-wrapper.js");
-  const marker = "// @@MASTERSOS_INJECT@@\n";
+  const marker = "// @@ARBELLA_OS_INJECT@@\n";
   const [head, tail] = wrapper.split(marker);
   if (tail === undefined) throw new Error("no marker in inject-wrapper.js");
   return `${head}${script}${script.endsWith("\n") ? "" : "\n"}${tail}`;

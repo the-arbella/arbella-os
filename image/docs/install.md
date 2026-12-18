@@ -97,7 +97,7 @@ Arbella OS 用微软签名的 shim 启动，再由 shim 认我们自己的证书
 | 0 | `Press any key to perform MOK management`（**10 秒**倒数） | 任意键（错过了没关系，见下） | `4a-t4-mok-2-press-any-key.png` |
 | 1 | `Perform MOK management`：Continue boot / **Enroll key from disk** / … | ↓ 回车 | `4a-t4-mok-3-menu.png` |
 | 2 | `Select Key`：磁盘列表 | 选 U 盘那一个（只有一项时直接回车；机器上还有 Windows 时会多出几项，选名字里带 USB 的） | `4a-t4-mok-4-select-device.png` |
-| 3 | 文件列表：`EFI/`、`System.map…`、`config…`、`grub/`、**`mastersos-mok.der`**、`loader/`、`vmlinuz…` | 选 **`mastersos-mok.der`** 回车（照名字选，别照位置） | `4a-t11-s2-mok-filelist.png` |
+| 3 | 文件列表：`EFI/`、`System.map…`、`config…`、`grub/`、**`mok.der`**、`loader/`、`vmlinuz…` | 选 **`mok.der`** 回车（照名字选，别照位置） | `4a-t11-s2-mok-filelist.png` |
 | 4 | `[Enroll MOK]`：View key 0 / **Continue** | ↓ 回车 | `4a-t11-s2-mok-enroll.png` |
 | 5 | `Enroll the key(s)?`：No / **Yes** | ↓ 回车 | `4a-t11-s2-mok-confirm.png` |
 | — | 回到菜单，第一项是 **Reboot** | 回车 | `4a-t11-s2-mok-reboot.png` |
@@ -107,7 +107,7 @@ Arbella OS 用微软签名的 shim 启动，再由 shim 认我们自己的证书
 
 **翻新机**：出货前在工厂里做完这五步（并装好系统），学校拿到的机器不会再见到这些蓝屏。登记的证书存在机器的
 NVRAM 里，重装系统不用再登记；只有有人清空了 NVRAM（BIOS 里「恢复出厂设置」一般**不会**清它）才要再做一次——
-那时装好的系统盘上也有一份 `mastersos-mok.der`，第 3 步在内置盘里选它即可。
+那时装好的系统盘上也有一份 `mok.der`，第 3 步在内置盘里选它即可。
 
 ## 5. 安装器
 
@@ -182,9 +182,9 @@ TPM 检查之后、选盘与确认屏之前，安装器先打一行 `Checking ha
   （VM 只装 lab 版，lab 版把它降为警告；Task 21 在真机上拍），屏幕上的文字与 lab 版警告里的这一段相同。
 
 **`mok_untrusted`：机器上登记着 lab 或预发布的 Arbella OS 证书**（只有正式安装器查，警告、不拒装）。这台机器的 MokList 里有试验用的
-证书（`MastersOS lab`，其 root 口令是公开的；或 `MastersOS 预发布 / pre-release`）：它会启动那套钥匙签的镜像，所以**出货的机器上这条警告必须没有**。
+证书（`Arbella OS lab`，其 root 口令是公开的；或 `Arbella OS 预发布 / pre-release`）：它会启动那套钥匙签的镜像，所以**出货的机器上这条警告必须没有**。
 不拒装，是因为拒装之后 IT 没有现成的路删它；装好之后删：以 root 运行
-`mokutil --delete /usr/share/mastersos/untrusted-mok/lab.der`（上一套 lab 证书是 `lab-2026-10.der`，预发布的是 `pre-release.der`；镜像带着这三张公开证书），重启，
+`mokutil --delete /usr/share/arbella-os/untrusted-mok/lab.der`（上一套 lab 证书是 `lab-2026-10.der`，预发布的是 `pre-release.der`；镜像带着这三张公开证书），重启，
 在蓝色的 MokManager 里选 Delete MOK 并确认（要输入 `mokutil` 提示设的一次性口令）。再装一次，警告应不再出现。
 只有我们自己的试验机会遇到。读不到 MokList 时安装器不提示。
 
@@ -240,7 +240,7 @@ TPM 检查之后、选盘与确认屏之前，安装器先打一行 `Checking ha
 会替你**预约**登记证书，结束屏多一行（`4a-t11-s2b-finish.png`）：
 
 ```
-MOK password: mastersos
+MOK password: arbellaos
 After enabling Secure Boot, enroll the key when prompted.
 ```
 
@@ -255,14 +255,14 @@ After enabling Secure Boot, enroll the key when prompted.
    出这个蓝屏（`4a-t11-f1-sboff-firstboot-mok-prompt.png`），没人按就作废，系统以 Secure Boot 关着的状态进去。
    这都不要紧，补救：
    - **任何机器**：进 BIOS 打开 Secure Boot、开机，会报 `Security Violation`；按第 4.1 节的五步「Enroll key from disk」，
-     第 2 步选内置盘、第 3 步选 `mastersos-mok.der`（装好的系统盘上有一份，`4a-t11-f1-sbon-internal-filelist.png`）。
+     第 2 步选内置盘、第 3 步选 `mok.der`（装好的系统盘上有一份，`4a-t11-f1-sbon-internal-filelist.png`）。
      VM 实测（Task 11 修复轮）：先以 Secure Boot 关着开过机、再打开，**不会要恢复密钥**——Secure Boot 关着时 agent
      不绑 pcrlock（数据分区只有签名的 PCR 11），打开之后它才补绑。
    - **只限不受管理的电脑**（受管理的机器上没有管理员账号）：回 BIOS 关掉 Secure Boot，开机用管理员账号在终端里
      重新预约，再打开 Secure Boot、守着屏幕重启：
 
      ```bash
-     sudo mokutil --import /usr/share/mastersos/mastersos-mok.der   # 问两次口令：输入 mastersos
+     sudo mokutil --import /usr/share/arbella-os/mok.der   # 问两次口令：输入 arbellaos
      ```
 
 Secure Boot 关着的机器也能用，但数据分区的保护弱一档（TPM 不再锁 Secure Boot 状态，见 `docs/keys.md`）；交给学生之前要打开。
@@ -394,7 +394,7 @@ Secure Boot 开着、这台机器还没登记过 Arbella OS 的证书（新机�
 3. `Perform MOK management` 菜单（`Continue boot` / `Enroll key from disk` / `Enroll hash from disk`）→ 选 **Enroll key from disk**；
 4. `Select Key` 的卷列表 → 选 **`ARBELLAOS`**（机器内置盘上的 ESP，第一项）。列表里**还会有一项 `MOS-GOLDEN`**（内置盘上
    系统自修用的备份分区），**不要选它**；U 盘已拔掉，所以不会有别的；
-5. 文件列表（`EFI/`、`mastersos-mok.der`、`loader/`）→ 选 **`mastersos-mok.der`**；
+5. 文件列表（`EFI/`、`mok.der`、`loader/`）→ 选 **`mok.der`**；
 6. `[Enroll MOK]`（`View key 0` / `Continue`）→ **Continue**；`Enroll the key(s)?`（`No` / `Yes`）→ **Yes**；菜单第一项变成
    **`Reboot`** → 回车。**MokManager 不会自己重启**，要选 `Reboot`。
 
@@ -422,7 +422,7 @@ Secure Boot 开着且证书之前已登记过（重装、救机）：结束屏�
   它从来防不了攻击者（见下一段），U 盘上的拷贝是信任的。拷坏了的字节安装时发现不了（安装器把 `/usr` 分区逐块复制、不核对），
   装好后表现为读 `/usr` 出 I/O 错；从新的拷贝重装即可。
 - 同一条命令行里的 **`usrhash=`** 钉住 `/usr` 的 verity 根：装好的机器读 `/usr` 时按它核对，所以坏字节读出来是 I/O 错，而不是被悄悄执行。
-- MOK 证书 `mastersos-mok.der`（结束屏「Enroll key from disk」选的那份）在 Ventoy 模式下从安装器自己的 `/usr`（verity 保护）复制，
+- MOK 证书 `mok.der`（结束屏「Enroll key from disk」选的那份）在 Ventoy 模式下从安装器自己的 `/usr`（verity 保护）复制，
   不从 U 盘 ESP 上没有哈希的那份复制。
 
 换句话说，能在这根盘上换文件的人，也能把安装器一起换掉——**Ventoy 盘要放在 IT 的控制之下**，同第 3 节「当钥匙保管」。
@@ -446,9 +446,9 @@ IT 想把它去掉也行，手动做。证书文件就是 Ventoy U 盘 **VTOYEFI
 - 发布：版本先进 `stable`（`publish.sh <版本> stable` 或 `promote.sh`），再 `publish.sh <版本> installer`
   把 U 盘镜像放进 `<根>/installer/`（UKI 必须与 stable 里那份逐字节相同）。
 - U 盘的分区：mkosi 的 `.raw`（ESP + A 槽的三个 `/usr` 分区）加末尾 64 MiB 的 ARBELLASEED（FAT，GPT 类型
-  Microsoft basic data，GPT 标签 `mastersos-usb-seed`）。ESP 上多了安装器 UKI（`EFI/Linux/ArbellaOS-installer_<版本>_x86-64.efi`，
-  主 UKI 的内核与 initrd、`installer/installer.cmdline`：`root=tmpfs`、屏蔽 repart、进 `mastersos-installer.target`），
-  `loader/loader.conf` 换成 `installer/usb-loader.conf`。主 UKI 挪到 `EFI/mastersos/`（安装器从那里复制到内置盘的
+  Microsoft basic data，GPT 标签 `os-usb-seed`）。ESP 上多了安装器 UKI（`EFI/Linux/ArbellaOS-installer_<版本>_x86-64.efi`，
+  主 UKI 的内核与 initrd、`installer/installer.cmdline`：`root=tmpfs`、屏蔽 repart、进 `os-installer.target`），
+  `loader/loader.conf` 换成 `installer/usb-loader.conf`。主 UKI 挪到 `EFI/arbella-os/`（安装器从那里复制到内置盘的
   `EFI/Linux/`）：U 盘的 `EFI/Linux/` 里只有安装器，启动菜单里没有主系统与「恢复出厂」——选了它们会在 U 盘上建分区。
 - 安装器在内置盘上按 `installer/install.repart.d` 分区（与首次开机的 `/usr/lib/repart.d` 相同、去掉根分区，
   `tests/check-tree.sh` 第 5 条核对；另加 8–11 号四个空的黄金分区，种子是 12 号，黄金分区由第一次好的开机填上），A 槽从 U 盘逐块复制；根分区由目标机首次开机时 initrd 里的 repart 建。

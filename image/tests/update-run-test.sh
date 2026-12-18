@@ -9,7 +9,7 @@
 # Cases: no cache set; cache fresh; cache broken (fallback works / both fail); cache stale within the grace
 # window, beyond it (fallback update plus a "school cache stale" record), and caught up again.
 # Restart prompt (last section): which UKI on the ESP counts as waiting (tries left, version order), the
-# /run/mastersos-update-pending file, one notification per version (loginctl / runuser / notify-send are recording stubs,
+# /run/os-update-pending file, one notification per version (loginctl / runuser / notify-send are recording stubs,
 # as in integrity-test.sh), the exit code untouched, and `update-run --remind` (the user unit's notification).
 set -euo pipefail
 
@@ -40,11 +40,11 @@ fi
 exit "${FAKE_MIRROR_RC:-0}"
 SH
 chmod +x "$fake"
-export MASTERSOS_SYSUPDATE=$fake MASTERSOS_SYSTEM_VAR=$var FAKE_LOG=$tmp/log
+export ARBELLA_OS_SYSUPDATE=$fake ARBELLA_OS_SYSTEM_VAR=$var FAKE_LOG=$tmp/log
 # no transfers anywhere: every update takes the direct path (staging: tests/update-run-staged-test.sh)
-export MASTERSOS_SYSUPDATE_DIRS=$tmp/no-transfers
+export ARBELLA_OS_SYSUPDATE_DIRS=$tmp/no-transfers
 # restart prompt: an empty ESP until the last section, which tests it
-export MASTERSOS_UPDATE_PENDING=$tmp/run/update-pending MASTERSOS_BOOT_PATH=$tmp/boot MASTERSOS_IMAGE_VERSION=20261105.9
+export ARBELLA_OS_UPDATE_PENDING=$tmp/run/update-pending ARBELLA_OS_BOOT_PATH=$tmp/boot ARBELLA_OS_IMAGE_VERSION=20261105.9
 mkdir -p "$tmp/run" "$tmp/boot/EFI/Linux"
 
 fails=0
@@ -78,7 +78,7 @@ absent() { # absent <name> <path>
 run() {
 	: >"$FAKE_LOG"
 	local rc=0
-	FAKE_MIRROR_RC=$1 FAKE_FALLBACK_RC=$2 "$here/../mkosi.extra/usr/lib/mastersos/update-run" 2>/dev/null || rc=$?
+	FAKE_MIRROR_RC=$1 FAKE_FALLBACK_RC=$2 "$here/../mkosi.extra/usr/lib/arbella-os/update-run" 2>/dev/null || rc=$?
 	echo "$rc|$(grep -c 'update$' "$FAKE_LOG" || true)"
 }
 rec() { cat "$var/update-mirror-failed" 2>/dev/null || echo "<none>"; }
@@ -116,7 +116,7 @@ absent "cache fresh: no stale-since" "$var/update-mirror-stale-since"
 
 # --- cache behind the official source
 export FAKE_OFFICIAL_NEW=20261020.1 FAKE_CACHE_NEW=
-export MASTERSOS_MIRROR_GRACE=3600
+export ARBELLA_OS_MIRROR_GRACE=3600
 check "stale, first seen: cache update only, returns 0" "0|1" "$(run 0 0)"
 if [ -s "$var/update-mirror-stale-since" ]; then
 	echo "ok   stale-since written"
@@ -206,25 +206,25 @@ printf '#!/bin/bash\nexit 3\n' >"$bin/notify-fail"
 # shellcheck disable=SC2016 # the stub is written from single-quoted text on purpose
 printf '#!/bin/bash\n[ "$1" = -- ] && shift\nprintf "[%%s %%s %%s %%s] %%s" "$LANGUAGE" "$LC_ALL" "$TEXTDOMAIN" "$TEXTDOMAINDIR" "$1"\n' >"$bin/gettext"
 chmod +x "$bin"/*
-export MASTERSOS_LOGINCTL=$bin/loginctl MASTERSOS_RUNUSER=$bin/runuser MASTERSOS_NOTIFY=$bin/notify-send
+export ARBELLA_OS_LOGINCTL=$bin/loginctl ARBELLA_OS_RUNUSER=$bin/runuser ARBELLA_OS_NOTIFY=$bin/notify-send
 export NOTIFY_LOG=$tmp/notify.log SESSIONS_FILE=$tmp/sessions SESSION_INFO=$tmp/session-info
-export MASTERSOS_LOCALE_CONF=$tmp/locale.conf
-export MASTERSOS_NOTICE_LIB=$here/../mkosi.extra/usr/lib/mastersos/notice-lib MASTERSOS_GETTEXT=$bin/gettext
+export ARBELLA_OS_LOCALE_CONF=$tmp/locale.conf
+export ARBELLA_OS_NOTICE_LIB=$here/../mkosi.extra/usr/lib/arbella-os/notice-lib ARBELLA_OS_GETTEXT=$bin/gettext
 printf 'c1 120 gdm seat0\n2 1000 alice seat0 tty2\n' >"$SESSIONS_FILE"
 printf 'c1: Active=yes Type=wayland Class=greeter Name=gdm User=120\n2: Active=yes Type=wayland Class=user Name=alice User=1000\n' >"$SESSION_INFO"
 unset LANG
 want_en="A system update is ready. Restart the computer to finish installing it."
 # a fresh state directory: no school cache (the cache path has its own case below)
-export MASTERSOS_SYSTEM_VAR=$tmp/var2
-mkdir -p "$MASTERSOS_SYSTEM_VAR"
-p=$MASTERSOS_UPDATE_PENDING
+export ARBELLA_OS_SYSTEM_VAR=$tmp/var2
+mkdir -p "$ARBELLA_OS_SYSTEM_VAR"
+p=$ARBELLA_OS_UPDATE_PENDING
 esp=$tmp/boot/EFI/Linux
-uki() { for n in "$@"; do : >"$esp/MastersOS_$n.efi"; done; }
+uki() { for n in "$@"; do : >"$esp/ArbellaOS_$n.efi"; done; }
 noukis() { rm -f "$esp"/*.efi; }
 # prun [cache rc]: one round; prints the exit code
 prun() {
 	local rc=0
-	FAKE_MIRROR_RC=${1:-0} FAKE_FALLBACK_RC=0 "$here/../mkosi.extra/usr/lib/mastersos/update-run" 2>>"$tmp/prompt.err" || rc=$?
+	FAKE_MIRROR_RC=${1:-0} FAKE_FALLBACK_RC=0 "$here/../mkosi.extra/usr/lib/arbella-os/update-run" 2>>"$tmp/prompt.err" || rc=$?
 	echo "$rc"
 }
 pend() { cat "$p" 2>/dev/null || echo "<none>"; }
@@ -279,7 +279,7 @@ prun >/dev/null
 check "20261105.10 is newer than the running 20261105.9 (N compared as a number)" 20261105.10 "$(pend)"
 noukis
 uki 20261105.8_x86-64+3-0 20261105.10_x86-64
-MASTERSOS_IMAGE_VERSION=20261105.10 prun >/dev/null
+ARBELLA_OS_IMAGE_VERSION=20261105.10 prun >/dev/null
 absent "running 20261105.10, 20261105.8 waiting: older, nothing pending" "$p"
 noukis
 uki 20261106.1_aarch64+3-0 20261106.1_x86-64.efi.part 2026110.1_x86-64 X_20261106.1_x86-64
@@ -287,47 +287,47 @@ prun >/dev/null
 absent "names that are not this transfer's UKIs are ignored" "$p"
 noukis
 uki 20261106.5_x86-64+3-0
-check "running version unreadable: round still returns 0" 0 "$(MASTERSOS_IMAGE_VERSION=garbage prun)"
+check "running version unreadable: round still returns 0" 0 "$(ARBELLA_OS_IMAGE_VERSION=garbage prun)"
 absent "running version unreadable: no prompt" "$p"
 
 # the language: LANG first, then /etc/locale.conf
 : >"$NOTIFY_LOG"
 LANG=zh_CN.UTF-8 prun >/dev/null
-check "LANG=zh_CN.UTF-8: gettext asked in zh_CN" "[zh_CN zh_CN.UTF-8 mastersos-system /usr/share/locale] $want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
+check "LANG=zh_CN.UTF-8: gettext asked in zh_CN" "[zh_CN zh_CN.UTF-8 os-system /usr/share/locale] $want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
 rm -f "$p"
 : >"$NOTIFY_LOG"
-printf 'LANG="th_TH.UTF-8"\n' >"$MASTERSOS_LOCALE_CONF"
+printf 'LANG="th_TH.UTF-8"\n' >"$ARBELLA_OS_LOCALE_CONF"
 prun >/dev/null
-check "/etc/locale.conf th: gettext asked in th_TH" "[th_TH th_TH.UTF-8 mastersos-system /usr/share/locale] $want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
+check "/etc/locale.conf th: gettext asked in th_TH" "[th_TH th_TH.UTF-8 os-system /usr/share/locale] $want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
 rm -f "$p"
 : >"$NOTIFY_LOG"
-MASTERSOS_GETTEXT=$tmp/no-gettext prun >/dev/null
+ARBELLA_OS_GETTEXT=$tmp/no-gettext prun >/dev/null
 check "no gettext: English" "$want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
 rm -f "$p"
 : >"$NOTIFY_LOG"
-MASTERSOS_NOTICE_LIB=$tmp/no-lib prun >/dev/null
+ARBELLA_OS_NOTICE_LIB=$tmp/no-lib prun >/dev/null
 check "no notice-lib: English" "$want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
-rm -f "$MASTERSOS_LOCALE_CONF"
+rm -f "$ARBELLA_OS_LOCALE_CONF"
 
 # the prompt can never fail a round
 rm -f "$p"
 : >"$NOTIFY_LOG"
 start=$SECONDS
-check "hung notify-send: returns 0" 0 "$(MASTERSOS_NOTIFY=$bin/notify-hang MASTERSOS_NOTIFY_TIMEOUT=1 prun)"
+check "hung notify-send: returns 0" 0 "$(ARBELLA_OS_NOTIFY=$bin/notify-hang ARBELLA_OS_NOTIFY_TIMEOUT=1 prun)"
 istrue "hung notify-send: cut off within 10 s" test $((SECONDS - start)) -lt 10
 check "hung notify-send: file written first" 20261106.5 "$(pend)"
 rm -f "$p"
-check "failing notify-send: returns 0" 0 "$(MASTERSOS_NOTIFY=$bin/notify-fail prun)"
+check "failing notify-send: returns 0" 0 "$(ARBELLA_OS_NOTIFY=$bin/notify-fail prun)"
 rm -f "$p"
 check "no active session: returns 0" 0 "$(SESSIONS_FILE=$tmp/none prun)"
 check "no active session: still pending" 20261106.5 "$(pend)"
-check "unwritable pending path: returns 0" 0 "$(MASTERSOS_UPDATE_PENDING=$tmp/no-such-dir/pending prun)"
-check "unwritable pending path: failed round still returns its own code" 1 "$(MASTERSOS_UPDATE_PENDING=$tmp/no-such-dir/pending prun 1)"
+check "unwritable pending path: returns 0" 0 "$(ARBELLA_OS_UPDATE_PENDING=$tmp/no-such-dir/pending prun)"
+check "unwritable pending path: failed round still returns its own code" 1 "$(ARBELLA_OS_UPDATE_PENDING=$tmp/no-such-dir/pending prun 1)"
 contains "unwritable pending path: says so" "$(cat "$tmp/prompt.err")" "update-run: cannot write $tmp/no-such-dir/pending"
 
 # the school cache path: a round through the cache gives the prompt too
-mkdir -p "$MASTERSOS_SYSTEM_VAR/sysupdate-fallback.d"
-touch "$MASTERSOS_SYSTEM_VAR/sysupdate-fallback.d/12-usr.transfer"
+mkdir -p "$ARBELLA_OS_SYSTEM_VAR/sysupdate-fallback.d"
+touch "$ARBELLA_OS_SYSTEM_VAR/sysupdate-fallback.d/12-usr.transfer"
 rm -f "$p"
 noukis
 uki 20261105.9_x86-64 20261106.6_x86-64+3-0
@@ -344,7 +344,7 @@ absent "nothing newer any more: file removed" "$p"
 # update-run --remind (the user unit): reads the file, notifies on its own session bus, never fails
 remind() { # remind [env...]: exit code of update-run --remind
 	local rc=0
-	env "$@" "$here/../mkosi.extra/usr/lib/mastersos/update-run" --remind 2>/dev/null || rc=$?
+	env "$@" "$here/../mkosi.extra/usr/lib/arbella-os/update-run" --remind 2>/dev/null || rc=$?
 	echo "$rc"
 }
 : >"$NOTIFY_LOG"
@@ -357,17 +357,17 @@ check "remind: one notification on the user's own bus, English" \
 	"unix:path=/run/user/1000/bus|--app-name=Arbella OS|--urgency=normal|Arbella OS|$want_en|" "$(tr -d '\n' <"$NOTIFY_LOG")"
 : >"$NOTIFY_LOG"
 remind USER=alice LANG=th_TH.UTF-8 >/dev/null
-check "remind: LANG=th -> gettext asked in th_TH" "[th_TH th_TH.UTF-8 mastersos-system /usr/share/locale] $want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
+check "remind: LANG=th -> gettext asked in th_TH" "[th_TH th_TH.UTF-8 os-system /usr/share/locale] $want_en" "$(cut -d'|' -f5 "$NOTIFY_LOG")"
 : >"$NOTIFY_LOG"
 remind USER=kiosk-exam >/dev/null
 check "remind: locked-app account gets nothing" 0 "$(notes)"
-remind USER=alice MASTERSOS_IMAGE_VERSION=20261106.6 >/dev/null
+remind USER=alice ARBELLA_OS_IMAGE_VERSION=20261106.6 >/dev/null
 check "remind: version already running gets nothing" 0 "$(notes)"
 echo 'not-a-version' >"$p"
 remind USER=alice >/dev/null
 check "remind: malformed file gets nothing" 0 "$(notes)"
 echo 20261106.6 >"$p"
-check "remind: failing notify-send still returns 0" 0 "$(remind USER=alice MASTERSOS_NOTIFY="$bin/notify-fail")"
+check "remind: failing notify-send still returns 0" 0 "$(remind USER=alice ARBELLA_OS_NOTIFY="$bin/notify-fail")"
 
 [ "$fails" = 0 ] || exit 1
 echo "update-run-test: all passed"

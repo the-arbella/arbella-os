@@ -26,7 +26,7 @@ function Fail([string]$Message, [string]$Log) {
 }
 function Pass([string]$Message) { Write-Host "ok: $Message" }
 
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ("mastersos-install-test-" + [Guid]::NewGuid().ToString('N'))
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("os-install-test-" + [Guid]::NewGuid().ToString('N'))
 $www = Join-Path $tmp 'www'
 New-Item -ItemType Directory -Path (Join-Path $www $Tag) | Out-Null
 Copy-Item -Path (Join-Path $ReleaseDir '*') -Destination (Join-Path $www $Tag)
@@ -78,9 +78,9 @@ function Invoke-Installer {
     New-Item -ItemType Directory -Force -Path $home_ | Out-Null
     $log = Join-Path $tmp "$Name.log"
     $env:LOCALAPPDATA = $home_
-    $env:MASTERSOS_RELEASE_BASE = $ReleaseBase
-    $env:MASTERSOS_LATEST_API = $Api
-    $env:MASTERSOS_VERSION = $VersionEnv
+    $env:ARBELLA_OS_RELEASE_BASE = $ReleaseBase
+    $env:ARBELLA_OS_LATEST_API = $Api
+    $env:ARBELLA_OS_VERSION = $VersionEnv
     try {
         if ($Piped) {
             # `irm … | iex`, the way the README gives it
@@ -90,7 +90,7 @@ function Invoke-Installer {
         }
         return $LASTEXITCODE
     } finally {
-        $env:MASTERSOS_VERSION = $null
+        $env:ARBELLA_OS_VERSION = $null
     }
 }
 
@@ -99,7 +99,7 @@ function Assert-Refused([string]$Name, [int]$Code, [string]$Message) {
     $log = Join-Path $tmp "$Name.log"
     if ($Code -eq 0) { Fail "${Name}: accepted" $log }
     if ($Message -and (Get-Content -Raw -LiteralPath $log) -notmatch $Message) { Fail "${Name}: no message like '$Message'" $log }
-    if (Test-Path -LiteralPath (Join-Path $tmp "$Name\Programs\mastersos")) { Fail "${Name}: something was installed" $log }
+    if (Test-Path -LiteralPath (Join-Path $tmp "$Name\Programs\arbella-os")) { Fail "${Name}: something was installed" $log }
 }
 
 $savedLocalAppData = $env:LOCALAPPDATA
@@ -111,24 +111,12 @@ try {
     if (-not (Test-Path -LiteralPath $portFile)) { Fail 'the local release server did not start' (Join-Path $tmp 'server.err') }
     $base = "http://127.0.0.1:$((Get-Content -Raw -LiteralPath $portFile).Trim())"
 
-    # 1. A given version: the program installed, the absolute path and the version printed, user PATH updated; a
-    # mastersos-sign.exe and mastersos.exe left in the same folder by an earlier installer are removed, each with one line
-    # saying so
-    $dir = Join-Path $tmp 'case1\Programs\mastersos'
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Set-Content -LiteralPath (Join-Path $dir 'mastersos-sign.exe') -Value 'stale'
-    Set-Content -LiteralPath (Join-Path $dir 'mastersos.exe') -Value 'stale'
+    # 1. A given version: the program installed, the absolute path and the version printed, user PATH updated
+    $dir = Join-Path $tmp 'case1\Programs\arbella-os'
     $code = Invoke-Installer -Name 'case1' -ReleaseBase $base -Arguments @('-Version', $Tag)
     $log = Join-Path $tmp 'case1.log'
     if ($code -ne 0) { Fail "install -Version $Tag exited $code" $log }
     if (-not (Test-Path -LiteralPath (Join-Path $dir 'arbella-os.exe') -PathType Leaf)) { Fail 'arbella-os.exe not installed' $log }
-    if (Test-Path -LiteralPath (Join-Path $dir 'mastersos-sign.exe')) { Fail 'stale mastersos-sign.exe not removed' $log }
-    $removed = "Removed the old $(Join-Path $dir 'mastersos-sign.exe') (now part of arbella-os)"
-    if (-not (Get-Content -Raw -LiteralPath $log).Contains($removed)) { Fail 'removal message missing' $log }
-    if (@(Select-String -LiteralPath $log -Pattern 'mastersos-sign' -SimpleMatch).Count -ne 1) { Fail 'removal not reported in exactly one line' $log }
-    if (Test-Path -LiteralPath (Join-Path $dir 'mastersos.exe')) { Fail 'the old mastersos.exe not removed' $log }
-    $removedOld = "Removed the old $(Join-Path $dir 'mastersos.exe') (the program is called arbella-os now)"
-    if (-not (Get-Content -Raw -LiteralPath $log).Contains($removedOld)) { Fail 'removal of mastersos.exe not reported' $log }
     $out = & (Join-Path $dir 'arbella-os.exe') --version
     if ("$out" -notmatch $VersionPattern) { Fail "installed arbella-os --version printed: $out" $log }
     $text = Get-Content -Raw -LiteralPath $log
@@ -145,7 +133,6 @@ try {
     $userPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     if (@($userPath -split ';' | Where-Object { $_ -eq $dir }).Count -ne 1) { Fail 'user PATH has the folder twice' $log }
     if (@(Get-ChildItem -LiteralPath $dir -Filter '*.old').Count -ne 0) { Fail 'old copies left behind' $log }
-    if ((Get-Content -Raw -LiteralPath $log).Contains('mastersos-sign')) { Fail 'installer names mastersos-sign with nothing to remove' $log }
     $out = & (Join-Path $dir 'arbella-os.exe') --version
     if ("$out" -notmatch $VersionPattern) { Fail "upgraded arbella-os --version printed: $out" $log }
     Pass 'reinstall over an existing copy'
@@ -155,7 +142,7 @@ try {
     $log = Join-Path $tmp 'case3.log'
     if ($code -ne 0) { Fail "piped install of the newest exited $code" $log }
     if (-not (Get-Content -Raw -LiteralPath $log).Contains($Tag)) { Fail "newest release was not $Tag" $log }
-    if (-not (Test-Path -LiteralPath (Join-Path $tmp 'case3\Programs\mastersos\arbella-os.exe'))) { Fail 'newest: not installed' $log }
+    if (-not (Test-Path -LiteralPath (Join-Path $tmp 'case3\Programs\arbella-os\arbella-os.exe'))) { Fail 'newest: not installed' $log }
     Pass 'install the newest release through irm | iex'
 
     # 4. A tampered SHA256SUMS
@@ -173,7 +160,7 @@ try {
     Assert-Refused 'case6' $code 'must look like'
     Pass 'bad version refused'
 
-    # 7. A version with a newline in it (through MASTERSOS_VERSION): refused as a whole, not line by line
+    # 7. A version with a newline in it (through ARBELLA_OS_VERSION): refused as a whole, not line by line
     $code = Invoke-Installer -Name 'case7' -ReleaseBase $base -VersionEnv "$Tag`n..\evil"
     Assert-Refused 'case7' $code 'must look like'
     Pass 'version with a newline refused'
@@ -181,7 +168,7 @@ try {
     # 8. Without the test override, plain http is refused
     $code = Invoke-Installer -Name 'case8' -ReleaseBase '' -Arguments @('-Version', $Tag)
     Assert-Refused 'case8' $code 'only https://'
-    Pass 'plain http refused without MASTERSOS_RELEASE_BASE'
+    Pass 'plain http refused without ARBELLA_OS_RELEASE_BASE'
 
     # 9. The latest release cannot be read (GitHub's anonymous rate limit answers 403)
     $code = Invoke-Installer -Name 'case9' -ReleaseBase $base -Api "$base/no-such-release"
@@ -200,8 +187,8 @@ try {
     Write-Host 'all install.ps1 tests passed'
 } finally {
     $env:LOCALAPPDATA = $savedLocalAppData
-    $env:MASTERSOS_RELEASE_BASE = $null
-    $env:MASTERSOS_LATEST_API = $null
+    $env:ARBELLA_OS_RELEASE_BASE = $null
+    $env:ARBELLA_OS_LATEST_API = $null
     if ($null -ne $savedPath) {
         $envKey.SetValue('Path', $savedPath, $savedKind)
     } else {

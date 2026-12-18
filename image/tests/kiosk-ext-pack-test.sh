@@ -6,7 +6,7 @@
 # zip 条目排序、时间固定、manifest 带 update_url；updates.xml、宿主清单、kiosk-ext.json 的内容；两次打包字节相同；
 # http、带查询串、大写主机名的 base_url 被拒；钥匙解析后在输出目录里（含子目录、符号链接）被拒；扩展目录里除 tests/、
 # README.md 与点文件外全打进去，manifest 引用了没打进去的文件被拒；输出目录与日志里没有私钥的片段。
-# 要 python3、openssl：没有的机器跳过（MASTERSOS_KIOSK_EXT_TEST_REQUIRE=1 时算失败，CI 这样跑）。
+# 要 python3、openssl：没有的机器跳过（ARBELLA_OS_KIOSK_EXT_TEST_REQUIRE=1 时算失败，CI 这样跑）。
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,8 +14,8 @@ img=$(cd "$here/.." && pwd)
 pack=$img/kiosk-ext-pack.sh
 for t in python3 openssl sha256sum; do
 	command -v "$t" >/dev/null && continue
-	# CI 设 MASTERSOS_KIOSK_EXT_TEST_REQUIRE=1：缺工具算失败，不是整套跳过
-	if [ "${MASTERSOS_KIOSK_EXT_TEST_REQUIRE:-}" = 1 ]; then
+	# CI 设 ARBELLA_OS_KIOSK_EXT_TEST_REQUIRE=1：缺工具算失败，不是整套跳过
+	if [ "${ARBELLA_OS_KIOSK_EXT_TEST_REQUIRE:-}" = 1 ]; then
 		echo "kiosk-ext-pack-test: FAIL（缺少 $t）" >&2
 		exit 1
 	fi
@@ -43,7 +43,7 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$key" 2>/dev/
 openssl pkey -in "$key" -pubout -out "$tmp/key/pub.pem"
 openssl pkey -in "$key" -pubout -outform DER -out "$tmp/pub.der"
 want_id=$(openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -c1-32 | tr 0-9a-f a-p)
-base=https://updates.example.org/mastersos/kiosk-ext
+base=https://updates.example.com/arbellalabs/os/kiosk-ext
 
 # --- 正常打包 ------------------------------------------------------------------
 rc=0
@@ -55,14 +55,14 @@ else
 fi
 
 got=$(find "$tmp/out" -mindepth 1 -printf '%f\n' | sort | tr '\n' ' ')
-if [ "$got" = "kiosk-ext.json mastersos-kiosk-ext.crx org.mastersos.kiosk_exit.json org.mastersos.support.json updates.xml " ]; then
+if [ "$got" = "com.arbellalabs.os.kiosk_exit.json com.arbellalabs.os.support.json kiosk-ext.crx kiosk-ext.json updates.xml " ]; then
 	pass "输出目录恰好五个文件"
 else
 	fail "输出目录的文件不对" "$got"
 fi
 
 # crx3 的结构与签名：独立解析（不调 kiosk-ext-pack.py 的代码），签名交给 openssl 验
-if out=$(python3 -I - "$tmp/out/mastersos-kiosk-ext.crx" "$tmp" "$want_id" "$img/../kiosk-extension/manifest.json" "$base" <<'PY' 2>&1
+if out=$(python3 -I - "$tmp/out/kiosk-ext.crx" "$tmp" "$want_id" "$img/../kiosk-extension/manifest.json" "$base" <<'PY' 2>&1
 import hashlib, io, json, struct, sys, zipfile
 crx_path, tmp, want_id, src_manifest, base = sys.argv[1:]
 crx = open(crx_path, "rb").read()
@@ -148,24 +148,24 @@ apps = root.findall(ns + "app")
 assert len(apps) == 1 and apps[0].get("appid") == want_id, "appid"
 uc = apps[0].findall(ns + "updatecheck")
 assert len(uc) == 1, "updatecheck"
-assert uc[0].get("codebase") == base + "/mastersos-kiosk-ext.crx", uc[0].get("codebase")
+assert uc[0].get("codebase") == base + "/kiosk-ext.crx", uc[0].get("codebase")
 assert ver and uc[0].get("version") == ver, uc[0].get("version")
 
-h = json.load(open(f"{out}/org.mastersos.kiosk_exit.json"))
+h = json.load(open(f"{out}/com.arbellalabs.os.kiosk_exit.json"))
 assert h == {
-    "name": "org.mastersos.kiosk_exit",
+    "name": "com.arbellalabs.os.kiosk_exit",
     "description": h.get("description"),
-    "path": "/usr/lib/mastersos/mastersos-kiosk-exit",
+    "path": "/usr/lib/arbella-os/kiosk-exit",
     "type": "stdio",
     "allowed_origins": [f"chrome-extension://{want_id}/"],
 }, h
 assert isinstance(h["description"], str) and h["description"]
 
-s = json.load(open(f"{out}/org.mastersos.support.json"))
+s = json.load(open(f"{out}/com.arbellalabs.os.support.json"))
 assert s == {
-    "name": "org.mastersos.support",
+    "name": "com.arbellalabs.os.support",
     "description": s.get("description"),
-    "path": "/usr/lib/mastersos/mastersos-support-host",
+    "path": "/usr/lib/arbella-os/support-host",
     "type": "stdio",
     "allowed_origins": [f"chrome-extension://{want_id}/"],
 }, s
@@ -182,15 +182,15 @@ fi
 
 # 宿主清单的 name 与 path 跟 bundle 的 EXIT_HOST、镜像里的包装对得上
 core=$img/../core
-if grep -qF 'pub const EXIT_HOST: &str = "org.mastersos.kiosk_exit";' "$core/mastersos-bundle/src/kiosk.rs" &&
-	[ -x "$img/mkosi.extra/usr/lib/mastersos/mastersos-kiosk-exit" ]; then
-	pass "宿主名 = mastersos-bundle 的 EXIT_HOST，path 指向镜像里可执行的 mastersos-kiosk-exit"
+if grep -qF 'pub const EXIT_HOST: &str = "com.arbellalabs.os.kiosk_exit";' "$core/bundle/src/kiosk.rs" &&
+	[ -x "$img/mkosi.extra/usr/lib/arbella-os/kiosk-exit" ]; then
+	pass "宿主名 = bundle 的 EXIT_HOST，path 指向镜像里可执行的 kiosk-exit"
 else
 	fail "宿主名或 path 与 EXIT_HOST / mkosi.extra 的包装对不上"
 fi
-if grep -qF 'pub const SUPPORT_HOST: &str = "org.mastersos.support";' "$core/mastersos-bundle/src/kiosk.rs" &&
-	[ -x "$img/mkosi.extra/usr/lib/mastersos/mastersos-support-host" ]; then
-	pass "求助宿主名 = mastersos-bundle 的 SUPPORT_HOST，path 指向镜像里可执行的 mastersos-support-host"
+if grep -qF 'pub const SUPPORT_HOST: &str = "com.arbellalabs.os.support";' "$core/bundle/src/kiosk.rs" &&
+	[ -x "$img/mkosi.extra/usr/lib/arbella-os/support-host" ]; then
+	pass "求助宿主名 = bundle 的 SUPPORT_HOST，path 指向镜像里可执行的 support-host"
 else
 	fail "求助宿主名或 path 与 SUPPORT_HOST / mkosi.extra 的包装对不上"
 fi
@@ -198,7 +198,7 @@ fi
 # 结尾带 / 的 base_url 一样
 rc=0
 bash "$pack" "$key" "$tmp/out2" "$base/" >/dev/null 2>&1 || rc=$?
-if [ "$rc" = 0 ] && cmp -s "$tmp/out/mastersos-kiosk-ext.crx" "$tmp/out2/mastersos-kiosk-ext.crx" &&
+if [ "$rc" = 0 ] && cmp -s "$tmp/out/kiosk-ext.crx" "$tmp/out2/kiosk-ext.crx" &&
 	cmp -s "$tmp/out/updates.xml" "$tmp/out2/updates.xml"; then
 	pass "再打一次（base_url 结尾多一个 /）：crx 与 updates.xml 逐字节相同"
 else
@@ -207,9 +207,9 @@ fi
 
 # The image's own directory: the update URL in the crx, kiosk-ext.json and the codebase all point there
 local_out=$tmp/local
-bash "$pack" "$key" "$local_out" file:///usr/lib/mastersos/kiosk-ext >/dev/null
-if grep -qF '"update_url": "file:///usr/lib/mastersos/kiosk-ext/updates.xml"' "$local_out/kiosk-ext.json" &&
-	grep -qF 'codebase="file:///usr/lib/mastersos/kiosk-ext/mastersos-kiosk-ext.crx"' "$local_out/updates.xml"; then
+bash "$pack" "$key" "$local_out" file:///usr/lib/arbella-os/kiosk-ext >/dev/null
+if grep -qF '"update_url": "file:///usr/lib/arbella-os/kiosk-ext/updates.xml"' "$local_out/kiosk-ext.json" &&
+	grep -qF 'codebase="file:///usr/lib/arbella-os/kiosk-ext/kiosk-ext.crx"' "$local_out/updates.xml"; then
 	pass "base_url of the image directory: kiosk-ext.json and updates.xml point at it"
 else
 	fail "base_url of the image directory: kiosk-ext.json or updates.xml wrong"
@@ -218,7 +218,7 @@ fi
 # --- 拒绝 ----------------------------------------------------------------------
 for bad in http://updates.example.org/x "https://updates.example.org/x?v=1" https://Updates.Example.org/x \
 	"https://updates.example.org/x'y" https://10.0.0.1/x https://localhost/x ftp://updates.example.org/x "" \
-	file:///usr/lib/mastersos/kiosk-ext/ file:///usr/lib/mastersos/other file:///usr/lib/mastersos/kiosk-ext/../x; do
+	file:///usr/lib/arbella-os/kiosk-ext/ file:///usr/lib/arbella-os/other file:///usr/lib/arbella-os/kiosk-ext/../x; do
 	rc=0
 	err=$(bash "$pack" "$key" "$tmp/rej" "$bad" 2>&1 >/dev/null) || rc=$?
 	if [ "$rc" != 0 ] && [ -z "$(ls -A "$tmp/rej" 2>/dev/null)" ]; then
@@ -265,8 +265,8 @@ m["icons"] = {"16": "icons/16.png"}
 json.dump(m, open(p, "w"), ensure_ascii=False, indent=2)
 PY
 rc=0
-MASTERSOS_KIOSK_EXT_SRC=$tmp/ext bash "$pack" "$key" "$tmp/out4" "$base" >/dev/null 2>&1 || rc=$?
-if [ "$rc" = 0 ] && got=$(python3 -I -c 'import sys, zipfile; z = open(sys.argv[1], "rb").read(); i = z.index(b"PK\x03\x04"); import io; print(" ".join(zipfile.ZipFile(io.BytesIO(z[i:])).namelist()))' "$tmp/out4/mastersos-kiosk-ext.crx") &&
+ARBELLA_OS_KIOSK_EXT_SRC=$tmp/ext bash "$pack" "$key" "$tmp/out4" "$base" >/dev/null 2>&1 || rc=$?
+if [ "$rc" = 0 ] && got=$(python3 -I -c 'import sys, zipfile; z = open(sys.argv[1], "rb").read(); i = z.index(b"PK\x03\x04"); import io; print(" ".join(zipfile.ZipFile(io.BytesIO(z[i:])).namelist()))' "$tmp/out4/kiosk-ext.crx") &&
 	[ "$got" = "background.js content.js icons/16.png manifest.json mock/nwea/page.js mock/nwea/relay.js schema.json" ]; then
 	pass "manifest 新加的 icons 跟着打进去，tests/、README.md、点文件不打：$got"
 else
@@ -280,8 +280,8 @@ m["action"] = {"default_popup": "popup.html"}
 json.dump(m, open(p, "w"), ensure_ascii=False, indent=2)
 PY
 rc=0
-err=$(MASTERSOS_KIOSK_EXT_SRC=$tmp/ext bash "$pack" "$key" "$tmp/out5" "$base" 2>&1 >/dev/null) || rc=$?
-if [ "$rc" != 0 ] && [ ! -e "$tmp/out5/mastersos-kiosk-ext.crx" ] && [[ $err == *popup.html* ]]; then
+err=$(ARBELLA_OS_KIOSK_EXT_SRC=$tmp/ext bash "$pack" "$key" "$tmp/out5" "$base" 2>&1 >/dev/null) || rc=$?
+if [ "$rc" != 0 ] && [ ! -e "$tmp/out5/kiosk-ext.crx" ] && [[ $err == *popup.html* ]]; then
 	pass "manifest 引用了不在扩展目录里的 popup.html：拒绝"
 else
 	fail "manifest 引用了不存在的文件应被拒（rc=$rc）" "$err"

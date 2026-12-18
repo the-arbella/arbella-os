@@ -1,4 +1,4 @@
-// Unit tests for the login screen's person search and refusals (mastersos-login@mastersos.org/people.js).
+// Unit tests for the login screen's person search and refusals (os-login@arbellalabs.com/people.js).
 // Run with: bash image/tests/login-people-test.sh (from any directory: it runs from the repository root)
 
 import test from 'node:test';
@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 
 // login-people-test.sh copies people.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
 const {HIDDEN, LIMIT, REFUSAL_DOMAINS, matchPeople, preselect, refusalDomains, refusalKind, suggestDomains} =
-    await import(process.env.MASTERSOS_PEOPLE_MJS);
+    await import(process.env.ARBELLA_OS_PEOPLE_MJS);
 
 const person = (userName, realName, loginTime = 0) => ({userName, realName, loginTime});
 const names = r => r.shown.map(p => p.userName);
@@ -126,9 +126,9 @@ test('at most five domain suggestions', () => {
     assert.equal(suggestDomains('kim', many).length, LIMIT);
 });
 
-// The English half of a pam-check refusal in core/mastersos-agent/src/system/login.rs ("中文 / English").
+// The English half of a pam-check refusal in core/agent/src/system/login.rs ("中文 / English").
 function agentRefusal(name) {
-    const src = readFileSync('core/mastersos-agent/src/system/login.rs', 'utf8');
+    const src = readFileSync('core/agent/src/system/login.rs', 'utf8');
     const m = src.match(new RegExp(`pub const ${name}: &str =\\s*"([^"]*)"`));
     assert.ok(m, `${name} not found in login.rs`);
     return m[1].split(' / ').pop();

@@ -12,7 +12,7 @@
 // (the inject wrapper's, kiosk-platform/inject-wrapper.js); this script never touches chrome.runtime.
 (() => {
   "use strict";
-  const MARK = Symbol.for("mastersos.mock.nwea");
+  const MARK = Symbol.for("arbella-os.mock.nwea");
   if (window[MARK]) return;
   Object.defineProperty(window, MARK, { value: true });
 

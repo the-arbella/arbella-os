@@ -5,18 +5,18 @@
 # default. A student can save a file there from the browser, and a DCONF_PROFILE or GSETTINGS_BACKEND line in it switches
 # every dconf lock of the locked sessions off. In learning mode, run the same generator with a configuration home that does
 # not exist: it still reads /etc, /run, /usr/local/lib and /usr/lib environment.d and prints only what those files set.
-# The mode is mastersos-agent's session-mode file (root 0644, `learning` or `full`, the device's Group decides). Full mode
+# The mode is agent's session-mode file (root 0644, `learning` or `full`, the device's Group decides). Full mode
 # (teachers' devices) and a device with no settings yet run the generator unchanged, as on Ubuntu. Any other content counts
 # as learning (towards the lock). The environment is fixed when
 # the user manager starts: a device switched to learning keeps a running manager's environment until it stops (the user
 # signs out of every session, or the machine restarts). Tested by image/tests/user-env-test.sh.
 set -euo pipefail
-mode_file=/var/lib/mastersos-public/session-mode
+mode_file=/var/lib/os-public/session-mode
 # Settings format 3 (user layer): the agent points the `session` link at the signed-in person's user config, whose
 # session-mode applies only to a user manager of the uid in session/uid; any other one (a tty login, systemd-run,
 # machinectl), or no readable uid, is locked. The file above is read only without the link (format 1/2); under format 3
 # it always reads `learning` (what an older image after a rollback sees).
-session_dir=/var/lib/mastersos-public/session
+session_dir=/var/lib/os-public/session
 orig=/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator
 # The login screen is not a person's session. gdm runs it as an account of its own whose home it creates under
 # /run/gdm3/home at start, and hands it DCONF_PROFILE=gdm and its data directories through that home's environment.d.

@@ -1,4 +1,4 @@
-// Content script of the MastersOS exam extension (plan 9 Task 7, design §4.7): every page of a locked session gets a
+// Content script of the Arbella OS exam extension (plan 9 Task 7, design §4.7): every page of a locked session gets a
 // small icon-only "Options" handle docked to the middle of the right edge (exam pages keep Next / Submit bottom right
 // and status top right). It opens a small menu of actions ("Get help", "Exit"); Exit asks to confirm in a dialog, then
 // asks the background (background.js) to end the locked session over native messaging. Exiting and failure show in
@@ -32,10 +32,10 @@
 // The handle can be dragged anywhere and snaps to the nearer side edge on release (a move under DRAG_PX is still a
 // click and opens the menu). Side and height (a fraction of the free viewport height, so it stays inside the viewport
 // on resize) are kept in the page's sessionStorage (same place after navigating in the same tab).
-(function mastersosExamExit() {
+(function osExamExit() {
   "use strict";
 
-  const KEY = "mastersos-exit-pos"; // {"side": "l" | "r", "y": 0..1}; the old corner key is ignored
+  const KEY = "os-exit-pos"; // {"side": "l" | "r", "y": 0..1}; the old corner key is ignored
   const HANDLE_H = 48; // px, keep in step with .fab in STYLE
   const DRAG_PX = 6; // a press only becomes a drag after moving this far
   const EXIT_TIMEOUT_MS = 20000; // session still there this long after "requested": treat as not exited
@@ -74,7 +74,7 @@
     helpFailed: "Couldn't send. Please tell a teacher.",
   };
 
-  /** Help topics: [wire id (SupportCategory in mastersos-bundle), label]. */
+  /** Help topics: [wire id (SupportCategory in bundle), label]. */
   const TOPICS = [
     ["wifi", "Wi-Fi"],
     ["sign_in", "Can't sign in"],
@@ -181,10 +181,10 @@ button::-moz-focus-inner { border: 0; }
 .title { margin: 0; font: 600 18px/1.3 ${FONT}; color: #1b1d2a; }
 .spinner {
   box-sizing: border-box; flex: none; width: 18px; height: 18px; border-radius: 50%;
-  border: 2px solid #eee; border-top-color: #d9653b; animation: mastersos-spin .8s linear infinite;
+  border: 2px solid #eee; border-top-color: #d9653b; animation: os-spin .8s linear infinite;
 }
 .spinner[hidden] { display: none; }
-@keyframes mastersos-spin { to { transform: rotate(360deg); } }
+@keyframes os-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; border-color: #d9653b #eee; }
 }
@@ -255,7 +255,7 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
 
   // Host: a custom element name (no clash with the page's button / div selectors); inline !important beats page
   // styles aimed at it.
-  const host = doc.createElement("mastersos-exit");
+  const host = doc.createElement("os-exit");
   const hostStyle = {
     all: "initial",
     display: "block",
@@ -326,10 +326,10 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   fab.title = TEXT.handle;
   fab.setAttribute("aria-haspopup", "menu");
   fab.setAttribute("aria-expanded", "false");
-  fab.setAttribute("aria-controls", "mastersos-menu");
+  fab.setAttribute("aria-controls", "os-menu");
 
   const menu = el("div", "menu");
-  menu.id = "mastersos-menu";
+  menu.id = "os-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", TEXT.handle);
   menu.hidden = true;
@@ -341,8 +341,8 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   const dialog = el("div", "dialog");
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
-  dialog.setAttribute("aria-labelledby", "mastersos-exit-title");
-  dialog.setAttribute("aria-describedby", "mastersos-exit-body");
+  dialog.setAttribute("aria-labelledby", "os-exit-title");
+  dialog.setAttribute("aria-describedby", "os-exit-body");
   const text = el("div", "text");
   text.setAttribute("aria-live", "polite");
   const head = el("div", "head");
@@ -350,10 +350,10 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   spinner.setAttribute("aria-hidden", "true");
   spinner.hidden = true;
   const title = el("h2", "title");
-  title.id = "mastersos-exit-title";
+  title.id = "os-exit-title";
   head.append(spinner, title);
   const body = el("p", "body");
-  body.id = "mastersos-exit-body";
+  body.id = "os-exit-body";
   text.append(head, body);
   const actions = el("div", "actions");
   const cancel = button("cancel", TEXT.cancel);
@@ -369,8 +369,8 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   const helpDialog = el("div", "dialog help-dialog");
   helpDialog.setAttribute("role", "dialog");
   helpDialog.setAttribute("aria-modal", "true");
-  helpDialog.setAttribute("aria-labelledby", "mastersos-help-title");
-  helpDialog.setAttribute("aria-describedby", "mastersos-help-body");
+  helpDialog.setAttribute("aria-labelledby", "os-help-title");
+  helpDialog.setAttribute("aria-describedby", "os-help-body");
   const helpText = el("div", "text");
   helpText.setAttribute("aria-live", "polite");
   const helpHead = el("div", "head");
@@ -378,18 +378,18 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   helpSpinner.setAttribute("aria-hidden", "true");
   helpSpinner.hidden = true;
   const helpTitle = el("h2", "title", TEXT.helpTitle);
-  helpTitle.id = "mastersos-help-title";
+  helpTitle.id = "os-help-title";
   helpHead.append(helpSpinner, helpTitle);
   const helpBody = el("p", "body");
-  helpBody.id = "mastersos-help-body";
+  helpBody.id = "os-help-body";
   helpBody.hidden = true;
   helpText.append(helpHead, helpBody);
   const form = el("div", "form");
   const topicLabel = el("p", "field-label", TEXT.helpTopic);
-  topicLabel.id = "mastersos-help-topic";
+  topicLabel.id = "os-help-topic";
   const pillBox = el("div", "pills");
   pillBox.setAttribute("role", "radiogroup");
-  pillBox.setAttribute("aria-labelledby", "mastersos-help-topic");
+  pillBox.setAttribute("aria-labelledby", "os-help-topic");
   pillBox.setAttribute("aria-required", "true");
   const pills = TOPICS.map(([id, label]) => {
     const b = button("", label);
@@ -403,9 +403,9 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   helpError.setAttribute("role", "alert");
   helpError.hidden = true;
   const detailsLabel = el("label", "field-label next", TEXT.helpDetails);
-  detailsLabel.htmlFor = "mastersos-help-text";
+  detailsLabel.htmlFor = "os-help-text";
   const area = doc.createElement("textarea");
-  area.id = "mastersos-help-text";
+  area.id = "os-help-text";
   area.maxLength = TEXT_MAX;
   area.rows = 4;
   area.placeholder = TEXT.helpPlaceholder;
@@ -923,7 +923,7 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     doc.removeEventListener("fullscreenchange", raise);
     doc.removeEventListener("pointerdown", onOutsidePress, true);
     console.warn(
-      "mastersos-exit: the page keeps removing the Options handle; no longer reattaching it (on this page use Alt+F4 or reopen the app)",
+      "os-exit: the page keeps removing the Options handle; no longer reattaching it (on this page use Alt+F4 or reopen the app)",
     );
   }
 
@@ -932,7 +932,7 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     if (stopped) return;
     if (!raiseOk()) {
       if (!raiseWarned) {
-        console.warn("mastersos-exit: the page keeps toggling top-layer elements; raising the Options handle is deferred");
+        console.warn("os-exit: the page keeps toggling top-layer elements; raising the Options handle is deferred");
       }
       raiseWarned = true;
       // not lost: one more when the window ends (only one queued)

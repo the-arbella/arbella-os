@@ -35,7 +35,7 @@ describe("NWEA mock env: exit", () => {
     const { w, sendMessage, ch, start } = page();
     start();
     expect(ch.posted).toHaveLength(1);
-    expect(ch.posted[0].data).toEqual({ type: "MASTERSOS_NWEA_EXIT_PORT" });
+    expect(ch.posted[0].data).toEqual({ type: "ARBELLA_OS_NWEA_EXIT_PORT" });
     expect(ch.posted[0].origin).toBe("https://test.mapnwea.org");
     expect(sendMessage).not.toHaveBeenCalled();
     w.kioskChromiumExit();
@@ -49,9 +49,9 @@ describe("NWEA mock env: exit", () => {
     const seen = vi.fn();
     w.addEventListener("message", seen);
     const forged = new ch.MessageChannel();
-    dispatch(w, { type: "MASTERSOS_NWEA_EXIT_PORT" }, { ports: [forged.port2] });
+    dispatch(w, { type: "ARBELLA_OS_NWEA_EXIT_PORT" }, { ports: [forged.port2] });
     forged.port1.postMessage("exit");
-    for (const d of [{ type: "MASTERSOS_MOCK_EXIT" }, { cmd: "exit" }, "exit"]) dispatch(w, d);
+    for (const d of [{ type: "ARBELLA_OS_MOCK_EXIT" }, { cmd: "exit" }, "exit"]) dispatch(w, d);
     expect(sendMessage).not.toHaveBeenCalled();
     expect(seen).toHaveBeenCalledTimes(3); // the channel message is hidden from the page
   });
@@ -60,7 +60,7 @@ describe("NWEA mock env: exit", () => {
     const { w, sendMessage, ch } = page();
     w.eval(RELAY);
     const a = new ch.MessageChannel();
-    dispatch(w, { type: "MASTERSOS_EXIT_PORT" }, { ports: [a.port2] });
+    dispatch(w, { type: "ARBELLA_OS_EXIT_PORT" }, { ports: [a.port2] });
     expect(a.port2.onmessage).toBeNull();
     w.eval(PAGE);
     w.kioskChromiumExit();
@@ -73,7 +73,7 @@ describe("NWEA mock env: exit", () => {
     const frame = w.document.createElement("iframe");
     w.document.body.appendChild(frame);
     const a = new ch.MessageChannel();
-    dispatch(w, { type: "MASTERSOS_NWEA_EXIT_PORT" }, { source: frame.contentWindow, ports: [a.port2] });
+    dispatch(w, { type: "ARBELLA_OS_NWEA_EXIT_PORT" }, { source: frame.contentWindow, ports: [a.port2] });
     w.eval(PAGE);
     w.kioskChromiumExit();
     a.port1.postMessage("exit");

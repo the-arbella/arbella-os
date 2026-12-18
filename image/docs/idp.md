@@ -1,7 +1,7 @@
 # 身份系统（笔记本的 SSO 登录）
 
 笔记本登录走 authd + 它的 OIDC broker（`/usr/libexec/authd-oidc`，镜像构建时从源码编，见 `mkosi.build`；不装 snapd，Ruling 1）。
-镜像固定 `MASTERSOS_AUTH_CODE=1`（`authd-oidc.service.d/50-mastersos-auth-code.conf`），所以**学校账号只有一条路**：
+镜像固定 `MASTERSOS_AUTH_CODE=1`（`authd-oidc.service.d/50-os-auth-code.conf`），所以**学校账号只有一条路**：
 登录页的绘制区域打开学校的登录页（卡片），授权码 + PKCE，回调到本机的 broker。
 
 - 学校账号在本机**没有密码**，没有离线登录，也不用手机扫码或设备码。每次登录、每次解锁都走完整验证；学校开了两步验证就每次都要做。
@@ -36,14 +36,14 @@ Arbella OS 只认标准 OIDC，判断账号一律看 `email`，不写任何一�
 域名限制在 broker 里做，`pam-check` 再查一遍：
 
 - **为什么不能只靠 `pam-check`**：authd 在 broker 回 granted 的那一刻就把用户写进自己的数据库（用户名、uid、组），这发生在 PAM 的 account 阶段之前。`pam-check` 拒绝之后这条记录仍然留在机器上（20261105.15 实测：私人账号、别校账号都拿到了 uid）。
-- **做法**：broker 的补丁 `0006-allowed-domains.patch` 在启动时读 `broker.conf` 旁边的普通文件 `/etc/authd/oidc/mastersos-allowed-domains`（每行一个域名，`#` 开头的行与空行跳过，不分大小写）。有这个文件时，只有 `allowed_users` 里点名的用户（不分大小写）和用户名最后一个 `@` 之后正好是其中一个域名的账号能通过；其他账号在 broker 回 granted 之前就被拒绝（`Authentication failure: user not allowed in broker configuration`），authd 不建用户、broker 也不留 token。没有这个文件时与上游一样，不过滤；文件在却读不了（或超过 1 MiB）时只放 `allowed_users` 里点名的用户，不会放所有人过去。
+- **做法**：broker 的补丁 `0006-allowed-domains.patch` 在启动时读 `broker.conf` 旁边的普通文件 `/etc/authd/oidc/os-allowed-domains`（每行一个域名，`#` 开头的行与空行跳过，不分大小写）。有这个文件时，只有 `allowed_users` 里点名的用户（不分大小写）和用户名最后一个 `@` 之后正好是其中一个域名的账号能通过；其他账号在 broker 回 granted 之前就被拒绝（`Authentication failure: user not allowed in broker configuration`），authd 不建用户、broker 也不留 token。没有这个文件时与上游一样，不过滤；文件在却读不了（或超过 1 MiB）时只放 `allowed_users` 里点名的用户，不会放所有人过去。
 - **必须有文件的标记**：学校设了域名时，drop-in 第二行是注释 `# mastersos: allowed domains required (patch 0006)`。补丁 0006 启动时在 `broker.conf.d/` 里找这一整行；找到了而域名文件不在（运行中被删、没写成），就只放 `allowed_users` 里点名的用户，`ALL` 不会因为少了文件变成所有人。标记放在 drop-in 里而不是域名文件里：文件丢了，文件里的标记也跟着丢。它是注释，不带补丁的 broker 照常解析、照常启动。
-- **agent 写什么**：学校的 `[school] allowed_domains` 不为空时，agent 先写域名文件（0644），再写 drop-in `broker.conf.d/10-mastersos.conf`，其中 `allowed_users = ALL, <每个管理员>`（`admin_users` 可以来自别的域名）；为空时不写域名文件，drop-in 照旧是 `allowed_users = ALL`。没有 SSO 时先删 drop-in、再删域名文件。drop-in 里只有上游这个 tag 认得的键（`issuer`、`client_id`、`client_secret`、`allowed_users`）。
+- **agent 写什么**：学校的 `[school] allowed_domains` 不为空时，agent 先写域名文件（0644），再写 drop-in `broker.conf.d/10-arbella-os.conf`，其中 `allowed_users = ALL, <每个管理员>`（`admin_users` 可以来自别的域名）；为空时不写域名文件，drop-in 照旧是 `allowed_users = ALL`。没有 SSO 时先删 drop-in、再删域名文件。drop-in 里只有上游这个 tag 认得的键（`issuer`、`client_id`、`client_secret`、`allowed_users`）。
 - 不合规的域名与管理员名不写进去。域名全都不合规时，域名文件仍然写，只是没有域名：broker 只放点名的管理员（`pam-check` 本来也只放他们），绝不会因为没有文件而放开。
 - **写不了域名文件时**（fail closed）：agent 不写带 `ALL` 的 drop-in，改写只列管理员的 `allowed_users = <每个管理员>`（带标记、没有 `ALL`），重启 broker，`login` 这一项回报失败（`broker domain file: …; only the administrators may sign in …`）。这样域名文件缺失或还是旧内容都放不进别人，补丁 broker 与旧 broker 都一样。学校没有合规的管理员时不写 drop-in，连同注册文件和登录卡片一起删掉，学校登录关闭（回报 `school sign-in is off until it is written`）。下一轮写成了就恢复 `ALL`。
 - 域名文件或 drop-in 变了，agent 重启 broker 与 authd（broker 只在启动时读它们）。`authd-oidc.service` 是 `ProtectSystem=strict`：`/etc` 只读、读得到，不需要另开路径。
 - **没有选的办法**：把域名写成 drop-in 里的新键（上一版就这样做）：不带这个补丁的 broker 读到不认得的键会拒绝启动，回滚到旧镜像时学校账号登录不了，直到旧版 agent 重写 drop-in；authd-oidc 原生的 `allowed_users` 只认完整的用户名，不认 `*@school`；被拒之后再用 `authctl` 删记录：要在 PAM 拒绝的路径上以 root 再调一个命令，它失败、超时或机器在中途断电都会留下记录，镜像里的 authd 0.6.1 也没有删用户的命令（见下）；authd 自己没有按域名过滤的设置。
-- **回滚**（例如 .19 → .18）：旧 broker 不读 `mastersos-allowed-domains`，drop-in 里也只有它认得的键（标记是注释），所以立刻启动，学校账号照常登录。这段时间域名限制只剩旧镜像的 `pam-check`：别的域名的账号又会在 authd 里留下记录，直到再升级。旧版 agent 的 `login` 步骤把 drop-in 改回 `allowed_users = ALL` 并重启一次 broker；域名文件留在原处，旧 broker 不理它。再升级回来时，新 agent 第一次跑 `login` 就重写它（这之前 broker 用的是回滚前留下的名单；旧 agent 写的 drop-in 没有标记，此时文件若也不在就不过滤，直到新 agent 跑完）。
+- **回滚**（例如 .19 → .18）：旧 broker 不读 `os-allowed-domains`，drop-in 里也只有它认得的键（标记是注释），所以立刻启动，学校账号照常登录。这段时间域名限制只剩旧镜像的 `pam-check`：别的域名的账号又会在 authd 里留下记录，直到再升级。旧版 agent 的 `login` 步骤把 drop-in 改回 `allowed_users = ALL` 并重启一次 broker；域名文件留在原处，旧 broker 不理它。再升级回来时，新 agent 第一次跑 `login` 就重写它（这之前 broker 用的是回滚前留下的名单；旧 agent 写的 drop-in 没有标记，此时文件若也不在就不过滤，直到新 agent 跑完）。
 - **取舍**：标记让新 broker 在文件缺失时收紧，但旧 broker 必须能启动，所以标记只能是旧 broker 当注释的东西，旧 broker 也就看不见它：回滚期间域名限制只有 `pam-check`。另一边，标记在而文件丢了时，学校的普通账号登录不了（只剩管理员），直到 agent 重写文件；这是有意的，宁可登录不了，也不给别的域名建用户。
 - 在 143866c7 到这次修改之间从 master 构建的镜像把 `allowed_domains` 写进了 drop-in。新 broker 仍认得这个键（忽略它，只看域名文件），所以从那样的镜像升级也不会停；新 agent 第一次跑 `login` 时把它从 drop-in 去掉。
 
@@ -56,7 +56,7 @@ Arbella OS 只认标准 OIDC，判断账号一律看 `email`，不写任何一�
 3. 锁定：`sudo authctl user lock <邮箱>`。锁定的账号即使 broker 放行，authd 也拒绝；记录和 uid 仍在。
 4. 升级到带 authd 0.7 的镜像之后，再用 `sudo authctl user delete <邮箱>` 真正删掉。
 
-只许哪几种登录方式、锁定、管理员豁免仍由 PAM 里的 `mastersos-agent pam-check` 决定（spec §6.10 S1）。身份系统一侧也限制（例如 Zitadel 的项目授权）会更干净，两边都做。
+只许哪几种登录方式、锁定、管理员豁免仍由 PAM 里的 `agent pam-check` 决定（spec §6.10 S1）。身份系统一侧也限制（例如 Zitadel 的项目授权）会更干净，两边都做。
 
 `admin_users` 里的管理员（Task 10 的 `pam-check`）：
 
@@ -81,7 +81,7 @@ card_navigation = "listed"
 
 | 键 | 说明 |
 |---|---|
-| `issuer`、`client_id` | 必填，agent 写进 `/etc/authd/oidc/broker.conf.d/10-mastersos.conf`（0600），broker 读镜像自带的骨架 `/etc/authd/oidc/broker.conf` 再叠这个 drop-in |
+| `issuer`、`client_id` | 必填，agent 写进 `/etc/authd/oidc/broker.conf.d/10-arbella-os.conf`（0600），broker 读镜像自带的骨架 `/etc/authd/oidc/broker.conf` 再叠这个 drop-in |
 | `client_secret` | 只给桌面应用也要求带 secret 的身份系统。每台机器都有一份，它不算机密，不要拿真正的机密来填。1 到 512 个可打印 ASCII 字符，不含空格与 `% # ; " ' ` \` |
 | `card_hosts` | 只在 `card_navigation = "listed"` 时有用：issuer 之外卡片能打开的主机，逐个写完整主机名，最多 20 个。没有通配符，子域名不算在内。留空表示只放行 issuer。`"open"` 时写了也不起作用 |
 | `card_navigation` | `"open"`（默认）：卡片能打开任何 `https` 页面，其他协议都挡（issuer 本身和回调地址按名字放行），设备自己的 `URLBlocklist` 照样挡；设备的 `URLBlocklist` 含 `"*"` 时卡片按 `listed`。`"listed"`：只放行 issuer、`card_hosts` 和回调地址。旧镜像不认得这个键，会拒绝整个版本，自己的卡片始终按 `listed` |
@@ -98,9 +98,9 @@ client_id = 394475630609104899
 allowed_users = ALL
 ```
 
-卡片 Chrome 的策略由 agent 写：`/var/lib/mastersos-public/login-browser/policies/mastersos-login.json`。`URLBlocklist` 总以 `"*"`、`"chrome://*"` 开头（`CARD_BLOCKLIST`：不认得的协议一律打不开；Chrome 的 `"*"` 不覆盖 `chrome://` 页面，要单独写）。`open` 时 `URLAllowlist` 是 `"https://*"`（`OPEN_CARD_FILTER`）、issuer 和回调地址，`URLBlocklist` 再追加设备 Config 的 `chrome_policy` `URLBlocklist`（更具体的过滤器优先，所以设备屏蔽的网站照样打不开）；`listed` 时名单是 issuer、`card_hosts` 和回调地址，其余全部挡掉。两种都关掉默认搜索引擎（右键菜单里没有“用 Google 搜索”）。这些规则在真 Chrome 里有测试：`image/tests/card-policy-chrome-test.sh` 把 `image/tests/fixtures/card-policy/` 下的策略（agent 的测试保证它们与代码逐字一致）逐份装进 Chrome，按旁边的 `.cases` 逐条导航，看是被挡（`ERR_BLOCKED_BY_ADMINISTRATOR`）还是放行；CI 与维护者的远程测试（`.labtest.yml` 的 `card-chrome`）都跑。登录后的交接（`signin-import`）按同一份策略判断交哪些 cookie：`URLAllowlist` 里有 `"https://*"` 就是 open 卡片，交全部（公共后缀上的域 cookie 除外），每条最长 12 小时；否则只交名单里的主机。过滤器钉死协议、主机（前导点关掉子域名匹配）与端口，默认端口也写出来，例如 `https://.sso.school.ac.th:443`；`card_hosts` 一律是 `https` 的 443。没配 SSO 就删掉策略文件，单元（`ConditionPathExists=`）也就起不来。
+卡片 Chrome 的策略由 agent 写：`/var/lib/os-public/login-browser/policies/os-login.json`。`URLBlocklist` 总以 `"*"`、`"chrome://*"` 开头（`CARD_BLOCKLIST`：不认得的协议一律打不开；Chrome 的 `"*"` 不覆盖 `chrome://` 页面，要单独写）。`open` 时 `URLAllowlist` 是 `"https://*"`（`OPEN_CARD_FILTER`）、issuer 和回调地址，`URLBlocklist` 再追加设备 Config 的 `chrome_policy` `URLBlocklist`（更具体的过滤器优先，所以设备屏蔽的网站照样打不开）；`listed` 时名单是 issuer、`card_hosts` 和回调地址，其余全部挡掉。两种都关掉默认搜索引擎（右键菜单里没有“用 Google 搜索”）。这些规则在真 Chrome 里有测试：`image/tests/card-policy-chrome-test.sh` 把 `image/tests/fixtures/card-policy/` 下的策略（agent 的测试保证它们与代码逐字一致）逐份装进 Chrome，按旁边的 `.cases` 逐条导航，看是被挡（`ERR_BLOCKED_BY_ADMINISTRATOR`）还是放行；CI 与维护者的远程测试（`.labtest.yml` 的 `card-chrome`）都跑。登录后的交接（`signin-import`）按同一份策略判断交哪些 cookie：`URLAllowlist` 里有 `"https://*"` 就是 open 卡片，交全部（公共后缀上的域 cookie 除外），每条最长 12 小时；否则只交名单里的主机。过滤器钉死协议、主机（前导点关掉子域名匹配）与端口，默认端口也写出来，例如 `https://.sso.school.ac.th:443`；`card_hosts` 一律是 `https` 的 443。没配 SSO 就删掉策略文件，单元（`ConditionPathExists=`）也就起不来。
 
-`idp_hint` 不进 Chrome 的策略目录：agent 把它写到旁边的 `/var/lib/mastersos-public/login-browser/card.json`（`{"idp_hint": "..."}`，没有这个键或没配 SSO 就删掉），登录界面扩展的 `card.js` 每次打开卡片时读它，经 `card-url.js` 把参数加到 authd 给的授权地址末尾（只加给 `https` 地址、只加一次，`state`、PKCE、`login_hint` 原样不动），再写进 `mastersos-login-url`。authd 不用改。
+`idp_hint` 不进 Chrome 的策略目录：agent 把它写到旁边的 `/var/lib/os-public/login-browser/card.json`（`{"idp_hint": "..."}`，没有这个键或没配 SSO 就删掉），登录界面扩展的 `card.js` 每次打开卡片时读它，经 `card-url.js` 把参数加到 authd 给的授权地址末尾（只加给 `https` 地址、只加一次，`state`、PKCE、`login_hint` 原样不动），再写进 `os-login-url`。authd 不用改。
 
 种子（`seed.toml`）带同样的 `oidc`，新机器在第一个设置包到达前就能登录。**带这几个新键（`client_secret`、`card_hosts`、`idp_hint`、`card_navigation`）的种子，旧镜像解析不了**：用到它们的学校要用不早于这一版的安装盘。
 
@@ -163,9 +163,9 @@ Kanidm 经 Dex 的组合在设备码时代验过（Task 20，`lab/idp/dex/`）�
 
 结构不变：Dex 作笔记本面对的 OIDC 提供者，Kanidm 作 Dex 的上游 OIDC 连接器（Dex 在 Kanidm 那边是一个普通的 OAuth2 客户端，可以有 secret，它在服务器上）。broker 的 issuer 是 Dex 的地址，Dex 也必须是公网信任的证书。
 
-1. **Kanidm 里给 Dex 建 OAuth2 客户端**：`kanidm system oauth2 create mastersos-dex "Arbella OS Dex" https://<dex 的地址>/`，回调 `https://<dex 的地址>/callback`，scope 映射给允许登录的组：`openid profile email`。**PKCE 保持打开**。Dex 启动时读上游 discovery：要在 Kanidm 打开 PKCE 之后再重启 Dex，顺序反了 Kanidm 会拒绝授权（网页上 `Error Code: InvalidState`，试验网 10-20 实测）。
-2. **Dex 的配置**：`issuer` 是笔记本看到的地址；连接器 `type: oidc`、`issuer` 是 Kanidm 的 `https://<kanidm>/oauth2/openid/mastersos-dex`、`insecureSkipEmailVerified: false`（Kanidm 的 `email_verified` 原样传下去）；静态客户端 `mastersos-authd`：`public: true`，`redirectURIs` 要有 `http://127.0.0.1:48123/callback`。
-3. **设置**：`[school.oidc] issuer = "https://<dex 的地址>"`、`client_id = "mastersos-authd"`。Kanidm 的登录页在另一个主机上，所以要把 Kanidm 的主机写进 `card_hosts`。
+1. **Kanidm 里给 Dex 建 OAuth2 客户端**：`kanidm system oauth2 create os-dex "Arbella OS Dex" https://<dex 的地址>/`，回调 `https://<dex 的地址>/callback`，scope 映射给允许登录的组：`openid profile email`。**PKCE 保持打开**。Dex 启动时读上游 discovery：要在 Kanidm 打开 PKCE 之后再重启 Dex，顺序反了 Kanidm 会拒绝授权（网页上 `Error Code: InvalidState`，试验网 10-20 实测）。
+2. **Dex 的配置**：`issuer` 是笔记本看到的地址；连接器 `type: oidc`、`issuer` 是 Kanidm 的 `https://<kanidm>/oauth2/openid/os-dex`、`insecureSkipEmailVerified: false`（Kanidm 的 `email_verified` 原样传下去）；静态客户端 `os-authd`：`public: true`，`redirectURIs` 要有 `http://127.0.0.1:48123/callback`。
+3. **设置**：`[school.oidc] issuer = "https://<dex 的地址>"`、`client_id = "os-authd"`。Kanidm 的登录页在另一个主机上，所以要把 Kanidm 的主机写进 `card_hosts`。
 
 ### Dex 的版本
 
@@ -188,8 +188,8 @@ Arbella OS 带八个补丁（`patches/authd-oidc/`，按文件名顺序打）。
 | `0003-authorization-code-on-greeter.patch` | `MASTERSOS_AUTH_CODE=1` 时设备码的两个登录方式改走授权码 + PKCE，回调到 `127.0.0.1:48123`（只监听回环；校验 `state`；同时只有一个流程，新的顶掉旧的），带 `login_hint=<邮箱>`。方式的 id 不变；UI 层仍是 `qrcode`，`content` 是授权地址、`code` 为空 | 卡片的基础 |
 | `0004-card-only-login.patch` | 见下 | 卡片的基础 |
 | `0005-follow-reselected-sign-in.patch` | 同一会话再次选登录方式时，新流程接替旧流程：已经在等旧流程的 `IsAuthenticated` 改等新流程（用新流程的 PKCE verifier 换令牌）；被取消的等待不关掉它跟过去的新流程 | 修重新登录卡在「Signed in. Starting your session…」：authd 0.6.1 的 PAM 模块在 GDM 回显自己的选择时会再选一次（canonical/authd#1121，authd 0.7.0 修了），`IsAuthenticated` 落在两次选择之间就会一直等已关掉的旧监听，而卡片里的页面回调到新监听（VM 123，2026-11-05）。自带测试 `TestMastersOSAuthCodeWaitFollowsHandOver`、`TestMastersOSAuthCodeCancelledFollowerKeepsNewFlow`、`TestMastersOSAuthCodeHandOverOfNothing`、`TestMastersOSReselectedSignInIsFollowed`、`TestMastersOSCancelledWaitLeavesNewSignIn`。authd 升到带 #1623 的版本后仍无害 |
-| `0006-allowed-domains.patch` | broker 启动时读 `broker.conf` 旁边的 `mastersos-allowed-domains`（不是 `broker.conf`、也不在 `broker.conf.d/`：不带补丁的 broker 永远不读它）。有这个文件时只有 `allowed_users` 里点名的用户（不分大小写）和用户名最后一个 `@` 之后正好是其中一个域名的账号能通过，`ALL`、`OWNER` 只对通过的人生效；drop-in 里有标记行而文件不在、或文件读不了时只放点名的用户；既没有文件也没有标记时与上游一样。上游 `TestParseConfig` 的 golden 不含这个字段 | 别的域名的账号在授权之前被拒，authd 不建用户（见上面的「域名限制」）。自带测试 `TestMastersOSAllowedDomainsLimitAllUsers`、`TestMastersOSNoDomainFileKeepsAll`、`TestMastersOSEmptyDomainFileLetsOnlyListedUsers`、`TestMastersOSUnreadableDomainFileFailsClosed`、`TestMastersOSMissingRequiredFileFailsClosed`、`TestMastersOSRequiredMarker`、`TestMastersOSAllowedDomainsWithoutAll`、`TestMastersOSAllowedDomainsSurviveClone`、`TestMastersOSDomainFileIsOutsideTheConfig`、`TestMastersOSLegacyDomainsKeyIsIgnored`、`TestMastersOSOtherDomainIsDeniedBeforeGrant`、`TestMastersOSSchoolDomainIsGranted` |
-| `0007-mastersos-issuer-profile.patch` | Only with `school.oidc.mastersos_claims = true` (see "Issuer profile (patch 0007)" below): the broker names the local user from the `login_name` claim instead of `email`, needs no `email_verified`, asks for the scopes `mastersos.facts` and `org:<school id>`, denies a token of another organisation before grant, and after a card login hands the person's facts to `pam-session` through `/run/mastersos/facts`. Profile off (no expected-org file, no marker): the broker behaves as before | Sign-in with an issuer that is not an Arbella OS issuer is unchanged. Own tests: `TestMastersOSMissingExpectedOrgDeniesEveryone`, `TestMastersOSBadLoginNameIsDenied`, `TestMastersOSFactsDeletedAtNewSession`, `TestMastersOSUserinfoFailureWritesError`, `TestMastersOSUserinfoSubjectMismatchWritesError`, `TestMastersOSFactsNeverLeaveTheDirectory` and others (the list is in the patch) |
+| `0006-allowed-domains.patch` | broker 启动时读 `broker.conf` 旁边的 `os-allowed-domains`（不是 `broker.conf`、也不在 `broker.conf.d/`：不带补丁的 broker 永远不读它）。有这个文件时只有 `allowed_users` 里点名的用户（不分大小写）和用户名最后一个 `@` 之后正好是其中一个域名的账号能通过，`ALL`、`OWNER` 只对通过的人生效；drop-in 里有标记行而文件不在、或文件读不了时只放点名的用户；既没有文件也没有标记时与上游一样。上游 `TestParseConfig` 的 golden 不含这个字段 | 别的域名的账号在授权之前被拒，authd 不建用户（见上面的「域名限制」）。自带测试 `TestMastersOSAllowedDomainsLimitAllUsers`、`TestMastersOSNoDomainFileKeepsAll`、`TestMastersOSEmptyDomainFileLetsOnlyListedUsers`、`TestMastersOSUnreadableDomainFileFailsClosed`、`TestMastersOSMissingRequiredFileFailsClosed`、`TestMastersOSRequiredMarker`、`TestMastersOSAllowedDomainsWithoutAll`、`TestMastersOSAllowedDomainsSurviveClone`、`TestMastersOSDomainFileIsOutsideTheConfig`、`TestMastersOSLegacyDomainsKeyIsIgnored`、`TestMastersOSOtherDomainIsDeniedBeforeGrant`、`TestMastersOSSchoolDomainIsGranted` |
+| `0007-issuer-profile.patch` | Only with `school.oidc.mastersos_claims = true` (see "Issuer profile (patch 0007)" below): the broker names the local user from the `login_name` claim instead of `email`, needs no `email_verified`, asks for the scopes `mastersos.facts` and `org:<school id>`, denies a token of another organisation before grant, and after a card login hands the person's facts to `pam-session` through `/run/arbella-os/facts`. Profile off (no expected-org file, no marker): the broker behaves as before | Sign-in with an issuer that is not an Arbella OS issuer is unchanged. Own tests: `TestMastersOSMissingExpectedOrgDeniesEveryone`, `TestMastersOSBadLoginNameIsDenied`, `TestMastersOSFactsDeletedAtNewSession`, `TestMastersOSUserinfoFailureWritesError`, `TestMastersOSUserinfoSubjectMismatchWritesError`, `TestMastersOSFactsNeverLeaveTheDirectory` and others (the list is in the patch) |
 | `0008-callback-page-and-refused-port.patch` | Closing a sign-in flow (0003) frees the loopback port at once but shuts its server down gracefully (`Shutdown`, at most 2 s, then `Close`) instead of `server.Close`, which drops active connections: the waiting flow closes it as soon as it has the code (0005 does so before the token exchange), while the "Signed in" page may still be unwritten, and the browser got a closed connection. The refusal tests of 0001 point the token endpoint at port 1 instead of a port freed after `Listen(":0")`, which a parallel subtest's server could take | Fixes the flaky `TestMastersOSAuthCodeWaitFollowsHandOver` (EOF on the callback) and `TestMastersOSRefreshRefusalOffersDeviceCode/Connection_refused_falls_back_to_offline`; 0001-0007 stay byte-identical. Own test: `TestMastersOSAuthCodeCloseFinishesResponseUnderWay` |
 
 `0004` 在 `MASTERSOS_AUTH_CODE=1` 时生效：
@@ -205,7 +205,7 @@ Arbella OS 带八个补丁（`patches/authd-oidc/`，按文件名顺序打）。
 
 自带测试 `TestMastersOSCardOnly*`、`TestMastersOSBCP47Tags`、`TestMastersOSSystemLangFallsBackToEnvironment`。
 
-怎么带：`mkosi.build` 核对固定的 commit 之后按文件名顺序对每个补丁先 `git apply --check` 再 `git apply`，不再适用就构建失败；`go build` 之前跑补丁自带的 `TestMastersOS*`（在 chroot 里以 root 跑，上游有几个只读目录的用例以 root 跑不过，所以只跑这些）；版本号记成 `0.5.2+mastersos`，`authd-oidc.build-info` 记 `authd_oidc_patches=<文件名>:<sha256> …`。`build.sh` 要求镜像里有这一行、而且与构建树里的 `patches/authd-oidc/` 逐个一致；`tests/check-tree.sh` 第 32 条管目录里只有 `NNNN-<名字>.patch`、每个只改 `authd-oidc-brokers/` 并自带 `TestMastersOS` 测试。换 tag 时补丁要重新做。
+怎么带：`mkosi.build` 核对固定的 commit 之后按文件名顺序对每个补丁先 `git apply --check` 再 `git apply`，不再适用就构建失败；`go build` 之前跑补丁自带的 `TestMastersOS*`（在 chroot 里以 root 跑，上游有几个只读目录的用例以 root 跑不过，所以只跑这些）；版本号记成 `0.5.2+arbella-os`，`authd-oidc.build-info` 记 `authd_oidc_patches=<文件名>:<sha256> …`。`build.sh` 要求镜像里有这一行、而且与构建树里的 `patches/authd-oidc/` 逐个一致；`tests/check-tree.sh` 第 32 条管目录里只有 `NNNN-<名字>.patch`、每个只改 `authd-oidc-brokers/` 并自带 `TestMastersOS` 测试。换 tag 时补丁要重新做。
 
 ## Issuer profile (patch 0007)
 
@@ -219,14 +219,14 @@ The profile is for an issuer that names every person itself (an Arbella OS issue
 
 **The expected-org file and the marker**
 
-- `/etc/authd/oidc/mastersos-expected-org`, beside `broker.conf` (0644, outside `broker.conf.d/`, like patch 0006's domain file): exactly one lowercase UUID line, the school's id, plus blank lines and `#` comments; at most 4096 bytes. The broker reads it once, at start.
-- The drop-in `10-mastersos.conf` carries the comment line `# mastersos: issuer profile required (patch 0007)` (after the domains marker). A broker without the patch reads it as a comment and starts as before.
+- `/etc/authd/oidc/os-expected-org`, beside `broker.conf` (0644, outside `broker.conf.d/`, like patch 0006's domain file): exactly one lowercase UUID line, the school's id, plus blank lines and `#` comments; at most 4096 bytes. The broker reads it once, at start.
+- The drop-in `10-arbella-os.conf` carries the comment line `# mastersos: issuer profile required (patch 0007)` (after the domains marker). A broker without the patch reads it as a comment and starts as before.
 - The profile is on when the file exists or the marker is in a drop-in. Fail closed: on, but the file missing, unreadable, over 4096 bytes, or not exactly one lowercase UUID: every school sign-in is denied before grant (`school sign-in is not set up on this device`), administrators included. A broker told to use the profile never falls back to email names. With neither file nor marker the broker behaves as upstream.
 - The agent (`system/login.rs`) writes the file before the drop-in and removes it after it. With the switch on and no usable `[school] id` it writes a comments-only file and reports that school sign-in is denied until the school has an id. When the file cannot be written the drop-in keeps the marker (there is no administrator exception, the org check covers them too), a stale file is removed and the broker restarted, and `login` reports `broker expected-org file: ...; school sign-in is off until it is written`. A change of the school id rewrites the file and restarts the broker.
 
 **The facts file (consume once)**
 
-- Only after a card login was granted, the broker asks the issuer's userinfo endpoint with this login's access token and writes `/run/mastersos/facts/<login_name>.json`, mode 0600, by rename, in a directory that must be root's own (0700, not a symlink; created by tmpfiles). The authd-oidc unit gets `ReadWritePaths=-/run/mastersos/facts` from the drop-in `50-mastersos-facts.conf` (the `-` keeps a missing directory from stopping the broker). The file name is built only from a `login_name` of the checked shape, so no path character gets in.
+- Only after a card login was granted, the broker asks the issuer's userinfo endpoint with this login's access token and writes `/run/arbella-os/facts/<login_name>.json`, mode 0600, by rename, in a directory that must be root's own (0700, not a symlink; created by tmpfiles). The authd-oidc unit gets `ReadWritePaths=-/run/arbella-os/facts` from the drop-in `50-os-facts.conf` (the `-` keeps a missing directory from stopping the broker). The file name is built only from a `login_name` of the checked shape, so no path character gets in.
 - Content, one of `{"version":1,"user":"<login_name>","granted_at":<unix seconds>,"facts":{...}}` or the same with `"error":"<text>"` instead of `facts`. `facts` keeps only `sub`, `org`, `org_role`, `org_nodes`, `classes`, `age_band`.
 - The error form is written when the login has no access token (`the login has no access token`), the issuer is not reachable (`the issuer is not reachable`), the userinfo request fails or answers with a status other than 200 (`the userinfo request failed`), takes longer than 5 s (`the userinfo request did not finish in time`), answers with more than 64 KiB (`the userinfo response is too large`) or with something that is not a JSON object (`the userinfo response is not a JSON object`), when the answer has no `sub` or `org`, for instance because the issuer did not grant `mastersos.facts` (`the userinfo answer has no sub or org`), and when its `sub` or `org` differs from the ID token's (`the userinfo sub or org does not match the ID token`). The text is the broker's own, never the answer's body or a token. If the file cannot be written at all there is no file.
 - The broker deletes `<login_name>.json` at the start of every `NewSession` (login or unlock), so a login whose facts could not be fetched never hands over an earlier login's. The facts never decide the login: nothing in this step can deny it.
@@ -250,8 +250,8 @@ The profile is for an issuer that names every person itself (an Arbella OS issue
 - 只交卡片策略放行的主机（issuer、`card_hosts` 以及往上到可注册域名为止的域 cookie，按公共后缀表，绝不收 `.ac.th`、`.co.th` 这类公共后缀）的 cookie。会话 cookie 改成**交接后 12 小时过期**，
   所以桌面上的学校登录最多维持一个上学日；持久 cookie 保留身份系统自己定的期限。学校想让桌面上的登录更短，在身份系统里缩短会话。
 - 桌面 Chrome 已经开着时这次不交（Chrome 占着 cookie 库）：学生在桌面上照常登录一次即可。第一次登录（还没有 Chrome 配置）也交。
-- 怎么查：卡片单元的日志 `journalctl -u 'mastersos-login-browser@*'`（`signin-handoff: handed to uid …`）、用户的
-  `journalctl --user -u mastersos-signin-import`（`… cookies merged` / `in a new profile` / `nothing was handed over`）。
+- 怎么查：卡片单元的日志 `journalctl -u 'os-login-browser@*'`（`signin-handoff: handed to uid …`）、用户的
+  `journalctl --user -u os-signin-import`（`… cookies merged` / `in a new profile` / `nothing was handed over`）。
 - 身份系统一侧要注意：卡片里的会话就是桌面上的会话。在身份系统里登出或停用账号，桌面上的单点登录也随之失效。
 
 ## 代价与边界
@@ -267,13 +267,13 @@ The profile is for an issuer that names every person itself (an Arbella OS issue
 
 | 路径 | 内容 |
 |---|---|
-| `/usr/libexec/authd-oidc` | broker（authd 仓库 `authd-oidc-brokers/`，tag 与 commit 写死在 `mkosi.build`，带 `patches/authd-oidc/` 的补丁、`authd-oidc version` 报 `0.5.2+mastersos`；构建来源（含 `authd_oidc_patches=` 每个补丁的 sha256）在 `/usr/lib/mastersos/authd-oidc.build-info` 与 `build-info.txt`） |
-| `/etc/authd/brokers.d/oidc.conf`（镜像里是 `/usr/lib/mastersos/authd/oidc-broker.conf`，agent 只在学校配好 SSO 时拷过去） | 向 authd 注册 broker（总线名 `com.ubuntu.authd.Oidc`、对象 `/com/ubuntu/authd/Oidc`，照上游 snap） |
+| `/usr/libexec/authd-oidc` | broker（authd 仓库 `authd-oidc-brokers/`，tag 与 commit 写死在 `mkosi.build`，带 `patches/authd-oidc/` 的补丁、`authd-oidc version` 报 `0.5.2+arbella-os`；构建来源（含 `authd_oidc_patches=` 每个补丁的 sha256）在 `/usr/lib/arbella-os/authd-oidc.build-info` 与 `build-info.txt`） |
+| `/etc/authd/brokers.d/oidc.conf`（镜像里是 `/usr/lib/arbella-os/authd/oidc-broker.conf`，agent 只在学校配好 SSO 时拷过去） | 向 authd 注册 broker（总线名 `com.ubuntu.authd.Oidc`、对象 `/com/ubuntu/authd/Oidc`，照上游 snap） |
 | `/etc/authd/oidc/broker.conf` | 骨架（0600，跟着镜像走）：没有 issuer，`allowed_users = ALL` |
-| `/etc/authd/oidc/broker.conf.d/` | 0700，agent 写 `10-mastersos.conf`（0600）。目录空时 broker 不启动（`ConditionDirectoryNotEmpty=`） |
-| `/etc/authd/oidc/mastersos-allowed-domains` | 0644，agent 写学校的 `allowed_domains`（每行一个），学校没设域名或没有 SSO 时删掉。broker（补丁 0006）启动时读；drop-in 有标记行时必须在。不在 `broker.conf.d/` 里，不带补丁的 broker 不读它 |
-| `/etc/authd/oidc/mastersos-expected-org` | 0644, written by the agent only with `mastersos_claims` (the school's id, one lowercase UUID line). The broker (patch 0007) reads it at start; with the profile marker in the drop-in it must exist. Removed with the drop-in |
-| `/run/mastersos/facts/` | tmpfiles, root 0700. The broker writes `<login_name>.json` (0600) here after a card login (patch 0007); `pam-session` will read and delete it (user layer Plan B, not built yet). The unit's `ReadWritePaths=` comes from `authd-oidc.service.d/50-mastersos-facts.conf` |
+| `/etc/authd/oidc/broker.conf.d/` | 0700，agent 写 `10-arbella-os.conf`（0600）。目录空时 broker 不启动（`ConditionDirectoryNotEmpty=`） |
+| `/etc/authd/oidc/os-allowed-domains` | 0644，agent 写学校的 `allowed_domains`（每行一个），学校没设域名或没有 SSO 时删掉。broker（补丁 0006）启动时读；drop-in 有标记行时必须在。不在 `broker.conf.d/` 里，不带补丁的 broker 不读它 |
+| `/etc/authd/oidc/os-expected-org` | 0644, written by the agent only with `mastersos_claims` (the school's id, one lowercase UUID line). The broker (patch 0007) reads it at start; with the profile marker in the drop-in it must exist. Removed with the drop-in |
+| `/run/arbella-os/facts/` | tmpfiles, root 0700. The broker writes `<login_name>.json` (0600) here after a card login (patch 0007); `pam-session` will read and delete it (user layer Plan B, not built yet). The unit's `ReadWritePaths=` comes from `authd-oidc.service.d/50-os-facts.conf` |
 | `/var/lib/authd-oidc/` | broker 的数据（token 缓存），0700 |
 | `authd-oidc.service` | D-Bus 激活，`ProtectSystem=strict`、只能写自己的状态目录、没有任何 capability |
 | `/usr/share/dbus-1/system.d/com.ubuntu.authd.Oidc.conf` | 系统总线策略：只有 root 能拥有这个名字、只有 root（authd）能调它 |

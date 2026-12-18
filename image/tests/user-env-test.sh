@@ -40,14 +40,14 @@ run() { env -i HOME="$home" PATH=/usr/bin:/bin "$@"; }
 # legacy file and, under settings format 3, the `session` link (its session-mode and uid)
 mkdir -p "$tmp/gen" "$tmp/public"
 for g in 30-systemd-environment-d-generator 60-flatpak; do
-	for l in mode_file=/var/lib/mastersos-public/session-mode session_dir=/var/lib/mastersos-public/session; do
+	for l in mode_file=/var/lib/os-public/session-mode session_dir=/var/lib/os-public/session; do
 		grep -qxF "$l" "$gens/$g" || {
 			echo "user-env-test: $g has no line $l" >&2
 			exit 1
 		}
 	done
-	sed -e "s|^mode_file=/var/lib/mastersos-public/session-mode$|mode_file=$tmp/public/session-mode|" \
-		-e "s|^session_dir=/var/lib/mastersos-public/session$|session_dir=$tmp/public/session|" \
+	sed -e "s|^mode_file=/var/lib/os-public/session-mode$|mode_file=$tmp/public/session-mode|" \
+		-e "s|^session_dir=/var/lib/os-public/session$|session_dir=$tmp/public/session|" \
 		"$gens/$g" >"$tmp/gen/$g"
 	chmod +x "$tmp/gen/$g"
 done
@@ -158,16 +158,16 @@ chmod +x "$tmp/gen/prefix"
 check "a home that merely shares the prefix stays locked" no "$(has '^DCONF_PROFILE=' "$(run "$tmp/gen/prefix")")"
 
 # The session's xdg dir (format 3) is the first data directory, before the device's
-envd=$here/../mkosi.extra/usr/lib/environment.d/40-mastersos.conf
+envd=$here/../mkosi.extra/usr/lib/environment.d/40-arbella-os.conf
 dirs=$(sed -n 's/^XDG_DATA_DIRS=//p' "$envd")
-check "XDG_DATA_DIRS starts with the session's xdg dir" /var/lib/mastersos-public/session/xdg "${dirs%%:*}"
+check "XDG_DATA_DIRS starts with the session's xdg dir" /var/lib/os-public/session/xdg "${dirs%%:*}"
 rest=${dirs#*:}
-check "then the device's xdg dir" /var/lib/mastersos-public/xdg "${rest%%:*}"
+check "then the device's xdg dir" /var/lib/os-public/xdg "${rest%%:*}"
 
-# The school accounts' data dir (signed-in kiosk windows' launchers): 61-mastersos-school adds it in front of the
+# The school accounts' data dir (signed-in kiosk windows' launchers): 61-os-school adds it in front of the
 # data directories of an account whose name has an @ (authd), and of no other account. The name comes from `id -un`, here a
 # fake one on PATH.
-school=$gens/61-mastersos-school
+school=$gens/61-os-school
 mkdir -p "$tmp/bin"
 as_user() { # as_user <name> <XDG_DATA_DIRS>
 	# shellcheck disable=SC2016 # the fake id's own $1, expanded when it runs
@@ -175,11 +175,11 @@ as_user() { # as_user <name> <XDG_DATA_DIRS>
 	chmod +x "$tmp/bin/id"
 	env -i HOME="$home" PATH="$tmp/bin:/usr/bin:/bin" XDG_DATA_DIRS="$2" bash "$school"
 }
-check "a school account gets the school dir first" "XDG_DATA_DIRS=/var/lib/mastersos-public/school-xdg:/a:/b" "$(as_user alice@school.ac.th /a:/b)"
+check "a school account gets the school dir first" "XDG_DATA_DIRS=/var/lib/os-public/school-xdg:/a:/b" "$(as_user alice@school.ac.th /a:/b)"
 for u in student kiosk-campus itadmin; do
 	check "$u gets no school dir" "" "$(as_user "$u" /a:/b)"
 done
-if [ -x "$school" ]; then check "61-mastersos-school is executable" yes yes; else check "61-mastersos-school is executable" yes no; fi
+if [ -x "$school" ]; then check "61-os-school is executable" yes yes; else check "61-os-school is executable" yes no; fi
 
 echo "user-env-test: $((n - fails))/$n"
 [ "$fails" = 0 ]

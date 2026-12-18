@@ -1,4 +1,4 @@
-// Unit tests for the signed-in kiosk window's lock, its pure logic (mastersos-managed@mastersos.org/window-lock-model.js;
+// Unit tests for the signed-in kiosk window's lock, its pure logic (os-managed@arbellalabs.com/window-lock-model.js;
 // design docs/specs/2026-12-14-signed-in-kiosk-window-design.md, "Shell").
 // Run with: bash image/tests/window-lock-model-test.sh
 
@@ -6,21 +6,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // window-lock-model-test.sh copies the file to a .mjs first: node before 22 reads a bare .js as CommonJS.
-const M = await import(process.env.MASTERSOS_WINDOW_LOCK_MODEL_MJS);
+const M = await import(process.env.ARBELLA_OS_WINDOW_LOCK_MODEL_MJS);
 const {isWindowCgroup, onCreated, onShown, onFocus, blocksKeybinding} = M;
 
-const UNIT = '0::/system.slice/mastersos-kiosk-window-campus-1154201.service\n';
+const UNIT = '0::/system.slice/os-kiosk-window-campus-1154201.service\n';
 
 test('a window is the kiosk window by its process cgroup: a window unit of the own uid, and nothing that looks like one', () => {
     assert.equal(isWindowCgroup(UNIT, 1154201), true);
-    assert.equal(isWindowCgroup('0::/system.slice/mastersos-kiosk-window-exam-2-1154201.service', 1154201), true);
+    assert.equal(isWindowCgroup('0::/system.slice/os-kiosk-window-exam-2-1154201.service', 1154201), true);
     for (const text of [
-        '0::/system.slice/mastersos-kiosk-window-campus-1154202.service\n', // another person's
-        '0::/user.slice/user-1154201.slice/user@1154201.service/app.slice/mastersos-kiosk-window-campus-1154201.service\n',
-        '0::/system.slice/mastersos-kiosk-window-campus-1154201.service/x\n',
-        '0::/system.slice/mastersos-kiosk-campus.service\n',
-        '0::/system.slice/mastersos-kiosk-window--1154201.service\n',
-        '1:name=x:/system.slice/mastersos-kiosk-window-campus-1154201.service\n',
+        '0::/system.slice/os-kiosk-window-campus-1154202.service\n', // another person's
+        '0::/user.slice/user-1154201.slice/user@1154201.service/app.slice/os-kiosk-window-campus-1154201.service\n',
+        '0::/system.slice/os-kiosk-window-campus-1154201.service/x\n',
+        '0::/system.slice/os-kiosk-campus.service\n',
+        '0::/system.slice/os-kiosk-window--1154201.service\n',
+        '1:name=x:/system.slice/os-kiosk-window-campus-1154201.service\n',
         '',
     ])
         assert.equal(isWindowCgroup(text, 1154201), false, text);

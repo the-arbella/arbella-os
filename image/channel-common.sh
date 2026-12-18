@@ -2,17 +2,17 @@
 # publish.sh 与 promote.sh 共用（被 source，不单独跑）。在构建机 VM 161 上用。
 #
 # 更新源是纯静态目录（Ruling 4）：<根>/<通道>/ 下放 SHA256SUMS、SHA256SUMS.gpg 和每个版本的四个文件
-#   MastersOS_<v>_x86-64.usr-x86-64.<uuid>.raw.zst          /usr（erofs）
-#   MastersOS_<v>_x86-64.usr-x86-64-verity.<uuid>.raw.zst   dm-verity 哈希树
-#   MastersOS_<v>_x86-64.usr-x86-64-verity-sig.<uuid>.raw.zst  roothash 的签名
-#   MastersOS_<v>_x86-64.efi                                 UKI（sysupdate 装成 +3 带启动计数）
-#   MastersOS_<v>_x86-64.build-info.txt                      build.sh 写的构建信息（promote 时据此再把关一次）
-#   MastersOS_<v>_x86-64.shim.bin                            镜像里 /usr/lib/mastersos/esp/BOOTX64.EFI 的副本（4b Task 22：换 shim 时
+#   ArbellaOS_<v>_x86-64.usr-x86-64.<uuid>.raw.zst          /usr（erofs）
+#   ArbellaOS_<v>_x86-64.usr-x86-64-verity.<uuid>.raw.zst   dm-verity 哈希树
+#   ArbellaOS_<v>_x86-64.usr-x86-64-verity-sig.<uuid>.raw.zst  roothash 的签名
+#   ArbellaOS_<v>_x86-64.efi                                 UKI（sysupdate 装成 +3 带启动计数）
+#   ArbellaOS_<v>_x86-64.build-info.txt                      build.sh 写的构建信息（promote 时据此再把关一次）
+#   ArbellaOS_<v>_x86-64.shim.bin                            镜像里 /usr/lib/arbella-os/esp/BOOTX64.EFI 的副本（4b Task 22：换 shim 时
 #                                                         promote 也要验它的证书链；sysupdate 不下载它，Task 22 之前的版本没有）
 # 每个通道只留最近 KEEP 个版本。
 #
-# 每棵根必须有 <根>/mastersos-root.conf，声明它对外的地址与是不是试验网的根：
-#   base=https://updates.example.org/mastersos     # 机器上 transfer 的 @BASE@ 必须正好是它
+# 每棵根必须有 <根>/os-root.conf，声明它对外的地址与是不是试验网的根：
+#   base=https://updates.example.org/arbella-os     # 机器上 transfer 的 @BASE@ 必须正好是它
 #   lab=no                                      # yes 才收 lab profile 与 --broken 的构建
 #   mirror_s3=s3://<桶>  mirror_cdn=<DistributionId>   # 可选，只许 lab=no 的根，两个一起写；sync-s3.sh 往那里镜像
 #   chrome_base=https://<主机>/…/chrome             # 可选，只许 lab=yes 的根：<根>/chrome/ 对外的 https 地址（考试扩展，计划 9 Task 8）。
@@ -21,20 +21,20 @@
 # broken= 非空的构建（lab 构建带 sshd、自动登录的试验用户和试验网的 http 源，发出去的机器就再也收不到
 # 正式通道的更新）。
 # 根与钥匙一一对应（4b Task 1，Ruling 19；keyset.sh）：
-#   lab=yes：只收 profile=lab 的构建，用 $MASTERSOS_KEYS/lab/gpg 签，check_uki 对 keys/lab/tpm2-pcr-public-key.pem，
+#   lab=yes：只收 profile=lab 的构建，用 $ARBELLA_OS_KEYS/lab/gpg 签，check_uki 对 keys/lab/tpm2-pcr-public-key.pem，
 #            验签用 keys/lab/import-pubring.pgp（正式构建发进来也装不上：正式镜像只信正式的 gpg 公钥）；
 #   lab=no： 只收 profile=release 的构建，用 tmpfs 里的正式 gpg/ 签（keyset_priv release，先 keys-load.sh），对 keys/ 的公钥。
 #
 # 环境变量：
-#   MASTERSOS_PUBLISH_ROOT  通道目录的根，默认 /var/www/html/mastersos（试验网的 nginx，= lab 镜像的 MASTERSOS_UPDATE_BASE）
-#   MASTERSOS_KEYS          lab 的钥匙目录，默认 ~/mastersos-keys（lab/gpg/ 签 lab 根的 SHA256SUMS）
-#   MASTERSOS_RELEASE_KEYS  正式私钥目录，默认 /run/mastersos-release-keys（keys-load.sh 载入的 tmpfs；gpg/ 签正式根的）
-#   MASTERSOS_OUTPUT_DIR    build.sh 的产物目录，默认 <本目录>/mkosi.output
-#   MASTERSOS_PUBRING       只给 tests/publish-test.sh：换掉正式根验签用的公钥；与 MASTERSOS_TEST=1 同时设才生效
+#   ARBELLA_OS_PUBLISH_ROOT  通道目录的根，默认 /var/www/html/arbella-os（试验网的 nginx，= lab 镜像的 ARBELLA_OS_UPDATE_BASE）
+#   ARBELLA_OS_KEYS          lab 的钥匙目录，默认 ~/os-keys（lab/gpg/ 签 lab 根的 SHA256SUMS）
+#   ARBELLA_OS_RELEASE_KEYS  正式私钥目录，默认 /run/os-release-keys（keys-load.sh 载入的 tmpfs；gpg/ 签正式根的）
+#   ARBELLA_OS_OUTPUT_DIR    build.sh 的产物目录，默认 <本目录>/mkosi.output
+#   ARBELLA_OS_PUBRING       只给 tests/publish-test.sh：换掉正式根验签用的公钥；与 ARBELLA_OS_TEST=1 同时设才生效
 #                        （并在 stderr 警告），单独设就拒绝运行
-#   MASTERSOS_PUBRING_LAB   同上，换掉 lab 根验签用的公钥
-#   MASTERSOS_MS_CA_DIR     只给 tests/publish-test.sh：换掉 keys/microsoft/（换 shim 时验证书链的两张微软 CA）；同样要 MASTERSOS_TEST=1
-#   MASTERSOS_DBX_DIR       只给 tests/publish-test.sh：换掉 keys/microsoft/dbx/（吊销的证书 *.der 与 sha256.txt，见 keyset.sh）；同样要 MASTERSOS_TEST=1
+#   ARBELLA_OS_PUBRING_LAB   同上，换掉 lab 根验签用的公钥
+#   ARBELLA_OS_MS_CA_DIR     只给 tests/publish-test.sh：换掉 keys/microsoft/（换 shim 时验证书链的两张微软 CA）；同样要 ARBELLA_OS_TEST=1
+#   ARBELLA_OS_DBX_DIR       只给 tests/publish-test.sh：换掉 keys/microsoft/dbx/（吊销的证书 *.der 与 sha256.txt，见 keyset.sh）；同样要 ARBELLA_OS_TEST=1
 set -euo pipefail
 
 CHANNELS="stable beta"
@@ -42,23 +42,23 @@ KEEP=3
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=keyset.sh
 . "$here/keyset.sh"
-root=${MASTERSOS_PUBLISH_ROOT:-/var/www/html/mastersos}
-# 只给 tests/publish-test.sh：要同时有 MASTERSOS_TEST=1 才换掉信任的公钥，而且每次都在 stderr 说出来；
-# 只设了 MASTERSOS_PUBRING / MASTERSOS_PUBRING_LAB（例如构建机上多 export 了一行）就拒绝运行，不悄悄换掉信任锚
-if [ -n "${MASTERSOS_PUBRING:-}${MASTERSOS_PUBRING_LAB:-}${MASTERSOS_MS_CA_DIR:-}${MASTERSOS_DBX_DIR:-}" ] && [ "${MASTERSOS_TEST:-}" != 1 ]; then
-	echo "$(basename "$0"): MASTERSOS_PUBRING / MASTERSOS_PUBRING_LAB / MASTERSOS_MS_CA_DIR / MASTERSOS_DBX_DIR 只给测试用（要同时 MASTERSOS_TEST=1）；正式发布一律用仓库里的公钥" >&2
+root=${ARBELLA_OS_PUBLISH_ROOT:-/var/www/html/arbella-os}
+# 只给 tests/publish-test.sh：要同时有 ARBELLA_OS_TEST=1 才换掉信任的公钥，而且每次都在 stderr 说出来；
+# 只设了 ARBELLA_OS_PUBRING / ARBELLA_OS_PUBRING_LAB（例如构建机上多 export 了一行）就拒绝运行，不悄悄换掉信任锚
+if [ -n "${ARBELLA_OS_PUBRING:-}${ARBELLA_OS_PUBRING_LAB:-}${ARBELLA_OS_MS_CA_DIR:-}${ARBELLA_OS_DBX_DIR:-}" ] && [ "${ARBELLA_OS_TEST:-}" != 1 ]; then
+	echo "$(basename "$0"): ARBELLA_OS_PUBRING / ARBELLA_OS_PUBRING_LAB / ARBELLA_OS_MS_CA_DIR / ARBELLA_OS_DBX_DIR 只给测试用（要同时 ARBELLA_OS_TEST=1）；正式发布一律用仓库里的公钥" >&2
 	exit 1
 fi
-ms_ca_dir=${MASTERSOS_MS_CA_DIR:-$here/keys/microsoft}
-[ -z "${MASTERSOS_MS_CA_DIR:-}" ] || echo "$(basename "$0"): 警告：MASTERSOS_TEST=1，验 shim 证书链的微软 CA 换成了 ${ms_ca_dir}" >&2
+ms_ca_dir=${ARBELLA_OS_MS_CA_DIR:-$here/keys/microsoft}
+[ -z "${ARBELLA_OS_MS_CA_DIR:-}" ] || echo "$(basename "$0"): 警告：ARBELLA_OS_TEST=1，验 shim 证书链的微软 CA 换成了 ${ms_ca_dir}" >&2
 # 微软公布的 dbx（吊销的证书与映像哈希）：仓库里还没有这个目录时不查（机器上的 shim-check 按本机的 dbx 查，那才是权威的）
-dbx_dir=${MASTERSOS_DBX_DIR:-$here/keys/microsoft/dbx}
-[ -z "${MASTERSOS_DBX_DIR:-}" ] || echo "$(basename "$0"): 警告：MASTERSOS_TEST=1，验 shim 的 dbx 换成了 ${dbx_dir}" >&2
+dbx_dir=${ARBELLA_OS_DBX_DIR:-$here/keys/microsoft/dbx}
+[ -z "${ARBELLA_OS_DBX_DIR:-}" ] || echo "$(basename "$0"): 警告：ARBELLA_OS_TEST=1，验 shim 的 dbx 换成了 ${dbx_dir}" >&2
 # 钥匙按根选（read_root_conf 里调 select_keys）；之前一律为空，签名与闸门用到时没选就失败
 gnupghome="" pubring="" pcr_pem="" key_set=""
 # shellcheck disable=SC2034 # publish.sh 用
-outdir=${MASTERSOS_OUTPUT_DIR:-$here/mkosi.output}
-root_conf=$root/mastersos-root.conf
+outdir=${ARBELLA_OS_OUTPUT_DIR:-$here/mkosi.output}
+root_conf=$root/os-root.conf
 
 die() {
 	echo "$(basename "$0"): $*" >&2
@@ -73,12 +73,12 @@ check_channel() {
 	case " $CHANNELS " in *" $1 "*) ;; *) die "通道只能是 ${CHANNELS// / 或 }，实际：$1" ;; esac
 }
 
-# 读 <根>/mastersos-root.conf：root_base、root_lab，以及只许 lab=no 的根带的镜像目标 root_mirror_s3、root_mirror_cdn
+# 读 <根>/os-root.conf：root_base、root_lab，以及只许 lab=no 的根带的镜像目标 root_mirror_s3、root_mirror_cdn
 # （sync-s3.sh 用；没有时为空，两个要么都有要么都没有）。read_root_conf verify：只验签、不碰私钥（sync-s3.sh）
 read_root_conf() {
 	local mode=${1:-sign} k v seen=" "
 	root_base="" root_lab="" root_mirror_s3="" root_mirror_cdn="" root_chrome_base=""
-	[ -f "$root_conf" ] || die "$root 没有 mastersos-root.conf（先声明这棵根：printf 'base=https://…\nlab=no\n' > ${root_conf}）"
+	[ -f "$root_conf" ] || die "$root 没有 os-root.conf（先声明这棵根：printf 'base=https://…\nlab=no\n' > ${root_conf}）"
 	while IFS='=' read -r k v; do
 		case "$k" in base | lab | mirror_s3 | mirror_cdn | chrome_base)
 			case "$seen" in *" $k "*) die "${root_conf}：键 $k 出现了不止一次" ;; esac
@@ -121,9 +121,9 @@ read_root_conf() {
 # 按 root_lab 选这棵根的一套钥匙：gnupghome（签）、pubring（验签）、pcr_pem（日志里显示）、key_set（check_uki 用）
 # select_keys verify：只要验签的公钥，gnupghome 留空——同步只核对签过的清单，不该为它把正式私钥载进 tmpfs
 select_keys() {
-	local mode=${1:-sign} set=release over=${MASTERSOS_PUBRING:-} pub
+	local mode=${1:-sign} set=release over=${ARBELLA_OS_PUBRING:-} pub
 	if [ "$root_lab" = yes ]; then
-		set=lab over=${MASTERSOS_PUBRING_LAB:-}
+		set=lab over=${ARBELLA_OS_PUBRING_LAB:-}
 	fi
 	pub=$(keyset_pub "$set")
 	gnupghome=""
@@ -133,9 +133,9 @@ select_keys() {
 	pubring=$pub/import-pubring.pgp
 	pcr_pem=$pub/tpm2-pcr-public-key.pem
 	key_set=$set
-	if [ -n "$over" ]; then # 上面已经保证 MASTERSOS_TEST=1
+	if [ -n "$over" ]; then # 上面已经保证 ARBELLA_OS_TEST=1
 		pubring=$over
-		echo "$(basename "$0"): 警告：MASTERSOS_TEST=1，验签用的公钥换成了 ${pubring}（不是仓库的 ${pub#"$here"/}/import-pubring.pgp）" >&2
+		echo "$(basename "$0"): 警告：ARBELLA_OS_TEST=1，验签用的公钥换成了 ${pubring}（不是仓库的 ${pub#"$here"/}/import-pubring.pgp）" >&2
 	fi
 	echo "$(basename "$0"): 钥匙组 ${set}：签 ${gnupghome:-（只验签，不用私钥）}，验 ${pubring}，PCR 公钥 ${pcr_pem#"$here"/}"
 }
@@ -166,7 +166,7 @@ check_build_info() { # $1 build-info 文件
 		die "构建的 update_base（${base:-空}）不是这棵根对外的地址（${root_base}）：装上它的机器会去别处找更新"
 }
 
-# shim 的证书链（4b Task 22，spec §6.2）：$1 = 新 shim（MastersOS_<v>_x86-64.shim.bin），$2 = build-info 里的 shim_sha256，
+# shim 的证书链（4b Task 22，spec §6.2）：$1 = 新 shim（ArbellaOS_<v>_x86-64.shim.bin），$2 = build-info 里的 shim_sha256，
 # $3 = 1 表示给了 --allow-unchained-shim。用 keys/microsoft/ 的两张各验一次（keyset.sh 的 keyset_shim_chains：openssl 验链、
 # sbverify 验哈希；只用 sbverify --cert 会被带中间证书的签名骗过），打印链到哪一张：
 #   两张都链不上 → 拒发（机器上 bootloader-update 也会拒绝换上它，全体停在旧 shim）；lab 根可以加 --allow-unchained-shim 放行
@@ -213,7 +213,7 @@ check_shim_chain() {
 # shim 闸门（Task 4 复审 I-1）：$1 = 要发的版本的 build-info，$2 = 目标通道目录，$3 = 1 表示给了 --allow-shim-change，
 # $4 = 新 shim 的文件（换 shim 时验证书链，check_shim_chain），$5 = 1 表示给了 --allow-unchained-shim。
 # A new shim that raises SbatLevel changes one PCR 7 event. Since plan 5 Task 8 a managed machine predicts the new value
-# into its pcrlock policy before swapping the shim (mastersos-agent shim-prepare), so most need no recovery key; a machine
+# into its pcrlock policy before swapping the shim (agent shim-prepare), so most need no recovery key; a machine
 # whose prediction fails needs it once at the next boot, then the agent re-seals with its PIN (docs/secure-boot.md
 # 「引导程序更新与 TPM」). Changing the shim is still a deliberate decision, so:
 # 与通道里最新版本的 shim_sha256 不同、或任一边没有记录（Task 4 之前的构建）就拒绝，除非显式 --allow-shim-change。
@@ -236,7 +236,7 @@ check_shim() {
 		fi
 		return 0
 	fi
-	prev=$dir/MastersOS_${newest}_x86-64.build-info.txt
+	prev=$dir/ArbellaOS_${newest}_x86-64.build-info.txt
 	theirs=$(sed -n 's/^shim_sha256=//p' "$prev" 2>/dev/null || true)
 	if [ -n "$mine" ] && [ "$mine" = "$theirs" ]; then
 		echo "$(basename "$0"): shim 与 ${dir##*/} 最新的 $newest 相同（${mine:0:12}）"
@@ -253,7 +253,7 @@ If the change is intended (or this is the first release with a shim record), add
 
 # systemd-boot 闸门（终审 I5）：$1 = 要发的版本的 build-info，$2 = 目标通道目录，$3 = 1 表示给了 --allow-bootloader-change。
 # ESP 上的 systemd-boot（EFI/BOOT/grubx64.efi，shim 之后、UKI 之前的那一级）只有一份、没有 A/B：
-# mastersos-bootloader-update.service 在一次被标为「好」的开机之后把新的换上去，而那次开机用的还是旧的，新的没被验证过；
+# os-bootloader-update.service 在一次被标为「好」的开机之后把新的换上去，而那次开机用的还是旧的，新的没被验证过；
 # 它起不来就是全体机器停在固件里，启动计数救不回来。所以与通道里最新版本的 sdboot_sha256 不同（升级、降级都算）、
 # 或本构建没有记录就拒绝，除非显式 --allow-bootloader-change。
 # 通道里最新版本**没有**记录（终审 I5 之前发的构建）时没有基线：放行并警告，不拒绝。
@@ -265,7 +265,7 @@ check_sdboot() {
 		echo "$(basename "$0"): ${dir##*/} 里还没有版本，systemd-boot ${mine:-未记录}（不比较）"
 		return 0
 	fi
-	prev=$dir/MastersOS_${newest}_x86-64.build-info.txt
+	prev=$dir/ArbellaOS_${newest}_x86-64.build-info.txt
 	theirs=$(sed -n 's/^sdboot_sha256=//p' "$prev" 2>/dev/null || true)
 	if [ -n "$mine" ] && [ "$mine" = "$theirs" ]; then
 		echo "$(basename "$0"): systemd-boot 与 ${dir##*/} 最新的 $newest 相同（${mine:0:12}）"
@@ -327,9 +327,9 @@ lock_root() {
 # 某通道里的版本，从旧到新
 versions_in() {
 	local f
-	for f in "$1"/MastersOS_*_x86-64.efi; do
+	for f in "$1"/ArbellaOS_*_x86-64.efi; do
 		[ -e "$f" ] || continue
-		f=${f##*/MastersOS_}
+		f=${f##*/ArbellaOS_}
 		echo "${f%_x86-64.efi}"
 	done | sort -V
 }
@@ -337,8 +337,8 @@ versions_in() {
 # 某版本在某目录里的文件（只输出文件名）：UKI、shim 的副本（Task 22 起）、三个分区文件，通道里还有 build-info
 files_of() { # $1 目录 $2 版本 $3 分区文件的后缀（.raw 或 .raw.zst）
 	local d=$1 v=$2 sfx=$3 f
-	for f in "$d/MastersOS_${v}_x86-64.efi" "$d/MastersOS_${v}_x86-64.build-info.txt" "$d/MastersOS_${v}_x86-64.shim.bin" "$d/MastersOS_${v}_x86-64.usr-x86-64."*"$sfx" \
-		"$d/MastersOS_${v}_x86-64.usr-x86-64-verity."*"$sfx" "$d/MastersOS_${v}_x86-64.usr-x86-64-verity-sig."*"$sfx"; do
+	for f in "$d/ArbellaOS_${v}_x86-64.efi" "$d/ArbellaOS_${v}_x86-64.build-info.txt" "$d/ArbellaOS_${v}_x86-64.shim.bin" "$d/ArbellaOS_${v}_x86-64.usr-x86-64."*"$sfx" \
+		"$d/ArbellaOS_${v}_x86-64.usr-x86-64-verity."*"$sfx" "$d/ArbellaOS_${v}_x86-64.usr-x86-64-verity-sig."*"$sfx"; do
 		if [ -e "$f" ]; then echo "${f##*/}"; fi
 	done
 }
@@ -346,10 +346,10 @@ files_of() { # $1 目录 $2 版本 $3 分区文件的后缀（.raw 或 .raw.zst�
 # 四个文件齐全、每种恰好一个（同一版本重建留下的旧分区文件会让 sysupdate 不知道该用哪个）
 require_complete() { # $1 目录 $2 版本 $3 后缀
 	local d=$1 v=$2 sfx=$3 kind n
-	[ -f "$d/MastersOS_${v}_x86-64.efi" ] || die "$d 里没有 MastersOS_${v}_x86-64.efi"
+	[ -f "$d/ArbellaOS_${v}_x86-64.efi" ] || die "$d 里没有 ArbellaOS_${v}_x86-64.efi"
 	for kind in usr-x86-64 usr-x86-64-verity usr-x86-64-verity-sig; do
-		n=$(find "$d" -maxdepth 1 -name "MastersOS_${v}_x86-64.${kind}.*${sfx}" -printf . | wc -c)
-		[ "$n" = 1 ] || die "$d 里 MastersOS_${v}_x86-64.${kind}.*${sfx} 应恰好 1 个，实际 $n 个"
+		n=$(find "$d" -maxdepth 1 -name "ArbellaOS_${v}_x86-64.${kind}.*${sfx}" -printf . | wc -c)
+		[ "$n" = 1 ] || die "$d 里 ArbellaOS_${v}_x86-64.${kind}.*${sfx} 应恰好 1 个，实际 $n 个"
 	done
 }
 

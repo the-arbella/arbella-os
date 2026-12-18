@@ -8,15 +8,15 @@
 # anything is installed, and installs into ~/.local/bin. No sudo, no administrator rights.
 #
 # Environment (for tests and mirrors):
-#   MASTERSOS_VERSION        the release to install, like --version
-#   MASTERSOS_RELEASE_BASE   download base; assets are read from <base>/<version>/<asset>
-#   MASTERSOS_LATEST_API     the latest release (GitHub API JSON); image releases are prereleases, so it is a cli-* one
+#   ARBELLA_OS_VERSION        the release to install, like --version
+#   ARBELLA_OS_RELEASE_BASE   download base; assets are read from <base>/<version>/<asset>
+#   ARBELLA_OS_LATEST_API     the latest release (GitHub API JSON); image releases are prereleases, so it is a cli-* one
 set -eu
 
 repo=the-arbella/arbella-os
-base=${MASTERSOS_RELEASE_BASE:-https://github.com/$repo/releases/download}
-api=${MASTERSOS_LATEST_API:-https://api.github.com/repos/$repo/releases/latest}
-version=${MASTERSOS_VERSION:-}
+base=${ARBELLA_OS_RELEASE_BASE:-https://github.com/$repo/releases/download}
+api=${ARBELLA_OS_LATEST_API:-https://api.github.com/repos/$repo/releases/latest}
+version=${ARBELLA_OS_VERSION:-}
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'arbella-os install: %s\n' "$*" >&2; exit 1; }
@@ -54,8 +54,8 @@ case ${HOME:-} in
 esac
 bindir=$HOME/.local/bin
 
-# HTTPS only (redirects too); plain http only for a release served by a test (MASTERSOS_RELEASE_BASE set)
-if [ -n "${MASTERSOS_RELEASE_BASE:-}" ]; then
+# HTTPS only (redirects too); plain http only for a release served by a test (ARBELLA_OS_RELEASE_BASE set)
+if [ -n "${ARBELLA_OS_RELEASE_BASE:-}" ]; then
   curl_tls=
   wget_tls=
 else
@@ -170,21 +170,6 @@ mv -f "$bindir/.arbella-os.new" "$bindir/arbella-os"
 installed=$("$bindir/arbella-os" --version) || die "installed $bindir/arbella-os, but it does not run on this computer"
 say "Installed $bindir/arbella-os"
 say "$installed"
-
-# Programs an earlier installer put in this folder: mastersos-sign (its key commands are part of arbella-os now) and
-# mastersos (the program's old name). Removed only after the new program has run, so a broken download never costs the
-# old one.
-remove_old() {
-  if [ -e "$bindir/$1" ] || [ -L "$bindir/$1" ]; then
-    if rm -f "$bindir/$1"; then
-      say "Removed the old $bindir/$1 ($2)"
-    else
-      say "Could not remove the old $bindir/$1 ($2): delete it by hand"
-    fi
-  fi
-}
-remove_old mastersos-sign "now part of arbella-os"
-remove_old mastersos "the program is called arbella-os now"
 
 case ":${PATH:-}:" in
   *":$bindir:"*) ;;

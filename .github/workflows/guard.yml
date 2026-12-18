@@ -1,6 +1,6 @@
 name: guard
 # Nothing private may land here: this repository is the only copy of the system source, with no export step before it.
-# The one check that still runs on every push and pull request; the full regression run (mastersos.yml) calls it too.
+# The one check that still runs on every push and pull request; the full regression run (ci.yml) calls it too.
 on:
   push:
   pull_request:
@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - run: python3 -I tools/check-private.py
         env:
-          MASTERSOS_DENYLIST: ${{ secrets.MASTERSOS_DENYLIST }}
+          ARBELLA_OS_DENYLIST: ${{ secrets.MASTERSOS_DENYLIST }}
       - name: gitleaks
         run: |
           curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz

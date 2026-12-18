@@ -2,19 +2,19 @@
 # 钥匙在哪（4b Task 1，Ruling 19）：build.sh、make-installer.sh、channel-common.sh、mkosi.finalize 都 source 它，
 # 钥匙路径只在这里拼（tests/check-tree.sh 第 15 条：那四个脚本自己不拼）。lab 与正式各一套，互不信任：
 #   keyset_priv lab|release  私钥目录（只在构建机 VM 161，永不入库）：
-#                              lab → $MASTERSOS_KEYS/lab（$MASTERSOS_KEYS 默认 ~/mastersos-keys，在磁盘上）；
-#                              release → $MASTERSOS_RELEASE_KEYS（默认 /run/mastersos-release-keys）：正式私钥平时只在两根 LUKS
+#                              lab → $ARBELLA_OS_KEYS/lab（$ARBELLA_OS_KEYS 默认 ~/os-keys，在磁盘上）；
+#                              release → $ARBELLA_OS_RELEASE_KEYS（默认 /run/os-release-keys）：正式私钥平时只在两根 LUKS
 #                              U 盘上，签名会话时由 keys-load.sh 拷进 tmpfs、keys-unload.sh 抹掉（计划 5 裁定 9）。返回之前
 #                              核对目录存在、属主是当前用户、权限 0700、在 tmpfs/ramfs 上、没有 swap，任何一项不符返回 2。
-#                              MASTERSOS_RELEASE_KEYS 只在 MASTERSOS_TEST=1 时生效（不带就拒绝，与 keys-load/unload 一致）。
-#                              MASTERSOS_TEST=1 时（只给测试）：目录可以在任何文件系统上（stderr 警告；MASTERSOS_TEST_CHECK_FS
-#                              非空时照样核对，测这一项用），swap 改看 MASTERSOS_TEST_SWAP（非空当作有 swap）；属主与权限照样核对。
+#                              ARBELLA_OS_RELEASE_KEYS 只在 ARBELLA_OS_TEST=1 时生效（不带就拒绝，与 keys-load/unload 一致）。
+#                              ARBELLA_OS_TEST=1 时（只给测试）：目录可以在任何文件系统上（stderr 警告；ARBELLA_OS_TEST_CHECK_FS
+#                              非空时照样核对，测这一项用），swap 改看 ARBELLA_OS_TEST_SWAP（非空当作有 swap）；属主与权限照样核对。
 #                              里面：db.{key,crt}（Secure Boot 与 verity）、pcr.{key,crt}（PCR 11 签名）、gpg/（签 SHA256SUMS）、
 #                              kiosk-ext.pem（考试扩展的 crx 签名，build.sh 取 $priv/kiosk-ext.pem；lab 的在 lab/ 下同名）
-#   keyset_lab_local         试验用户的口令哈希与 authorized_keys：$MASTERSOS_KEYS/lab-local（不是签名钥匙，build.sh 用）
-#   keyset_swap_on           有 swap 时返回 0（keys-load.sh 也用；MASTERSOS_TEST=1 时看 MASTERSOS_TEST_SWAP）
+#   keyset_lab_local         试验用户的口令哈希与 authorized_keys：$ARBELLA_OS_KEYS/lab-local（不是签名钥匙，build.sh 用）
+#   keyset_swap_on           有 swap 时返回 0（keys-load.sh 也用；ARBELLA_OS_TEST=1 时看 ARBELLA_OS_TEST_SWAP）
 #   keyset_pub  lab|release  仓库里的公钥目录：release → <本目录>/keys，lab → <本目录>/keys/lab
-#                              里面：mastersos-mok.der（db.crt 的 DER）、tpm2-pcr-public-key.pem（pcr.crt 的公钥）、
+#                              里面：mok.der（db.crt 的 DER）、tpm2-pcr-public-key.pem（pcr.crt 的公钥）、
 #                              import-pubring.pgp（gpg/ 的公钥）；release 另有 kiosk-ext-public.pem（keys-load.sh 核对用，
 #                              不进镜像——镜像里的是 build.sh 由私钥算出的 kiosk-ext.json）
 #   keyset_retired lab|release 退役的 PCR 公钥目录（4b Task 4，Ruling 28）：release → <本目录>/keys/retired，
@@ -35,8 +35,8 @@ keyset_check() {
 }
 
 keyset_swap_on() {
-	if [ "${MASTERSOS_TEST:-}" = 1 ]; then
-		[ -n "${MASTERSOS_TEST_SWAP:-}" ]
+	if [ "${ARBELLA_OS_TEST:-}" = 1 ]; then
+		[ -n "${ARBELLA_OS_TEST_SWAP:-}" ]
 		return
 	fi
 	local s
@@ -48,12 +48,12 @@ keyset_swap_on() {
 keyset_priv() {
 	keyset_check "${1:-}" || return 2
 	if [ "$1" = lab ]; then
-		echo "${MASTERSOS_KEYS:-$HOME/mastersos-keys}/lab"
+		echo "${ARBELLA_OS_KEYS:-$HOME/os-keys}/lab"
 		return 0
 	fi
-	local d=${MASTERSOS_RELEASE_KEYS:-/run/mastersos-release-keys} why="" fs
-	if [ -n "${MASTERSOS_RELEASE_KEYS:-}" ] && [ "${MASTERSOS_TEST:-}" != 1 ]; then
-		why="MASTERSOS_RELEASE_KEYS 只给测试用（要同时 MASTERSOS_TEST=1），正式私钥只在 /run/mastersos-release-keys"
+	local d=${ARBELLA_OS_RELEASE_KEYS:-/run/os-release-keys} why="" fs
+	if [ -n "${ARBELLA_OS_RELEASE_KEYS:-}" ] && [ "${ARBELLA_OS_TEST:-}" != 1 ]; then
+		why="ARBELLA_OS_RELEASE_KEYS 只给测试用（要同时 ARBELLA_OS_TEST=1），正式私钥只在 /run/os-release-keys"
 	elif [ ! -d "$d" ] || [ -L "$d" ]; then
 		why="$d 不存在（或是符号链接）"
 	elif [ "$(stat -c %u "$d")" != "$(id -u)" ]; then
@@ -62,8 +62,8 @@ keyset_priv() {
 		why="$d 的权限是 $(stat -c %a "$d")，应是 0700"
 	elif keyset_swap_on; then
 		why="这台机器有 swap（swapon --show 不为空），tmpfs 里的私钥可能被换到磁盘上"
-	elif [ "${MASTERSOS_TEST:-}" = 1 ] && [ -z "${MASTERSOS_TEST_CHECK_FS:-}" ]; then
-		echo "keyset: 警告：MASTERSOS_TEST=1，正式私钥目录 $d 不核对是不是 tmpfs（只给测试）" >&2
+	elif [ "${ARBELLA_OS_TEST:-}" = 1 ] && [ -z "${ARBELLA_OS_TEST_CHECK_FS:-}" ]; then
+		echo "keyset: 警告：ARBELLA_OS_TEST=1，正式私钥目录 $d 不核对是不是 tmpfs（只给测试）" >&2
 	else
 		fs=$(stat -f -c %T "$d" 2>/dev/null) || fs='?'
 		case "$fs" in tmpfs | ramfs) ;; *) why="$d 在 $fs 上，不是 tmpfs / ramfs" ;; esac
@@ -76,7 +76,7 @@ keyset_priv() {
 }
 
 keyset_lab_local() {
-	echo "${MASTERSOS_KEYS:-$HOME/mastersos-keys}/lab-local"
+	echo "${ARBELLA_OS_KEYS:-$HOME/os-keys}/lab-local"
 }
 
 keyset_pub() {
@@ -113,7 +113,7 @@ keyset_check_uki() {
 
 # keyset_shim_chains <EFI 映像> <CA 的 DER> [dbx 目录]（4b Task 22：channel-common.sh 的 check_shim_chain 与 build.sh 用）。
 # 返回 0：某个签名链到这张 CA、且映像的哈希与这个签名本身验得过；1：链不上；2：判断不了（CA 读不懂、openssl 的结果看不懂）；
-# 3：被 dbx 吊销。与 mastersos-agent 的 secureboot::shim_chains 同一做法：
+# 3：被 dbx 吊销。与 agent 的 secureboot::shim_chains 同一做法：
 #   - 每个签名（sbattach --detach、再 --remove 换下一个）先用 openssl 只验链（-nosigs -partial_chain -no_check_time，-CAfile 只有
 #     这张），退出 0 **且**输出「Verification successful」才算（OpenSSL 3.0 对不认识的选项也退出 0），退出 4 算链不上，别的算判断不了；
 #     链得上再 sbverify --cert <这张> --detached <这个签名> 验哈希。

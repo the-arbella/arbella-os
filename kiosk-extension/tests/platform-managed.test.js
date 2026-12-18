@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { repoFile } from "./helpers.js";
 
 const SRC = repoFile("kiosk-platform/managed.js");
-const MARKER = "// @@MASTERSOS_MANAGED@@\n";
+const MARKER = "// @@ARBELLA_OS_MANAGED@@\n";
 
 const { JSDOM } = createRequire(`${process.cwd()}/`)("jsdom");
 
@@ -324,7 +324,7 @@ describe("leaves the page alone", () => {
     expect(() => run()).not.toThrow();
     for (const m of Object.keys(METHODS)) expect(m in w.NavigatorManagedData.prototype).toBe(false);
     expect(w.NavigatorManagedData.prototype.getManagedConfiguration).toBe(w.__nativeGMC);
-    expect(Object.getOwnPropertySymbols(w)).not.toContain(Symbol.for("mastersos.platform.managed"));
+    expect(Object.getOwnPropertySymbols(w)).not.toContain(Symbol.for("arbella-os.platform.managed"));
   });
 
   for (const url of ["https://x.home.testnav.com/", "https://home.testnav.com:8443/", "http://home.testnav.com/"]) {

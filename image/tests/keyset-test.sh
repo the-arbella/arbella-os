@@ -56,7 +56,7 @@ priv() {
 	local want=$1 name=$2 frag=$3 out err rc=0
 	shift 3
 	# shellcheck disable=SC2016 # $1 是给子 shell 的
-	out=$(env -u MASTERSOS_TEST -u MASTERSOS_TEST_SWAP -u MASTERSOS_RELEASE_KEYS "$@" bash -c '. "$1"; keyset_priv release' _ "$img/keyset.sh" 2>"$tmp/err") || rc=$?
+	out=$(env -u ARBELLA_OS_TEST -u ARBELLA_OS_TEST_SWAP -u ARBELLA_OS_RELEASE_KEYS "$@" bash -c '. "$1"; keyset_priv release' _ "$img/keyset.sh" 2>"$tmp/err") || rc=$?
 	err=$(cat "$tmp/err")
 	if [ "$rc" = "$want" ] && { [ -z "$frag" ] || grep -qF -- "$frag" <<<"$err"; }; then
 		pass "$name（rc=${rc}）"
@@ -67,42 +67,42 @@ priv() {
 	fi
 }
 
-# release_keys_refused_off_tmpfs：不带 MASTERSOS_TEST，目录在 /var/tmp（磁盘）上 → 2，提示 keys-load.sh
-priv 2 release_keys_refused_off_tmpfs keys-load.sh MASTERSOS_RELEASE_KEYS="$tmp/rel"
-# 不带 MASTERSOS_TEST 时 MASTERSOS_RELEASE_KEYS 本身就不认（指向 tmpfs 也不行）
-priv 2 release_keys_override_needs_test 只给测试用 MASTERSOS_RELEASE_KEYS="$tmp/rel"
-# 文件系统一项本身（MASTERSOS_TEST_CHECK_FS 让 MASTERSOS_TEST=1 时也核对）：磁盘上 → 2；/dev/shm（tmpfs）上 → 0
-priv 2 release_keys_refused_on_disk "不是 tmpfs" MASTERSOS_TEST=1 MASTERSOS_TEST_CHECK_FS=1 MASTERSOS_RELEASE_KEYS="$tmp/rel"
+# release_keys_refused_off_tmpfs：不带 ARBELLA_OS_TEST，目录在 /var/tmp（磁盘）上 → 2，提示 keys-load.sh
+priv 2 release_keys_refused_off_tmpfs keys-load.sh ARBELLA_OS_RELEASE_KEYS="$tmp/rel"
+# 不带 ARBELLA_OS_TEST 时 ARBELLA_OS_RELEASE_KEYS 本身就不认（指向 tmpfs 也不行）
+priv 2 release_keys_override_needs_test 只给测试用 ARBELLA_OS_RELEASE_KEYS="$tmp/rel"
+# 文件系统一项本身（ARBELLA_OS_TEST_CHECK_FS 让 ARBELLA_OS_TEST=1 时也核对）：磁盘上 → 2；/dev/shm（tmpfs）上 → 0
+priv 2 release_keys_refused_on_disk "不是 tmpfs" ARBELLA_OS_TEST=1 ARBELLA_OS_TEST_CHECK_FS=1 ARBELLA_OS_RELEASE_KEYS="$tmp/rel"
 if [ "$(stat -f -c %T /dev/shm 2>/dev/null)" = tmpfs ]; then
 	shm=$(mktemp -d -p /dev/shm keyset-test.XXXXXX)
-	priv 0 release_keys_accepted_on_tmpfs "" MASTERSOS_TEST=1 MASTERSOS_TEST_CHECK_FS=1 MASTERSOS_RELEASE_KEYS="$shm"
+	priv 0 release_keys_accepted_on_tmpfs "" ARBELLA_OS_TEST=1 ARBELLA_OS_TEST_CHECK_FS=1 ARBELLA_OS_RELEASE_KEYS="$shm"
 	rmdir "$shm"
 fi
 # 默认目录不存在（这台机器没有载入过）→ 同样 2
-if [ ! -e /run/mastersos-release-keys ]; then
+if [ ! -e /run/os-release-keys ]; then
 	priv 2 release_keys_refused_default_missing keys-load.sh
 fi
-# release_keys_refused_with_swap：MASTERSOS_TEST=1 时 swap 一项看 MASTERSOS_TEST_SWAP
-priv 2 release_keys_refused_with_swap swap MASTERSOS_TEST=1 MASTERSOS_TEST_SWAP=1 MASTERSOS_RELEASE_KEYS="$tmp/rel"
-# release_keys_refused_wrong_mode：0755 → 2（MASTERSOS_TEST=1 也不放过）
+# release_keys_refused_with_swap：ARBELLA_OS_TEST=1 时 swap 一项看 ARBELLA_OS_TEST_SWAP
+priv 2 release_keys_refused_with_swap swap ARBELLA_OS_TEST=1 ARBELLA_OS_TEST_SWAP=1 ARBELLA_OS_RELEASE_KEYS="$tmp/rel"
+# release_keys_refused_wrong_mode：0755 → 2（ARBELLA_OS_TEST=1 也不放过）
 chmod 0755 "$tmp/rel"
-priv 2 release_keys_refused_wrong_mode 0700 MASTERSOS_TEST=1 MASTERSOS_RELEASE_KEYS="$tmp/rel"
+priv 2 release_keys_refused_wrong_mode 0700 ARBELLA_OS_TEST=1 ARBELLA_OS_RELEASE_KEYS="$tmp/rel"
 chmod 0700 "$tmp/rel"
 # 符号链接指过去也不行
 ln -s "$tmp/rel" "$tmp/link"
-priv 2 release_keys_refused_symlink keys-load.sh MASTERSOS_TEST=1 MASTERSOS_RELEASE_KEYS="$tmp/link"
-# release_keys_test_override_warns：MASTERSOS_TEST=1 → 返回这个目录，stderr 有警告
-priv 0 release_keys_test_override_warns 警告 MASTERSOS_TEST=1 MASTERSOS_RELEASE_KEYS="$tmp/rel"
-if [ "$PRIV_OUT" = "$tmp/rel" ]; then pass "  返回的是 MASTERSOS_RELEASE_KEYS"; else fail "  返回了 '$PRIV_OUT'"; fi
+priv 2 release_keys_refused_symlink keys-load.sh ARBELLA_OS_TEST=1 ARBELLA_OS_RELEASE_KEYS="$tmp/link"
+# release_keys_test_override_warns：ARBELLA_OS_TEST=1 → 返回这个目录，stderr 有警告
+priv 0 release_keys_test_override_warns 警告 ARBELLA_OS_TEST=1 ARBELLA_OS_RELEASE_KEYS="$tmp/rel"
+if [ "$PRIV_OUT" = "$tmp/rel" ]; then pass "  返回的是 ARBELLA_OS_RELEASE_KEYS"; else fail "  返回了 '$PRIV_OUT'"; fi
 
 # lab_keys_unchanged
-v=$(MASTERSOS_KEYS=/x/keys keyset_priv lab)
-if [ "$v" = /x/keys/lab ]; then pass "lab_keys_unchanged：keyset_priv lab = \$MASTERSOS_KEYS/lab"; else fail "lab_keys_unchanged：$v"; fi
-v=$(MASTERSOS_KEYS=/x/keys keyset_lab_local)
-if [ "$v" = /x/keys/lab-local ]; then pass "  keyset_lab_local = \$MASTERSOS_KEYS/lab-local"; else fail "  keyset_lab_local：$v"; fi
+v=$(ARBELLA_OS_KEYS=/x/keys keyset_priv lab)
+if [ "$v" = /x/keys/lab ]; then pass "lab_keys_unchanged：keyset_priv lab = \$ARBELLA_OS_KEYS/lab"; else fail "lab_keys_unchanged：$v"; fi
+v=$(ARBELLA_OS_KEYS=/x/keys keyset_lab_local)
+if [ "$v" = /x/keys/lab-local ]; then pass "  keyset_lab_local = \$ARBELLA_OS_KEYS/lab-local"; else fail "  keyset_lab_local：$v"; fi
 # shellcheck disable=SC2016
-v=$(HOME=/h env -u MASTERSOS_KEYS bash -c '. "$1"; keyset_lab_local' _ "$img/keyset.sh")
-if [ "$v" = /h/mastersos-keys/lab-local ]; then pass "  默认 ~/mastersos-keys/lab-local"; else fail "  默认：$v"; fi
+v=$(HOME=/h env -u ARBELLA_OS_KEYS bash -c '. "$1"; keyset_lab_local' _ "$img/keyset.sh")
+if [ "$v" = /h/os-keys/lab-local ]; then pass "  默认 ~/os-keys/lab-local"; else fail "  默认：$v"; fi
 
 # --- key-leak-check.py ---------------------------------------------------------------
 # leak <期望 rc> <名字> <路径…>：输出里不许有十六进制或 base64 的片段（16 位以上的十六进制、24 位以上的 base64 字符）
@@ -122,7 +122,7 @@ leak() {
 mkdir "$tmp/clean" "$tmp/dirty"
 # 干净的目录：公开的证书、仓库式的公钥、另一把无关的 RSA 私钥、随机数据
 cp "$tmp/rel/db.crt" "$tmp/rel/pcr.crt" "$tmp/clean/"
-openssl x509 -in "$tmp/rel/db.crt" -outform DER -out "$tmp/clean/mastersos-mok.der"
+openssl x509 -in "$tmp/rel/db.crt" -outform DER -out "$tmp/clean/mok.der"
 openssl x509 -in "$tmp/rel/pcr.crt" -pubkey -noout >"$tmp/clean/tpm2-pcr-public-key.pem"
 openssl rsa -in "$tmp/rel/db.key" -pubout -outform DER -out "$tmp/clean/db.pub.der" 2>/dev/null
 openssl rsa -in "$tmp/rel/db.key" -RSAPublicKey_out -outform DER -out "$tmp/clean/db.pkcs1.der" 2>/dev/null

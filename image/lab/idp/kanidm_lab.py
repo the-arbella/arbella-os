@@ -1,7 +1,7 @@
 """Shared harness for the kanidm-*-experiment.py scripts: a throwaway kanidmd and the calls Dex and a browser make.
 
 Every experiment starts its own kanidmd on 127.0.0.1:18400 (domain idm.lan) in a work directory of its own, sets up
-a person `s1` in group `laptop` and a confidential OAuth2 client `mastersos-dex` (redirect https://dex.test/callback),
+a person `s1` in group `laptop` and a confidential OAuth2 client `os-dex` (redirect https://dex.test/callback),
 and never touches anything else. Nothing here prints a password, token or client secret.
 
 The kanidmd binary needs Kanidm's web UI files at the path compiled into it (router/idm/profiles/openwrt.toml:
@@ -65,12 +65,12 @@ log_level = "info"
         self.ok(self.call("POST", "/v1/group", {"attrs": {"name": ["laptop"]}}, **A), "group")
         self.person("s1", "laptop")
         self.ok(self.call("POST", "/v1/oauth2/_basic", {"attrs": {
-            "name": ["mastersos-dex"], "displayname": ["MastersOS Dex"], "oauth2_rs_origin_landing": ["https://dex.test/"]}},
+            "name": ["os-dex"], "displayname": ["Arbella OS Dex"], "oauth2_rs_origin_landing": ["https://dex.test/"]}},
             **A), "oauth2")
-        self.ok(self.call("POST", "/v1/oauth2/mastersos-dex/_attr/oauth2_rs_origin", [REDIRECT], **A), "origin")
-        self.ok(self.call("POST", "/v1/oauth2/mastersos-dex/_scopemap/laptop",
+        self.ok(self.call("POST", "/v1/oauth2/os-dex/_attr/oauth2_rs_origin", [REDIRECT], **A), "origin")
+        self.ok(self.call("POST", "/v1/oauth2/os-dex/_scopemap/laptop",
                           ["openid", "email", "profile", "offline_access"], **A), "scopemap")
-        self.secret = self.ok(self.call("GET", "/v1/oauth2/mastersos-dex/_basic_secret", **A), "secret")
+        self.secret = self.ok(self.call("GET", "/v1/oauth2/os-dex/_basic_secret", **A), "secret")
 
     def close(self):
         self.srv.terminate()
@@ -168,7 +168,7 @@ log_level = "info"
             self.ok(self.call("PUT", "/v1/group/idm_all_accounts/_attr/authsession_expiry", [str(session_secs)], **A),
                     "session")
         if refresh_secs is not None:
-            self.ok(self.call("PATCH", "/v1/oauth2/mastersos-dex",
+            self.ok(self.call("PATCH", "/v1/oauth2/os-dex",
                               {"attrs": {"oauth2_refresh_token_expiry": [str(refresh_secs)]}}, **A), "refresh expiry")
 
     # --- what Dex does ----------------------------------------------------------------------------------------------
@@ -178,7 +178,7 @@ log_level = "info"
         uat = self.login(who, pw)
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        req = {"response_type": "code", "client_id": "mastersos-dex", "state": "x", "redirect_uri": REDIRECT,
+        req = {"response_type": "code", "client_id": "os-dex", "state": "x", "redirect_uri": REDIRECT,
                "scope": "openid email profile offline_access", "code_challenge": challenge,
                "code_challenge_method": "S256"}
         st, h, j = self.call("POST", "/oauth2/authorise", req, bearer=uat)
@@ -191,13 +191,13 @@ log_level = "info"
         form = {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
         if verifier:
             form["code_verifier"] = verifier
-        t = self.ok(self.call("POST", "/oauth2/token", form=form, basic=("mastersos-dex", self.secret)), "token")
+        t = self.ok(self.call("POST", "/oauth2/token", form=form, basic=("os-dex", self.secret)), "token")
         assert "refresh_token" in t
         return t["refresh_token"]
 
     def refresh(self, rt):
         st, _, j = self.call("POST", "/oauth2/token", form={"grant_type": "refresh_token", "refresh_token": rt},
-                             basic=("mastersos-dex", self.secret))
+                             basic=("os-dex", self.secret))
         if st == 200:
             return "ok", j["refresh_token"]
         return f"{st} {j.get('error') if isinstance(j, dict) else j}", rt

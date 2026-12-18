@@ -23,7 +23,7 @@ for f in "${files[@]}"; do
 	[ -f "$f" ] || continue
 	case "$(basename "$f")" in
 	mkosi.key | mkosi.crt | mkosi.local.conf)
-		bad 1 "$f 不应入库（钥匙只在构建机的 ~/mastersos-keys/）"
+		bad 1 "$f 不应入库（钥匙只在构建机的 ~/os-keys/）"
 		n=$((n + 1))
 		continue
 		;;
@@ -132,8 +132,8 @@ fi
 
 # 4. sysupdate 的 transfer：模板 sysupdate.d.in 的源是 @BASE@/@CHANNEL@/，/usr/lib/sysupdate.d 里的
 #    四个与模板逐字节相同、只把 @CHANNEL@ 换成 stable；两边都不写死任何 URL（@BASE@ 由 finalize 换成
-#    MASTERSOS_UPDATE_BASE，正式镜像只收 https://）
-tin=$rel/mkosi.extra/usr/lib/mastersos/sysupdate.d.in
+#    ARBELLA_OS_UPDATE_BASE，正式镜像只收 https://）
+tin=$rel/mkosi.extra/usr/lib/arbella-os/sysupdate.d.in
 tout=$rel/mkosi.extra/usr/lib/sysupdate.d
 r=0
 names="10-usr-verity-sig.transfer 11-usr-verity.transfer 12-usr.transfer 20-uki.transfer"
@@ -201,11 +201,11 @@ if [ -d "$rel/installer/install.repart.d" ]; then
 		}
 	done
 	if grep -qE '^(CopyFiles|CopyBlocks)=' "$ir/00-esp.conf" 2>/dev/null; then
-		bad 5 "$ir/00-esp.conf 不拷文件（mastersos-installer 复制）"
+		bad 5 "$ir/00-esp.conf 不拷文件（installer 复制）"
 		r=1
 	fi
-	grep -qx 'CopyFiles=/run/mastersos-install/seed:/' "$ir/30-seed.conf" 2>/dev/null || {
-		bad 5 "$ir/30-seed.conf 应 CopyFiles=/run/mastersos-install/seed:/"
+	grep -qx 'CopyFiles=/run/os-install/seed:/' "$ir/30-seed.conf" 2>/dev/null || {
+		bad 5 "$ir/30-seed.conf 应 CopyFiles=/run/os-install/seed:/"
 		r=1
 	}
 	[ "$r" = 0 ] && ok 5 "安装器与首次开机的分区定义一致（除根分区）、A 槽逐块复制、种子从安装器摆好的目录来"
@@ -316,11 +316,11 @@ if ! gk=$("$rel/check-google-keyring.sh" "$rel/keys/google-chrome-keyring.gpg" 2
 fi
 [ "$r" = 0 ] && ok 11 "keys/ 里的 import-pubring.pgp、google-chrome-keyring.gpg（主钥钉住）与 tpm2-pcr-public-key.pem 格式对"
 
-# 12. mkosi.extra 里带 [Install] 的 mastersos 单元都由 /usr/lib 里的 .wants/.requires 链接启用：preset 只在
+# 12. mkosi.extra 里带 [Install] 的 arbella-os 单元都由 /usr/lib 里的 .wants/.requires 链接启用：preset 只在
 #     首次开机套用一次，已装好的机器更新到新镜像后，新加的单元只有这样才会起来（Task 1 的发现）
 r=0
 sysd=$rel/mkosi.extra/usr/lib/systemd/system
-for u in "$sysd"/mastersos-*.service "$sysd"/mastersos-*.timer; do
+for u in "$sysd"/os-*.service "$sysd"/os-*.timer; do
 	[ -f "$u" ] || continue
 	grep -qE '^\[Install\]' "$u" || continue
 	n=${u##*/}
@@ -339,82 +339,82 @@ for u in "$sysd"/mastersos-*.service "$sysd"/mastersos-*.timer; do
 done
 # 访客（4b Task 11，Ruling 5）：清理服务开机启用（上面的链接检查覆盖它），在 system.slice、不用私有 /tmp；
 # 访客的 user manager 停下就拉起它；logind 只杀访客的进程
-gc=$sysd/mastersos-guest-cleanup.service
-if [ ! -L "$sysd/multi-user.target.wants/mastersos-guest-cleanup.service" ] ||
-	! grep -qxF 'ExecStart=/usr/bin/mastersos-agent guest-cleanup' "$gc" || ! grep -qxF 'Slice=system.slice' "$gc" ||
+gc=$sysd/os-guest-cleanup.service
+if [ ! -L "$sysd/multi-user.target.wants/os-guest-cleanup.service" ] ||
+	! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent guest-cleanup' "$gc" || ! grep -qxF 'Slice=system.slice' "$gc" ||
 	! grep -qxF 'Type=oneshot' "$gc" || grep -qE '^PrivateTmp=' "$gc" || grep -qE '^Before=.*(display-manager|gdm)\.service' "$gc" ||
-	! grep -qE '^After=.*mastersos-agent-local\.service' "$gc" || ! grep -qxF 'Restart=on-failure' "$gc" || ! grep -qxF 'RestartSec=30s' "$gc"; then
-	bad 12 "$gc 应开机启用（multi-user.target.wants 链接）、Type=oneshot、ExecStart=…guest-cleanup、Slice=system.slice、排在 mastersos-agent-local 之后、不挡 GDM（没有 Before=display-manager）、Restart=on-failure 与 RestartSec=30s、不设 PrivateTmp="
+	! grep -qE '^After=.*os-agent-local\.service' "$gc" || ! grep -qxF 'Restart=on-failure' "$gc" || ! grep -qxF 'RestartSec=30s' "$gc"; then
+	bad 12 "$gc 应开机启用（multi-user.target.wants 链接）、Type=oneshot、ExecStart=…guest-cleanup、Slice=system.slice、排在 os-agent-local 之后、不挡 GDM（没有 Before=display-manager）、Restart=on-failure 与 RestartSec=30s、不设 PrivateTmp="
 	r=1
 fi
 # 临时账号（计划 9 Task 3）：模板单元与访客的清理服务同样在 system.slice、不用私有 /tmp、不挡 GDM、失败 30 秒后再来；
 # 按实例名（账号名）清理；没有 [Install]，不开机启用（开机时由 agent 对每个 kiosk 账号拉起）
-ec=$sysd/mastersos-ephemeral-cleanup@.service
+ec=$sysd/os-ephemeral-cleanup@.service
 if [ ! -f "$ec" ] ||
-	! grep -qxF 'ExecStart=/usr/bin/mastersos-agent ephemeral-cleanup %i' "$ec" || ! grep -qxF 'Slice=system.slice' "$ec" ||
+	! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent ephemeral-cleanup %i' "$ec" || ! grep -qxF 'Slice=system.slice' "$ec" ||
 	! grep -qxF 'Type=oneshot' "$ec" || grep -qE '^PrivateTmp=' "$ec" || grep -qE '^Before=.*(display-manager|gdm)\.service' "$ec" ||
-	! grep -qE '^After=.*mastersos-agent-local\.service' "$ec" || ! grep -qxF 'Restart=on-failure' "$ec" || ! grep -qxF 'RestartSec=30s' "$ec" ||
-	grep -qE '^\[Install\]' "$ec" || [ -n "$(find "$sysd" -name 'mastersos-ephemeral-cleanup@*' -type l)" ]; then
-	bad 12 "$ec 应有、Type=oneshot、ExecStart=…ephemeral-cleanup %i、Slice=system.slice、排在 mastersos-agent-local 之后、不挡 GDM、Restart=on-failure 与 RestartSec=30s、不设 PrivateTmp=、没有 [Install] 也没有启用链接"
+	! grep -qE '^After=.*os-agent-local\.service' "$ec" || ! grep -qxF 'Restart=on-failure' "$ec" || ! grep -qxF 'RestartSec=30s' "$ec" ||
+	grep -qE '^\[Install\]' "$ec" || [ -n "$(find "$sysd" -name 'os-ephemeral-cleanup@*' -type l)" ]; then
+	bad 12 "$ec 应有、Type=oneshot、ExecStart=…ephemeral-cleanup %i、Slice=system.slice、排在 os-agent-local 之后、不挡 GDM、Restart=on-failure 与 RestartSec=30s、不设 PrivateTmp=、没有 [Install] 也没有启用链接"
 	r=1
 fi
-gd=$sysd/user@1999.service.d/50-mastersos-guest.conf
-if ! grep -qxF 'OnSuccess=mastersos-guest-cleanup.service' "$gd" 2>/dev/null ||
-	! grep -qxF 'OnFailure=mastersos-guest-cleanup.service' "$gd"; then
-	bad 12 "$gd 应在访客的 user manager 停下时（OnSuccess= 与 OnFailure=）拉起 mastersos-guest-cleanup.service"
+gd=$sysd/user@1999.service.d/50-os-guest.conf
+if ! grep -qxF 'OnSuccess=os-guest-cleanup.service' "$gd" 2>/dev/null ||
+	! grep -qxF 'OnFailure=os-guest-cleanup.service' "$gd"; then
+	bad 12 "$gd 应在访客的 user manager 停下时（OnSuccess= 与 OnFailure=）拉起 os-guest-cleanup.service"
 	r=1
 fi
-# 更新记录（4b Task 12 复审 F3）：/etc/.updated 要在 sysext 合并之前记，否则更新上来的机器不再跑 sysusers（mastersos-localadmin
+# 更新记录（4b Task 12 复审 F3）：/etc/.updated 要在 sysext 合并之前记，否则更新上来的机器不再跑 sysusers（os-localadmin
 # 组）与 hwdb；上游的 systemd-update-done 停掉；旧镜像留下的假记录在 sysusers 之前删掉
-ud=$sysd/mastersos-update-done.service
-us=$sysd/mastersos-update-stamp.service
-udd=$sysd/systemd-update-done.service.d/50-mastersos.conf
+ud=$sysd/os-update-done.service
+us=$sysd/os-update-stamp.service
+udd=$sysd/systemd-update-done.service.d/50-arbella-os.conf
 if ! grep -qE '^Before=.*systemd-sysext\.service' "$ud" 2>/dev/null || grep -qE '^ConditionNeedsUpdate=' "$ud" ||
 	! grep -qE '^After=.*systemd-sysusers\.service' "$ud" || ! grep -qE '^After=.*systemd-hwdb-update\.service' "$ud" ||
 	! grep -qE '^Before=.*systemd-sysusers\.service' "$us" 2>/dev/null ||
-	! grep -qxF 'ConditionNeedsUpdate=' "$udd" 2>/dev/null || ! grep -qE '^ConditionPathExists=/usr/lib/mastersos/' "$udd" ||
-	[ -e "$rel/mkosi.extra/usr/lib/mastersos/run-upstream-update-done" ] ||
-	[ ! -L "$sysd/sysinit.target.wants/mastersos-update-done.service" ] || [ ! -L "$sysd/sysinit.target.wants/mastersos-update-stamp.service" ] ||
-	! grep -qxF 'echo "g mastersos-localadmin -"' <(sed 's/^[[:space:]]*//' "$rel/mkosi.finalize"); then
-	bad 12 "mastersos-update-done 应在 sysusers、hwdb 之后、systemd-sysext 之前无条件地跑（不用 ConditionNeedsUpdate=，/usr 是 overlay 时不记）systemd-update-done；mastersos-update-stamp 在 sysusers 之前删掉比 /usr 新的 /etc/.updated；上游 systemd-update-done 由 drop-in 停掉；两者由 sysinit.target.wants 启用；finalize 写 g mastersos-localadmin -"
+	! grep -qxF 'ConditionNeedsUpdate=' "$udd" 2>/dev/null || ! grep -qE '^ConditionPathExists=/usr/lib/arbella-os/' "$udd" ||
+	[ -e "$rel/mkosi.extra/usr/lib/arbella-os/run-upstream-update-done" ] ||
+	[ ! -L "$sysd/sysinit.target.wants/os-update-done.service" ] || [ ! -L "$sysd/sysinit.target.wants/os-update-stamp.service" ] ||
+	! grep -qxF 'echo "g os-localadmin -"' <(sed 's/^[[:space:]]*//' "$rel/mkosi.finalize"); then
+	bad 12 "os-update-done 应在 sysusers、hwdb 之后、systemd-sysext 之前无条件地跑（不用 ConditionNeedsUpdate=，/usr 是 overlay 时不记）systemd-update-done；os-update-stamp 在 sysusers 之前删掉比 /usr 新的 /etc/.updated；上游 systemd-update-done 由 drop-in 停掉；两者由 sysinit.target.wants 启用；finalize 写 g os-localadmin -"
 	r=1
 fi
-# 复审 N1、N2：判断在 /usr/lib/mastersos/update-done（tests/update-done-test.sh 测），/usr 顶层的类型用 stat -f（findmnt <路径>
+# 复审 N1、N2：判断在 /usr/lib/arbella-os/update-done（tests/update-done-test.sh 测），/usr 顶层的类型用 stat -f（findmnt <路径>
 # 会打出叠着的两层）；两个单元不得排在 sysext 合并之后的任何东西后面（否则成环，或在合并之后才记）；mkosi 不得固定
 # 源码时间（erofs 的 /usr 的 mtime 必须随每次构建变新，否则更新后 sysusers 永远不跑）；finalize 对新的 ConditionNeedsUpdate
 # 单元把关。「开机日志里没有 ordering cycle」要跑起来的系统，不在这里查
-udsh=$rel/mkosi.extra/usr/lib/mastersos/update-done
+udsh=$rel/mkosi.extra/usr/lib/arbella-os/update-done
 late='systemd-sysext|systemd-tmpfiles-setup|ldconfig|systemd-journal-catalog-update|systemd-update-done|sysinit\.target|basic\.target'
-if ! grep -qxF 'ExecStart=/usr/lib/mastersos/update-done record' "$ud" 2>/dev/null ||
-	! grep -qxF 'ExecStart=/usr/lib/mastersos/update-done drop-stale' "$us" 2>/dev/null ||
+if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/update-done record' "$ud" 2>/dev/null ||
+	! grep -qxF 'ExecStart=/usr/lib/arbella-os/update-done drop-stale' "$us" 2>/dev/null ||
 	! grep -qF 'stat -f -c %T /usr' "$udsh" 2>/dev/null || ! grep -qF '= overlayfs ]' "$udsh" || grep -qE '^[^#]*findmnt' "$udsh" ||
 	grep -hE '^(After|Requires|Wants|BindsTo|Requisite)=' "$ud" "$us" | grep -qE "(^|[= ])($late)(\.service)?( |$)" ||
-	! grep -qE '^Before=.*mastersos-update-done\.service' "$us" || ! grep -qE '^Before=.*systemd-hwdb-update\.service' "$us" ||
+	! grep -qE '^Before=.*os-update-done\.service' "$us" || ! grep -qE '^Before=.*systemd-hwdb-update\.service' "$us" ||
 	grep -rqsE '^[^#]*(SourceDateEpoch=|SOURCE_DATE_EPOCH)' "$rel/mkosi.conf" "$rel"/mkosi.conf.d "$rel"/mkosi.profiles "$rel/build.sh" ||
 	! grep -qF 'needs_update_ok=' "$rel/mkosi.finalize"; then
-	bad 12 "update-done：单元调 /usr/lib/mastersos/update-done record|drop-stale；脚本用 stat -f 看 /usr 顶层是不是 overlayfs、不用 findmnt；两个单元不排在 sysext 合并之后的单元后面；mastersos-update-stamp 在 hwdb-update 与 mastersos-update-done 之前；mkosi 不固定 SourceDateEpoch；finalize 对 ConditionNeedsUpdate 单元把关"
+	bad 12 "update-done：单元调 /usr/lib/arbella-os/update-done record|drop-stale；脚本用 stat -f 看 /usr 顶层是不是 overlayfs、不用 findmnt；两个单元不排在 sysext 合并之后的单元后面；os-update-stamp 在 hwdb-update 与 os-update-done 之前；mkosi 不固定 SourceDateEpoch；finalize 对 ConditionNeedsUpdate 单元把关"
 	r=1
 fi
-# 管理员组的成员由 agent 管（复审 F6）：sysusers 的 m 行会在它跑的时候把人加回 sudo/admin/mastersos-localadmin。finalize 拒绝构建
+# 管理员组的成员由 agent 管（复审 F6）：sysusers 的 m 行会在它跑的时候把人加回 sudo/admin/os-localadmin。finalize 拒绝构建
 # 出这样的镜像；仓库里的 sysusers.d 也不许有
 if ! grep -qF 'sysusers 的 m 行把人加进管理员组' "$rel/mkosi.finalize" ||
-	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|mastersos-localadmin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
-	bad 12 "mkosi.finalize 应拒绝把成员加进 sudo/admin/mastersos-localadmin 的 sysusers m 行，仓库里也不许有这样的行"
+	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|os-localadmin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
+	bad 12 "mkosi.finalize 应拒绝把成员加进 sudo/admin/os-localadmin 的 sysusers m 行，仓库里也不许有这样的行"
 	r=1
 fi
-gl=$rel/mkosi.extra/usr/lib/systemd/logind.conf.d/50-mastersos-guest.conf
+gl=$rel/mkosi.extra/usr/lib/systemd/logind.conf.d/50-os-guest.conf
 if ! grep -qxF 'KillUserProcesses=yes' "$gl" 2>/dev/null || ! grep -qxF 'KillOnlyUsers=guest' "$gl" || ! grep -qxF 'RemoveIPC=yes' "$gl"; then
 	bad 12 "$gl 应是 KillUserProcesses=yes、KillOnlyUsers=guest（只杀访客的进程）与 RemoveIPC=yes"
 	r=1
 fi
 # 访客留给下一位访客的东西（复审 I1、I2、I3、M2）：journal 不按 uid 分文件；polkit 拒绝访客的 linger 与改自己的名字、
 # 头像、口令；cron/at 拒绝访客，且镜像不装它们（装了要重新想这件事）
-jd=$rel/mkosi.extra/usr/lib/systemd/journald.conf.d/50-mastersos.conf
+jd=$rel/mkosi.extra/usr/lib/systemd/journald.conf.d/50-arbella-os.conf
 if ! grep -qxF 'SplitMode=none' "$jd" 2>/dev/null; then
 	bad 12 "$jd 应设 SplitMode=none（不然每位访客都读得到上一位访客的 user-1999.journal）"
 	r=1
 fi
-pr=$rel/mkosi.extra/usr/share/polkit-1/rules.d/49-mastersos-guest.rules
+pr=$rel/mkosi.extra/usr/share/polkit-1/rules.d/49-os-guest.rules
 for a in org.freedesktop.login1.set-self-linger org.freedesktop.login1.set-user-linger \
 	org.freedesktop.accounts.change-own-user-data org.freedesktop.accounts.change-own-password; do
 	if ! grep -qF "\"$a\"" "$pr" 2>/dev/null || ! grep -qF 'subject.user !== "guest"' "$pr" || ! grep -qF 'polkit.Result.NO' "$pr"; then
@@ -432,35 +432,35 @@ if grep -qE '^[[:space:]]+(cron|cronie|at|anacron|systemd-cron|bcron)[[:space:]]
 	bad 12 "Packages 里有 cron/at 类的包：访客的定时任务会跑在 user-1999.slice 之外、留给下一位访客（复审 T11 M2），先想清楚再加"
 	r=1
 fi
-[ "$r" = 0 ] && ok 12 "mastersos 单元都由 /usr/lib 的 wants/requires 链接启用；访客的清理服务、user@1999 的 drop-in 与 logind 配置对；/etc/.updated 在 sysext 合并之前记、sysusers 不往管理员组加人"
+[ "$r" = 0 ] && ok 12 "arbella-os 单元都由 /usr/lib 的 wants/requires 链接启用；访客的清理服务、user@1999 的 drop-in 与 logind 配置对；/etc/.updated 在 sysext 合并之前记、sysusers 不往管理员组加人"
 
 # 13. TPM 的接线（Task 3）：这几处改坏了，镜像照样构建得出来，坏处要到装机或换 db 时才显出来
 r=0
 sysd=$rel/mkosi.extra/usr/lib/systemd/system
 initrd_sysd=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/systemd/system
-mp=$sysd/systemd-pcrlock-make-policy.service.d/50-mastersos.conf
+mp=$sysd/systemd-pcrlock-make-policy.service.d/50-arbella-os.conf
 if ! grep -qE '^ExecStart=$' "$mp" 2>/dev/null ||
 	[ "$(grep -E '^ExecStart=.*make-policy' "$mp" | grep -oE -- '--pcr=[^[:space:]]*' | tr '\n' ' ')" != "--pcr=7 " ]; then
 	bad 13 "$mp 应先清空 ExecStart=，再以 make-policy … --pcr=7（只锁 PCR 7）运行"
 	r=1
 fi
-cs=$initrd_sysd/systemd-cryptsetup@root.service.d/50-mastersos.conf
+cs=$initrd_sysd/systemd-cryptsetup@root.service.d/50-arbella-os.conf
 line=$(grep -E '^ExecStart=/usr/bin/systemd-cryptsetup attach ' "$cs" 2>/dev/null || true)
 want="ExecStart=/usr/bin/systemd-cryptsetup attach 'root' '/dev/disk/by-designator/root-luks' '' 'tpm2-device=auto,tpm2-measure-pcr=yes,tpm2-measure-keyslot-nvpcr=cryptsetup,timeout=300'"
 if [ "$line" != "$want" ]; then
 	bad 13 "$cs 的 ExecStart 应恰好是 gpt-auto 生成的前四段加 timeout=300（不试空口令，Ruling 17）：$want"
 	r=1
 fi
-dt=$initrd_sysd/'dev-disk-by\x2ddesignator-root.device.d'/50-mastersos.conf
+dt=$initrd_sysd/'dev-disk-by\x2ddesignator-root.device.d'/50-arbella-os.conf
 if ! grep -qxE 'JobRunningTimeoutSec=3[0-9]{2}' "$dt" 2>/dev/null ||
 	[ "$(sed -n 's/^JobRunningTimeoutSec=//p' "$dt")" -le 300 ]; then
 	bad 13 "$dt 应把根设备的等待放宽到比口令提示的 300 秒长（否则 90 秒后就重启）"
 	r=1
 fi
 # 根设备与加密根分区的等待都排在恢复出厂的确认之后（Task 5 复审 I1）：否则 330 秒在问恢复密钥时就在走
-for d in "$dt" "$initrd_sysd/"'dev-disk-by\x2ddesignator-root\x2dluks.device.d'/50-mastersos-factory-reset.conf; do
-	if ! grep -qx 'After=mastersos-factory-reset-confirm.service' "$d" 2>/dev/null; then
-		bad 13 "$d 应有 After=mastersos-factory-reset-confirm.service（问恢复密钥时设备等待不能计时）"
+for d in "$dt" "$initrd_sysd/"'dev-disk-by\x2ddesignator-root\x2dluks.device.d'/50-os-factory-reset.conf; do
+	if ! grep -qx 'After=os-factory-reset-confirm.service' "$d" 2>/dev/null; then
+		bad 13 "$d 应有 After=os-factory-reset-confirm.service（问恢复密钥时设备等待不能计时）"
 		r=1
 	fi
 done
@@ -476,9 +476,9 @@ if [ -n "$nt" ]; then
 	printf '%s\n' "$nt" | sed 's/^/    /' >&2
 	r=1
 fi
-tp=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/tpm-probe
+tp=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/tpm-probe
 if [ ! -x "$tp" ] || [ "$(git ls-files -s -- "$tp" | cut -c1-6)" = 100644 ]; then
-	bad 13 "initrd 树里应有可执行的 usr/lib/mastersos/tpm-probe（恢复出厂的确认用它）"
+	bad 13 "initrd 树里应有可执行的 usr/lib/arbella-os/tpm-probe（恢复出厂的确认用它）"
 	r=1
 fi
 # 用户态不再用 TPM 解锁（4b Task 4，Ruling 28）：进镜像的树（mkosi.extra、mkosi.initrd.conf）与 core 里
@@ -494,21 +494,21 @@ if [ -n "$ut" ]; then
 fi
 # 首次开机的临时钥匙单元（4b Task 4）：两个脚本可执行、repart drop-in 用 --key-file 指到临时钥匙。
 for s in luks-bootstrap-key luks-bootstrap-persist; do
-	bs=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/$s
+	bs=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/$s
 	if [ ! -x "$bs" ] || [ "$(git ls-files -s -- "$bs" | cut -c1-6)" = 100644 ]; then
-		bad 13 "initrd 树里应有可执行的 usr/lib/mastersos/$s"
+		bad 13 "initrd 树里应有可执行的 usr/lib/arbella-os/$s"
 		r=1
 	fi
 done
-bk=$initrd_sysd/systemd-repart.service.d/50-mastersos-bootstrap-key.conf
-if ! grep -qx 'ExecStart=systemd-repart --dry-run=no --key-file=/run/mastersos/luks-bootstrap-key' "$bk" 2>/dev/null ||
-	! grep -qx 'Requires=mastersos-luks-bootstrap-key.service' "$bk" 2>/dev/null ||
-	! grep -qx 'After=mastersos-luks-bootstrap-key.service' "$bk" 2>/dev/null; then
-	bad 13 "$bk 应 Requires= 与 After= mastersos-luks-bootstrap-key.service（只有 Requires= 时 repart 会与它并行起），并把 systemd-repart 的 ExecStart 末尾加 --key-file=/run/mastersos/luks-bootstrap-key"
+bk=$initrd_sysd/systemd-repart.service.d/50-os-bootstrap-key.conf
+if ! grep -qx 'ExecStart=systemd-repart --dry-run=no --key-file=/run/arbella-os/luks-bootstrap-key' "$bk" 2>/dev/null ||
+	! grep -qx 'Requires=os-luks-bootstrap-key.service' "$bk" 2>/dev/null ||
+	! grep -qx 'After=os-luks-bootstrap-key.service' "$bk" 2>/dev/null; then
+	bad 13 "$bk 应 Requires= 与 After= os-luks-bootstrap-key.service（只有 Requires= 时 repart 会与它并行起），并把 systemd-repart 的 ExecStart 末尾加 --key-file=/run/arbella-os/luks-bootstrap-key"
 	r=1
 fi
 # 记「之前」的 UUID 要等盘认出来（复审 I4）：临时钥匙单元排在 initrd-usr-fs.target 之后、repart 之前
-ks=$initrd_sysd/mastersos-luks-bootstrap-key.service
+ks=$initrd_sysd/os-luks-bootstrap-key.service
 if ! grep -qx 'After=initrd-usr-fs.target' "$ks" 2>/dev/null || ! grep -qx 'Before=systemd-repart.service' "$ks" 2>/dev/null; then
 	bad 13 "$ks 应 After=initrd-usr-fs.target、Before=systemd-repart.service（盘没认出来时读不到之前的 UUID，平常开机也会去做 PBKDF）"
 	r=1
@@ -545,10 +545,10 @@ for pair in "keys keys/retired" "keys/lab keys/lab/retired"; do
 		r=1
 	fi
 done
-frd=$initrd_sysd/systemd-repart.service.d/50-mastersos-factory-reset-confirm.conf
-if ! grep -qx 'Requires=mastersos-factory-reset-confirm.service' "$frd" 2>/dev/null ||
-	! grep -qx 'ConditionKernelCommandLine=systemd.factory_reset' "$initrd_sysd/mastersos-factory-reset-confirm.service" 2>/dev/null; then
-	bad 13 "恢复出厂要先确认：$frd 应 Requires= mastersos-factory-reset-confirm.service（条件只写键名 systemd.factory_reset，=yes/=true/裸键名都要问）"
+frd=$initrd_sysd/systemd-repart.service.d/50-os-factory-reset-confirm.conf
+if ! grep -qx 'Requires=os-factory-reset-confirm.service' "$frd" 2>/dev/null ||
+	! grep -qx 'ConditionKernelCommandLine=systemd.factory_reset' "$initrd_sysd/os-factory-reset-confirm.service" 2>/dev/null; then
+	bad 13 "恢复出厂要先确认：$frd 应 Requires= os-factory-reset-confirm.service（条件只写键名 systemd.factory_reset，=yes/=true/裸键名都要问）"
 	r=1
 fi
 if [ "$(grep -cvE '^[[:space:]]*(#|$)' "$rel/systemd-version.verified" 2>/dev/null)" != 1 ]; then
@@ -564,16 +564,16 @@ fi
 [ "$r" = 0 ] && ok 13 "pcrlock 只锁 PCR 7、根分区解锁选项与等待、没有无 TPM 的降级路径与 --unlock-tpm2-device、tpm-probe、首次开机临时钥匙单元、Encrypt=key-file+tpm2、退役 PCR 公钥、恢复出厂 profile 与确认、systemd 版本都接上了"
 
 # 14. Secure Boot 与引导程序更新（Task 4）：MOK 证书是 DER 的 X.509；更新单元只在被标好的开机之后跑
-#     （Requisite=，不是 Requires=），由 /usr/lib 的链接启用；finalize 把签好的三个文件放进 /usr/lib/mastersos/esp
+#     （Requisite=，不是 Requires=），由 /usr/lib 的链接启用；finalize 把签好的三个文件放进 /usr/lib/arbella-os/esp
 r=0
-der=$rel/keys/mastersos-mok.der
+der=$rel/keys/mok.der
 # 真的按 X.509 解析（DER 的私钥开头也是 0x30，第 1 条只查 PEM 私钥的文字头）
 if ! openssl x509 -inform DER -noout -in "$der" 2>/dev/null; then
 	bad 14 "$der 应是 DER 编码的 X.509 证书（openssl x509 -outform DER），只放公钥证书"
 	r=1
 fi
-bu=$rel/mkosi.extra/usr/lib/systemd/system/mastersos-bootloader-update.service
-for l in 'Requisite=boot-complete.target' 'ConditionPathExists=/usr/lib/mastersos/esp/BOOTX64.EFI' 'ExecStart=/usr/lib/mastersos/bootloader-update'; do
+bu=$rel/mkosi.extra/usr/lib/systemd/system/os-bootloader-update.service
+for l in 'Requisite=boot-complete.target' 'ConditionPathExists=/usr/lib/arbella-os/esp/BOOTX64.EFI' 'ExecStart=/usr/lib/arbella-os/bootloader-update'; do
 	if ! grep -qxF -- "$l" "$bu" 2>/dev/null; then
 		bad 14 "$bu 应有一行 $l"
 		r=1
@@ -587,13 +587,13 @@ if grep -qE '^(Requires|Wants|BindsTo)=.*boot-complete' "$bu" 2>/dev/null; then
 	bad 14 "$bu 不能 Requires/Wants/BindsTo boot-complete.target：会在没被标好的开机上重新拉起已经失败的健康检查（用 Requisite=）"
 	r=1
 fi
-if [ "$(readlink "$rel/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants/mastersos-bootloader-update.service" 2>/dev/null)" != ../mastersos-bootloader-update.service ]; then
-	bad 14 "mastersos-bootloader-update.service 没有由 /usr/lib 的 multi-user.target.wants 链接启用"
+if [ "$(readlink "$rel/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants/os-bootloader-update.service" 2>/dev/null)" != ../os-bootloader-update.service ]; then
+	bad 14 "os-bootloader-update.service 没有由 /usr/lib 的 multi-user.target.wants 链接启用"
 	r=1
 fi
 for n in BOOTX64.EFI grubx64.efi mmx64.efi; do
-	if ! grep -qF -- ":$n" "$rel/mkosi.finalize" || ! grep -qE "^NAMES=\(.*\b${n//./\\.}\b" "$rel/mkosi.extra/usr/lib/mastersos/bootloader-update"; then
-		bad 14 "$n 应由 mkosi.finalize 放进 /usr/lib/mastersos/esp/、由 bootloader-update 换到 ESP"
+	if ! grep -qF -- ":$n" "$rel/mkosi.finalize" || ! grep -qE "^NAMES=\(.*\b${n//./\\.}\b" "$rel/mkosi.extra/usr/lib/arbella-os/bootloader-update"; then
+		bad 14 "$n 应由 mkosi.finalize 放进 /usr/lib/arbella-os/esp/、由 bootloader-update 换到 ESP"
 		r=1
 	fi
 done
@@ -603,7 +603,7 @@ done
 #     （同一把钥匙就等于没分开）；进镜像的树里没有 keys/lab；四个用钥匙的脚本不自己拼钥匙路径，只经 keyset.sh
 r=0
 lab=$rel/keys/lab
-lpgp=$lab/import-pubring.pgp lpem=$lab/tpm2-pcr-public-key.pem lder=$lab/mastersos-mok.der
+lpgp=$lab/import-pubring.pgp lpem=$lab/tpm2-pcr-public-key.pem lder=$lab/mok.der
 if [ ! -s "$lpgp" ]; then
 	bad 15 "缺少 $lpgp"
 	r=1
@@ -627,8 +627,8 @@ if [ "$r" = 0 ]; then
 	sha() { sha256sum <"$1" | cut -d' ' -f1; }
 	pubder() { openssl pkey -pubin -in "$1" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
 	gpgfpr() { gpg --batch --no-default-keyring --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }'; }
-	if [ "$(sha "$lder")" = "$(sha "$rel/keys/mastersos-mok.der")" ]; then
-		bad 15 "$lder 与 keys/mastersos-mok.der 相同：lab 与正式用的是同一把 Secure Boot 钥匙"
+	if [ "$(sha "$lder")" = "$(sha "$rel/keys/mok.der")" ]; then
+		bad 15 "$lder 与 keys/mok.der 相同：lab 与正式用的是同一把 Secure Boot 钥匙"
 		r=1
 	fi
 	if [ "$(pubder "$lpem")" = "$(pubder "$rel/keys/tpm2-pcr-public-key.pem")" ]; then
@@ -651,10 +651,10 @@ if [ -n "$hits" ]; then
 	r=1
 fi
 # 钥匙路径只由 keyset.sh 拼：四个脚本的非注释行里
-#   - 不提 MASTERSOS_KEYS / mastersos-keys（默认目录只在 keyset.sh）；
-#   - 不自己拼仓库公钥的路径（…/keys/[lab/]{mastersos-mok,tpm2-pcr-public-key,import-pubring}…、…/keys/[lab/]{db,pcr}…）；
+#   - 不提 ARBELLA_OS_KEYS / os-keys（默认目录只在 keyset.sh）；
+#   - 不自己拼仓库公钥的路径（…/keys/[lab/]{mok,tpm2-pcr-public-key,import-pubring}…、…/keys/[lab/]{db,pcr}…）；
 #   - 私钥文件 db./pcr.{key,crt} 只经 $priv（= keyset_priv 的结果）取，别的变量拼出来的一律算
-kp='MASTERSOS_KEYS|mastersos-keys|/keys/(lab/)?(db|pcr|mastersos-mok|tpm2-pcr-public-key|import-pubring)'
+kp='ARBELLA_OS_KEYS|os-keys|/keys/(lab/)?(db|pcr|mok|tpm2-pcr-public-key|import-pubring)'
 for f in build.sh make-installer.sh channel-common.sh mkosi.finalize; do
 	nc=$(grep -nvE '^[[:space:]]*#' "$rel/$f" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
 	hits=$(grep -E -- "$kp" <<<"$nc" || true)
@@ -721,7 +721,7 @@ fi
 r=0
 ex=$rel/mkosi.extra
 bus=com.ubuntu.authd.Oidc
-reg=$ex/usr/lib/mastersos/authd/oidc-broker.conf
+reg=$ex/usr/lib/arbella-os/authd/oidc-broker.conf
 svc=$ex/usr/lib/systemd/system/authd-oidc.service
 act=$ex/usr/share/dbus-1/system-services/$bus.service
 pol=$ex/usr/share/dbus-1/system.d/$bus.conf
@@ -777,7 +777,7 @@ if [ "$(grep -c '^ReadWritePaths=' "$svc" 2>/dev/null)" != 1 ] || grep -q '^\[In
 	r=1
 fi
 # The skeleton has no identity provider (the agent writes issuer into broker.conf.d) and allowed_users = ALL (the
-# school's domains go to mastersos-allowed-domains beside it, patch 0006, and pam-check checks them again)
+# school's domains go to os-allowed-domains beside it, patch 0006, and pam-check checks them again)
 bc=$ex/etc/authd/oidc/broker.conf
 if grep -qE '^[[:space:]]*(issuer|client_id|client_secret)[[:space:]]*=' "$bc" 2>/dev/null ||
 	! grep -qxF 'allowed_users = ALL' "$bc" 2>/dev/null; then
@@ -796,10 +796,10 @@ if ! grep -qE '^TAG=oidc-[0-9]+\.[0-9]+\.[0-9]+$' "$mb" 2>/dev/null || ! grep -q
 	bad 17 "$mb 应可执行、写死 TAG=oidc-x.y.z 与 40 位 COMMIT 并在 clone 后核对、GOTOOLCHAIN=local、GOFLAGS=-mod=readonly、go mod verify，Go 工具链钉 GO_VERSION 与 64 位 GO_SHA256、sha256sum -c 核对后放在 PATH 最前"
 	r=1
 fi
-# PAM 钩子只在 MASTERSOS_PAM_HOOKS=1 时插；哪个 mkosi 配置把它设成 1，agent 就必须已经有 pam-check 与 pam-session
-# shellcheck disable=SC2016 # 字面的 ${MASTERSOS_PAM_HOOKS:-}，是要找的源码文本
-if ! grep -qF '"${MASTERSOS_PAM_HOOKS:-}" = 1' "$rel/mkosi.postinst.chroot"; then
-	bad 17 "mkosi.postinst.chroot 应只在 MASTERSOS_PAM_HOOKS=1 时调 pam-hooks.sh"
+# PAM 钩子只在 ARBELLA_OS_PAM_HOOKS=1 时插；哪个 mkosi 配置把它设成 1，agent 就必须已经有 pam-check 与 pam-session
+# shellcheck disable=SC2016 # 字面的 ${ARBELLA_OS_PAM_HOOKS:-}，是要找的源码文本
+if ! grep -qF '"${ARBELLA_OS_PAM_HOOKS:-}" = 1' "$rel/mkosi.postinst.chroot"; then
+	bad 17 "mkosi.postinst.chroot 应只在 ARBELLA_OS_PAM_HOOKS=1 时调 pam-hooks.sh"
 	r=1
 fi
 # 扫所有能设环境变量的构建输入：mkosi.conf、mkosi.conf.d/、mkosi.profiles/ 的 .conf，以及 build.sh 的 --environment=
@@ -807,23 +807,23 @@ pam_inputs=()
 for f in "$rel/mkosi.conf" "$rel"/mkosi.conf.d/*.conf "$rel"/mkosi.profiles/*.conf "$rel/build.sh"; do
 	[ -f "$f" ] && pam_inputs+=("$f")
 done
-on=$(grep -lE '(^|[[:space:]=-])MASTERSOS_PAM_HOOKS=("|\$\{)?1' "${pam_inputs[@]}" 2>/dev/null || true)
+on=$(grep -lE '(^|[[:space:]=-])ARBELLA_OS_PAM_HOOKS=("|\$\{)?1' "${pam_inputs[@]}" 2>/dev/null || true)
 if [ -n "$on" ]; then
 	# 两个子命令各自都要有（字面的子命令名或 clap 的变体名），只有其中一个不算
 	for pair in "pam-check PamCheck" "pam-session PamSession"; do
 		read -r sub variant <<<"$pair"
-		if ! grep -rqF -- "\"$sub\"" "$core/mastersos-agent/src" 2>/dev/null &&
-			! grep -rqwF -- "$variant" "$core/mastersos-agent/src" 2>/dev/null; then
-			bad 17 "$(echo "$on" | tr '\n' ' ')设了 MASTERSOS_PAM_HOOKS=1，但 mastersos-agent 还没有 $sub 子命令（插了就谁都登录不了）"
+		if ! grep -rqF -- "\"$sub\"" "$core/agent/src" 2>/dev/null &&
+			! grep -rqwF -- "$variant" "$core/agent/src" 2>/dev/null; then
+			bad 17 "$(echo "$on" | tr '\n' ' ')设了 ARBELLA_OS_PAM_HOOKS=1，但 agent 还没有 $sub 子命令（插了就谁都登录不了）"
 			r=1
 		fi
 	done
 fi
-# 两个 profile 都插钩子（Task 11）：正式的 mkosi.conf 与 lab 的 profile 各自写明 Environment=MASTERSOS_PAM_HOOKS=1；
+# 两个 profile 都插钩子（Task 11）：正式的 mkosi.conf 与 lab 的 profile 各自写明 Environment=ARBELLA_OS_PAM_HOOKS=1；
 # 访客走 gdm-authd，那里的 pam-session 要能拒绝（requisite），不许出现 optional / required 的 pam-session
 for f in "$rel/mkosi.conf" "$rel/mkosi.profiles/lab.conf"; do
-	if ! grep -qxF 'Environment=MASTERSOS_PAM_HOOKS=1' "$f"; then
-		bad 17 "$f 应设 Environment=MASTERSOS_PAM_HOOKS=1（两个 profile 都插 PAM 钩子）"
+	if ! grep -qxF 'Environment=ARBELLA_OS_PAM_HOOKS=1' "$f"; then
+		bad 17 "$f 应设 Environment=ARBELLA_OS_PAM_HOOKS=1（两个 profile 都插 PAM 钩子）"
 		r=1
 	fi
 done
@@ -841,8 +841,8 @@ if ! grep -qE '^[[:space:]]+libpam-gnome-keyring[[:space:]]*$' "$rel/mkosi.conf"
 	r=1
 fi
 # dconf profile、XDG_DATA_DIRS 与用户读得到的目录
-[ "$(cat "$ex/usr/share/dconf/profile/user" 2>/dev/null)" = "$(printf 'user-db:user\nsystem-db:mastersos')" ] || {
-	bad 17 "$ex/usr/share/dconf/profile/user 应恰好是 user-db:user + system-db:mastersos"
+[ "$(cat "$ex/usr/share/dconf/profile/user" 2>/dev/null)" = "$(printf 'user-db:user\nsystem-db:arbella-os')" ] || {
+	bad 17 "$ex/usr/share/dconf/profile/user 应恰好是 user-db:user + system-db:arbella-os"
 	r=1
 }
 [ "$(cat "$ex/usr/share/dconf/profile/gdm" 2>/dev/null)" = "$(printf 'user-db:user\nsystem-db:gdm\nfile-db:/usr/share/gdm/greeter-dconf-defaults')" ] || {
@@ -850,24 +850,24 @@ fi
 	r=1
 }
 # shellcheck disable=SC2016 # 字面的 ${XDG_DATA_DIRS…}，是要找的文件内容
-grep -qxF 'XDG_DATA_DIRS=/var/lib/mastersos-public/session/xdg:/var/lib/mastersos-public/xdg:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}' "$ex/usr/lib/environment.d/40-mastersos.conf" 2>/dev/null || {
-	bad 17 "$ex/usr/lib/environment.d/40-mastersos.conf should put /var/lib/mastersos-public/session/xdg, then /var/lib/mastersos-public/xdg, first in XDG_DATA_DIRS"
+grep -qxF 'XDG_DATA_DIRS=/var/lib/os-public/session/xdg:/var/lib/os-public/xdg:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}' "$ex/usr/lib/environment.d/40-arbella-os.conf" 2>/dev/null || {
+	bad 17 "$ex/usr/lib/environment.d/40-arbella-os.conf should put /var/lib/os-public/session/xdg, then /var/lib/os-public/xdg, first in XDG_DATA_DIRS"
 	r=1
 }
-tf=$ex/usr/lib/tmpfiles.d/mastersos.conf
-for l in 'd /var/lib/mastersos-public 0755 root root -' 'd /var/lib/mastersos-public/xdg 0755 root root -' \
-	'd /var/lib/mastersos-public/login-scripts 0755 root root -' 'd /var/lib/mastersos-system 0700 root root -'; do
+tf=$ex/usr/lib/tmpfiles.d/arbella-os.conf
+for l in 'd /var/lib/os-public 0755 root root -' 'd /var/lib/os-public/xdg 0755 root root -' \
+	'd /var/lib/os-public/login-scripts 0755 root root -' 'd /var/lib/os-system 0700 root root -'; do
 	grep -qxF -- "$l" "$tf" 2>/dev/null || {
 		bad 17 "$tf 应有一行 $l"
 		r=1
 	}
 done
 # AppArmor 按真实路径判：factory 的 /etc 要算作 @{etc_ro}，否则 unix-chkpwd 读不了 nsswitch.conf、GDM 的登录界面起不来
-grep -qxF '@{etc_ro}+=/usr/share/factory/etc/' "$ex/etc/apparmor.d/tunables/etc.d/mastersos" 2>/dev/null || {
-	bad 17 "$ex/etc/apparmor.d/tunables/etc.d/mastersos 应有一行 @{etc_ro}+=/usr/share/factory/etc/"
+grep -qxF '@{etc_ro}+=/usr/share/factory/etc/' "$ex/etc/apparmor.d/tunables/etc.d/arbella-os" 2>/dev/null || {
+	bad 17 "$ex/etc/apparmor.d/tunables/etc.d/arbella-os 应有一行 @{etc_ro}+=/usr/share/factory/etc/"
 	r=1
 }
-[ "$r" = 0 ] && ok 17 "AppArmor 认 factory 的 /etc、authd 的 OIDC broker（总线名、策略、加固、骨架配置、固定 tag）、PAM 钩子的开关、dconf profile、XDG_DATA_DIRS 与 mastersos-public"
+[ "$r" = 0 ] && ok 17 "AppArmor 认 factory 的 /etc、authd 的 OIDC broker（总线名、策略、加固、骨架配置、固定 tag）、PAM 钩子的开关、dconf profile、XDG_DATA_DIRS 与 os-public"
 
 # 18. 口令段按用户名分流、authd 不查终端（4b Task 9）：postinst 经 pam-password.sh 改 profile（pam-auth-update 之前）、
 #     插分流并逐行核对（之后）、末尾再核对一次；4a 的「common-password 里没有 authd」那条核对已被取代，不许留着与之矛盾
@@ -879,7 +879,7 @@ l_prof=$(ln_of "$pi" 'pam-password.sh" profile /usr/share/pam-configs/authd')
 l_upd=$(ln_of "$pi" 'pam-auth-update --package')
 l_apply=$(ln_of "$pi" 'pam-password.sh" apply /etc/pam.d')
 l_check=$(grep -nF 'pam-password.sh" check /etc/pam.d' "$pi" 2>/dev/null | tail -n 1 | cut -d: -f1)
-l_hooks=$(grep -nF 'mastersos-agent pam-' "$pi" 2>/dev/null | tail -n 1 | cut -d: -f1)
+l_hooks=$(grep -nF 'agent pam-' "$pi" 2>/dev/null | tail -n 1 | cut -d: -f1)
 if [ -z "$l_prof" ] || [ -z "$l_upd" ] || [ -z "$l_apply" ] || [ -z "$l_check" ] || [ -z "$l_hooks" ] ||
 	[ "$l_prof" -ge "$l_upd" ] || [ "$l_upd" -ge "$l_apply" ] || [ "$l_check" -le "$l_hooks" ]; then
 	bad 18 "$pi 应依次：pam-password.sh profile → pam-auth-update --package → pam-password.sh apply，并在最后的 PAM 钩子核对之后再 pam-password.sh check"
@@ -907,45 +907,45 @@ if grep -qE 'pam_unix\.so[^"]*use_authtok' "$pp"; then
 	bad 18 "$pp 的期望文本里 pam_unix 不能带 use_authtok（本机用户改口令要 pam_unix 自己问）"
 	r=1
 fi
-grep -qxF '      - run: bash image/tests/pam-password-test.sh' .github/workflows/mastersos.yml || {
-	bad 18 ".github/workflows/mastersos.yml 的 image-lint 应跑 tests/pam-password-test.sh"
+grep -qxF '      - run: bash image/tests/pam-password-test.sh' .github/workflows/ci.yml || {
+	bad 18 ".github/workflows/ci.yml 的 image-lint 应跑 tests/pam-password-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 18 "common-password 按用户名分流（含 @ 的经 authd、其余只走 pam_unix 不带 use_authtok）、authd 行带 --exec-env=CI=1、构建时逐行核对"
 
 
 # 19. 锁住的会话（学习模式、旧的浏览器模式）在执行层堵终端、文件管理器、设置（4b Task 13；配置分层设计 §4.4）：agent 把桩
-#     bind-mount 到它们的可执行文件上（core 的 system/exec_block.rs 写死 /usr/lib/mastersos/interface-denied）；sysext 合并或刷新会换掉 /usr 上的 overlay，
+#     bind-mount 到它们的可执行文件上（core 的 system/exec_block.rs 写死 /usr/lib/arbella-os/interface-denied）；sysext 合并或刷新会换掉 /usr 上的 overlay，
 #     由 systemd-sysext.service 的 drop-in 之后重挂
 r=0
-stub=$rel/mkosi.extra/usr/lib/mastersos/interface-denied
+stub=$rel/mkosi.extra/usr/lib/arbella-os/interface-denied
 if [ ! -x "$stub" ] || ! grep -qxF "msg=\$(notice_text 'This app is not available on this device')" "$stub" || ! grep -qxF 'exit 126' "$stub"; then
 	bad 19 "$stub should be executable, say 'This app is not available on this device' by default and exit 126"
 	r=1
 fi
-if [ -e "$rel/mkosi.extra/usr/lib/mastersos/browser-mode-denied" ]; then
+if [ -e "$rel/mkosi.extra/usr/lib/arbella-os/browser-mode-denied" ]; then
 	bad 19 "the stub was renamed to interface-denied; browser-mode-denied should be gone"
 	r=1
 fi
-grep -qF 'pub const STUB: &str = "/usr/lib/mastersos/interface-denied";' "$core/mastersos-agent/src/system/exec_block.rs" 2>/dev/null || {
-	bad 19 "$core/mastersos-agent/src/system/exec_block.rs: STUB should be /usr/lib/mastersos/interface-denied"
+grep -qF 'pub const STUB: &str = "/usr/lib/arbella-os/interface-denied";' "$core/agent/src/system/exec_block.rs" 2>/dev/null || {
+	bad 19 "$core/agent/src/system/exec_block.rs: STUB should be /usr/lib/arbella-os/interface-denied"
 	r=1
 }
-sx=$rel/mkosi.extra/usr/lib/systemd/system/systemd-sysext.service.d/50-mastersos-exec-block.conf
-for l in 'ExecStartPost=-/usr/bin/mastersos-agent exec-block' 'ExecReload=-/usr/bin/mastersos-agent exec-block'; do
+sx=$rel/mkosi.extra/usr/lib/systemd/system/systemd-sysext.service.d/50-os-exec-block.conf
+for l in 'ExecStartPost=-/usr/lib/arbella-os/agent exec-block' 'ExecReload=-/usr/lib/arbella-os/agent exec-block'; do
 	grep -qxF -- "$l" "$sx" 2>/dev/null || {
 		bad 19 "$sx 应有一行 $l"
 		r=1
 	}
 done
-grep -qE '^ +image/mkosi\.extra/usr/lib/mastersos/interface-denied$' image/tests/shellcheck.sh || {
+grep -qE '^ +image/mkosi\.extra/usr/lib/arbella-os/interface-denied$' image/tests/shellcheck.sh || {
 	bad 19 "image/tests/shellcheck.sh 应列出 $stub"
 	r=1
 }
 # 文件选择框不能跟着 Nautilus 一起被堵掉：FileChooser 走 xdg-desktop-portal-gtk（包要在包表里）
-pc=$rel/mkosi.extra/usr/share/xdg-desktop-portal/mastersos-portals.conf
+pc=$rel/mkosi.extra/usr/share/xdg-desktop-portal/arbellaos-portals.conf
 if [ -e "$rel/mkosi.extra/usr/share/xdg-desktop-portal/ubuntu-portals.conf" ]; then
-	bad 19 "ubuntu-portals.conf is gone with the ubuntu session: the desktop is MastersOS:GNOME and reads mastersos-portals.conf"
+	bad 19 "ubuntu-portals.conf is gone with the ubuntu session: the desktop is ArbellaOS:GNOME and reads arbellaos-portals.conf"
 	r=1
 fi
 if ! grep -qxF 'org.freedesktop.impl.portal.FileChooser=gtk;' "$pc" 2>/dev/null || ! grep -qxF 'default=gnome;gtk;' "$pc" ||
@@ -954,8 +954,8 @@ if ! grep -qxF 'org.freedesktop.impl.portal.FileChooser=gtk;' "$pc" 2>/dev/null 
 	r=1
 fi
 # 复审发现 4：GDM 之前再按盘上的模式挂一次桩
-grep -qxF 'ExecStartPre=-/usr/bin/mastersos-agent exec-block' "$rel/mkosi.extra/usr/lib/systemd/system/gdm.service.d/50-mastersos-agent-local.conf" 2>/dev/null || {
-	bad 19 "gdm.service.d/50-mastersos-agent-local.conf 应有 ExecStartPre=-/usr/bin/mastersos-agent exec-block"
+grep -qxF 'ExecStartPre=-/usr/lib/arbella-os/agent exec-block' "$rel/mkosi.extra/usr/lib/systemd/system/gdm.service.d/50-os-agent-local.conf" 2>/dev/null || {
+	bad 19 "gdm.service.d/50-os-agent-local.conf 应有 ExecStartPre=-/usr/lib/arbella-os/agent exec-block"
 	r=1
 }
 [ "$r" = 0 ] && ok 19 "锁住的会话的桩 interface-denied（可执行、英文默认提示、非 0 退出）、sysext 合并与刷新之后的重挂、文件选择框不靠 Nautilus"
@@ -991,15 +991,15 @@ for d in /etc/NetworkManager /etc/NetworkManager/system-connections /etc/netplan
 	}
 done
 for w in /etc/NetworkManager/system-connections /etc/netplan; do
-	grep -qF "\"$w\"," "$core/mastersos-agent/src/system/mod.rs" || {
-		bad 21 "mastersos-agent 的 WRITE_ROOTS 应含 ${w}（wifi 步骤写连接、收回被 NM 搬进 netplan 的连接）"
+	grep -qF "\"$w\"," "$core/agent/src/system/mod.rs" || {
+		bad 21 "agent 的 WRITE_ROOTS 应含 ${w}（wifi 步骤写连接、收回被 NM 搬进 netplan 的连接）"
 		r=1
 	}
 done
 [ "$r" = 0 ] && ok 21 "/etc/NetworkManager/system-connections 与 /etc/netplan 是真实目录（学校的 Wi‑Fi 与本机手动加的连接都存得下）"
 
 # 22. 打印与扫描写得进去（4b Task 15）：CUPS 的队列在 /etc/cups（copy，首次开机拷出的真实目录，cupsd 写 printers.conf 与 ppd/），
-#     agent 写 /etc/sane.d/airscan.d/mastersos.conf——它得是真实目录，不能是指向只读 factory 的链接（L）
+#     agent 写 /etc/sane.d/airscan.d/arbella-os.conf——它得是真实目录，不能是指向只读 factory 的链接（L）
 r=0
 for l in "copy /etc/cups" "dir /etc/sane.d" "dir /etc/sane.d/airscan.d"; do
 	grep -qxF "$l" "$rel/etc-policy.conf" || {
@@ -1007,8 +1007,8 @@ for l in "copy /etc/cups" "dir /etc/sane.d" "dir /etc/sane.d/airscan.d"; do
 		r=1
 	}
 done
-grep -qF '"/etc/sane.d/airscan.d",' "$core/mastersos-agent/src/system/mod.rs" || {
-	bad 22 "mastersos-agent 的 WRITE_ROOTS 应含 /etc/sane.d/airscan.d（scanners 步骤写 mastersos.conf）"
+grep -qF '"/etc/sane.d/airscan.d",' "$core/agent/src/system/mod.rs" || {
+	bad 22 "agent 的 WRITE_ROOTS 应含 /etc/sane.d/airscan.d（scanners 步骤写 arbella-os.conf）"
 	r=1
 }
 for p in cups sane-airscan; do
@@ -1019,7 +1019,7 @@ for p in cups sane-airscan; do
 done
 [ "$r" = 0 ] && ok 22 "/etc/cups 与 /etc/sane.d/airscan.d 是真实目录、装了 cups 与 sane-airscan（学校的打印机队列与扫描仪存得下）"
 
-# 23. 挂失锁定、时区与语言写得进去（4b Task 17）：agent 写 /etc/dconf/db/gdm.d/90-mastersos-lock（登录界面的横幅），
+# 23. 挂失锁定、时区与语言写得进去（4b Task 17）：agent 写 /etc/dconf/db/gdm.d/90-os-lock（登录界面的横幅），
 #     localed 写 /etc/locale.conf、timedated 写 /etc/localtime——都得归这台机器（copy）；会话的 pam_env 读 /etc/default/locale
 #     （→ ../locale.conf），/etc/default 得是真实目录，这个相对链接才解析到 /etc/locale.conf 而不是 factory 里的那份
 r=0
@@ -1029,8 +1029,8 @@ for l in "dir /etc/dconf/db/gdm.d" "dir /etc/default" "copy /etc/locale.conf" "c
 		r=1
 	}
 done
-grep -qF '"/etc/dconf/db/gdm.d",' "$core/mastersos-agent/src/system/mod.rs" || {
-	bad 23 "mastersos-agent 的 WRITE_ROOTS 应含 /etc/dconf/db/gdm.d（lock 步骤写登录界面的横幅）"
+grep -qF '"/etc/dconf/db/gdm.d",' "$core/agent/src/system/mod.rs" || {
+	bad 23 "agent 的 WRITE_ROOTS 应含 /etc/dconf/db/gdm.d（lock 步骤写登录界面的横幅）"
 	r=1
 }
 # 镜像生成的每个语言（postinst.chroot 编译的 locale）都要有 GNOME 的界面翻译，否则 school.locale 只改得了日期格式
@@ -1075,14 +1075,14 @@ while IFS= read -r x; do
 	}
 done < <(find "$uu" -type l | LC_ALL=C sort)
 # 会话总线只监视起来时已存在的服务目录（dbus-broker 与 dbus-daemon 一样，复审 I1）：浏览器模式的 D-Bus 覆盖目录要开机就建
-for l in 'd /var/lib/mastersos-public/xdg/dbus-1 0755 root root -' 'd /var/lib/mastersos-public/xdg/dbus-1/services 0755 root root -'; do
-	grep -qxF -- "$l" "$rel/mkosi.extra/usr/lib/tmpfiles.d/mastersos.conf" || {
-		bad 24 "tmpfiles.d/mastersos.conf 应有「${l}」（会话中途切到浏览器模式时总线才看得到新写的 D-Bus 覆盖）"
+for l in 'd /var/lib/os-public/xdg/dbus-1 0755 root root -' 'd /var/lib/os-public/xdg/dbus-1/services 0755 root root -'; do
+	grep -qxF -- "$l" "$rel/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf" || {
+		bad 24 "tmpfiles.d/arbella-os.conf 应有「${l}」（会话中途切到浏览器模式时总线才看得到新写的 D-Bus 覆盖）"
 		r=1
 	}
 done
-grep -qxF '      - run: bash image/tests/user-units-test.sh' .github/workflows/mastersos.yml || {
-	bad 24 ".github/workflows/mastersos.yml 的 image-lint 应跑 tests/user-units-test.sh"
+grep -qxF '      - run: bash image/tests/user-units-test.sh' .github/workflows/ci.yml || {
+	bad 24 ".github/workflows/ci.yml 的 image-lint 应跑 tests/user-units-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 24 "/etc/systemd/user 的启用链接按允许清单搬到 /usr（gpg/ssh-agent、xdg-user-dirs、tmpfiles-clean、filter-chain、dbus 别名；PipeWire 不重复）"
@@ -1124,22 +1124,22 @@ else
 fi
 [ "$r" = 0 ] && ok 25 "装了 firmware-sof-signed、thermald、sbsigntool、openssl，没装 fprintd / libpam-fprintd / dkms；keys/microsoft/ 是两张公开的 DER 证书"
 
-# 26. Chrome 的更新时段（4b Task 23）：IT 可以只让 Chrome 在某段时间（至少 2 小时，可能短于 6 小时）里换版本，mastersos-chrome.timer
-#     除了开机 2 分钟、每 6 小时之外还要每小时一轮，否则短的时段会整段错过；不在时段内的轮次由 mastersos-agent chrome 自己只读状态就退出。
+# 26. Chrome 的更新时段（4b Task 23）：IT 可以只让 Chrome 在某段时间（至少 2 小时，可能短于 6 小时）里换版本，os-chrome.timer
+#     除了开机 2 分钟、每 6 小时之外还要每小时一轮，否则短的时段会整段错过；不在时段内的轮次由 agent chrome 自己只读状态就退出。
 #     服务带 --scheduled：没设时段的机器上一次查源不到 6 小时就不联网（每小时一轮不变成每小时查源）；手动跑不带它
 r=0
-ct=$rel/mkosi.extra/usr/lib/systemd/system/mastersos-chrome.timer
+ct=$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.timer
 for l in OnBootSec=2min OnUnitActiveSec=6h OnCalendar=hourly; do
 	grep -qxF "$l" "$ct" || {
-		bad 26 "mastersos-chrome.timer 应有 $l"
+		bad 26 "os-chrome.timer 应有 $l"
 		r=1
 	}
 done
-grep -qxF 'ExecStart=/usr/bin/mastersos-agent chrome --scheduled' "$rel/mkosi.extra/usr/lib/systemd/system/mastersos-chrome.service" || {
-	bad 26 "mastersos-chrome.service 应是 ExecStart=/usr/bin/mastersos-agent chrome --scheduled"
+grep -qxF 'ExecStart=/usr/lib/arbella-os/agent chrome --scheduled' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" || {
+	bad 26 "os-chrome.service 应是 ExecStart=/usr/lib/arbella-os/agent chrome --scheduled"
 	r=1
 }
-[ "$r" = 0 ] && ok 26 "mastersos-chrome.timer 开机 2 分钟、每 6 小时，另有每小时一轮；服务带 --scheduled（没设时段的仍约 6 小时查一次源）"
+[ "$r" = 0 ] && ok 26 "os-chrome.timer 开机 2 分钟、每 6 小时，另有每小时一轮；服务带 --scheduled（没设时段的仍约 6 小时查一次源）"
 
 # 29. 发布闸门的 dbx 数据（plan 5 Task 6）：keys/microsoft/dbx/ 是 dbx-import 从微软 DBXUpdate.bin 导入的（keyset_shim_chains 读）。
 #     存在时：SOURCE.txt 有 url=、sha256=、date= 三个键；sha256.txt 每行 64 个小写十六进制、无重复、已排序；
@@ -1184,15 +1184,15 @@ if [ -d "$dbxd" ]; then
 fi
 [ "$r" = 0 ] && ok 29 "keys/microsoft/dbx/（有则查）：SOURCE.txt 三个键齐、sha256.txt 小写十六进制排序无重复、*.der 能读且以 sha256 命名"
 
-# 28. 不该留在 MokList 里的 MastersOS 证书（计划 5 Task 5，裁定 12）：安装器在正式 profile 下发现机器登记着 lab 或预发布证书会警告，
-#     并让 `mokutil --delete /usr/share/mastersos/untrusted-mok/<名>.der` 删掉——所以镜像要带这三张公开证书（lab、lab-2026-10、pre-release），secureboot.rs 里
-#     UNTRUSTED_MOK_SHA256 的三个值必须等于它们的 sha256；lab.der 就是 keys/lab/mastersos-mok.der；lab-2026-10.der 是上一套 lab 证书（旧私钥还在没抹掉的盘上，所以继续列着），
+# 28. 不该留在 MokList 里的 Arbella OS 证书（计划 5 Task 5，裁定 12）：安装器在正式 profile 下发现机器登记着 lab 或预发布证书会警告，
+#     并让 `mokutil --delete /usr/share/arbella-os/untrusted-mok/<名>.der` 删掉——所以镜像要带这三张公开证书（lab、lab-2026-10、pre-release），secureboot.rs 里
+#     UNTRUSTED_MOK_SHA256 的三个值必须等于它们的 sha256；lab.der 就是 keys/lab/mok.der；lab-2026-10.der 是上一套 lab 证书（旧私钥还在没抹掉的盘上，所以继续列着），
 #     与 lab.der 不同；三张都不是正式证书。
-#     预发布证书：Task 7 之前它就是现在的 keys/mastersos-mok.der；Task 7 之后挪到 keys/retired/mastersos-mok-pre-ceremony.der，
-#     keys/mastersos-mok.der 换成新的正式证书，这时 pre-release.der 必须等于 retired 里那张且不等于正式证书
+#     预发布证书：Task 7 之前它就是现在的 keys/mok.der；Task 7 之后挪到 keys/retired/mok-pre-ceremony.der，
+#     keys/mok.der 换成新的正式证书，这时 pre-release.der 必须等于 retired 里那张且不等于正式证书
 r=0
-um=$rel/mkosi.extra/usr/share/mastersos/untrusted-mok
-sbrs=$core/mastersos-agent/src/secureboot.rs
+um=$rel/mkosi.extra/usr/share/arbella-os/untrusted-mok
+sbrs=$core/agent/src/secureboot.rs
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 # 常量里的三个十六进制值：把 UNTRUSTED_MOK_SHA256 那块的 0x.. 字节按出现顺序每 32 个拼成一个
 mapfile -t consts < <(awk '/^pub const UNTRUSTED_MOK_SHA256/{on=1;next} on&&/^\];/{on=0} on{while(match($0,/0x[0-9a-f][0-9a-f]/)){printf "%s",substr($0,RSTART+2,2);$0=substr($0,RSTART+RLENGTH);n++;if(n%32==0)printf "\n"}}' "$sbrs")
@@ -1211,8 +1211,8 @@ else
 		fi
 	done
 	for n in lab lab-2026-11 lab-2026-10; do
-		if [ -f "$um/$n.der" ] && [ "$(sha_of "$um/$n.der")" = "$(sha_of "$rel/keys/mastersos-mok.der")" ]; then
-			bad 28 "$n.der 不应等于正式证书 keys/mastersos-mok.der"
+		if [ -f "$um/$n.der" ] && [ "$(sha_of "$um/$n.der")" = "$(sha_of "$rel/keys/mok.der")" ]; then
+			bad 28 "$n.der 不应等于正式证书 keys/mok.der"
 			r=1
 		fi
 	done
@@ -1224,35 +1224,35 @@ else
 		bad 28 "lab-2026-10.der（旧 lab 证书）应不同于 lab.der（现 lab 证书）"
 		r=1
 	fi
-	retired=$rel/keys/retired/mastersos-mok-pre-ceremony.der
+	retired=$rel/keys/retired/mok-pre-ceremony.der
 	if [ -f "$retired" ]; then
 		if [ "$(sha_of "$um/pre-release.der")" != "$(sha_of "$retired")" ]; then
-			bad 28 "untrusted-mok/pre-release.der 应等于 keys/retired/mastersos-mok-pre-ceremony.der"
+			bad 28 "untrusted-mok/pre-release.der 应等于 keys/retired/mok-pre-ceremony.der"
 			r=1
 		fi
-		if [ "$(sha_of "$um/pre-release.der")" = "$(sha_of "$rel/keys/mastersos-mok.der")" ]; then
-			bad 28 "untrusted-mok/pre-release.der 不应等于正式证书 keys/mastersos-mok.der（仪式之后正式证书已换）"
+		if [ "$(sha_of "$um/pre-release.der")" = "$(sha_of "$rel/keys/mok.der")" ]; then
+			bad 28 "untrusted-mok/pre-release.der 不应等于正式证书 keys/mok.der（仪式之后正式证书已换）"
 			r=1
 		fi
 	else
-		[ "$(sha_of "$um/pre-release.der")" = "$(sha_of "$rel/keys/mastersos-mok.der")" ] || {
-			bad 28 "Task 7 之前 untrusted-mok/pre-release.der 应等于 keys/mastersos-mok.der（预发布证书）"
+		[ "$(sha_of "$um/pre-release.der")" = "$(sha_of "$rel/keys/mok.der")" ] || {
+			bad 28 "Task 7 之前 untrusted-mok/pre-release.der 应等于 keys/mok.der（预发布证书）"
 			r=1
 		}
 	fi
-	[ "$(sha_of "$um/lab.der")" = "$(sha_of "$rel/keys/lab/mastersos-mok.der")" ] || {
-		bad 28 "untrusted-mok/lab.der 应与 keys/lab/mastersos-mok.der 逐字节相同"
+	[ "$(sha_of "$um/lab.der")" = "$(sha_of "$rel/keys/lab/mok.der")" ] || {
+		bad 28 "untrusted-mok/lab.der 应与 keys/lab/mok.der 逐字节相同"
 		r=1
 	}
 fi
-[ "$r" = 0 ] && ok 28 "镜像带 lab、旧 lab（lab-2026-10）与预发布三张公开证书（untrusted-mok/），sha256 等于 secureboot.rs 的 UNTRUSTED_MOK_SHA256；lab.der 就是 keys/lab/mastersos-mok.der"
+[ "$r" = 0 ] && ok 28 "镜像带 lab、旧 lab（lab-2026-10）与预发布三张公开证书（untrusted-mok/），sha256 等于 secureboot.rs 的 UNTRUSTED_MOK_SHA256；lab.der 就是 keys/lab/mok.der"
 
-# 27. 正式私钥只经 tmpfs（计划 5 Task 4，裁定 9）：用钥匙的脚本的非注释行里不拼 mastersos-keys/ 与 /run/mastersos-release-keys
+# 27. 正式私钥只经 tmpfs（计划 5 Task 4，裁定 9）：用钥匙的脚本的非注释行里不拼 os-keys/ 与 /run/os-release-keys
 #     （只有 keyset.sh、keys-load.sh、keys-unload.sh 拼）；离线仪式的脚本里口令不经参数（不出现 --passphrase、-pass pass:）
 r=0
 for f in build.sh make-installer.sh channel-common.sh mkosi.finalize sync-s3.sh; do
 	[ -f "$rel/$f" ] || continue
-	hits=$(grep -nvE '^[[:space:]]*#' "$rel/$f" | grep -E -- 'mastersos-keys/|/run/mastersos-release-keys' || true)
+	hits=$(grep -nvE '^[[:space:]]*#' "$rel/$f" | grep -E -- 'os-keys/|/run/os-release-keys' || true)
 	if [ -n "$hits" ]; then
 		bad 27 "$f 自己拼了私钥目录（应经 keyset.sh 的 keyset_priv / keyset_lab_local）："
 		printf '%s\n' "$hits" | sed 's/^/    /' >&2
@@ -1273,19 +1273,19 @@ else
 fi
 [ "$r" = 0 ] && ok 27 "私钥目录只由 keyset.sh / keys-load.sh / keys-unload.sh 拼；仪式脚本的口令不经参数"
 
-# 30. Release public keys after the ceremony (plan 5 Task 7, 2026-10-27): keys/mastersos-mok.der is CN "MastersOS Secure Boot 2026"
+# 30. Release public keys after the ceremony (plan 5 Task 7, 2026-10-27): keys/mok.der is CN "MastersOS Secure Boot 2026"
 #     valid past 2046, keys/import-pubring.pgp holds exactly one primary key "MastersOS updates 2026" that only signs, and the
 #     release, lab and retired pre-ceremony public keys are pairwise different (a reused key means nothing was retired)
 r=0
 k=$rel/keys
 # An absolute date, not "20 years from now": the certificate was issued for 20 years, so a relative window fails as time passes
-mok_end=$(openssl x509 -inform DER -in "$k/mastersos-mok.der" -noout -enddate 2>/dev/null | sed -n 's/^notAfter=//p' || true)
-if [ -z "$mok_end" ] || ! openssl x509 -inform DER -in "$k/mastersos-mok.der" -noout -checkend 0 >/dev/null 2>&1 ||
+mok_end=$(openssl x509 -inform DER -in "$k/mok.der" -noout -enddate 2>/dev/null | sed -n 's/^notAfter=//p' || true)
+if [ -z "$mok_end" ] || ! openssl x509 -inform DER -in "$k/mok.der" -noout -checkend 0 >/dev/null 2>&1 ||
 	[ "$(date -ud "$mok_end" +%s)" -lt "$(date -ud 2046-01-01 +%s)" ]; then
-	bad 30 "$k/mastersos-mok.der is not a DER certificate that is valid now and until past 2046"
+	bad 30 "$k/mok.der is not a DER certificate that is valid now and until past 2046"
 	r=1
-elif [ "$(openssl x509 -inform DER -in "$k/mastersos-mok.der" -noout -subject -nameopt RFC2253 2>/dev/null)" != "subject=CN=MastersOS Secure Boot 2026" ]; then
-	bad 30 "$k/mastersos-mok.der is not CN=MastersOS Secure Boot 2026"
+elif [ "$(openssl x509 -inform DER -in "$k/mok.der" -noout -subject -nameopt RFC2253 2>/dev/null)" != "subject=CN=MastersOS Secure Boot 2026" ]; then
+	bad 30 "$k/mok.der is not CN=MastersOS Secure Boot 2026"
 	r=1
 fi
 cols=$(gpg --batch --no-default-keyring --show-keys --with-colons "$k/import-pubring.pgp" 2>/dev/null || true)
@@ -1298,11 +1298,11 @@ sha() { sha256sum <"$1" | cut -d' ' -f1; }
 pubder() { openssl pkey -pubin -in "$1" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
 gpgfpr() { gpg --batch --no-default-keyring --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }'; }
 pre=$k/retired
-if [ -f "$pre/mastersos-mok-pre-ceremony.der" ]; then
-	for f in mastersos-mok-pre-ceremony.der tpm2-pcr-public-key-pre-ceremony.pem import-pubring-pre-ceremony.pgp; do
+if [ -f "$pre/mok-pre-ceremony.der" ]; then
+	for f in mok-pre-ceremony.der tpm2-pcr-public-key-pre-ceremony.pem import-pubring-pre-ceremony.pgp; do
 		[ -s "$pre/$f" ] || { bad 30 "missing $pre/$f"; r=1; }
 	done
-	ders=$(for d in "$k" "$k/lab"; do sha "$d/mastersos-mok.der"; done; sha "$pre/mastersos-mok-pre-ceremony.der")
+	ders=$(for d in "$k" "$k/lab"; do sha "$d/mok.der"; done; sha "$pre/mok-pre-ceremony.der")
 	pems=$(for d in "$k" "$k/lab"; do pubder "$d/tpm2-pcr-public-key.pem"; done; pubder "$pre/tpm2-pcr-public-key-pre-ceremony.pem")
 	fprs=$(for d in "$k" "$k/lab"; do gpgfpr "$d/import-pubring.pgp"; done; gpgfpr "$pre/import-pubring-pre-ceremony.pgp")
 	for set in "$ders" "$pems" "$fprs"; do
@@ -1314,18 +1314,18 @@ if [ -f "$pre/mastersos-mok-pre-ceremony.der" ]; then
 fi
 [ "$r" = 0 ] && ok 30 "release public keys are the 2026 ceremony's (MOK CN and 20 years, one sign-only gpg key) and differ from lab and pre-ceremony"
 
-# 31. School cache fallback (plan 5 Task 12): mastersos-update.service runs update-run (update via the /etc
+# 31. School cache fallback (plan 5 Task 12): os-update.service runs update-run (update via the /etc
 #     overrides first, on failure retry from the official source using the fallback directory the agent
 #     writes) instead of calling systemd-sysupdate directly; the fallback directory and record names in
 #     update-run must match the agent (FALLBACK_DIR / MIRROR_STATUS in update_channel.rs);
 #     tests/update-run-test.sh tests the behaviour; every update goes through staged_update (resumable download,
 #     tests/update-run-staged-test.sh)
 r=0
-upsvc=$rel/mkosi.extra/usr/lib/systemd/system/mastersos-update.service
-upr=$rel/mkosi.extra/usr/lib/mastersos/update-run
-agent_uc=$rel/../core/mastersos-agent/src/system/update_channel.rs
-if ! grep -qxF 'ExecStart=/usr/bin/flock /run/mastersos-slots.lock /usr/lib/mastersos/update-run' "$upsvc" 2>/dev/null; then
-	bad 31 "mastersos-update.service ExecStart should be /usr/lib/mastersos/update-run under flock /run/mastersos-slots.lock"
+upsvc=$rel/mkosi.extra/usr/lib/systemd/system/os-update.service
+upr=$rel/mkosi.extra/usr/lib/arbella-os/update-run
+agent_uc=$rel/../core/agent/src/system/update_channel.rs
+if ! grep -qxF 'ExecStart=/usr/bin/flock /run/os-slots.lock /usr/lib/arbella-os/update-run' "$upsvc" 2>/dev/null; then
+	bad 31 "os-update.service ExecStart should be /usr/lib/arbella-os/update-run under flock /run/os-slots.lock"
 	r=1
 fi
 # shellcheck disable=SC2016 # the patterns are literal text of update-run
@@ -1341,7 +1341,7 @@ if [ -f "$agent_uc" ] && { ! grep -qF 'FALLBACK_DIR: &str = "sysupdate-fallback.
 	bad 31 "agent FALLBACK_DIR / MIRROR_STATUS do not match update-run"
 	r=1
 fi
-[ "$r" = 0 ] && ok 31 "mastersos-update.service runs update-run; fallback directory and record names match between agent and script"
+[ "$r" = 0 ] && ok 31 "os-update.service runs update-run; fallback directory and record names match between agent and script"
 
 # 32. Carried authd-oidc patches (plan 5 Task 13): patches/ holds only patches/authd-oidc/NNNN-<name>.patch; each one
 #     changes only authd-oidc-brokers/ and brings its own Go test (func TestMastersOS…, the tests mkosi.build runs);
@@ -1382,12 +1382,12 @@ if ! grep -qE '^for k in .*authd_oidc_patches' "$rel/build.sh" || ! grep -qF 'fo
 fi
 [ "$r" = 0 ] && ok 32 "authd-oidc patches: $n in $pdir, each only under authd-oidc-brokers/ with its own TestMastersOS test; mkosi.build applies and records them, build.sh compares"
 
-# 33. 锁定应用的两个入口（计划 9 Task 6）：/usr/bin/mastersos-kiosk 与 native messaging 宿主的包装（宿主清单的 path 带不了参数）
+# 33. 锁定应用的两个入口（计划 9 Task 6）：/usr/lib/arbella-os/kiosk 与 native messaging 宿主的包装（宿主清单的 path 带不了参数）
 #     都只是 exec 进 agent 的 kiosk 子命令（core 的 kiosk_session.rs）；可执行、进 CI 的 shellcheck；desktop.rs 的启动器执行前者
 r=0
-for f in "usr/bin/mastersos-kiosk|exec /usr/bin/mastersos-agent kiosk \"\$@\"" \
-	"usr/lib/mastersos/mastersos-kiosk-exit|exec /usr/bin/mastersos-agent kiosk exit-host \"\$@\"" \
-	"usr/lib/mastersos/mastersos-support-host|exec /usr/bin/mastersos-agent support native-host \"\$@\""; do
+for f in "usr/lib/arbella-os/kiosk|exec /usr/lib/arbella-os/agent kiosk \"\$@\"" \
+	"usr/lib/arbella-os/kiosk-exit|exec /usr/lib/arbella-os/agent kiosk exit-host \"\$@\"" \
+	"usr/lib/arbella-os/support-host|exec /usr/lib/arbella-os/agent support native-host \"\$@\""; do
 	p=$rel/mkosi.extra/${f%%|*}
 	if [ ! -x "$p" ] || [ "$(git ls-files -s -- "$p" | cut -c1-6)" = 100644 ] || [ "$(head -n1 "$p")" != '#!/bin/bash' ] ||
 		! grep -qxF -- "${f#*|}" "$p"; then
@@ -1399,18 +1399,18 @@ for f in "usr/bin/mastersos-kiosk|exec /usr/bin/mastersos-agent kiosk \"\$@\"" \
 		r=1
 	}
 done
-grep -qF 'pub const KIOSK_BIN: &str = "/usr/bin/mastersos-kiosk";' "$core/mastersos-agent/src/system/desktop.rs" 2>/dev/null || {
-	bad 33 "$core/mastersos-agent/src/system/desktop.rs 的 KIOSK_BIN 应是 /usr/bin/mastersos-kiosk"
+grep -qF 'pub const KIOSK_BIN: &str = "/usr/lib/arbella-os/kiosk";' "$core/agent/src/system/desktop.rs" 2>/dev/null || {
+	bad 33 "$core/agent/src/system/desktop.rs 的 KIOSK_BIN 应是 /usr/lib/arbella-os/kiosk"
 	r=1
 }
-[ "$r" = 0 ] && ok 33 "mastersos-kiosk、mastersos-kiosk-exit 与 mastersos-support-host 可执行、只 exec 进 agent 的子命令，CI shellcheck 它们"
+[ "$r" = 0 ] && ok 33 "os-kiosk、kiosk-exit 与 support-host 可执行、只 exec 进 agent 的子命令，CI shellcheck 它们"
 
 # 34. 锁定应用的镜像这一侧（计划 9 Task 8，设计 §4.3、§4.4、§4.6、§5）：gnome-kiosk 会话、pam_namespace 的实例目录与 namespace.init、
 #     kiosk 账号的 dconf、kernel.sysrq、错误页、考试扩展的打包与安装。路径与 agent / bundle 里的常量逐个对上
 r=0
 ex=$rel/mkosi.extra
-kagent=$core/mastersos-agent/src/system/kiosk.rs
-kbundle=$core/mastersos-bundle/src/kiosk.rs
+kagent=$core/agent/src/system/kiosk.rs
+kbundle=$core/bundle/src/kiosk.rs
 const_of() { # $1 文件 $2 常量名：取 `pub const <名>: &str = "<值>";` 的值
 	sed -n "s/^pub const $2: &str = \"\\(.*\\)\";\$/\\1/p" "$1"
 }
@@ -1440,8 +1440,8 @@ if grep -qE '^ +gnome-kiosk-script-session$' "$rel/mkosi.conf"; then
 	bad 34 "mkosi.conf 不应装 gnome-kiosk-script-session（它的会话跑 ~/.local/bin 里的任意脚本）"
 	r=1
 fi
-# 会话：GDM 按文件名设 XDG_SESSION_DESKTOP（mastersos-kiosk run 核对它等于 SESSION）；gnome-session 50 的组件在
-# gnome-session@<会话>.target 的 drop-in 里（.session 只剩名字），应用是 org.mastersos.KioskApp.service
+# 会话：GDM 按文件名设 XDG_SESSION_DESKTOP（kiosk run 核对它等于 SESSION）；gnome-session 50 的组件在
+# gnome-session@<会话>.target 的 drop-in 里（.session 只剩名字），应用是 com.arbellalabs.os.KioskApp.service
 sess=$ex/usr/share/wayland-sessions/$k_session.desktop
 for l in '[Desktop Entry]' 'Type=Application' "Exec=env DCONF_PROFILE=$k_session gnome-session --session=$k_session"; do
 	grep -qxF -- "$l" "$sess" 2>/dev/null || {
@@ -1450,22 +1450,22 @@ for l in '[Desktop Entry]' 'Type=Application' "Exec=env DCONF_PROFILE=$k_session
 	}
 done
 # No NoDisplay/Hidden: gdm3 50 then ignores the kiosk account's saved Session and starts ubuntu while AccountsService
-# still says mastersos-kiosk, which pam-session reads (VM 170, 2026-10-27, acceptance M2/M3)
+# still says os-kiosk, which pam-session reads (VM 170, 2026-10-27, acceptance M2/M3)
 if grep -qE '^(NoDisplay|Hidden)[[:space:]]*=' "$sess" 2>/dev/null; then
 	bad 34 "$sess must not set NoDisplay or Hidden (GDM would start the default session for kiosk accounts)"
 	r=1
 fi
 # Session guard (review I1): every GNOME session passes gnome-session-pre.target before the session manager and the
-# shell; this oneshot, required by it, fails for a kiosk uid outside mastersos-kiosk and the session ends
-gu=$ex/usr/lib/systemd/user/mastersos-kiosk-guard.service
-for l in 'Type=oneshot' 'ExecStart=/usr/bin/mastersos-kiosk guard' 'Before=gnome-session-pre.target' 'DefaultDependencies=no' 'OnFailure=gnome-session-shutdown.target'; do
+# shell; this oneshot, required by it, fails for a kiosk uid outside os-kiosk and the session ends
+gu=$ex/usr/lib/systemd/user/os-kiosk-guard.service
+for l in 'Type=oneshot' 'ExecStart=/usr/lib/arbella-os/kiosk guard' 'Before=gnome-session-pre.target' 'DefaultDependencies=no' 'OnFailure=gnome-session-shutdown.target'; do
 	grep -qxF -- "$l" "$gu" 2>/dev/null || {
 		bad 34 "$gu should have the line \"$l\""
 		r=1
 	}
 done
-gd=$ex/usr/lib/systemd/user/gnome-session-pre.target.d/mastersos-kiosk-guard.conf
-for l in 'Requires=mastersos-kiosk-guard.service' 'After=mastersos-kiosk-guard.service'; do
+gd=$ex/usr/lib/systemd/user/gnome-session-pre.target.d/os-kiosk-guard.conf
+for l in 'Requires=os-kiosk-guard.service' 'After=os-kiosk-guard.service'; do
 	grep -qxF -- "$l" "$gd" 2>/dev/null || {
 		bad 34 "$gd should have the line \"$l\" (gnome-session-pre.target requires the guard)"
 		r=1
@@ -1477,14 +1477,14 @@ if ! grep -qxF '[GNOME Session]' "$gs" 2>/dev/null || grep -q RequiredComponents
 	r=1
 fi
 gsd=$ex/usr/lib/systemd/user/gnome-session@$k_session.target.d/session.conf
-for l in 'Requires=org.gnome.Kiosk.target' 'Requires=org.mastersos.KioskApp.service'; do
+for l in 'Requires=org.gnome.Kiosk.target' 'Requires=com.arbellalabs.os.KioskApp.service'; do
 	grep -qxF -- "$l" "$gsd" 2>/dev/null || {
 		bad 34 "$gsd 应有「$l」"
 		r=1
 	}
 done
-app=$ex/usr/lib/systemd/user/org.mastersos.KioskApp.service
-for l in 'ExecStart=/usr/bin/mastersos-kiosk run' 'BindsTo=gnome-session.target' 'After=gnome-session.target' \
+app=$ex/usr/lib/systemd/user/com.arbellalabs.os.KioskApp.service
+for l in 'ExecStart=/usr/lib/arbella-os/kiosk run' 'BindsTo=gnome-session.target' 'After=gnome-session.target' \
 	'OnFailure=gnome-session-shutdown.target' 'OnSuccess=gnome-session-shutdown.target'; do
 	grep -qxF -- "$l" "$app" 2>/dev/null || {
 		bad 34 "$app 应有「$l」"
@@ -1496,7 +1496,7 @@ if grep -q '^\[Install\]' "$app" 2>/dev/null; then
 	r=1
 fi
 # 不放 .desktop 形式的组件：gnome-session 50 用不上，放在 /usr/share/applications 里还能被平时的会话 gtk-launch
-for d in "$ex/usr/share/applications/org.mastersos.KioskApp.desktop" "$ex/usr/share/applications/mastersos-kiosk-app.desktop"; do
+for d in "$ex/usr/share/applications/com.arbellalabs.os.KioskApp.desktop" "$ex/usr/share/applications/os-kiosk-app.desktop"; do
 	if [ -e "$d" ]; then
 		bad 34 "$d 不应存在（会话的组件是 systemd 用户单元）"
 		r=1
@@ -1504,32 +1504,32 @@ for d in "$ex/usr/share/applications/org.mastersos.KioskApp.desktop" "$ex/usr/sh
 done
 # dconf：profile 在 /usr/share/dconf/profile（与 user、gdm 同处），数据库是构建时编好的 file-db（在 /usr，不经 /etc 与 dconf update）
 prof=$ex/usr/share/dconf/profile/$k_session
-want_prof=$(printf 'user-db:user\nfile-db:/usr/share/mastersos/dconf/%s' "$k_session")
+want_prof=$(printf 'user-db:user\nfile-db:/usr/share/arbella-os/dconf/%s' "$k_session")
 [ "$(cat "$prof" 2>/dev/null)" = "$want_prof" ] || {
-	bad 34 "$prof 应恰好是 user-db:user 与 file-db:/usr/share/mastersos/dconf/$k_session 两行"
+	bad 34 "$prof 应恰好是 user-db:user 与 file-db:/usr/share/arbella-os/dconf/$k_session 两行"
 	r=1
 }
-kd=$ex/usr/share/mastersos/dconf/$k_session.d
+kd=$ex/usr/share/arbella-os/dconf/$k_session.d
 for i in $(seq 1 12); do
 	key=/org/gnome/mutter/wayland/keybindings/switch-to-session-$i
 	awk -v k="switch-to-session-$i" '/^\[/ {sec = $0} sec == "[org/gnome/mutter/wayland/keybindings]" && $0 == k "=@as []" {f = 1} END {exit !f}' \
-		"$kd/50-mastersos-kiosk" 2>/dev/null || {
-		bad 34 "$kd/50-mastersos-kiosk 应把 switch-to-session-$i 设成 @as []"
+		"$kd/50-os-kiosk" 2>/dev/null || {
+		bad 34 "$kd/50-os-kiosk 应把 switch-to-session-$i 设成 @as []"
 		r=1
 	}
-	grep -qxF -- "$key" "$kd/locks/50-mastersos-kiosk" 2>/dev/null || {
-		bad 34 "$kd/locks/50-mastersos-kiosk 应锁住 $key"
+	grep -qxF -- "$key" "$kd/locks/50-os-kiosk" 2>/dev/null || {
+		bad 34 "$kd/locks/50-os-kiosk 应锁住 $key"
 		r=1
 	}
 done
-grep -qF "dconf compile /usr/share/mastersos/dconf/$k_session /usr/share/mastersos/dconf/$k_session.d" "$rel/mkosi.postinst.chroot" || {
+grep -qF "dconf compile /usr/share/arbella-os/dconf/$k_session /usr/share/arbella-os/dconf/$k_session.d" "$rel/mkosi.postinst.chroot" || {
 	bad 34 "mkosi.postinst.chroot 应 dconf compile kiosk 的数据库"
 	r=1
 }
 # pam_namespace：实例目录的父目录 root 0000（pam_namespace 不是 000 就拒绝），开机清空；namespace.init 可执行、bash、
 # 认 agent 的常量，发行版的那一段原样保留（tests/fixtures/namespace.init.distro 是 resolute 的 libpam-modules 1.7.0-5ubuntu3.2）
-grep -qxF -- "D ${k_prefix%/} 0000 root root -" "$ex/usr/lib/tmpfiles.d/mastersos.conf" || {
-	bad 34 "tmpfiles.d/mastersos.conf 应有「D ${k_prefix%/} 0000 root root -」（pam_namespace 的实例父目录）"
+grep -qxF -- "D ${k_prefix%/} 0000 root root -" "$ex/usr/lib/tmpfiles.d/arbella-os.conf" || {
+	bad 34 "tmpfiles.d/arbella-os.conf 应有「D ${k_prefix%/} 0000 root root -」（pam_namespace 的实例父目录）"
 	r=1
 }
 ni=$ex/etc/security/namespace.init
@@ -1554,13 +1554,13 @@ grep -qxF '  image/mkosi.extra/etc/security/namespace.init' image/tests/shellche
 	bad 34 "image/tests/shellcheck.sh 应列出 image/mkosi.extra/etc/security/namespace.init"
 	r=1
 }
-grep -qF -- "bash image/tests/namespace-init-test.sh" .github/workflows/mastersos.yml || {
-	bad 34 ".github/workflows/mastersos.yml 的 image-lint 应有 bash image/tests/namespace-init-test.sh"
+grep -qF -- "bash image/tests/namespace-init-test.sh" .github/workflows/ci.yml || {
+	bad 34 ".github/workflows/ci.yml 的 image-lint 应有 bash image/tests/namespace-init-test.sh"
 	r=1
 }
 # kernel.sysrq = 0（设计 §4.6）；postinst 核对排在最后生效的那一行
-grep -qxF 'kernel.sysrq = 0' "$ex/usr/lib/sysctl.d/99-mastersos-kiosk.conf" 2>/dev/null || {
-	bad 34 "$ex/usr/lib/sysctl.d/99-mastersos-kiosk.conf 应有 kernel.sysrq = 0"
+grep -qxF 'kernel.sysrq = 0' "$ex/usr/lib/sysctl.d/99-os-kiosk.conf" 2>/dev/null || {
+	bad 34 "$ex/usr/lib/sysctl.d/99-os-kiosk.conf 应有 kernel.sysrq = 0"
 	r=1
 }
 grep -qF 'kernel.sysrq' "$rel/mkosi.postinst.chroot" || {
@@ -1588,21 +1588,21 @@ if grep -hE '^[[:space:]]*(dir|copy)[[:space:]]+/etc/(security/namespace\.init|o
 fi
 # 宿主清单：模板的 name 是 bundle 的 EXIT_HOST，path 是镜像里可执行的包装
 tmpl=$rel/kiosk-ext/$k_exithost.json.in
-if ! python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if d["name"] == sys.argv[2] and d["path"] == "/usr/lib/mastersos/mastersos-kiosk-exit" else 1)' "$tmpl" "$k_exithost" 2>/dev/null; then
-	bad 34 "$tmpl 的 name 应是 ${k_exithost}、path 是 /usr/lib/mastersos/mastersos-kiosk-exit"
+if ! python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if d["name"] == sys.argv[2] and d["path"] == "/usr/lib/arbella-os/kiosk-exit" else 1)' "$tmpl" "$k_exithost" 2>/dev/null; then
+	bad 34 "$tmpl 的 name 应是 ${k_exithost}、path 是 /usr/lib/arbella-os/kiosk-exit"
 	r=1
 fi
 tmpl=$rel/kiosk-ext/$k_supporthost.json.in
-if ! python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if d["name"] == sys.argv[2] and d["path"] == "/usr/lib/mastersos/mastersos-support-host" else 1)' "$tmpl" "$k_supporthost" 2>/dev/null; then
-	bad 34 "$tmpl 的 name 应是 ${k_supporthost}、path 是 /usr/lib/mastersos/mastersos-support-host"
+if ! python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if d["name"] == sys.argv[2] and d["path"] == "/usr/lib/arbella-os/support-host" else 1)' "$tmpl" "$k_supporthost" 2>/dev/null; then
+	bad 34 "$tmpl 的 name 应是 ${k_supporthost}、path 是 /usr/lib/arbella-os/support-host"
 	r=1
 fi
 # build.sh：打包考试扩展、按 agent 读的路径装 kiosk-ext.json、宿主清单进 /etc/opt/chrome/native-messaging-hosts/<EXIT_HOST>.json；
-# 钥匙经 keyset 的 $priv；agent 等二进制 0755（kiosk 账号要能执行 /usr/bin/mastersos-agent）
+# 钥匙经 keyset 的 $priv；agent 等二进制 0755（kiosk 账号要能执行 /usr/lib/arbella-os/agent）
 # shellcheck disable=SC2016 # 字面的 $here、$priv、$bin、$extra，是要找的源码文本
 for l in '"$here/kiosk-ext-pack.sh"' 'kext_key=$priv/kiosk-ext.pem' 'rm -rf "$kext_tree" "$kext_out"' "\"\$kext_tree/$k_extfile\"" \
 	"\"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_exithost.json\"" \
-	"\"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_supporthost.json\"" 'install -m 0755 "$bin" "$extra/usr/bin/"'; do
+	"\"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_supporthost.json\"" 'install -m 0755 "$bin" "$extra/usr/lib/arbella-os/"'; do
 	grep -qF -- "$l" "$rel/build.sh" || {
 		bad 34 "build.sh 应有 $l"
 		r=1
@@ -1617,11 +1617,11 @@ grep -qxF '	"${SRCDIR:?}/pam-hooks.sh" /etc/pam.d /usr/lib/pam.d' "$rel/mkosi.po
 # 考试扩展的附加树里只有那两个文件（第 16 条只认 $kext_tree 这个名字，这里管它装了什么）
 # shellcheck disable=SC2016 # 同上
 kext_installs=$(grep -E '^[[:space:]]*install .*"\$kext_tree/' "$rel/build.sh" | grep -vE '^[[:space:]]*install -d ' | grep -oE '"\$kext_tree/[^"]*"' | LC_ALL=C sort | tr '\n' ' ')
-[ "$kext_installs" = "\"\$kext_tree/\$kext_dir/mastersos-kiosk-ext.crx\" \"\$kext_tree/\$kext_dir/updates.xml\" \"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_exithost.json\" \"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_supporthost.json\" \"\$kext_tree/$k_extfile\" " ] || {
+[ "$kext_installs" = "\"\$kext_tree/\$kext_dir/kiosk-ext.crx\" \"\$kext_tree/\$kext_dir/updates.xml\" \"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_exithost.json\" \"\$kext_tree/etc/opt/chrome/native-messaging-hosts/$k_supporthost.json\" \"\$kext_tree/$k_extfile\" " ] || {
 	bad 34 "build.sh 往 \$kext_tree 里只装 kiosk-ext.json、两份宿主清单、crx 与 updates.xml，实际：${kext_installs:-<无>}"
 	r=1
 }
-[ "$r" = 0 ] && ok 34 "锁定应用：gnome-kiosk 会话（target drop-in + org.mastersos.KioskApp.service）、dconf file-db 锁住 switch-to-session、pam_namespace 实例父目录 0000 与 namespace.init、sysrq=0、错误页、考试扩展装进镜像"
+[ "$r" = 0 ] && ok 34 "锁定应用：gnome-kiosk 会话（target drop-in + com.arbellalabs.os.KioskApp.service）、dconf file-db 锁住 switch-to-session、pam_namespace 实例父目录 0000 与 namespace.init、sysrq=0、错误页、考试扩展装进镜像"
 
 
 # 35. 正式的考试扩展钥匙进仪式（计划 9 Task 10）：build.sh 取 <私钥目录>/kiosk-ext.pem（第 34 条），所以仪式生成的清单与
@@ -1656,7 +1656,7 @@ done
 
 # 36. Golden /usr copy partitions (usr-self-repair Task 1, design 4.2): the four golden definitions live only in
 #     installer/install.repart.d (first-boot repart must not know them), their Type= are exactly the four custom
-#     UUIDs, and no Label= starts with MastersOS (labels are lower-case mastersos-golden-*; the slot labels are %M_%A…)
+#     UUIDs, and no Label= starts with Arbella OS (labels are lower-case os-golden-*; the slot labels are %M_%A…)
 r=0
 gold_types=$(printf '%s\n' 24fb2b7c-2400-4428-b63f-a3b9824db2b7 b86387b4-5385-488f-ab7b-7d8cc7a663de \
 	d75b658d-fd52-45d1-b604-7503d3390430 dbd93f87-e4ab-4c62-8efe-21507a9f3575)
@@ -1673,8 +1673,8 @@ for f in 25-golden-sig.conf 26-golden-verity.conf 27-golden-usr.conf 28-golden-e
 	fi
 	got_types="$got_types$(sed -n 's/^Type=//p' "$rel/installer/install.repart.d/$f")
 "
-	if grep -qE '^Label=MastersOS' "$rel/installer/install.repart.d/$f"; then
-		bad 36 "$f: Label= must not start with MastersOS"
+	if grep -qE '^Label=ArbellaOS' "$rel/installer/install.repart.d/$f"; then
+		bad 36 "$f: Label= must not start with Arbella OS"
 		r=1
 	fi
 done
@@ -1682,15 +1682,15 @@ if [ "$(printf '%s' "$got_types" | sort)" != "$gold_types" ]; then
 	bad 36 "golden Type= values are not exactly the four custom UUIDs"
 	r=1
 fi
-# the installer zeroes golden-sig by partition number (core/mastersos-installer/src/plan.rs GOLDEN_SIG_PARTNO = 8): repart numbers
+# the installer zeroes golden-sig by partition number (core/installer/src/plan.rs GOLDEN_SIG_PARTNO = 8): repart numbers
 # the definitions in file-name order, so 25-golden-sig.conf must be the 8th
 eighth=$(find "$rel/installer/install.repart.d" -maxdepth 1 -name '*.conf' -printf '%f\n' 2>/dev/null | LC_ALL=C sort | sed -n 8p)
 if [ "$eighth" != 25-golden-sig.conf ]; then
 	bad 36 "installer/install.repart.d: the 8th definition is ${eighth:-none}, not 25-golden-sig.conf (the installer zeroes partition 8)"
 	r=1
 fi
-if [ -f core/mastersos-installer/src/plan.rs ] && ! grep -qE '^pub const GOLDEN_SIG_PARTNO: u32 = 8;' core/mastersos-installer/src/plan.rs; then
-	bad 36 "core/mastersos-installer/src/plan.rs GOLDEN_SIG_PARTNO is not 8"
+if [ -f core/installer/src/plan.rs ] && ! grep -qE '^pub const GOLDEN_SIG_PARTNO: u32 = 8;' core/installer/src/plan.rs; then
+	bad 36 "core/installer/src/plan.rs GOLDEN_SIG_PARTNO is not 8"
 	r=1
 fi
 [ "$r" = 0 ] && ok 36 "golden copy partitions are installer-only with the four custom type UUIDs, golden-sig is partition 8"
@@ -1698,8 +1698,8 @@ fi
 # 37. golden-lib (usr self-repair Task 2): the initrd copy is byte-identical to the userspace copy, and CI
 #     lints both with shellcheck in CI and runs tests/golden-lib-test.sh
 r=0
-gl=mkosi.extra/usr/lib/mastersos/golden-lib
-gli=mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/golden-lib
+gl=mkosi.extra/usr/lib/arbella-os/golden-lib
+gli=mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/golden-lib
 if [ ! -f "$rel/$gl" ] || [ ! -f "$rel/$gli" ]; then
 	bad 37 "golden-lib must exist under both $rel/$gl and $rel/$gli"
 	r=1
@@ -1713,8 +1713,8 @@ for p in "$gl" "$gli"; do
 		r=1
 	}
 done
-grep -qxF '      - run: bash image/tests/golden-lib-test.sh' .github/workflows/mastersos.yml || {
-	bad 37 ".github/workflows/mastersos.yml image-lint should run tests/golden-lib-test.sh"
+grep -qxF '      - run: bash image/tests/golden-lib-test.sh' .github/workflows/ci.yml || {
+	bad 37 ".github/workflows/ci.yml image-lint should run tests/golden-lib-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 37 "golden-lib: the two copies are identical and CI lints them and runs golden-lib-test.sh"
@@ -1724,8 +1724,8 @@ grep -qxF '      - run: bash image/tests/golden-lib-test.sh' .github/workflows/m
 #     runs only on EFI machines with a 10 min timeout, and has no FailureAction (a failed check must never stop or reboot the
 #     machine); the initrd's profile file comes only from its lab profile
 r=0
-ur=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/usr-repair
-uu=$initrd_sysd/mastersos-usr-repair.service
+ur=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/usr-repair
+uu=$initrd_sysd/os-usr-repair.service
 if [ ! -x "$ur" ] || [ "$(git ls-files -s -- "$ur" | cut -c1-6)" = 100644 ]; then
 	bad 38 "$ur should exist and be executable"
 	r=1
@@ -1734,13 +1734,13 @@ grep -qE "^ +${ur//./\\.}\$" image/tests/shellcheck.sh || {
 	bad 38 "image/tests/shellcheck.sh should list $ur"
 	r=1
 }
-if [ "$(readlink "$initrd_sysd/initrd.target.wants/mastersos-usr-repair.service" 2>/dev/null)" != ../mastersos-usr-repair.service ]; then
-	bad 38 "$initrd_sysd/initrd.target.wants/mastersos-usr-repair.service should link to ../mastersos-usr-repair.service"
+if [ "$(readlink "$initrd_sysd/initrd.target.wants/os-usr-repair.service" 2>/dev/null)" != ../os-usr-repair.service ]; then
+	bad 38 "$initrd_sysd/initrd.target.wants/os-usr-repair.service should link to ../os-usr-repair.service"
 	r=1
 fi
 for l in 'DefaultDependencies=no' 'Before=systemd-veritysetup@usr.service sysusr-usr.mount initrd-usr-fs.target' \
 	'After=systemd-udevd.service systemd-udev-trigger.service' 'Type=oneshot' \
-	'ConditionPathExists=/sys/firmware/efi/efivars' 'TimeoutStartSec=10min' 'ExecStart=/usr/lib/mastersos/usr-repair'; do
+	'ConditionPathExists=/sys/firmware/efi/efivars' 'TimeoutStartSec=10min' 'ExecStart=/usr/lib/arbella-os/usr-repair'; do
 	grep -qxF "$l" "$uu" 2>/dev/null || {
 		bad 38 "$uu should have the line: $l"
 		r=1
@@ -1750,24 +1750,24 @@ if grep -qE '^(FailureAction|SuccessAction)=' "$uu" 2>/dev/null; then
 	bad 38 "$uu must not set FailureAction=/SuccessAction="
 	r=1
 fi
-grep -qxF '      - run: bash image/tests/usr-repair-test.sh' .github/workflows/mastersos.yml || {
-	bad 38 ".github/workflows/mastersos.yml image-lint should run tests/usr-repair-test.sh"
+grep -qxF '      - run: bash image/tests/usr-repair-test.sh' .github/workflows/ci.yml || {
+	bad 38 ".github/workflows/ci.yml image-lint should run tests/usr-repair-test.sh"
 	r=1
 }
 # the lab-fail-verify hook reads the initrd's own profile file; only the initrd's lab profile may put it there
-if [ "$(cat "$rel/mkosi.initrd.conf/mkosi.profiles/lab/mkosi.extra/usr/lib/mastersos/profile" 2>/dev/null)" != lab ] ||
-	[ -e "$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/profile" ]; then
-	bad 38 "the initrd's usr/lib/mastersos/profile must come only from $rel/mkosi.initrd.conf/mkosi.profiles/lab/mkosi.extra (content: lab)"
+if [ "$(cat "$rel/mkosi.initrd.conf/mkosi.profiles/lab/mkosi.extra/usr/lib/arbella-os/profile" 2>/dev/null)" != lab ] ||
+	[ -e "$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/profile" ]; then
+	bad 38 "the initrd's usr/lib/arbella-os/profile must come only from $rel/mkosi.initrd.conf/mkosi.profiles/lab/mkosi.extra (content: lab)"
 	r=1
 fi
 [ "$r" = 0 ] && ok 38 "initrd usr-repair is executable, linted and tested in CI, enabled by initrd.target.wants and ordered before /usr is opened"
 
 # 39. userspace integrity (usr self-repair Task 4): integrity is executable and linted in CI, tests/integrity-test.sh runs in CI,
-#     mastersos-boot-ok / mastersos-integrity are enabled from /usr/lib and run only after boot-complete.target;
-#     the integrity script takes /run/mastersos-slots.lock (held by mastersos-update, rule 31) around restore-inactive, the one
+#     os-boot-ok / os-integrity are enabled from /usr/lib and run only after boot-complete.target;
+#     the integrity script takes /run/os-slots.lock (held by os-update, rule 31) around restore-inactive, the one
 #     action that writes the slot sysupdate writes (Task 5); the unit itself is not wrapped in it
 r=0
-ig=$rel/mkosi.extra/usr/lib/mastersos/integrity
+ig=$rel/mkosi.extra/usr/lib/arbella-os/integrity
 if [ ! -x "$ig" ] || [ "$(git ls-files -s -- "$ig" | cut -c1-6)" = 100644 ]; then
 	bad 39 "$ig should exist and be executable"
 	r=1
@@ -1777,15 +1777,15 @@ grep -qE "^ +${ig//./\\.}\$" image/tests/shellcheck.sh || {
 	r=1
 }
 # shellcheck disable=SC2016 # literal text of the script
-grep -qxF 'SLOTS_LOCK=${MASTERSOS_SLOTS_LOCK:-/run/mastersos-slots.lock}' "$ig" 2>/dev/null || {
-	bad 39 "$ig should take /run/mastersos-slots.lock (SLOTS_LOCK) around restore-inactive"
+grep -qxF 'SLOTS_LOCK=${ARBELLA_OS_SLOTS_LOCK:-/run/os-slots.lock}' "$ig" 2>/dev/null || {
+	bad 39 "$ig should take /run/os-slots.lock (SLOTS_LOCK) around restore-inactive"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/integrity-test.sh' .github/workflows/mastersos.yml || {
-	bad 39 ".github/workflows/mastersos.yml image-lint should run tests/integrity-test.sh"
+grep -qxF '      - run: bash image/tests/integrity-test.sh' .github/workflows/ci.yml || {
+	bad 39 ".github/workflows/ci.yml image-lint should run tests/integrity-test.sh"
 	r=1
 }
-for u in mastersos-boot-ok mastersos-integrity; do
+for u in os-boot-ok os-integrity; do
 	if [ "$(readlink "$sysd/multi-user.target.wants/$u.service" 2>/dev/null)" != ../$u.service ]; then
 		bad 39 "$sysd/multi-user.target.wants/$u.service should link to ../$u.service"
 		r=1
@@ -1797,16 +1797,16 @@ for u in mastersos-boot-ok mastersos-integrity; do
 		}
 	done
 done
-for l in 'After=boot-complete.target' 'ExecStart=/usr/lib/mastersos/integrity --boot-ok'; do
-	grep -qxF "$l" "$sysd/mastersos-boot-ok.service" 2>/dev/null || {
-		bad 39 "$sysd/mastersos-boot-ok.service should have the line: $l"
+for l in 'After=boot-complete.target' 'ExecStart=/usr/lib/arbella-os/integrity --boot-ok'; do
+	grep -qxF "$l" "$sysd/os-boot-ok.service" 2>/dev/null || {
+		bad 39 "$sysd/os-boot-ok.service should have the line: $l"
 		r=1
 	}
 done
-for l in 'After=boot-complete.target mastersos-boot-ok.service systemd-bless-boot.service mastersos-bootloader-update.service' \
-	'ExecStart=/usr/lib/mastersos/integrity' 'Nice=19' 'IOSchedulingClass=idle' 'TimeoutStartSec=30min'; do
-	grep -qxF "$l" "$sysd/mastersos-integrity.service" 2>/dev/null || {
-		bad 39 "$sysd/mastersos-integrity.service should have the line: $l"
+for l in 'After=boot-complete.target os-boot-ok.service systemd-bless-boot.service os-bootloader-update.service' \
+	'ExecStart=/usr/lib/arbella-os/integrity' 'Nice=19' 'IOSchedulingClass=idle' 'TimeoutStartSec=30min'; do
+	grep -qxF "$l" "$sysd/os-integrity.service" 2>/dev/null || {
+		bad 39 "$sysd/os-integrity.service should have the line: $l"
 		r=1
 	}
 done
@@ -1815,7 +1815,7 @@ done
 # 40. golden-fetch (usr self-repair Task 7): executable, linted in CI, tests/golden-fetch-test.sh runs in CI, it shares integrity's
 #     write helpers (sources it) and the image carries the commands it needs (zstd, curl, gpgv in mkosi.conf's Packages=)
 r=0
-gf=$rel/mkosi.extra/usr/lib/mastersos/golden-fetch
+gf=$rel/mkosi.extra/usr/lib/arbella-os/golden-fetch
 if [ ! -x "$gf" ] || [ "$(git ls-files -s -- "$gf" | cut -c1-6)" = 100644 ]; then
 	bad 40 "$gf should exist and be executable"
 	r=1
@@ -1824,12 +1824,12 @@ grep -qE "^ +${gf//./\\.}\$" image/tests/shellcheck.sh || {
 	bad 40 "image/tests/shellcheck.sh should list $gf"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/golden-fetch-test.sh' .github/workflows/mastersos.yml || {
-	bad 40 ".github/workflows/mastersos.yml image-lint should run tests/golden-fetch-test.sh"
+grep -qxF '      - run: bash image/tests/golden-fetch-test.sh' .github/workflows/ci.yml || {
+	bad 40 ".github/workflows/ci.yml image-lint should run tests/golden-fetch-test.sh"
 	r=1
 }
 # shellcheck disable=SC2016 # literal text of the script
-grep -qF '. "${MASTERSOS_INTEGRITY:-/usr/lib/mastersos/integrity}"' "$gf" 2>/dev/null || {
+grep -qF '. "${ARBELLA_OS_INTEGRITY:-/usr/lib/arbella-os/integrity}"' "$gf" 2>/dev/null || {
 	bad 40 "$gf should source integrity for the shared write helpers (write_dd, finish_copy)"
 	r=1
 }
@@ -1840,21 +1840,21 @@ for p in zstd curl gpgv; do
 	}
 done
 # the download runs in its own unit (network-online, 3 h), started on demand by integrity's network action, never at boot
-gu=$sysd/mastersos-golden-fetch.service
+gu=$sysd/os-golden-fetch.service
 for l in 'Type=oneshot' 'Requisite=boot-complete.target' 'Wants=network-online.target' \
-	'After=boot-complete.target network-online.target time-sync.target' 'ExecStart=/usr/lib/mastersos/golden-fetch --booted' \
+	'After=boot-complete.target network-online.target time-sync.target' 'ExecStart=/usr/lib/arbella-os/golden-fetch --booted' \
 	'TimeoutStartSec=3h' 'Nice=19' 'IOSchedulingClass=idle'; do
 	grep -qxF "$l" "$gu" 2>/dev/null || {
 		bad 40 "$gu should have the line: $l"
 		r=1
 	}
 done
-if grep -q '^\[Install\]' "$gu" 2>/dev/null || [ -n "$(find "$sysd" "$rel/mkosi.extra/etc/systemd/system" -name mastersos-golden-fetch.service -path '*.wants/*' 2>/dev/null)" ]; then
+if grep -q '^\[Install\]' "$gu" 2>/dev/null || [ -n "$(find "$sysd" "$rel/mkosi.extra/etc/systemd/system" -name os-golden-fetch.service -path '*.wants/*' 2>/dev/null)" ]; then
 	bad 40 "$gu must not be enabled (integrity starts it on demand)"
 	r=1
 fi
-grep -qF 'start --no-block mastersos-golden-fetch.service' "$ig" 2>/dev/null || {
-	bad 40 "$ig's network action should start mastersos-golden-fetch.service (--no-block)"
+grep -qF 'start --no-block os-golden-fetch.service' "$ig" 2>/dev/null || {
+	bad 40 "$ig's network action should start os-golden-fetch.service (--no-block)"
 	r=1
 }
 grep -qxF 'for t in zstd curl gpgv; do' "$rel/build.sh" || {
@@ -1864,11 +1864,11 @@ grep -qxF 'for t in zstd curl gpgv; do' "$rel/build.sh" || {
 [ "$r" = 0 ] && ok 40 "golden-fetch is executable, linted and tested in CI, shares integrity's write helpers, runs in its own on-demand unit; zstd, curl, gpgv are in the image and checked by build.sh"
 
 # 41. Ventoy installer mount in the initrd (Ventoy installer Task 2): ventoy-attach is executable, linted and tested in CI; its
-#     unit is pulled in by initrd.target.wants/, runs only with mastersos.ventoy on the command line, is ordered before the /usr
+#     unit is pulled in by initrd.target.wants/, runs only with arbella-os.ventoy on the command line, is ordered before the /usr
 #     verity device, never times out and survives the switch-root; exfat is an initrd module; build.sh checks the initrd has it all
 r=0
-va=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/ventoy-attach
-vu=$initrd_sysd/mastersos-ventoy-attach.service
+va=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/ventoy-attach
+vu=$initrd_sysd/os-ventoy-attach.service
 if [ ! -x "$va" ] || [ "$(git ls-files -s -- "$va" | cut -c1-6)" = 100644 ]; then
 	bad 41 "$va should exist and be executable"
 	r=1
@@ -1877,18 +1877,18 @@ grep -qE "^ +${va//./\\.}\$" image/tests/shellcheck.sh || {
 	bad 41 "image/tests/shellcheck.sh should list $va"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/ventoy-attach-test.sh' .github/workflows/mastersos.yml || {
-	bad 41 ".github/workflows/mastersos.yml image-lint should run tests/ventoy-attach-test.sh"
+grep -qxF '      - run: bash image/tests/ventoy-attach-test.sh' .github/workflows/ci.yml || {
+	bad 41 ".github/workflows/ci.yml image-lint should run tests/ventoy-attach-test.sh"
 	r=1
 }
-if [ "$(readlink "$initrd_sysd/initrd.target.wants/mastersos-ventoy-attach.service" 2>/dev/null)" != ../mastersos-ventoy-attach.service ]; then
-	bad 41 "$initrd_sysd/initrd.target.wants/mastersos-ventoy-attach.service should link to ../mastersos-ventoy-attach.service"
+if [ "$(readlink "$initrd_sysd/initrd.target.wants/os-ventoy-attach.service" 2>/dev/null)" != ../os-ventoy-attach.service ]; then
+	bad 41 "$initrd_sysd/initrd.target.wants/os-ventoy-attach.service should link to ../os-ventoy-attach.service"
 	r=1
 fi
-for l in 'DefaultDependencies=no' 'ConditionKernelCommandLine=mastersos.ventoy' 'After=systemd-udevd.service systemd-udev-trigger.service' \
+for l in 'DefaultDependencies=no' 'ConditionKernelCommandLine=arbella-os.ventoy' 'After=systemd-udevd.service systemd-udev-trigger.service' \
 	'Before=systemd-veritysetup@usr.service sysusr-usr.mount initrd-usr-fs.target' 'IgnoreOnIsolate=yes' 'Type=oneshot' \
 	'RemainAfterExit=yes' 'TimeoutStartSec=infinity' 'StandardOutput=tty' 'TTYPath=/dev/console' \
-	'ExecStart=/usr/lib/mastersos/ventoy-attach'; do
+	'ExecStart=/usr/lib/arbella-os/ventoy-attach'; do
 	grep -qxF "$l" "$vu" 2>/dev/null || {
 		bad 41 "$vu should have the line: $l"
 		r=1
@@ -1899,10 +1899,10 @@ if grep -qE '^(FailureAction|SuccessAction)=' "$vu" 2>/dev/null; then
 	r=1
 fi
 # the /usr chain's device jobs (90 s running timeout) must wait for the attach unit, or a refusal screen / slow hash ends in a reboot
-for d in 'dev-disk-by\x2dloop\x2dref-mastersos\x2dventoy\x2dpart3.device.d' 'dev-disk-by\x2dloop\x2dref-mastersos\x2dventoy\x2dpart4.device.d' \
+for d in 'dev-disk-by\x2dloop\x2dref-os\x2dventoy\x2dpart3.device.d' 'dev-disk-by\x2dloop\x2dref-os\x2dventoy\x2dpart4.device.d' \
 	'dev-mapper-usr.device.d'; do
-	grep -qxF 'After=mastersos-ventoy-attach.service' "$initrd_sysd/$d/50-mastersos-ventoy.conf" 2>/dev/null || {
-		bad 41 "$initrd_sysd/$d/50-mastersos-ventoy.conf should have After=mastersos-ventoy-attach.service"
+	grep -qxF 'After=os-ventoy-attach.service' "$initrd_sysd/$d/50-os-ventoy.conf" 2>/dev/null || {
+		bad 41 "$initrd_sysd/$d/50-os-ventoy.conf should have After=os-ventoy-attach.service"
 		r=1
 	}
 done
@@ -1920,51 +1920,51 @@ if ! grep -qF 'systemd-ask-password --timeout=0' "$va" || ! grep -qF 'systemctl 
 	bad 41 "$va should end a refusal with systemd-ask-password and systemctl reboot, and build.sh should check the initrd has both"
 	r=1
 fi
-# the whole-file hash check is gone (2026-10-29): nothing reads mastersos.ventoy_sha256= any more
+# the whole-file hash check is gone (2026-10-29): nothing reads arbella-os.ventoy_sha256= any more
 if grep -qE 'sha256sum|ventoy_sha256' "$va"; then
-	bad 41 "$va must not hash the system file or read mastersos.ventoy_sha256="
+	bad 41 "$va must not hash the system file or read arbella-os.ventoy_sha256="
 	r=1
 fi
-[ "$r" = 0 ] && ok 41 "initrd ventoy-attach is executable, linted and tested in CI; its unit is enabled by initrd.target.wants, conditional on mastersos.ventoy and ordered before /usr is opened; exfat is an initrd module"
+[ "$r" = 0 ] && ok 41 "initrd ventoy-attach is executable, linted and tested in CI; its unit is enabled by initrd.target.wants, conditional on arbella-os.ventoy and ordered before /usr is opened; exfat is an initrd module"
 
 # 42. installer-mount knows Ventoy mode (Ventoy installer Task 3): linted and tested in CI; in Ventoy mode it mounts only the loop
 #     disk's partition 1 as the ESP
 r=0
-im=$rel/mkosi.extra/usr/lib/mastersos/installer-mount
+im=$rel/mkosi.extra/usr/lib/arbella-os/installer-mount
 grep -qE "^ +${im//./\\.}\$" image/tests/shellcheck.sh || {
 	bad 42 "image/tests/shellcheck.sh should list $im"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/installer-mount-test.sh' .github/workflows/mastersos.yml || {
-	bad 42 ".github/workflows/mastersos.yml image-lint should run tests/installer-mount-test.sh"
+grep -qxF '      - run: bash image/tests/installer-mount-test.sh' .github/workflows/ci.yml || {
+	bad 42 ".github/workflows/ci.yml image-lint should run tests/installer-mount-test.sh"
 	r=1
 }
-grep -qF 'mastersos-ventoy-part1' "$im" || {
-	bad 42 "$im should take the ESP from /dev/disk/by-loop-ref/mastersos-ventoy-part1 in Ventoy mode"
+grep -qF 'os-ventoy-part1' "$im" || {
+	bad 42 "$im should take the ESP from /dev/disk/by-loop-ref/os-ventoy-part1 in Ventoy mode"
 	r=1
 }
 [ "$r" = 0 ] && ok 42 "installer-mount is linted and tested in CI and mounts the loop disk's partition 1 as the ESP in Ventoy mode"
 
-# 43. Volume names MokManager shows (Ventoy installer Task 4): both ESP definitions carry Label=MASTERSOS (the GPT name; the installer sets the FAT label ARBELLAOS the technician
+# 43. Volume names MokManager shows (Ventoy installer Task 4): both ESP definitions carry Label=ARBELLAOS (the GPT name; the installer sets the FAT label ARBELLAOS the technician
 #     picks under "Enroll key from disk"), the golden ESP keeps its GPT label; its Flags=0x2 (GPT attribute bit 1) is kept as intent only,
 #     because systemd-repart v259 does not write it, so the golden ESP is NOT hidden from firmware (the finish screen's text guards it).
 r=0
 for f in installer/install.repart.d/00-esp.conf mkosi.extra/usr/lib/repart.d/00-esp.conf; do
-	grep -qx 'Label=MASTERSOS' "$rel/$f" 2>/dev/null || {
-		bad 43 "$f should have Label=MASTERSOS"
+	grep -qx 'Label=ARBELLAOS' "$rel/$f" 2>/dev/null || {
+		bad 43 "$f should have Label=ARBELLAOS"
 		r=1
 	}
 done
 g=$rel/installer/install.repart.d/28-golden-esp.conf
-grep -qx 'Label=mastersos-golden-esp' "$g" 2>/dev/null || {
-	bad 43 "$g should keep Label=mastersos-golden-esp (GPT name)"
+grep -qx 'Label=os-golden-esp' "$g" 2>/dev/null || {
+	bad 43 "$g should keep Label=os-golden-esp (GPT name)"
 	r=1
 }
 grep -qx 'Flags=0x2' "$g" 2>/dev/null || {
 	bad 43 "$g should keep Flags=0x2 (GPT attribute bit 1; intent only, ineffective under systemd-repart v259)"
 	r=1
 }
-[ "$r" = 0 ] && ok 43 "ESP is labelled MASTERSOS and the golden ESP keeps its GPT label and Flags=0x2 (intent only; not hidden from firmware under repart v259)"
+[ "$r" = 0 ] && ok 43 "ESP is labelled ARBELLAOS and the golden ESP keeps its GPT label and Flags=0x2 (intent only; not hidden from firmware under repart v259)"
 
 # 44. Ventoy installer UKI's command line (Ventoy installer Task 5): installer/ventoy.cmdline (what make-installer.sh adds to
 #     installer.cmdline) fills in the version and size of the system file (no sha256 since 2026-10-29) and the main UKI's
@@ -1973,14 +1973,14 @@ grep -qx 'Flags=0x2' "$g" 2>/dev/null || {
 r=0
 vc=$rel/installer/ventoy.cmdline
 vcl=$(sed 's/#.*//' "$vc" 2>/dev/null | tr -s '[:space:]' '\n' | sed '/^$/d')
-if grep -q '^mastersos\.ventoy_sha256=' <<<"$vcl"; then
-	bad 44 "$vc must not have mastersos.ventoy_sha256= (the initrd no longer hashes the system file)"
+if grep -q '^arbella-os\.ventoy_sha256=' <<<"$vcl"; then
+	bad 44 "$vc must not have arbella-os.ventoy_sha256= (the initrd no longer hashes the system file)"
 	r=1
 fi
-for l in mount.usr=/dev/mapper/usr usrhash=@USRHASH@ mastersos.ventoy=@VERSION@ mastersos.ventoy_size=@SIZE@ \
-	rd.systemd.mask=mastersos-usr-repair.service \
-	systemd.verity_usr_data=/dev/disk/by-loop-ref/mastersos-ventoy-part4 \
-	systemd.verity_usr_hash=/dev/disk/by-loop-ref/mastersos-ventoy-part3; do
+for l in mount.usr=/dev/mapper/usr usrhash=@USRHASH@ arbella-os.ventoy=@VERSION@ arbella-os.ventoy_size=@SIZE@ \
+	rd.systemd.mask=os-usr-repair.service \
+	systemd.verity_usr_data=/dev/disk/by-loop-ref/os-ventoy-part4 \
+	systemd.verity_usr_hash=/dev/disk/by-loop-ref/os-ventoy-part3; do
 	grep -qxF -- "$l" <<<"$vcl" || {
 		bad 44 "$vc should have $l"
 		r=1
@@ -2015,10 +2015,10 @@ grep -qF 'grep -qxE "/?usr/s?bin/wpa_supplicant" <<<"$usr_list"' "$rel/build.sh"
 # 46. The wait for the web browser (offline status Task 4, design §3–4): browser-wait is executable, linted and tested in CI; the
 #     user unit is pulled in only by the regular desktop sessions' targets (ubuntu from ubuntu-session, gnome from gnome-session)
 #     through Wants= drop-ins that are plain files, never by gnome-session.target or the template gnome-session@.target, which the
-#     locked-app session (gnome-session@mastersos-kiosk.target) reaches too, and never by a link; the script also skips kiosk-*
+#     locked-app session (gnome-session@os-kiosk.target) reaches too, and never by a link; the script also skips kiosk-*
 #     accounts and reads the public session-mode that exec_block.rs writes
 r=0
-bw=$rel/mkosi.extra/usr/lib/mastersos/browser-wait
+bw=$rel/mkosi.extra/usr/lib/arbella-os/browser-wait
 bwu=$rel/mkosi.extra/usr/lib/systemd/user
 if [ ! -x "$bw" ] || [ "$(git ls-files -s -- "$bw" | cut -c1-6)" = 100644 ]; then
 	bad 46 "$bw should exist and be executable"
@@ -2028,8 +2028,8 @@ grep -qE "^ +${bw//./\\.}\$" image/tests/shellcheck.sh || {
 	bad 46 "image/tests/shellcheck.sh should list $bw"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/browser-wait-test.sh' .github/workflows/mastersos.yml || {
-	bad 46 ".github/workflows/mastersos.yml image-lint should run tests/browser-wait-test.sh"
+grep -qxF '      - run: bash image/tests/browser-wait-test.sh' .github/workflows/ci.yml || {
+	bad 46 ".github/workflows/ci.yml image-lint should run tests/browser-wait-test.sh"
 	r=1
 }
 for l in 'kiosk-*) exit 0 ;;' "zenity --progress --pulsate --no-cancel --auto-close '--title=Arbella OS'"; do
@@ -2040,53 +2040,53 @@ for l in 'kiosk-*) exit 0 ;;' "zenity --progress --pulsate --no-cancel --auto-cl
 done
 # shellcheck disable=SC2016 # literal $public: the source text being looked for
 if ! grep -qF '"$public/session-mode"' "$bw" 2>/dev/null ||
-	! grep -qxF 'pub const SESSION_MODE_FILE: &str = "session-mode";' "$core/mastersos-agent/src/system/exec_block.rs"; then
+	! grep -qxF 'pub const SESSION_MODE_FILE: &str = "session-mode";' "$core/agent/src/system/exec_block.rs"; then
 	bad 46 "$bw should read \$public/session-mode, the file exec_block.rs's SESSION_MODE_FILE names"
 	r=1
 fi
 for l in 'PartOf=gnome-session.target' 'After=gnome-session.target' 'ConditionUser=!@system' 'Type=simple' \
-	'ExecStart=/usr/lib/mastersos/browser-wait' 'Restart=no'; do
-	grep -qxF -- "$l" "$bwu/mastersos-browser-wait.service" 2>/dev/null || {
-		bad 46 "$bwu/mastersos-browser-wait.service should have the line: $l"
+	'ExecStart=/usr/lib/arbella-os/browser-wait' 'Restart=no'; do
+	grep -qxF -- "$l" "$bwu/os-browser-wait.service" 2>/dev/null || {
+		bad 46 "$bwu/os-browser-wait.service should have the line: $l"
 		r=1
 	}
 done
-if grep -qxF '[Install]' "$bwu/mastersos-browser-wait.service" 2>/dev/null; then
-	bad 46 "$bwu/mastersos-browser-wait.service must have no [Install] (drop-ins pull it in)"
+if grep -qxF '[Install]' "$bwu/os-browser-wait.service" 2>/dev/null; then
+	bad 46 "$bwu/os-browser-wait.service must have no [Install] (drop-ins pull it in)"
 	r=1
 fi
-# shellcheck disable=SC2043 # one desktop session target since the mastersos session (2026-11-10)
+# shellcheck disable=SC2043 # one desktop session target since the arbella-os session (2026-11-10)
 for s in gnome; do
-	d=$bwu/gnome-session@$s.target.d/mastersos-browser-wait.conf
-	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=mastersos-browser-wait.service' "$d"; then
-		bad 46 "$d should be a plain file with Wants=mastersos-browser-wait.service"
+	d=$bwu/gnome-session@$s.target.d/os-browser-wait.conf
+	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=os-browser-wait.service' "$d"; then
+		bad 46 "$d should be a plain file with Wants=os-browser-wait.service"
 		r=1
 	fi
 done
 while IFS= read -r x; do
-	bad 46 "$x pulls in mastersos-browser-wait.service, which the locked-app session would then start too"
+	bad 46 "$x pulls in os-browser-wait.service, which the locked-app session would then start too"
 	r=1
-done < <(grep -lF mastersos-browser-wait "$bwu"/gnome-session.target.d/* "$bwu"/gnome-session@.target.d/* \
-	"$bwu"/gnome-session@mastersos-kiosk.target.d/* 2>/dev/null || true)
+done < <(grep -lF os-browser-wait "$bwu"/gnome-session.target.d/* "$bwu"/gnome-session@.target.d/* \
+	"$bwu"/gnome-session@os-kiosk.target.d/* 2>/dev/null || true)
 while IFS= read -r x; do
-	bad 46 "$x: mastersos-browser-wait.service is enabled by drop-ins, not links"
+	bad 46 "$x: os-browser-wait.service is enabled by drop-ins, not links"
 	r=1
-done < <(find "$bwu" -type l -name 'mastersos-browser-wait*' | LC_ALL=C sort)
+done < <(find "$bwu" -type l -name 'os-browser-wait*' | LC_ALL=C sort)
 if [ -e "$bwu/gnome-session@ubuntu.target.d" ]; then
-	bad 46 "$bwu/gnome-session@ubuntu.target.d exists: the desktop session is mastersos (gnome-session --session=gnome), there is no ubuntu session"
+	bad 46 "$bwu/gnome-session@ubuntu.target.d exists: the desktop session is arbella-os (gnome-session --session=gnome), there is no ubuntu session"
 	r=1
 fi
 [ "$r" = 0 ] && ok 46 "browser-wait is executable, linted and tested in CI; only the gnome session target pulls it in (plain drop-ins), not the kiosk session"
 
 # 47. gnome-shell extensions (phase B Task 13): the login-screen and quick-settings extensions are in /usr with a metadata uuid equal to the
 #     directory name and shell-version covering GNOME 50 (the version the image is built with: spike 2026-10-30, gnome-shell 50.1); the greeter
-#     runs in the custom mode mastersos-gdm (mode JSON + user-unit drop-in forcing --mode). The desktop is the session mastersos (upstream GNOME,
-#     design 2026-11-10): mastersos.desktop runs gnome-session --session=gnome in the shell mode mastersos, whose JSON lists the tray and managed
+#     runs in the custom mode os-gdm (mode JSON + user-unit drop-in forcing --mode). The desktop is the session arbella-os (upstream GNOME,
+#     design 2026-11-10): arbella-os.desktop runs gnome-session --session=gnome in the shell mode arbella-os, whose JSON lists the tray and managed
 #     extensions (the locked learning profile only loads extensions listed in the session-mode JSON); postinst checks it and leaves no other
 #     session files for GDM.
 r=0
 gs=$ex/usr/share/gnome-shell
-for u in mastersos-login@mastersos.org mastersos-managed@mastersos.org; do
+for u in os-login@arbellalabs.com os-managed@arbellalabs.com; do
 	d=$gs/extensions/$u
 	for f in metadata.json extension.js stylesheet.css; do
 		[ -f "$d/$f" ] || {
@@ -2099,60 +2099,60 @@ for u in mastersos-login@mastersos.org mastersos-managed@mastersos.org; do
 		r=1
 	}
 done
-jq -e '(."session-modes" | index("gdm")) and (."session-modes" | index("mastersos-gdm"))' "$gs/extensions/mastersos-login@mastersos.org/metadata.json" >/dev/null 2>&1 || {
-	bad 47 "mastersos-login's metadata.json should declare session-modes gdm and mastersos-gdm"
+jq -e '(."session-modes" | index("gdm")) and (."session-modes" | index("os-gdm"))' "$gs/extensions/os-login@arbellalabs.com/metadata.json" >/dev/null 2>&1 || {
+	bad 47 "os-login's metadata.json should declare session-modes gdm and os-gdm"
 	r=1
 }
-jq -e '.parentMode == "gdm" and .allowExtensions == true and (.enabledExtensions | index("mastersos-login@mastersos.org"))' "$gs/modes/mastersos-gdm.json" >/dev/null 2>&1 || {
-	bad 47 "$gs/modes/mastersos-gdm.json should have parentMode gdm, allowExtensions true and enable mastersos-login@mastersos.org"
+jq -e '.parentMode == "gdm" and .allowExtensions == true and (.enabledExtensions | index("os-login@arbellalabs.com"))' "$gs/modes/os-gdm.json" >/dev/null 2>&1 || {
+	bad 47 "$gs/modes/os-gdm.json should have parentMode gdm, allowExtensions true and enable os-login@arbellalabs.com"
 	r=1
 }
-dropin=$ex/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/50-mastersos-mode.conf
-grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=mastersos-gdm' "$dropin" 2>/dev/null || {
-	bad 47 "$dropin should reset ExecStart and run gnome-shell --mode=mastersos-gdm"
+dropin=$ex/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/50-os-mode.conf
+grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=os-gdm' "$dropin" 2>/dev/null || {
+	bad 47 "$dropin should reset ExecStart and run gnome-shell --mode=os-gdm"
 	r=1
 }
-jq -e '.parentMode == "user" and .enabledExtensions == ["ubuntu-appindicators@ubuntu.com", "mastersos-managed@mastersos.org"]' "$gs/modes/mastersos.json" >/dev/null 2>&1 || {
-	bad 47 "$gs/modes/mastersos.json should have parentMode user and enable exactly ubuntu-appindicators@ubuntu.com and mastersos-managed@mastersos.org"
+jq -e '.parentMode == "user" and .enabledExtensions == ["ubuntu-appindicators@ubuntu.com", "os-managed@arbellalabs.com"]' "$gs/modes/arbella-os.json" >/dev/null 2>&1 || {
+	bad 47 "$gs/modes/arbella-os.json should have parentMode user and enable exactly ubuntu-appindicators@ubuntu.com and os-managed@arbellalabs.com"
 	r=1
 }
 # gnome-session 50 starts the desktop's shell as org.gnome.Shell@user.service (gnome.session.conf), whose ExecStart is
-# --mode=%i: only this drop-in puts the shell in the mode mastersos; GNOME_SHELL_SESSION_MODE is not read (VM 123, 2026-12-15).
-udropin=$ex/usr/lib/systemd/user/org.gnome.Shell@user.service.d/50-mastersos-mode.conf
-if ! grep -qxF 'ExecStart=' "$udropin" 2>/dev/null || ! grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=mastersos' "$udropin" 2>/dev/null; then
-	bad 47 "$udropin should reset ExecStart and run gnome-shell --mode=mastersos"
+# --mode=%i: only this drop-in puts the shell in the mode arbella-os; GNOME_SHELL_SESSION_MODE is not read (VM 123, 2026-12-15).
+udropin=$ex/usr/lib/systemd/user/org.gnome.Shell@user.service.d/50-os-mode.conf
+if ! grep -qxF 'ExecStart=' "$udropin" 2>/dev/null || ! grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=arbella-os' "$udropin" 2>/dev/null; then
+	bad 47 "$udropin should reset ExecStart and run gnome-shell --mode=arbella-os"
 	r=1
 fi
-msess=$ex/usr/share/wayland-sessions/mastersos.desktop
+msess=$ex/usr/share/wayland-sessions/arbella-os.desktop
 if grep -qF 'GNOME_SHELL_SESSION_MODE' "$msess" 2>/dev/null; then
 	bad 47 "$msess should not set GNOME_SHELL_SESSION_MODE (gnome-session 50 does not read it; the drop-in sets the mode)"
 	r=1
 fi
-for l in 'Exec=gnome-session --session=gnome' 'DesktopNames=MastersOS;GNOME;' 'TryExec=gnome-session'; do
+for l in 'Exec=gnome-session --session=gnome' 'DesktopNames=ArbellaOS;GNOME;' 'TryExec=gnome-session'; do
 	grep -qxF -- "$l" "$msess" 2>/dev/null || {
 		bad 47 "$msess should have the line: $l"
 		r=1
 	}
 done
-if grep -qF 'ubuntu.json' "$rel/mkosi.postinst.chroot" || ! grep -qF 'modes/mastersos.json' "$rel/mkosi.postinst.chroot" ||
-	! grep -qF 'mastersos-kiosk.desktop mastersos.desktop' "$rel/mkosi.postinst.chroot"; then
-	bad 47 "mkosi.postinst.chroot should check modes/mastersos.json (not touch ubuntu.json) and leave only mastersos-kiosk.desktop and mastersos.desktop as sessions"
+if grep -qF 'ubuntu.json' "$rel/mkosi.postinst.chroot" || ! grep -qF 'modes/arbella-os.json' "$rel/mkosi.postinst.chroot" ||
+	! grep -qF 'arbella-os.desktop os-kiosk.desktop' "$rel/mkosi.postinst.chroot"; then
+	bad 47 "mkosi.postinst.chroot should check modes/arbella-os.json (not touch ubuntu.json) and leave only os-kiosk.desktop and arbella-os.desktop as sessions"
 	r=1
 fi
 # shellcheck disable=SC2016 # the postinst's own text
 if ! grep -qF 'for t in standard administrator; do' "$rel/mkosi.postinst.chroot" ||
-	! grep -qF "sed -i 's/^Session=.*\$/Session=mastersos/' \"\$f\" || exit 1" "$rel/mkosi.postinst.chroot" ||
-	! grep -qF "grep -qxF 'Session=mastersos' \"\$f\" || {" "$rel/mkosi.postinst.chroot"; then
-	bad 47 "mkosi.postinst.chroot should name the mastersos session in both AccountsService user templates (GDM's fallback is the login screen's own session)"
+	! grep -qF "sed -i 's/^Session=.*\$/Session=arbella-os/' \"\$f\" || exit 1" "$rel/mkosi.postinst.chroot" ||
+	! grep -qF "grep -qxF 'Session=arbella-os' \"\$f\" || {" "$rel/mkosi.postinst.chroot"; then
+	bad 47 "mkosi.postinst.chroot should name the arbella-os session in both AccountsService user templates (GDM's fallback is the login screen's own session)"
 	r=1
 fi
-[ "$r" = 0 ] && ok 47 "gnome-shell extensions: both in /usr (uuid = directory, shell-version 50), greeter mode mastersos-gdm with drop-in, desktop session mastersos with mode mastersos.json through its drop-in, no other sessions"
+[ "$r" = 0 ] && ok 47 "gnome-shell extensions: both in /usr (uuid = directory, shell-version 50), greeter mode os-gdm with drop-in, desktop session arbella-os with mode arbella-os.json through its drop-in, no other sessions"
 
 # 48. AppArmor waits for /etc (device trial 2026-10-31): /etc/apparmor.d is a tmpfiles symlink into the factory tree, so apparmor.service
 #     must be ordered after systemd-tmpfiles-setup.service — otherwise the first boot loads no profile and the userns restriction kills
 #     Chrome's sandbox.
 r=0
-aa=$ex/usr/lib/systemd/system/apparmor.service.d/50-mastersos-after-tmpfiles.conf
+aa=$ex/usr/lib/systemd/system/apparmor.service.d/50-os-after-tmpfiles.conf
 if ! grep -qxF 'After=systemd-tmpfiles-setup.service' "$aa" 2>/dev/null || ! grep -qxF '[Unit]' "$aa"; then
 	bad 48 "$aa should order apparmor.service After=systemd-tmpfiles-setup.service in [Unit]"
 	r=1
@@ -2163,34 +2163,34 @@ fi
 #     unit with its own Chrome policy directory and a polkit rule limited to that unit and to gdm-greeter, the script is linted in CI,
 #     the agent's redirect filter equals the patch's redirect, and build.sh pins gnome-shell (the extension patches its private code).
 r=0
-le=$gs/extensions/mastersos-login@mastersos.org
+le=$gs/extensions/os-login@arbellalabs.com
 for f in area.js brand.js card.js card-url.js help-model.js help.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
 	[ -f "$le/$f" ] || {
 		bad 49 "$le/$f is missing"
 		r=1
 	}
 done
-grep -qxF 'Environment=MASTERSOS_AUTH_CODE=1' "$ex/usr/lib/systemd/system/authd-oidc.service.d/50-mastersos-auth-code.conf" 2>/dev/null || {
+grep -qxF 'Environment=MASTERSOS_AUTH_CODE=1' "$ex/usr/lib/systemd/system/authd-oidc.service.d/50-os-auth-code.conf" 2>/dev/null || {
 	bad 49 "authd-oidc.service needs the drop-in with MASTERSOS_AUTH_CODE=1"
 	r=1
 }
-lbu=$ex/usr/lib/systemd/system/mastersos-login-browser@.service
-for l in 'User=%i' 'ExecStart=/usr/lib/mastersos/login-browser' 'PrivateTmp=yes' 'ProtectSystem=strict' \
-	'BindReadOnlyPaths=/var/lib/mastersos-public/login-browser/policies:/etc/opt/chrome/policies/managed' \
-	'AppArmorProfile=mastersos-login-browser' \
-	'ConditionPathExists=/var/lib/mastersos-public/login-browser/policies/mastersos-login.json'; do
+lbu=$ex/usr/lib/systemd/system/os-login-browser@.service
+for l in 'User=%i' 'ExecStart=/usr/lib/arbella-os/login-browser' 'PrivateTmp=yes' 'ProtectSystem=strict' \
+	'BindReadOnlyPaths=/var/lib/os-public/login-browser/policies:/etc/opt/chrome/policies/managed' \
+	'AppArmorProfile=os-login-browser' \
+	'ConditionPathExists=/var/lib/os-public/login-browser/policies/os-login.json'; do
 	grep -qxF "$l" "$lbu" 2>/dev/null || {
 		bad 49 "$lbu should have $l"
 		r=1
 	}
 done
-[ -x "$ex/usr/lib/mastersos/login-browser" ] || {
-	bad 49 "$ex/usr/lib/mastersos/login-browser should be executable"
+[ -x "$ex/usr/lib/arbella-os/login-browser" ] || {
+	bad 49 "$ex/usr/lib/arbella-os/login-browser should be executable"
 	r=1
 }
 # The unit fails closed on a missing profile, the profile is in enforce mode and only ever runs Chrome's own binaries
-lbp=$ex/etc/apparmor.d/mastersos-login-browser
-if ! grep -qxF 'profile mastersos-login-browser flags=(attach_disconnected) {' "$lbp" 2>/dev/null ||
+lbp=$ex/etc/apparmor.d/os-login-browser
+if ! grep -qxF 'profile os-login-browser flags=(attach_disconnected) {' "$lbp" 2>/dev/null ||
 	grep -qE 'complain|unconfined\)|^ *[^#]*\b[pPcCuU]x\b' "$lbp" || grep -qE '^ *(/\*\*|/) +' "$lbp"; then
 	bad 49 "$lbp should exist in enforce mode with no way out (no complain, unconfined or px/ux rule, no blanket path)"
 	r=1
@@ -2208,18 +2208,18 @@ if grep -qE '^ *[^#]*/dev/snd' "$lbp" 2>/dev/null; then
 	bad 49 "$lbp should not open /dev/snd: sound goes through the greeter's sound server"
 	r=1
 fi
-grep -qE '^ +image/mkosi\.extra/usr/lib/mastersos/login-browser$' image/tests/shellcheck.sh || {
+grep -qE '^ +image/mkosi\.extra/usr/lib/arbella-os/login-browser$' image/tests/shellcheck.sh || {
 	bad 49 "image/tests/shellcheck.sh should list login-browser"
 	r=1
 }
-lbr=$ex/usr/share/polkit-1/rules.d/49-mastersos-login-browser.rules
-if ! grep -qF '"mastersos-login-browser@" + subject.user + ".service"' "$lbr" 2>/dev/null || ! grep -qF '/^gdm-greeter(-[0-9]+)?$/' "$lbr" ||
+lbr=$ex/usr/share/polkit-1/rules.d/49-os-login-browser.rules
+if ! grep -qF '"os-login-browser@" + subject.user + ".service"' "$lbr" 2>/dev/null || ! grep -qF '/^gdm-greeter(-[0-9]+)?$/' "$lbr" ||
 	! grep -qF '"org.freedesktop.systemd1.manage-units"' "$lbr"; then
 	bad 49 "$lbr should allow only the greeter's users, each only its own instance of that unit"
 	r=1
 fi
 { grep -qF 'authCodeRedirect = "http://127.0.0.1:48123/callback"' "$rel/patches/authd-oidc/0003-authorization-code-on-greeter.patch" 2>/dev/null &&
-	grep -qF 'LOGIN_REDIRECT_FILTER: &str = "127.0.0.1:48123/callback"' "$core/mastersos-agent/src/system/login.rs" 2>/dev/null; } || {
+	grep -qF 'LOGIN_REDIRECT_FILTER: &str = "127.0.0.1:48123/callback"' "$core/agent/src/system/login.rs" 2>/dev/null; } || {
 	bad 49 "the redirect in patch 0003 and LOGIN_REDIRECT_FILTER in login.rs should be the same address"
 	r=1
 }
@@ -2227,7 +2227,7 @@ grep -qE '^gnome_shell_pin=[0-9]' "$rel/build.sh" || {
 	bad 49 "build.sh should pin gnome-shell (gnome_shell_pin)"
 	r=1
 }
-grep -qF 'UnlockDialog.prototype._onReset = function () {};' "$ex/usr/share/gnome-shell/extensions/mastersos-managed@mastersos.org/session.js" 2>/dev/null || {
+grep -qF 'UnlockDialog.prototype._onReset = function () {};' "$ex/usr/share/gnome-shell/extensions/os-managed@arbellalabs.com/session.js" 2>/dev/null || {
 	bad 49 "a locked school desktop must not begin a sign-in: the broker's fixed port would end the card open on the login screen"
 	r=1
 }
@@ -2238,7 +2238,7 @@ grep -qF 'UnlockDialog.prototype._onReset = function () {};' "$ex/usr/share/gnom
 #     be the read-only factory link); the image carries every Ubuntu language pack and generates every UTF-8 locale (plus the packs' own)
 #     in one parallel pass, not locale-gen; each pack's language has a complete catalogue.
 r=0
-llr=$ex/usr/share/polkit-1/rules.d/49-mastersos-login-language.rules
+llr=$ex/usr/share/polkit-1/rules.d/49-os-login-language.rules
 for l in '"org.freedesktop.locale1.set-locale"' '"org.freedesktop.locale1.set-keyboard"' '/^gdm-greeter(-[0-9]+)?$/'; do
 	grep -qF "$l" "$llr" 2>/dev/null || {
 		bad 50 "$llr should have $l"
@@ -2288,7 +2288,7 @@ def entries(path):
     return {k: v for k, v in pairs if k}
 
 d, conf = sys.argv[1:]
-want = entries(os.path.join(d, "mastersos-login.pot"))
+want = entries(os.path.join(d, "os-login.pot"))
 packs = set(re.findall(r"^ +language-pack-([a-z-]+)$", open(conf).read(), re.M))
 packs = {p for p in packs if not p.startswith("gnome-") and not p.endswith("-base")} - {"en"}
 names = {"zh-hans": "zh_CN", "zh-hant": "zh_TW"}
@@ -2314,7 +2314,7 @@ CATALOGUES
 	r=1
 fi
 # The agent's banner sentences are msgids: status.rs, strings.js and the template must list the same ones.
-if ! why=$(python3 -I - "$core/mastersos-agent/src/status.rs" "$rel/mkosi.extra/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org/strings.js" "$rel/login-i18n/mastersos-login.pot" <<'BANNER'
+if ! why=$(python3 -I - "$core/agent/src/status.rs" "$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/strings.js" "$rel/login-i18n/os-login.pot" <<'BANNER'
 import re, sys
 
 rs, js, pot = (open(p, encoding="utf-8").read() for p in sys.argv[1:])
@@ -2329,7 +2329,7 @@ if sorted(want) != sorted(got):
     sys.exit(f"strings.js BANNER differs from status.rs BANNER_SENTENCES: {sorted(set(want) ^ set(got))}")
 missing = [w for w in want if f'msgid "{w}"' not in pot]
 if missing:
-    sys.exit(f"not in mastersos-login.pot: {missing}")
+    sys.exit(f"not in os-login.pot: {missing}")
 BANNER
 ); then
 	bad 50 "banner sentences: $why"
@@ -2337,7 +2337,7 @@ BANNER
 fi
 [ "$r" = 0 ] && ok 50 "language: polkit limited to the two actions, localed can write the keymap, every pack and locale in the image, catalogues present"
 
-# 51. MastersOS brand assets (design 2026-11-04 visual identity §5.1): both wallpapers are 3840x2400, the logo exists at every size
+# 51. Arbella OS brand assets (design 2026-11-04 visual identity §5.1): both wallpapers are 3840x2400, the logo exists at every size
 #     (each PNG's side equals its directory), the scalable and symbolic SVGs are XML, the background properties point at the day
 #     (light) and night (dark) wallpapers, every file:// path in the GNOME defaults exists in the tree, and the rendered assets
 #     together stay under 15 MiB.
@@ -2363,9 +2363,9 @@ def size(path):
             i += 2 + ln
     raise ValueError(f"{path}: not a PNG or JPEG")
 errs = []
-bg = f"{ex}/usr/share/backgrounds/mastersos"
+bg = f"{ex}/usr/share/backgrounds/arbella-os"
 total = 0
-for name in ("mastersos-day.jpg", "mastersos-night.jpg"):
+for name in ("os-day.jpg", "os-night.jpg"):
     f = f"{bg}/{name}"
     if not os.path.isfile(f):
         errs.append(f"missing {f}")
@@ -2375,39 +2375,39 @@ for name in ("mastersos-day.jpg", "mastersos-night.jpg"):
         errs.append(f"{f} is {size(f)}, want (3840, 2400)")
 icons = f"{ex}/usr/share/icons/hicolor"
 for n in (16, 24, 32, 48, 64, 128, 256, 512):
-    f = f"{icons}/{n}x{n}/apps/mastersos-logo.png"
+    f = f"{icons}/{n}x{n}/apps/os-logo.png"
     if not os.path.isfile(f):
         errs.append(f"missing {f}")
         continue
     total += os.path.getsize(f)
     if size(f) != (n, n):
         errs.append(f"{f} is {size(f)}, want ({n}, {n})")
-for f in (f"{icons}/scalable/apps/mastersos-logo.svg", f"{icons}/symbolic/apps/mastersos-logo-symbolic.svg",
-          f"{ex}/usr/share/mastersos/brand/wordmark-light.svg"):
+for f in (f"{icons}/scalable/apps/os-logo.svg", f"{icons}/symbolic/apps/os-logo-symbolic.svg",
+          f"{ex}/usr/share/arbella-os/brand/wordmark-light.svg"):
     try:
         ET.parse(f)
         total += os.path.getsize(f)
     except Exception as e:
         errs.append(f"{f}: {e}")
-props = f"{ex}/usr/share/gnome-background-properties/mastersos.xml"
+props = f"{ex}/usr/share/gnome-background-properties/arbella-os.xml"
 try:
     w = ET.parse(props).getroot().find("wallpaper")
-    want = {"filename": "/usr/share/backgrounds/mastersos/mastersos-day.jpg",
-            "filename-dark": "/usr/share/backgrounds/mastersos/mastersos-night.jpg"}
+    want = {"filename": "/usr/share/backgrounds/arbella-os/os-day.jpg",
+            "filename-dark": "/usr/share/backgrounds/arbella-os/os-night.jpg"}
     for k, v in want.items():
         got = w.findtext(k) if w is not None else None
         if got != v:
             errs.append(f"{props}: {k} is {got!r}, want {v!r}")
 except Exception as e:
     errs.append(f"{props}: {e}")
-over = f"{ex}/usr/share/glib-2.0/schemas/90_mastersos.gschema.override"
+over = f"{ex}/usr/share/glib-2.0/schemas/90_arbella-os.gschema.override"
 for u in re.findall(r"file://(/[^'\"]+)", open(over).read()):
     if not os.path.isfile(ex + u):
         errs.append(f"{over} refers to {u}, not in the tree")
 text = open(over).read()
 for want in ("[org.gnome.desktop.background]",
-             "picture-uri='file:///usr/share/backgrounds/mastersos/mastersos-day.jpg'",
-             "picture-uri-dark='file:///usr/share/backgrounds/mastersos/mastersos-night.jpg'",
+             "picture-uri='file:///usr/share/backgrounds/arbella-os/os-day.jpg'",
+             "picture-uri-dark='file:///usr/share/backgrounds/arbella-os/os-night.jpg'",
              "picture-options='zoom'", "[org.gnome.desktop.interface]", "color-scheme='default'", "accent-color="):
     if want not in text:
         errs.append(f"{over} lacks {want}")
@@ -2417,10 +2417,10 @@ if re.search(r"^\[[^\]]*:ubuntu\]", text, re.M):
 if "dash-to-dock" in text:
     errs.append(f"{over} still sets dash-to-dock (there is no Dock)")
 post = open(os.path.join(os.path.dirname(ex), "mkosi.postinst.chroot")).read()
-if "XDG_CURRENT_DESKTOP=MastersOS:GNOME" not in post or "ubuntu:GNOME" in post:
-    errs.append("mkosi.postinst.chroot: the defaults are not read back as the mastersos session sees them (XDG_CURRENT_DESKTOP=MastersOS:GNOME)")
-if "LOGO=mastersos-logo" not in post:
-    errs.append("mkosi.postinst.chroot: os-release has no LOGO=mastersos-logo")
+if "XDG_CURRENT_DESKTOP=ArbellaOS:GNOME" not in post or "ubuntu:GNOME" in post:
+    errs.append("mkosi.postinst.chroot: the defaults are not read back as the arbella-os session sees them (XDG_CURRENT_DESKTOP=ArbellaOS:GNOME)")
+if "LOGO=os-logo" not in post:
+    errs.append("mkosi.postinst.chroot: os-release has no LOGO=os-logo")
 if total > 15 * 1024 * 1024:
     errs.append(f"brand assets are {total} bytes, over 15 MiB")
 if errs:
@@ -2432,20 +2432,20 @@ BRAND
 fi
 [ "$r" = 0 ] && ok 51 "brand: wallpapers 3840x2400, logo at every size, background properties, GNOME defaults (light, wallpapers, one set, no Dock), about logo, total under 15 MiB"
 
-# 52. Boot splash (design 2026-11-04 visual identity §5.2): the mastersos two-step theme is in the image and in the initrd, the two
+# 52. Boot splash (design 2026-11-04 visual identity §5.2): the arbella-os two-step theme is in the image and in the initrd, the two
 #     copies identical (the initrd is built from packages and does not see mkosi.extra); both trees make it the default theme; the
 #     kernel command line has quiet and splash; the factory reset confirmation (it reads the keyboard in the initrd) quits Plymouth
 #     first; the initrd gets Plymouth with the text label plugin (the recovery key prompt needs it); the installer keeps Plymouth off.
 r=0
-th=usr/share/plymouth/themes/mastersos
+th=usr/share/plymouth/themes/arbella-os
 ix=$rel/mkosi.initrd.conf/mkosi.extra
-if [ ! -f "$ex/$th/mastersos.plymouth" ]; then
-	bad 52 "$ex/$th/mastersos.plymouth missing"
+if [ ! -f "$ex/$th/arbella-os.plymouth" ]; then
+	bad 52 "$ex/$th/arbella-os.plymouth missing"
 	r=1
 else
 	for k in 'ModuleName=two-step' "ImageDir=/$th" 'BackgroundStartColor=0x090a16' 'UseProgressBar=true' 'MessageBelowAnimation=true'; do
-		grep -qxF -- "$k" "$ex/$th/mastersos.plymouth" || {
-			bad 52 "mastersos.plymouth lacks $k"
+		grep -qxF -- "$k" "$ex/$th/arbella-os.plymouth" || {
+			bad 52 "arbella-os.plymouth lacks $k"
 			r=1
 		}
 	done
@@ -2468,8 +2468,8 @@ else
 	fi
 fi
 for t in "$ex" "$ix"; do
-	grep -qx 'Theme=mastersos' "$t/usr/share/plymouth/plymouthd.defaults" 2>/dev/null || {
-		bad 52 "$t/usr/share/plymouth/plymouthd.defaults should have Theme=mastersos"
+	grep -qx 'Theme=arbella-os' "$t/usr/share/plymouth/plymouthd.defaults" 2>/dev/null || {
+		bad 52 "$t/usr/share/plymouth/plymouthd.defaults should have Theme=arbella-os"
 		r=1
 	}
 done
@@ -2492,59 +2492,59 @@ done
 # The confirmation asks through systemd-ask-password. Once Plymouth runs, the console agent's path unit was skipped at boot
 # (ConditionPathExists=!/run/plymouth/pid) and the Plymouth agent has no daemon after the quit: hand the questions back to the
 # console agent, or nobody can answer (and the recovery key prompt after keep_data hangs until emergency).
-frc=$ix/usr/lib/systemd/system/mastersos-factory-reset-confirm.service
+frc=$ix/usr/lib/systemd/system/os-factory-reset-confirm.service
 for k in 'ExecStartPre=-/usr/bin/plymouth --wait quit' \
 	'ExecStartPre=-/usr/bin/systemctl --no-block stop systemd-ask-password-plymouth.path systemd-ask-password-plymouth.service' \
 	'ExecStartPre=-/usr/bin/systemctl --no-block start systemd-ask-password-console.path'; do
 	grep -qxF -- "$k" "$frc" || {
-		bad 52 "mastersos-factory-reset-confirm.service lacks $k"
+		bad 52 "os-factory-reset-confirm.service lacks $k"
 		r=1
 	}
 done
 # The initrd failure message must not sit behind the splash (upstream's emergency.service quits Plymouth; our drop-in empties
 # ExecStartPre= and must put the quit back).
-grep -qxF 'ExecStartPre=-/usr/bin/plymouth --wait quit' "$ix/usr/lib/systemd/system/emergency.service.d/50-mastersos-reboot.conf" || {
-	bad 52 "emergency.service.d/50-mastersos-reboot.conf does not quit Plymouth before its message"
+grep -qxF 'ExecStartPre=-/usr/bin/plymouth --wait quit' "$ix/usr/lib/systemd/system/emergency.service.d/50-os-reboot.conf" || {
+	bad 52 "emergency.service.d/50-os-reboot.conf does not quit Plymouth before its message"
 	r=1
 }
 # usr-repair decides between Plymouth and the console with plymouth --ping: Plymouth must already be up when it asks
-grep -qE '^After=.*\bplymouth-start\.service\b' "$ix/usr/lib/systemd/system/mastersos-usr-repair.service" || {
-	bad 52 "mastersos-usr-repair.service is not ordered after plymouth-start.service"
+grep -qE '^After=.*\bplymouth-start\.service\b' "$ix/usr/lib/systemd/system/os-usr-repair.service" || {
+	bad 52 "os-usr-repair.service is not ordered after plymouth-start.service"
 	r=1
 }
 # Lab: with the serial console, Plymouth uses its text mode, which shows the prompts on ttyS0 and reads answers there (the
-# acceptance scripts answer over serial). Only a screenshot build (MASTERSOS_LAB_SPLASH=1) adds plymouth.ignore-serial-consoles.
+# acceptance scripts answer over serial). Only a screenshot build (ARBELLA_OS_LAB_SPLASH=1) adds plymouth.ignore-serial-consoles.
 if grep -qE '^KernelCommandLine=.*plymouth\.ignore-serial-consoles' "$rel/mkosi.profiles/lab.conf"; then
 	bad 52 "mkosi.profiles/lab.conf must not hide the serial console from Plymouth (acceptance answers prompts over serial)"
 	r=1
 fi
-if ! grep -qF -- '--kernel-command-line=plymouth.ignore-serial-consoles' "$rel/build.sh" || ! grep -qF 'MASTERSOS_LAB_SPLASH' "$rel/build.sh"; then
-	bad 52 "build.sh has no MASTERSOS_LAB_SPLASH=1 switch for the screenshot build"
+if ! grep -qF -- '--kernel-command-line=plymouth.ignore-serial-consoles' "$rel/build.sh" || ! grep -qF 'ARBELLA_OS_LAB_SPLASH' "$rel/build.sh"; then
+	bad 52 "build.sh has no ARBELLA_OS_LAB_SPLASH=1 switch for the screenshot build"
 	r=1
 fi
 grep -qx 'plymouth.enable=0' "$rel/installer/installer.cmdline" || {
 	bad 52 "installer.cmdline must keep plymouth.enable=0"
 	r=1
 }
-[ "$r" = 0 ] && ok 52 "boot splash: mastersos two-step theme in the image and the initrd (identical), default theme, quiet splash, factory reset confirm quits plymouth, installer keeps plymouth off"
+[ "$r" = 0 ] && ok 52 "boot splash: arbella-os two-step theme in the image and the initrd (identical), default theme, quiet splash, factory reset confirm quits plymouth, installer keeps plymouth off"
 
 # 53. Login screen and lock screen look (design 2026-11-04 visual identity §5.4–5.5): the login background is the night picture,
-#     both extensions put the MastersOS mark (class mastersos-brand-corner) in the top bar, no Google-blue focus ring is left in
+#     both extensions put the Arbella OS mark (class os-brand-corner) in the top bar, no Google-blue focus ring is left in
 #     their styles, and the locked app's error page uses the brand colours.
 r=0
 gse=$ex/usr/share/gnome-shell/extensions
-lcss=$gse/mastersos-login@mastersos.org/stylesheet.css
-grep -qF 'background-image: url("file:///usr/share/backgrounds/mastersos/mastersos-night.jpg");' "$lcss" || {
-	bad 53 "$lcss: .mastersos-login-background has no night picture"
+lcss=$gse/os-login@arbellalabs.com/stylesheet.css
+grep -qF 'background-image: url("file:///usr/share/backgrounds/arbella-os/os-night.jpg");' "$lcss" || {
+	bad 53 "$lcss: .os-login-background has no night picture"
 	r=1
 }
 grep -qF 'background-size: cover;' "$lcss" || {
 	bad 53 "$lcss: the background is not background-size: cover"
 	r=1
 }
-for e in mastersos-login@mastersos.org mastersos-managed@mastersos.org; do
-	grep -qF "mastersos-brand-corner" "$gse/$e/extension.js" || {
-		bad 53 "$e does not add the MastersOS mark (mastersos-brand-corner)"
+for e in os-login@arbellalabs.com os-managed@arbellalabs.com; do
+	grep -qF "os-brand-corner" "$gse/$e/extension.js" || {
+		bad 53 "$e does not add the Arbella OS mark (os-brand-corner)"
 		r=1
 	}
 	if grep -qiE '#8ab4f8|#0b57d0|#0842a0|#a8c7fa|138, 180, 248' "$gse/$e/stylesheet.css"; then
@@ -2552,33 +2552,33 @@ for e in mastersos-login@mastersos.org mastersos-managed@mastersos.org; do
 		r=1
 	fi
 done
-# The desktop runs the mastersos session mode (parentMode user), so currentMode alone never matches; the overview keeps GNOME's bar
-mext=$gse/mastersos-managed@mastersos.org
+# The desktop runs the arbella-os session mode (parentMode user), so currentMode alone never matches; the overview keeps GNOME's bar
+mext=$gse/os-managed@arbellalabs.com
 grep -qF "Main.sessionMode.parentMode === 'user'" "$mext/extension.js" || {
-	bad 53 "mastersos-managed: the translucent top bar only checks currentMode === 'user' (the desktop's mode is mastersos)"
+	bad 53 "os-managed: the translucent top bar only checks currentMode === 'user' (the desktop's mode is arbella-os)"
 	r=1
 }
-grep -qF '#panel.mastersos-panel:overview' "$mext/stylesheet.css" || {
-	bad 53 "mastersos-managed/stylesheet.css: the overview's top bar is not left as GNOME has it"
+grep -qF '#panel.os-panel:overview' "$mext/stylesheet.css" || {
+	bad 53 "os-managed/stylesheet.css: the overview's top bar is not left as GNOME has it"
 	r=1
 }
 # The mark is small and at 85 % opacity (design §5.4)
-for f in "$gse/mastersos-login@mastersos.org/brand.js" "$mext/extension.js"; do
+for f in "$gse/os-login@arbellalabs.com/brand.js" "$mext/extension.js"; do
 	grep -qF 'opacity: 217' "$f" || {
-		bad 53 "$f: the MastersOS mark is not at 85 % opacity (opacity: 217)"
+		bad 53 "$f: the Arbella OS mark is not at 85 % opacity (opacity: 217)"
 		r=1
 	}
 done
-grep -qF 'background: #090a16' "$ex/usr/share/mastersos/kiosk-error.html" || {
+grep -qF 'background: #090a16' "$ex/usr/share/arbella-os/kiosk-error.html" || {
 	bad 53 "kiosk-error.html does not use the brand background #090a16"
 	r=1
 }
-[ "$r" = 0 ] && ok 53 "login and lock: night wallpaper background, MastersOS mark in the top bar of both, no old blue left, kiosk error page uses brand colours"
+[ "$r" = 0 ] && ok 53 "login and lock: night wallpaper background, Arbella OS mark in the top bar of both, no old blue left, kiosk error page uses brand colours"
 
 # 54. Look details (final review minors, design 2026-11-04 visual identity): white text on every solid button background in the
 #     login styles reads at 4.5:1 or more (WCAG AA); no background-position keyword St does not know; the school card's
 #     background is darkened like the username step; the icon cache rebuild cannot be skipped; the splash's English-only titles
-#     are marked as such; the MastersOS mark (code and styles) is the same in both extensions; build.sh checks that the initrd
+#     are marked as such; the Arbella OS mark (code and styles) is the same in both extensions; build.sh checks that the initrd
 #     really starts Plymouth (its wants links).
 r=0
 if ! why=$(python3 -I - "$gse" "$rel" 2>&1 <<'LOOK'
@@ -2589,8 +2589,8 @@ def lum(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-css = {e: open(f"{gse}/{e}/stylesheet.css").read() for e in ("mastersos-login@mastersos.org", "mastersos-managed@mastersos.org")}
-for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css["mastersos-login@mastersos.org"]):
+css = {e: open(f"{gse}/{e}/stylesheet.css").read() for e in ("os-login@arbellalabs.com", "os-managed@arbellalabs.com")}
+for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css["os-login@arbellalabs.com"]):
     fg = re.search(r"(?<![-\w])color:\s*#([0-9a-fA-F]{6})", body)
     bg = re.search(r"background-color:\s*#([0-9a-fA-F]{6})", body)
     if fg and bg and fg.group(1).lower() == "ffffff":
@@ -2600,29 +2600,29 @@ for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css["mastersos-login@masters
 for e, text in css.items():
     if re.search(r"background-position:\s*(center|top|bottom|left|right)", text):
         errs.append(f"{e}/stylesheet.css: St's background-position takes lengths only")
-login = css["mastersos-login@mastersos.org"]
-if ".mastersos-card-scrim-shade" not in login or "mastersos-card-scrim-shade" not in open(f"{gse}/mastersos-login@mastersos.org/card.js").read():
-    errs.append("the school card's background has no darkening layer (mastersos-card-scrim-shade)")
+login = css["os-login@arbellalabs.com"]
+if ".os-card-scrim-shade" not in login or "os-card-scrim-shade" not in open(f"{gse}/os-login@arbellalabs.com/card.js").read():
+    errs.append("the school card's background has no darkening layer (os-card-scrim-shade)")
 def rule(text, name):
     m = re.search(r"(^|\n)" + re.escape(name) + r"\s*\{[^}]*\}", text)
     return m.group(0).strip() if m else None
-for name in (".mastersos-brand-corner", ".mastersos-brand-wordmark"):
-    a, b = rule(login, name), rule(css["mastersos-managed@mastersos.org"], name)
+for name in (".os-brand-corner", ".os-brand-wordmark"):
+    a, b = rule(login, name), rule(css["os-managed@arbellalabs.com"], name)
     if not a or a != b:
         errs.append(f"{name} differs between the two extensions' styles")
 def brand(text):
     m = re.search(r"function brandMark\(\) \{.*?\n\}", text, re.S)
     return m.group(0) if m else None
-a = brand(open(f"{gse}/mastersos-login@mastersos.org/brand.js").read())
-b = brand(open(f"{gse}/mastersos-managed@mastersos.org/extension.js").read())
+a = brand(open(f"{gse}/os-login@arbellalabs.com/brand.js").read())
+b = brand(open(f"{gse}/os-managed@arbellalabs.com/extension.js").read())
 if not a or a.replace("export ", "") != b:
-    errs.append("brandMark() differs between mastersos-login/brand.js and mastersos-managed/extension.js")
+    errs.append("brandMark() differs between os-login/brand.js and os-managed/extension.js")
 post = open(f"{rel}/mkosi.postinst.chroot").read()
 if "command -v gtk-update-icon-cache" in post or not re.search(r"^gtk-update-icon-cache -f -q /usr/share/icons/hicolor$", post, re.M):
-    errs.append("mkosi.postinst.chroot: gtk-update-icon-cache must always run (a stale cache hides mastersos-logo)")
-ply = open(f"{rel}/brand/mastersos.plymouth").read()
+    errs.append("mkosi.postinst.chroot: gtk-update-icon-cache must always run (a stale cache hides os-logo)")
+ply = open(f"{rel}/brand/arbella-os.plymouth").read()
 if "English only" not in ply:
-    errs.append("brand/mastersos.plymouth: the fixed titles are not marked English only")
+    errs.append("brand/arbella-os.plymouth: the fixed titles are not marked English only")
 build = open(f"{rel}/build.sh").read()
 for f in ("usr/lib/systemd/system/sysinit.target.wants/plymouth-start.service",
           "usr/lib/systemd/system/initrd-switch-root.target.wants/plymouth-start.service"):
@@ -2635,7 +2635,7 @@ LOOK
 	bad 54 "look: $why"
 	r=1
 fi
-[ "$r" = 0 ] && ok 54 "look details: white button text at 4.5:1, St-valid background-position, darkened card background, icon cache always rebuilt, English-only splash titles marked, one MastersOS mark in both extensions, initrd starts Plymouth"
+[ "$r" = 0 ] && ok 54 "look details: white button text at 4.5:1, St-valid background-position, darkened card background, icon cache always rebuilt, English-only splash titles marked, one Arbella OS mark in both extensions, initrd starts Plymouth"
 
 # 55. snapshot.ubuntu.com is often down (5xx, 401): the package lists of one snapshot never change and every package is checked
 #     against them, so builds keep what they downloaded. The build host reuses a snapshot's cached lists (--cache-only=metadata)
@@ -2643,8 +2643,8 @@ fi
 #     the build fails), never mkosi.cache with the lists: a release build always fetches and verifies fresh signed lists.
 r=0
 bsh=$rel/build.sh
-wf=$rel/../.github/workflows/mastersos-image.yml
-for k in '--cache-only=metadata' 'GITHUB_ACTIONS' '--package-cache-directory=' 'MASTERSOS_PACKAGE_CACHE'; do
+wf=$rel/../.github/workflows/image.yml
+for k in '--cache-only=metadata' 'GITHUB_ACTIONS' '--package-cache-directory=' 'ARBELLA_OS_PACKAGE_CACHE'; do
 	grep -qF -- "$k" "$bsh" || {
 		bad 55 "build.sh lacks $k"
 		r=1
@@ -2652,31 +2652,31 @@ for k in '--cache-only=metadata' 'GITHUB_ACTIONS' '--package-cache-directory=' '
 done
 for a in restore save; do
 	grep -qE "uses: actions/cache/$a@[0-9a-f]{40} " "$wf" || {
-		bad 55 "mastersos-image.yml does not use actions/cache/$a pinned by commit"
+		bad 55 "image.yml does not use actions/cache/$a pinned by commit"
 		r=1
 	}
 done
 if grep -A6 'actions/cache/' "$wf" | grep -qE '^\s+path:.*mkosi\.cache'; then
-	bad 55 "mastersos-image.yml must not cache mkosi.cache (the package lists) for a release build"
+	bad 55 "image.yml must not cache mkosi.cache (the package lists) for a release build"
 	r=1
 fi
 # The restored cache is verified against the signed index before the build, and the verifier does what it says
 order=$(grep -nE 'actions/cache/restore@|name: Verify the package cache|name: Build$' "$wf" | cut -d: -f1 | tr '\n' ' ')
 read -r o_restore o_verify o_build _ <<<"$order"
 if [ -z "${o_build:-}" ] || ! [ "$o_restore" -lt "$o_verify" ] || ! [ "$o_verify" -lt "$o_build" ]; then
-	bad 55 "mastersos-image.yml must verify the restored package cache (ci-verify-package-cache.py) between restore and Build"
+	bad 55 "image.yml must verify the restored package cache (ci-verify-package-cache.py) between restore and Build"
 	r=1
 fi
 grep -qF 'image/ci-verify-package-cache.py' "$wf" || {
-	bad 55 "mastersos-image.yml does not run image/ci-verify-package-cache.py"
+	bad 55 "image.yml does not run image/ci-verify-package-cache.py"
 	r=1
 }
 if ! out=$(bash "$rel/tests/verify-package-cache-test.sh" 2>&1); then
 	bad 55 "verify-package-cache-test: $out"
 	r=1
 fi
-grep -qF 'MASTERSOS_PACKAGE_CACHE' "$wf" || {
-	bad 55 "mastersos-image.yml does not hand the package cache to build.sh (MASTERSOS_PACKAGE_CACHE)"
+grep -qF 'ARBELLA_OS_PACKAGE_CACHE' "$wf" || {
+	bad 55 "image.yml does not hand the package cache to build.sh (ARBELLA_OS_PACKAGE_CACHE)"
 	r=1
 }
 [ "$r" = 0 ] && ok 55 "package cache: the build host reuses a snapshot's lists, CI keeps only packages between runs and verifies them against the signed index"
@@ -2708,8 +2708,8 @@ grep -qE '^commands=\(.* mkfs\.erofs( |\))' "$bh" || {
 #     the progress bar on without UseAnimation=true hides the throbber, and the 20261104.6 splash showed only the bar, no M.
 #     Every theme copy states UseAnimation in each section that shows the splash on boot, shutdown and reboot.
 r=0
-for f in "$rel/brand/mastersos.plymouth" "$rel/mkosi.extra/usr/share/plymouth/themes/mastersos/mastersos.plymouth" \
-	"$rel/mkosi.initrd.conf/mkosi.extra/usr/share/plymouth/themes/mastersos/mastersos.plymouth"; do
+for f in "$rel/brand/arbella-os.plymouth" "$rel/mkosi.extra/usr/share/plymouth/themes/arbella-os/arbella-os.plymouth" \
+	"$rel/mkosi.initrd.conf/mkosi.extra/usr/share/plymouth/themes/arbella-os/arbella-os.plymouth"; do
 	for s in boot-up shutdown reboot; do
 		v=$(awk -v s="[$s]" '$0 == s {in_s = 1; next} /^\[/ {in_s = 0} in_s && /^UseAnimation=/ {sub(/^UseAnimation=/, ""); print}' "$f")
 		[ "$v" = true ] || {
@@ -2725,7 +2725,7 @@ done
 #     had the login card showing through it. The extension hides the dialog again while the language screen is up, gives the
 #     keys back to the language list, and undoes the handler on disable.
 r=0
-ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
 adopt=$(awk '/^    _adoptDialog\(dlg\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$ld/extension.js")
 if ! grep -qF "dlg.connect('notify::visible'" <<<"$adopt" || ! grep -qF 'this._language.focus()' <<<"$adopt" ||
 	! grep -qE 'this\._restore\.push\(\(\) => dlg\.disconnect\(' <<<"$adopt"; then
@@ -2747,8 +2747,8 @@ if ! { grep -qF "this._tabHandler = global.stage.connect('captured-event'" "$ld/
 	bad 58 "setup.js should take Tab in the stage's captured-event and disconnect it in destroy()"
 	r=1
 fi
-grep -qxF '      - run: bash image/tests/setup-focus-test.sh' .github/workflows/mastersos.yml || {
-	bad 58 "CI (mastersos.yml image-lint) does not run image/tests/setup-focus-test.sh"
+grep -qxF '      - run: bash image/tests/setup-focus-test.sh' .github/workflows/ci.yml || {
+	bad 58 "CI (ci.yml image-lint) does not run image/tests/setup-focus-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 58 "first-run language screen: the login dialog stays hidden when the greeter wakes from idle; Tab goes list, list, buttons"
@@ -2764,15 +2764,15 @@ if ! grep -qF 'hint_text !== this._text.email' <<<"$adopt" ||
 	bad 59 "extension.js _adoptDialog does not move a dialog that started on GNOME's username step to ours"
 	r=1
 fi
-[ "$r" = 0 ] && ok 59 "login: a fresh greeter opens on the MastersOS username step, not GNOME's"
+[ "$r" = 0 ] && ok 59 "login: a fresh greeter opens on the Arbella OS username step, not GNOME's"
 
-# 60. The installer UKI boots systemd.unit=mastersos-installer.target, which pulls basic.target and so timers.target: on
-#     20261104.6 mastersos-chrome.timer (and the NetworkManager hook) started the Chrome updater inside the installer and its
+# 60. The installer UKI boots systemd.unit=os-installer.target, which pulls basic.target and so timers.target: on
+#     20261104.6 os-chrome.timer (and the NetworkManager hook) started the Chrome updater inside the installer and its
 #     failure printed a red [FAILED] line over the installer screen. Every unit a timer in /usr starts must not run there.
 r=0
 for t in "$rel"/mkosi.extra/usr/lib/systemd/system/timers.target.wants/*.timer; do
 	svc=$rel/mkosi.extra/usr/lib/systemd/system/$(basename "$t" .timer).service
-	if ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=mastersos-installer.target' "$svc"; then
+	if ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$svc"; then
 		bad 60 "$svc runs from a timer but is not kept out of the installer"
 		r=1
 	fi
@@ -2885,8 +2885,8 @@ for want in "itSignIn: () => this._signInAs(IT_ACCOUNT)" 'this._shelf?.setItSign
 		r=1
 	}
 done
-if grep -qE '_itLink|itLink|mastersos-login-link' "$lx" "$ld/strings.js" "$ld/stylesheet.css" ||
-	grep -qxF 'msgid "Local manager"' "$rel/login-i18n/mastersos-login.pot"; then
+if grep -qE '_itLink|itLink|os-login-link' "$lx" "$ld/strings.js" "$ld/stylesheet.css" ||
+	grep -qxF 'msgid "Local manager"' "$rel/login-i18n/os-login.pot"; then
 	bad 64 "the Local manager link (or its string or style) is still there"
 	r=1
 fi
@@ -2909,7 +2909,7 @@ if ! grep -qF "this._managed = new St.Button(" "$ld/shelf.js" || ! grep -qF 'act
 	bad 64 "shelf.js: the Managed-by line is not a button that calls actions.itSignIn()"
 	r=1
 fi
-for sel in '.mastersos-login-managed:hover' '.mastersos-login-managed:focus'; do
+for sel in '.os-login-managed:hover' '.os-login-managed:focus'; do
 	grep -qF "$sel {" "$ld/stylesheet.css" || {
 		bad 64 "stylesheet.css has no $sel"
 		r=1
@@ -2923,15 +2923,15 @@ grep -qF "itSignIn: _('IT maintenance sign-in')," "$ld/strings.js" || {
 
 # 65. The USB developer diagnostics were removed (docs/specs/2026-11-05-remote-diagnostics-and-help-design.md, design 1):
 #     none of their scripts, units, links, drop-ins, udev rule or tests may come back, and a machine installed with the old
-#     switch loses /var/lib/mastersos-diag on its next boot (tmpfiles R).
+#     switch loses /var/lib/os-diag on its next boot (tmpfiles R).
 r=0
 sys=$rel/mkosi.extra/usr/lib/systemd/system
-for gone in "$rel/mkosi.extra/usr/lib/mastersos/diag-export" "$rel/mkosi.extra/usr/lib/mastersos/diag-setup" \
-	"$sys/mastersos-diag-adopt.service" "$sys/mastersos-diag-setup.service" "$sys/mastersos-diag-export@.service" \
-	"$sys/sysinit.target.wants/mastersos-diag-adopt.service" "$sys/sysinit.target.wants/mastersos-diag-setup.service" \
-	"$sys/authd.service.d/90-mastersos-diag.conf" "$sys/wpa_supplicant.service.d/90-mastersos-diag.conf" \
-	"$sys/mastersos-agent.service.d/90-mastersos-diag.conf" "$sys/mastersos-agent-local.service.d/90-mastersos-diag.conf" \
-	"$rel/mkosi.extra/usr/lib/udev/rules.d/91-mastersos-diag.rules" "$rel/check-execstart-copies.sh" \
+for gone in "$rel/mkosi.extra/usr/lib/arbella-os/diag-export" "$rel/mkosi.extra/usr/lib/arbella-os/diag-setup" \
+	"$sys/os-diag-adopt.service" "$sys/os-diag-setup.service" "$sys/os-diag-export@.service" \
+	"$sys/sysinit.target.wants/os-diag-adopt.service" "$sys/sysinit.target.wants/os-diag-setup.service" \
+	"$sys/authd.service.d/90-os-diag.conf" "$sys/wpa_supplicant.service.d/90-os-diag.conf" \
+	"$sys/os-agent.service.d/90-os-diag.conf" "$sys/os-agent-local.service.d/90-os-diag.conf" \
+	"$rel/mkosi.extra/usr/lib/udev/rules.d/91-os-diag.rules" "$rel/check-execstart-copies.sh" \
 	"$rel/tests/diag-export-test.sh" "$rel/tests/diag-setup-test.sh" "$rel/tests/execstart-copies-test.sh" \
 	"$rel/tests/fixtures/diag"; do
 	if [ -e "$gone" ] || [ -L "$gone" ]; then
@@ -2939,24 +2939,24 @@ for gone in "$rel/mkosi.extra/usr/lib/mastersos/diag-export" "$rel/mkosi.extra/u
 		r=1
 	fi
 done
-if grep -rqE 'diag\.env|MASTERSOS_DIAG_|mastersos-diag-(setup|adopt|export)|debug-install' "$rel/mkosi.extra" "$rel/mkosi.finalize" \
-	"$rel/mkosi.conf" .github/workflows "$core/mastersos-installer/src" 2>/dev/null; then
-	bad 65 "something still refers to the removed USB diagnostics (diag.env, MASTERSOS_DIAG_*, mastersos-diag-*, debug-install)"
+if grep -rqE 'diag\.env|ARBELLA_OS_DIAG_|os-diag-(setup|adopt|export)|debug-install' "$rel/mkosi.extra" "$rel/mkosi.finalize" \
+	"$rel/mkosi.conf" .github/workflows "$core/installer/src" 2>/dev/null; then
+	bad 65 "something still refers to the removed USB diagnostics (diag.env, ARBELLA_OS_DIAG_*, os-diag-*, debug-install)"
 	r=1
 fi
-grep -qxF 'R /var/lib/mastersos-diag' "$rel/mkosi.extra/usr/lib/tmpfiles.d/mastersos-diag-cleanup.conf" 2>/dev/null || {
-	bad 65 "tmpfiles.d/mastersos-diag-cleanup.conf has no line R /var/lib/mastersos-diag"
+grep -qxF 'R /var/lib/os-diag' "$rel/mkosi.extra/usr/lib/tmpfiles.d/os-diag-cleanup.conf" 2>/dev/null || {
+	bad 65 "tmpfiles.d/os-diag-cleanup.conf has no line R /var/lib/os-diag"
 	r=1
 }
 [ "$r" = 0 ] && ok 65 "the USB diagnostics are gone, and the old switch folder is removed on boot"
 
 # 66. Get help (plan 2026-11-05 Task 6): the dialog (help.js) and its logic (help-model.js, unit-tested by help-model-test.sh,
 #     which CI runs) are the same bytes in the login and the desktop extension, and so is their block of styles. Every text the
-#     model marks N_ is a msgid of mastersos-login.pot (rule 50 then wants it in every catalogue). help.js takes the gettext
+#     model marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue). help.js takes the gettext
 #     it is given; the desktop extension reads the login extension's catalogues. Both entries hide unless support.json says
 #     enabled, each says which session it is, and the login screen shows the collecting notice from status.json.
 r=0
-md=$rel/mkosi.extra/usr/share/gnome-shell/extensions/mastersos-managed@mastersos.org
+md=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-managed@arbellalabs.com
 for f in help-model.js help.js; do
 	if [ ! -f "$ld/$f" ] || [ ! -f "$md/$f" ]; then
 		bad 66 "$f should be in both $ld and $md"
@@ -2966,7 +2966,7 @@ for f in help-model.js help.js; do
 		r=1
 	fi
 done
-if ! why=$(python3 -I - "$ld" "$md" "$rel/login-i18n/mastersos-login.pot" 2>&1 <<'HELP'
+if ! why=$(python3 -I - "$ld" "$md" "$rel/login-i18n/os-login.pot" 2>&1 <<'HELP'
 import re, sys
 ld, md, pot = sys.argv[1:]
 errs = []
@@ -2984,7 +2984,7 @@ if len(ids) < 20:
 text = open(pot, encoding="utf-8").read()
 missing = [i for i in ids if f'msgid "{i}"' not in text]
 if missing:
-    errs.append(f"not in mastersos-login.pot: {missing}")
+    errs.append(f"not in os-login.pot: {missing}")
 if errs:
     sys.exit("; ".join(errs))
 HELP
@@ -2998,8 +2998,8 @@ if grep -qF "from 'resource:///org/gnome/shell/extensions/extension.js'" "$hj" 2
 	bad 66 "help.js should take session and gettext from its caller, not the extension's own gettext"
 	r=1
 fi
-grep -qF "bindtextdomain('mastersos-login', LOGIN_LOCALE)" "$md/extension.js" || {
-	bad 66 "mastersos-managed should translate Get help through the login extension's catalogues (mastersos-login)"
+grep -qF "bindtextdomain('os-login', LOGIN_LOCALE)" "$md/extension.js" || {
+	bad 66 "os-managed should translate Get help through the login extension's catalogues (os-login)"
 	r=1
 }
 for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:setHelpAvailable(readSupportEnabled())" \
@@ -3009,8 +3009,8 @@ for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:se
 		r=1
 	}
 done
-grep -qxF '      - run: bash image/tests/help-model-test.sh' .github/workflows/mastersos.yml || {
-	bad 66 "CI (mastersos.yml image-lint) does not run image/tests/help-model-test.sh"
+grep -qxF '      - run: bash image/tests/help-model-test.sh' .github/workflows/ci.yml || {
+	bad 66 "CI (ci.yml image-lint) does not run image/tests/help-model-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 66 "Get help: one dialog and model in both extensions, every text in the catalogues, hidden unless enabled, collecting notice on the login screen"
@@ -3021,82 +3021,82 @@ grep -qxF '      - run: bash image/tests/help-model-test.sh' .github/workflows/m
 #     and in the user unit's condition); pam-session claims for the card; the user unit runs signin-import as the user and is
 #     pulled in only by the regular desktop sessions' targets through plain-file drop-ins, never by a link or [Install].
 r=0
-sh=$core/mastersos-agent/src/signin_handoff.rs
+sh=$core/agent/src/signin_handoff.rs
 su=$ex/usr/lib/systemd/user
-for l in 'KillSignal=SIGINT' 'ExecStartPre=+/usr/bin/mastersos-agent signin-handoff begin %i' \
-	'ExecStopPost=+/usr/bin/mastersos-agent signin-handoff stash %i' 'TimeoutStopSec=5' 'KillMode=control-group' 'PrivateTmp=yes'; do
+for l in 'KillSignal=SIGINT' 'ExecStartPre=+/usr/lib/arbella-os/agent signin-handoff begin %i' \
+	'ExecStopPost=+/usr/lib/arbella-os/agent signin-handoff stash %i' 'TimeoutStopSec=5' 'KillMode=control-group' 'PrivateTmp=yes'; do
 	grep -qxF -- "$l" "$lbu" 2>/dev/null || {
 		bad 67 "$lbu should have $l"
 		r=1
 	}
 done
-for want in 'pub const CARD_PROFILE: &str = "profile";' 'pub const CARD_UNIT: &str = "mastersos-login-browser";' \
-	'pub const URL_FILE: &str = "mastersos-login-url";' 'pub const HANDOFF_DIR: &str = "/run/mastersos-signin";' \
-	'const HANDOFF_REL: &str = "run/mastersos-signin";' 'pub const CLAIM_SERVICE: &str = "gdm-authd";'; do
+for want in 'pub const CARD_PROFILE: &str = "profile";' 'pub const CARD_UNIT: &str = "os-login-browser";' \
+	'pub const URL_FILE: &str = "os-login-url";' 'pub const HANDOFF_DIR: &str = "/run/os-signin";' \
+	'const HANDOFF_REL: &str = "run/os-signin";' 'pub const CLAIM_SERVICE: &str = "gdm-authd";'; do
 	grep -qxF -- "$want" "$sh" || {
 		bad 67 "$sh should have: $want"
 		r=1
 	}
 done
-grep -qE -- '--user-data-dir=/tmp/profile \\$' "$ex/usr/lib/mastersos/login-browser" || {
+grep -qE -- '--user-data-dir=/tmp/profile \\$' "$ex/usr/lib/arbella-os/login-browser" || {
 	bad 67 "login-browser should keep the card's profile at /tmp/profile (signin_handoff::CARD_PROFILE)"
 	r=1
 }
-grep -qxF "const URL_FILE = 'mastersos-login-url';" "$ex/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org/card.js" || {
-	bad 67 "card.js should leave the URL in mastersos-login-url (signin_handoff::URL_FILE)"
+grep -qxF "const URL_FILE = 'os-login-url';" "$ex/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/card.js" || {
+	bad 67 "card.js should leave the URL in os-login-url (signin_handoff::URL_FILE)"
 	r=1
 }
-for l in 'd /run/mastersos-signin 0711 root root -' 'd /run/mastersos-signin/private 0700 root root -'; do
-	grep -qxF -- "$l" "$ex/usr/lib/tmpfiles.d/mastersos.conf" || {
-		bad 67 "tmpfiles.d/mastersos.conf should have: $l"
+for l in 'd /run/os-signin 0711 root root -' 'd /run/os-signin/private 0700 root root -'; do
+	grep -qxF -- "$l" "$ex/usr/lib/tmpfiles.d/arbella-os.conf" || {
+		bad 67 "tmpfiles.d/arbella-os.conf should have: $l"
 		r=1
 	}
 done
-grep -qF 'crate::signin_handoff::claim_from_pam(&env_str("PAM_SERVICE"), &user, uid);' "$core/mastersos-agent/src/system/guest.rs" || {
+grep -qF 'crate::signin_handoff::claim_from_pam(&env_str("PAM_SERVICE"), &user, uid);' "$core/agent/src/system/guest.rs" || {
 	bad 67 "pam-session should claim the card's cookies (signin_handoff::claim_from_pam)"
 	r=1
 }
 for sub in signin-handoff signin-import; do
-	grep -qF "Some(OsStr::new(\"$sub\"))" "$core/mastersos-agent/src/main.rs" || {
+	grep -qF "Some(OsStr::new(\"$sub\"))" "$core/agent/src/main.rs" || {
 		bad 67 "main.rs should dispatch $sub"
 		r=1
 	}
 done
-for l in 'PartOf=gnome-session.target' 'ConditionUser=!@system' 'ConditionPathExists=/run/mastersos-signin/%U' 'Type=oneshot' \
-	'ExecStart=/usr/bin/mastersos-agent signin-import' 'Restart=no'; do
-	grep -qxF -- "$l" "$su/mastersos-signin-import.service" 2>/dev/null || {
-		bad 67 "$su/mastersos-signin-import.service should have the line: $l"
+for l in 'PartOf=gnome-session.target' 'ConditionUser=!@system' 'ConditionPathExists=/run/os-signin/%U' 'Type=oneshot' \
+	'ExecStart=/usr/lib/arbella-os/agent signin-import' 'Restart=no'; do
+	grep -qxF -- "$l" "$su/os-signin-import.service" 2>/dev/null || {
+		bad 67 "$su/os-signin-import.service should have the line: $l"
 		r=1
 	}
 done
-if grep -qxF '[Install]' "$su/mastersos-signin-import.service" 2>/dev/null; then
-	bad 67 "$su/mastersos-signin-import.service must have no [Install] (drop-ins pull it in)"
+if grep -qxF '[Install]' "$su/os-signin-import.service" 2>/dev/null; then
+	bad 67 "$su/os-signin-import.service must have no [Install] (drop-ins pull it in)"
 	r=1
 fi
-# shellcheck disable=SC2043 # one desktop session target since the mastersos session (2026-11-10)
+# shellcheck disable=SC2043 # one desktop session target since the arbella-os session (2026-11-10)
 for s in gnome; do
-	d=$su/gnome-session@$s.target.d/mastersos-signin-import.conf
-	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=mastersos-signin-import.service' "$d"; then
-		bad 67 "$d should be a plain file with Wants=mastersos-signin-import.service"
+	d=$su/gnome-session@$s.target.d/os-signin-import.conf
+	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=os-signin-import.service' "$d"; then
+		bad 67 "$d should be a plain file with Wants=os-signin-import.service"
 		r=1
 	fi
 done
-if grep -rlF 'mastersos-signin-import.service' "$su" | grep -vE '/(mastersos-signin-import\.service|gnome-session@gnome\.target\.d/mastersos-signin-import\.conf)$' | grep -q . ||
-	find "$ex" -name 'mastersos-signin-import.service' -type l | grep -q .; then
-	bad 67 "mastersos-signin-import.service is pulled in by something other than the two desktop session drop-ins"
+if grep -rlF 'os-signin-import.service' "$su" | grep -vE '/(os-signin-import\.service|gnome-session@gnome\.target\.d/os-signin-import\.conf)$' | grep -q . ||
+	find "$ex" -name 'os-signin-import.service' -type l | grep -q .; then
+	bad 67 "os-signin-import.service is pulled in by something other than the two desktop session drop-ins"
 	r=1
 fi
 [ "$r" = 0 ] && ok 67 "sign-in handoff: card unit stops on SIGINT with begin/stash, names match, pam-session claims, user unit only in desktop sessions"
 
 # 68. The upload queue (plan 2026-11-05 Task 4, remote diagnostics design 3, Ruling P6): no resident uploader. The oneshot
-#     mastersos-upload.service runs `mastersos-agent upload drain` with the resource limits, only when the queue folder is not
+#     os-upload.service runs `agent upload drain` with the resource limits, only when the queue folder is not
 #     empty; the timer (enabled from /usr) runs every 30 minutes; the NetworkManager dispatcher kicks it when online. The
 #     folder and unit names agree with the agent's.
 r=0
 sys=$rel/mkosi.extra/usr/lib/systemd/system
-us=$sys/mastersos-upload.service
-for want in 'Type=oneshot' 'ExecStart=/usr/bin/mastersos-agent upload drain' 'Nice=10' 'IOSchedulingClass=idle' 'CPUQuota=20%' \
-	'ConditionDirectoryNotEmpty=/var/lib/mastersos/upload-queue' 'ConditionKernelCommandLine=!systemd.unit=mastersos-installer.target'; do
+us=$sys/os-upload.service
+for want in 'Type=oneshot' 'ExecStart=/usr/lib/arbella-os/agent upload drain' 'Nice=10' 'IOSchedulingClass=idle' 'CPUQuota=20%' \
+	'ConditionDirectoryNotEmpty=/var/lib/arbella-os/upload-queue' 'ConditionKernelCommandLine=!systemd.unit=os-installer.target'; do
 	grep -qxF "$want" "$us" 2>/dev/null || {
 		bad 68 "$us has no line $want"
 		r=1
@@ -3107,59 +3107,59 @@ grep -qE '^MemoryMax=[0-9]+M$' "$us" 2>/dev/null || {
 	r=1
 }
 for want in 'OnBootSec=3min' 'OnCalendar=*:00/30' 'RandomizedDelaySec=10min'; do
-	grep -qxF "$want" "$sys/mastersos-upload.timer" 2>/dev/null || {
-		bad 68 "mastersos-upload.timer has no line $want"
+	grep -qxF "$want" "$sys/os-upload.timer" 2>/dev/null || {
+		bad 68 "os-upload.timer has no line $want"
 		r=1
 	}
 done
-[ "$(readlink "$sys/timers.target.wants/mastersos-upload.timer" 2>/dev/null)" = ../mastersos-upload.timer ] || {
-	bad 68 "timers.target.wants/mastersos-upload.timer should link to ../mastersos-upload.timer"
+[ "$(readlink "$sys/timers.target.wants/os-upload.timer" 2>/dev/null)" = ../os-upload.timer ] || {
+	bad 68 "timers.target.wants/os-upload.timer should link to ../os-upload.timer"
 	r=1
 }
-nd=$rel/mkosi.extra/usr/lib/NetworkManager/dispatcher.d/91-mastersos-upload
-if [ ! -x "$nd" ] || ! grep -qF '/usr/bin/mastersos-agent upload kick' "$nd" || ! grep -qF 'CONNECTIVITY_STATE:-}" = FULL' "$nd"; then
-	bad 68 "$nd should be executable and run mastersos-agent upload kick on full connectivity"
+nd=$rel/mkosi.extra/usr/lib/NetworkManager/dispatcher.d/91-os-upload
+if [ ! -x "$nd" ] || ! grep -qF '/usr/lib/arbella-os/agent upload kick' "$nd" || ! grep -qF 'CONNECTIVITY_STATE:-}" = FULL' "$nd"; then
+	bad 68 "$nd should be executable and run agent upload kick on full connectivity"
 	r=1
 fi
 if command -v shellcheck >/dev/null && ! shellcheck "$nd" >&2; then
 	bad 68 "shellcheck $nd"
 	r=1
 fi
-if ! grep -qF 'pub const QUEUE_DIR: &str = "upload-queue";' "$core/mastersos-agent/src/upload/queue.rs" ||
-	! grep -qF 'pub const SERVICE: &str = "mastersos-upload.service";' "$core/mastersos-agent/src/upload/mod.rs"; then
-	bad 68 "the agent's queue folder or unit name differs from the image's (upload-queue, mastersos-upload.service)"
+if ! grep -qF 'pub const QUEUE_DIR: &str = "upload-queue";' "$core/agent/src/upload/queue.rs" ||
+	! grep -qF 'pub const SERVICE: &str = "os-upload.service";' "$core/agent/src/upload/mod.rs"; then
+	bad 68 "the agent's queue folder or unit name differs from the image's (upload-queue, os-upload.service)"
 	r=1
 fi
 [ "$r" = 0 ] && ok 68 "upload queue: oneshot drain with resource limits, 30-minute timer, NetworkManager kick, names agree with the agent"
 
-# 69. Get help, the machine side (plan 2026-11-05 Task 5): mastersos-support.socket (0666, Accept=no) is enabled through a
-#     sockets.target.wants link and starts mastersos-support.service, which runs the agent's `support host` with the socket
+# 69. Get help, the machine side (plan 2026-11-05 Task 5): os-support.socket (0666, Accept=no) is enabled through a
+#     sockets.target.wants link and starts os-support.service, which runs the agent's `support host` with the socket
 #     as stdin and its output in the journal; the socket path, the queue directory and support.json are the agent's and
-#     the dialogs' names, and the socket is in its own 0755 directory, never in the 0700 /run/mastersos; main.rs dispatches
+#     the dialogs' names, and the socket is in its own 0755 directory, never in the 0700 /run/arbella-os; main.rs dispatches
 #     `support`; the kiosk host manifest allows the same origin as the exit host's.
 r=0
 sd=$ex/usr/lib/systemd/system
-ss=$sd/mastersos-support.socket
-sv=$sd/mastersos-support.service
-sm=$core/mastersos-agent/src/support/mod.rs
-for l in 'ListenStream=/run/mastersos-support/support.sock' 'SocketMode=0666' 'DirectoryMode=0755' 'Accept=no' 'WantedBy=sockets.target'; do
+ss=$sd/os-support.socket
+sv=$sd/os-support.service
+sm=$core/agent/src/support/mod.rs
+for l in 'ListenStream=/run/os-support/support.sock' 'SocketMode=0666' 'DirectoryMode=0755' 'Accept=no' 'WantedBy=sockets.target'; do
 	grep -qxF -- "$l" "$ss" 2>/dev/null || {
 		bad 69 "$ss should have the line: $l"
 		r=1
 	}
 done
-# /run/mastersos is root 0700 (tmpfiles, and login_queue tightens it at every login): a socket in it is out of users' reach
+# /run/arbella-os is root 0700 (tmpfiles, and login_queue tightens it at every login): a socket in it is out of users' reach
 sp=$(sed -n 's/^ListenStream=//p' "$ss" 2>/dev/null)
-if [ "$(dirname "${sp:-/run/mastersos/x}")" = /run/mastersos ]; then
-	bad 69 "$ss: the socket must not be in /run/mastersos (root 0700), not ${sp:-missing}"
+if [ "$(dirname "${sp:-/run/arbella-os/x}")" = /run/arbella-os ]; then
+	bad 69 "$ss: the socket must not be in /run/arbella-os (root 0700), not ${sp:-missing}"
 	r=1
 fi
-if [ "$(readlink "$sd/sockets.target.wants/mastersos-support.socket" 2>/dev/null)" != ../mastersos-support.socket ]; then
-	bad 69 "$sd/sockets.target.wants/mastersos-support.socket should be a link to ../mastersos-support.socket"
+if [ "$(readlink "$sd/sockets.target.wants/os-support.socket" 2>/dev/null)" != ../os-support.socket ]; then
+	bad 69 "$sd/sockets.target.wants/os-support.socket should be a link to ../os-support.socket"
 	r=1
 fi
-for l in 'ExecStart=/usr/bin/mastersos-agent support host' 'StandardInput=socket' 'StandardOutput=journal' \
-	'Requires=mastersos-support.socket' 'StateDirectory=mastersos/support-queue' 'StateDirectoryMode=0700' 'ProtectSystem=strict' \
+for l in 'ExecStart=/usr/lib/arbella-os/agent support host' 'StandardInput=socket' 'StandardOutput=journal' \
+	'Requires=os-support.socket' 'StateDirectory=arbella-os/support-queue' 'StateDirectoryMode=0700' 'ProtectSystem=strict' \
 	'StartLimitIntervalSec=0' 'MemoryMax=64M' 'LimitNOFILE=256'; do
 	grep -qxF -- "$l" "$sv" 2>/dev/null || {
 		bad 69 "$sv should have the line: $l"
@@ -3170,42 +3170,42 @@ if [ "$(grep -c '^ExecStart=' "$sv" 2>/dev/null)" != 1 ] || grep -qxF '[Install]
 	bad 69 "$sv should have exactly one ExecStart= and no [Install] (the socket starts it)"
 	r=1
 fi
-for want in 'pub const SOCKET_PATH: &str = "/run/mastersos-support/support.sock";' \
-	'pub const QUEUE_DIR: &str = "/var/lib/mastersos/support-queue";' 'pub const SUPPORT_JSON: &str = "support.json";' \
-	'pub const UPLOAD_UNIT: &str = "mastersos-upload.service";'; do
+for want in 'pub const SOCKET_PATH: &str = "/run/os-support/support.sock";' \
+	'pub const QUEUE_DIR: &str = "/var/lib/arbella-os/support-queue";' 'pub const SUPPORT_JSON: &str = "support.json";' \
+	'pub const UPLOAD_UNIT: &str = "os-upload.service";'; do
 	grep -qxF -- "$want" "$sm" || {
 		bad 69 "$sm should have: $want"
 		r=1
 	}
 done
-for e in mastersos-login@mastersos.org mastersos-managed@mastersos.org; do
+for e in os-login@arbellalabs.com os-managed@arbellalabs.com; do
 	h=$ex/usr/share/gnome-shell/extensions/$e/help.js
-	if ! grep -qxF "export const SOCKET = '/run/mastersos-support/support.sock';" "$h" ||
-		! grep -qxF "export const SUPPORT_JSON = '/var/lib/mastersos-public/support.json';" "$h"; then
-		bad 69 "$h should use /run/mastersos-support/support.sock and /var/lib/mastersos-public/support.json (the agent's names)"
+	if ! grep -qxF "export const SOCKET = '/run/os-support/support.sock';" "$h" ||
+		! grep -qxF "export const SUPPORT_JSON = '/var/lib/os-public/support.json';" "$h"; then
+		bad 69 "$h should use /run/os-support/support.sock and /var/lib/os-public/support.json (the agent's names)"
 		r=1
 	fi
 done
-grep -qF 'Some(OsStr::new("support"))' "$core/mastersos-agent/src/main.rs" || {
+grep -qF 'Some(OsStr::new("support"))' "$core/agent/src/main.rs" || {
 	bad 69 "main.rs should dispatch support"
 	r=1
 }
-if ! python3 -I -c 'import json, sys; a, b = (json.load(open(p)) for p in sys.argv[1:]); sys.exit(0 if a["allowed_origins"] == b["allowed_origins"] and a["name"] == "org.mastersos.support" else 1)' \
-	"$rel/kiosk-ext/org.mastersos.support.json.in" "$rel/kiosk-ext/org.mastersos.kiosk_exit.json.in" 2>/dev/null; then
-	bad 69 "$rel/kiosk-ext/org.mastersos.support.json.in should be org.mastersos.support with the exit host's allowed_origins"
+if ! python3 -I -c 'import json, sys; a, b = (json.load(open(p)) for p in sys.argv[1:]); sys.exit(0 if a["allowed_origins"] == b["allowed_origins"] and a["name"] == "com.arbellalabs.os.support" else 1)' \
+	"$rel/kiosk-ext/com.arbellalabs.os.support.json.in" "$rel/kiosk-ext/com.arbellalabs.os.kiosk_exit.json.in" 2>/dev/null; then
+	bad 69 "$rel/kiosk-ext/com.arbellalabs.os.support.json.in should be com.arbellalabs.os.support with the exit host's allowed_origins"
 	r=1
 fi
 [ "$r" = 0 ] && ok 69 "Get help: support socket (0666, Accept=no, enabled) starts support host with the socket as stdin; names match the agent and the dialogs; kiosk host manifest"
 
-# 70. Get help, sending (plan 2026-11-05 Task 5b): the support host queues each request for mastersos-upload.service as a
-#     `support` item in /var/lib/mastersos/upload-queue, so its sandbox (ProtectSystem=strict) must make that folder
+# 70. Get help, sending (plan 2026-11-05 Task 5b): the support host queues each request for os-upload.service as a
+#     `support` item in /var/lib/arbella-os/upload-queue, so its sandbox (ProtectSystem=strict) must make that folder
 #     writable too; without it every submit fails on a read-only file system.
 r=0
-grep -qxF 'StateDirectory=mastersos/upload-queue' "$sv" 2>/dev/null || {
-	bad 70 "$sv should have the line: StateDirectory=mastersos/upload-queue (the host writes the sender's items there)"
+grep -qxF 'StateDirectory=arbella-os/upload-queue' "$sv" 2>/dev/null || {
+	bad 70 "$sv should have the line: StateDirectory=arbella-os/upload-queue (the host writes the sender's items there)"
 	r=1
 }
-grep -qF '.enqueue_support(' "$core/mastersos-agent/src/support/host.rs" || {
+grep -qF '.enqueue_support(' "$core/agent/src/support/host.rs" || {
 	bad 70 "support/host.rs should queue a support item for the sender (enqueue_support)"
 	r=1
 }
@@ -3215,23 +3215,23 @@ grep -qF '.enqueue_support(' "$core/mastersos-agent/src/support/host.rs" || {
 #     never reads it), card.js reads that file and adds the hint to the URL it leaves for the browser through card-url.js
 #     (unit-tested by card-url-test.sh in CI), and both sides keep the same rule for the value.
 r=0
-lc=$ex/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org
-lr=$core/mastersos-agent/src/system/login.rs
+lc=$ex/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+lr=$core/agent/src/system/login.rs
 for want in 'pub const LOGIN_CARD_DIR: &str = "login-browser";' 'pub const LOGIN_CARD_FILE: &str = "card.json";'; do
 	grep -qxF -- "$want" "$lr" || {
 		bad 71 "$lr should have: $want"
 		r=1
 	}
 done
-grep -qxF "export const CARD_SETTINGS = '/var/lib/mastersos-public/login-browser/card.json';" "$lc/card-url.js" 2>/dev/null || {
-	bad 71 "card-url.js should read /var/lib/mastersos-public/login-browser/card.json (login.rs LOGIN_CARD_DIR/LOGIN_CARD_FILE)"
+grep -qxF "export const CARD_SETTINGS = '/var/lib/os-public/login-browser/card.json';" "$lc/card-url.js" 2>/dev/null || {
+	bad 71 "card-url.js should read /var/lib/os-public/login-browser/card.json (login.rs LOGIN_CARD_DIR/LOGIN_CARD_FILE)"
 	r=1
 }
 grep -qxF 'const IDP_HINT = /^[A-Za-z0-9_-]{1,64}$/;' "$lc/card-url.js" 2>/dev/null || {
 	bad 71 "card-url.js should accept the hints checks::idp_hint accepts: /^[A-Za-z0-9_-]{1,64}\$/"
 	r=1
 }
-grep -qxF 'pub const MAX_IDP_HINT_BYTES: usize = 64;' "$core/mastersos-bundle/src/checks.rs" || {
+grep -qxF 'pub const MAX_IDP_HINT_BYTES: usize = 64;' "$core/bundle/src/checks.rs" || {
 	bad 71 "checks.rs MAX_IDP_HINT_BYTES should stay 64 (card-url.js has the same limit)"
 	r=1
 }
@@ -3240,38 +3240,38 @@ grep -qF '${withIdpHint(url, readIdpHint())}' "$lc/card.js" || {
 	bad 71 "card.js should add the idp_hint to the URL it leaves for the browser (withIdpHint)"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/card-url-test.sh' .github/workflows/mastersos.yml || {
-	bad 71 "CI (mastersos.yml image-lint) does not run image/tests/card-url-test.sh"
+grep -qxF '      - run: bash image/tests/card-url-test.sh' .github/workflows/ci.yml || {
+	bad 71 "CI (ci.yml image-lint) does not run image/tests/card-url-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 71 "idp_hint: agent card.json, card.js adds it to the URL through card-url.js (tested in CI), same rule on both sides"
 
-# 72. Restart prompt (2026-11-06, docs/update-channels.md): update-run writes /run/mastersos-update-pending after a successful
+# 72. Restart prompt (2026-11-06, docs/update-channels.md): update-run writes /run/os-update-pending after a successful
 #     round and has the --remind mode the user unit runs; the agent reads the same path (report.rs UPDATE_PENDING_REL) for
 #     StatusReport.os_pending_version; tests/update-run-test.sh (in CI) covers both modes; the user unit runs as the user,
 #     only when the file is there, and is pulled in only by the regular desktop sessions' targets through plain-file drop-ins.
 r=0
-upr=$rel/mkosi.extra/usr/lib/mastersos/update-run
+upr=$rel/mkosi.extra/usr/lib/arbella-os/update-run
 su=$ex/usr/lib/systemd/user
-ru=$su/mastersos-update-reminder.service
+ru=$su/os-update-reminder.service
 # shellcheck disable=SC2016 # literal text of update-run
-for want in 'pending=${MASTERSOS_UPDATE_PENDING:-/run/mastersos-update-pending}' '	elif [ "${1:-}" = --remind ]; then' \
+for want in 'pending=${ARBELLA_OS_UPDATE_PENDING:-/run/os-update-pending}' '	elif [ "${1:-}" = --remind ]; then' \
 	'			(update_pending) || echo "update-run: the restart prompt failed" >&2'; do
 	grep -qxF -- "$want" "$upr" 2>/dev/null || {
 		bad 72 "$upr should have the line: $want"
 		r=1
 	}
 done
-grep -qxF 'pub const UPDATE_PENDING_REL: &str = "run/mastersos-update-pending";' "$core/mastersos-agent/src/report.rs" || {
-	bad 72 "report.rs UPDATE_PENDING_REL should be run/mastersos-update-pending (update-run's \$pending)"
+grep -qxF 'pub const UPDATE_PENDING_REL: &str = "run/os-update-pending";' "$core/agent/src/report.rs" || {
+	bad 72 "report.rs UPDATE_PENDING_REL should be run/os-update-pending (update-run's \$pending)"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/update-run-test.sh' .github/workflows/mastersos.yml || {
-	bad 72 "CI (mastersos.yml image-lint) does not run image/tests/update-run-test.sh"
+grep -qxF '      - run: bash image/tests/update-run-test.sh' .github/workflows/ci.yml || {
+	bad 72 "CI (ci.yml image-lint) does not run image/tests/update-run-test.sh"
 	r=1
 }
 for l in 'PartOf=gnome-session.target' 'After=gnome-session.target' 'ConditionUser=!@system' \
-	'ConditionPathExists=/run/mastersos-update-pending' 'Type=oneshot' 'ExecStart=/usr/lib/mastersos/update-run --remind' \
+	'ConditionPathExists=/run/os-update-pending' 'Type=oneshot' 'ExecStart=/usr/lib/arbella-os/update-run --remind' \
 	'TimeoutStartSec=30' 'Restart=no'; do
 	grep -qxF -- "$l" "$ru" 2>/dev/null || {
 		bad 72 "$ru should have the line: $l"
@@ -3282,31 +3282,31 @@ if grep -qxF '[Install]' "$ru" 2>/dev/null; then
 	bad 72 "$ru must have no [Install] (drop-ins pull it in)"
 	r=1
 fi
-# shellcheck disable=SC2043 # one desktop session target since the mastersos session (2026-11-10)
+# shellcheck disable=SC2043 # one desktop session target since the arbella-os session (2026-11-10)
 for s in gnome; do
-	d=$su/gnome-session@$s.target.d/mastersos-update-reminder.conf
-	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=mastersos-update-reminder.service' "$d"; then
-		bad 72 "$d should be a plain file with Wants=mastersos-update-reminder.service"
+	d=$su/gnome-session@$s.target.d/os-update-reminder.conf
+	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=os-update-reminder.service' "$d"; then
+		bad 72 "$d should be a plain file with Wants=os-update-reminder.service"
 		r=1
 	fi
 done
-if grep -rlF 'mastersos-update-reminder.service' "$su" | grep -vE '/(mastersos-update-reminder\.service|gnome-session@gnome\.target\.d/mastersos-update-reminder\.conf)$' | grep -q . ||
-	find "$ex" -name 'mastersos-update-reminder.service' -type l | grep -q .; then
-	bad 72 "mastersos-update-reminder.service is pulled in by something other than the two desktop session drop-ins"
+if grep -rlF 'os-update-reminder.service' "$su" | grep -vE '/(os-update-reminder\.service|gnome-session@gnome\.target\.d/os-update-reminder\.conf)$' | grep -q . ||
+	find "$ex" -name 'os-update-reminder.service' -type l | grep -q .; then
+	bad 72 "os-update-reminder.service is pulled in by something other than the two desktop session drop-ins"
 	r=1
 fi
 [ "$r" = 0 ] && ok 72 "restart prompt: update-run writes the pending file and reminds, the agent reads the same path, user unit only in desktop sessions"
 
-# 73. System notices go through i18n (system-i18n/README.md): the catalogues of mastersos-system are exactly login-i18n's set,
+# 73. System notices go through i18n (system-i18n/README.md): the catalogues of os-system are exactly login-i18n's set,
 #     each has every msgid of the template with the same %s; every notice_text '...' of the scripts and every AGENT_MSGIDS entry
 #     of the agent is in the template; mkosi.build compiles them into /usr/share/locale and the image has gettext(1); the scripts
-#     that show notices source notice-lib and hold no Chinese or Thai text, and no script under /usr/lib/mastersos picks a
+#     that show notices source notice-lib and hold no Chinese or Thai text, and no script under /usr/lib/arbella-os picks a
 #     language by hand (a zh*) / th*) case on LANG).
 r=0
 si=$rel/system-i18n
-ml=$rel/mkosi.extra/usr/lib/mastersos
+ml=$rel/mkosi.extra/usr/lib/arbella-os
 notice_scripts=("$ml/notice-lib" "$ml/update-run" "$ml/integrity" "$ml/browser-wait" "$ml/interface-denied")
-if ! why=$(python3 -I - "$si" "$rel/login-i18n" "$core/mastersos-agent/src" "${notice_scripts[@]}" <<'SYSTEM_I18N'
+if ! why=$(python3 -I - "$si" "$rel/login-i18n" "$core/agent/src" "${notice_scripts[@]}" <<'SYSTEM_I18N'
 import glob, os, re, sys
 
 def entries(path):
@@ -3316,9 +3316,9 @@ def entries(path):
 
 si, login, src, *scripts = sys.argv[1:]
 errs = []
-want = entries(os.path.join(si, "mastersos-system.pot"))
+want = entries(os.path.join(si, "os-system.pot"))
 if not want:
-    errs.append("mastersos-system.pot has no msgid")
+    errs.append("os-system.pot has no msgid")
 names = lambda d: sorted(os.path.basename(p) for p in glob.glob(os.path.join(d, "*.po")))
 if names(si) != names(login):
     errs.append(f"catalogues differ from login-i18n: {sorted(set(names(si)) ^ set(names(login)))}")
@@ -3336,10 +3336,10 @@ for po in names(si):
 for s in scripts:
     for m in re.findall(r"notice_text '([^']*)'", open(s, encoding="utf-8").read()):
         if m not in want:
-            errs.append(f"{os.path.basename(s)}: {m!r} not in mastersos-system.pot")
+            errs.append(f"{os.path.basename(s)}: {m!r} not in os-system.pot")
     for m in re.findall(r"^[A-Z_]+='([^']*)'$", open(s, encoding="utf-8").read(), re.M):
         if m not in want:
-            errs.append(f"{os.path.basename(s)}: the notice {m!r} is not in mastersos-system.pot")
+            errs.append(f"{os.path.basename(s)}: the notice {m!r} is not in os-system.pot")
 # the agent's msgids: AGENT_MSGIDS names consts, each `pub const NAME: &str = "...";` somewhere in src
 i18n = open(os.path.join(src, "i18n.rs"), encoding="utf-8").read()
 arr = re.search(r"AGENT_MSGIDS: \[&str; \d+\] = \[([^\]]*)\]", i18n)
@@ -3356,7 +3356,7 @@ else:
         if v is None:
             errs.append(f"AGENT_MSGIDS: no pub const {n}")
         elif v.replace('\\"', '"') not in want:
-            errs.append(f"AGENT_MSGIDS: {n} = {v!r} not in mastersos-system.pot")
+            errs.append(f"AGENT_MSGIDS: {n} = {v!r} not in os-system.pot")
 if errs:
     print("; ".join(errs[:6]), f"({len(errs)} in all)")
     sys.exit(1)
@@ -3367,7 +3367,7 @@ SYSTEM_I18N
 fi
 # shellcheck disable=SC2016 # literal text of mkosi.build
 for l in 'for po in "$SRCDIR"/system-i18n/*.po; do' \
-	'	msgfmt --check -o "$DESTDIR/usr/share/locale/$lang/LC_MESSAGES/mastersos-system.mo" "$po"'; do
+	'	msgfmt --check -o "$DESTDIR/usr/share/locale/$lang/LC_MESSAGES/os-system.mo" "$po"'; do
 	grep -qxF -- "$l" "$rel/mkosi.build" || {
 		bad 73 "mkosi.build should have the line: $l"
 		r=1
@@ -3379,7 +3379,7 @@ grep -qE '^ +gettext-base$' "$rel/mkosi.conf" || {
 }
 for s in "${notice_scripts[@]:1}"; do
 	# shellcheck disable=SC2016 # literal text of the scripts
-	grep -qxF '. "${MASTERSOS_NOTICE_LIB:-/usr/lib/mastersos/notice-lib}" 2>/dev/null || notice_text() { printf '"'"'%s\n'"'"' "$1"; }' "$s" || {
+	grep -qxF '. "${ARBELLA_OS_NOTICE_LIB:-/usr/lib/arbella-os/notice-lib}" 2>/dev/null || notice_text() { printf '"'"'%s\n'"'"' "$1"; }' "$s" || {
 		bad 73 "$s should source notice-lib (with the English fallback)"
 		r=1
 	}
@@ -3405,12 +3405,12 @@ done
 #     mount itself; otherwise /tmp/.X11-unix lands under the tmpfs and the first desktop session's gnome-shell aborts. GDM also
 #     resets /tmp/.X11-unix and /tmp/.ICE-unix to root:root 1777 before the greeter starts.
 r=0
-tf=$ex/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/50-mastersos-mounts.conf
-if ! grep -qxF '[Unit]' "$tf" 2>/dev/null || ! grep -qxF 'WantsMountsFor=/tmp /var/lib/mastersos-seed' "$tf"; then
-	bad 74 "$tf should have WantsMountsFor=/tmp /var/lib/mastersos-seed in [Unit]"
+tf=$ex/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/50-os-mounts.conf
+if ! grep -qxF '[Unit]' "$tf" 2>/dev/null || ! grep -qxF 'WantsMountsFor=/tmp /var/lib/os-seed' "$tf"; then
+	bad 74 "$tf should have WantsMountsFor=/tmp /var/lib/os-seed in [Unit]"
 	r=1
 fi
-gx=$ex/usr/lib/systemd/system/gdm.service.d/50-mastersos-x11-unix.conf
+gx=$ex/usr/lib/systemd/system/gdm.service.d/50-os-x11-unix.conf
 if ! grep -qxF '[Service]' "$gx" 2>/dev/null ||
 	! grep -qxF 'ExecStartPre=-/usr/bin/systemd-tmpfiles --create --boot --prefix=/tmp/.X11-unix --prefix=/tmp/.ICE-unix' "$gx"; then
 	bad 74 "$gx should run ExecStartPre=-/usr/bin/systemd-tmpfiles --create --boot --prefix=/tmp/.X11-unix --prefix=/tmp/.ICE-unix"
@@ -3430,8 +3430,8 @@ for l in "30-systemd-environment-d-generator|*) XDG_CONFIG_HOME=/nonexistent exe
 	"60-flatpak|*) exec flatpak --print-updated-env --print-system-only ;;"; do
 	f=$ug/${l%%|*}
 	if [ ! -f "$f" ] || [ ! -x "$f" ] || ! grep -qxF -- "${l#*|}" "$f" ||
-		! grep -qxF 'mode_file=/var/lib/mastersos-public/session-mode' "$f"; then
-		bad 76 "$f should be executable, read mode_file=/var/lib/mastersos-public/session-mode and have the learning line: ${l#*|}"
+		! grep -qxF 'mode_file=/var/lib/os-public/session-mode' "$f"; then
+		bad 76 "$f should be executable, read mode_file=/var/lib/os-public/session-mode and have the learning line: ${l#*|}"
 		r=1
 	fi
 	if grep -q 'dconf/db' "$f"; then
@@ -3443,8 +3443,8 @@ for l in "30-systemd-environment-d-generator|*) XDG_CONFIG_HOME=/nonexistent exe
 		r=1
 	}
 done
-grep -qxF '      - run: bash image/tests/user-env-test.sh' .github/workflows/mastersos.yml || {
-	bad 76 ".github/workflows/mastersos.yml should run image/tests/user-env-test.sh"
+grep -qxF '      - run: bash image/tests/user-env-test.sh' .github/workflows/ci.yml || {
+	bad 76 ".github/workflows/ci.yml should run image/tests/user-env-test.sh"
 	r=1
 }
 if ! grep -qF "sed -i -E 's/[[:space:]]+user_readenv=1//'" "$rel/mkosi.postinst.chroot" ||
@@ -3476,12 +3476,12 @@ for u in ubuntu-dock@ubuntu.com ding@rastersoft.com tiling-assistant@ubuntu.com 
 done
 [ "$r" = 0 ] && ok 75 "upstream GNOME: no ubuntu-session, ubuntu-settings or Yaru; the tray from gnome-shell-ubuntu-extensions, its other six extensions removed in postinst"
 
-# 77. Exam quiet (exam-quiet Task 7): mastersos-quiet.target is a bare marker (no [Install], no Conflicts=, no dependencies); the four
+# 77. Exam quiet (exam-quiet Task 7): os-quiet.target is a bare marker (no [Install], no Conflicts=, no dependencies); the four
 #     download services carry the exact ExecCondition line; every unit in quiet.rs STOP_UNITS except the transient
-#     mastersos-flatpak.service has a unit file in the image
+#     os-flatpak.service has a unit file in the image
 r=0
 qd=$ex/usr/lib/systemd/system
-qt=$qd/mastersos-quiet.target
+qt=$qd/os-quiet.target
 if [ ! -f "$qt" ]; then
 	bad 77 "$qt is missing"
 	r=1
@@ -3495,36 +3495,36 @@ else
 		r=1
 	fi
 fi
-for u in mastersos-update mastersos-chrome mastersos-golden-fetch mastersos-deb-apps; do
-	if grep -qE '^Conflicts=.*mastersos-quiet' "$qd/$u.service" 2>/dev/null; then
+for u in os-update os-chrome os-golden-fetch os-deb-apps; do
+	if grep -qE '^Conflicts=.*os-quiet' "$qd/$u.service" 2>/dev/null; then
 		bad 77 "$u.service should not use Conflicts= with the quiet target (conflicts are two-way)"
 		r=1
 	fi
-	grep -qxF "ExecCondition=/bin/sh -c '! systemctl is-active --quiet mastersos-quiet.target'" "$qd/$u.service" 2>/dev/null || {
-		bad 77 "$u.service should have ExecCondition=/bin/sh -c '! systemctl is-active --quiet mastersos-quiet.target'"
+	grep -qxF "ExecCondition=/bin/sh -c '! systemctl is-active --quiet os-quiet.target'" "$qd/$u.service" 2>/dev/null || {
+		bad 77 "$u.service should have ExecCondition=/bin/sh -c '! systemctl is-active --quiet os-quiet.target'"
 		r=1
 	}
 done
-qrs=$core/mastersos-agent/src/quiet.rs
+qrs=$core/agent/src/quiet.rs
 mapfile -t stop_units < <(sed -n '/STOP_UNITS: &\[&str\] = &\[/,/^\];/p' "$qrs" | grep -oE '"[^"]+"' | tr -d '"')
 [ "${#stop_units[@]}" -ge 3 ] || {
 	bad 77 "could not read STOP_UNITS from $qrs"
 	r=1
 }
 for u in "${stop_units[@]}"; do
-	[ "$u" = mastersos-flatpak.service ] && continue
+	[ "$u" = os-flatpak.service ] && continue
 	[ -f "$qd/$u" ] || {
 		bad 77 "STOP_UNITS has $u but the image has no $qd/$u"
 		r=1
 	}
 done
-[ "$r" = 0 ] && ok 77 "mastersos-quiet.target is a bare marker; update, chrome, golden-fetch and deb-apps services refuse to start while it is active; STOP_UNITS all have unit files (flatpak is transient)"
+[ "$r" = 0 ] && ok 77 "os-quiet.target is a bare marker; update, chrome, golden-fetch and deb-apps services refuse to start while it is active; STOP_UNITS all have unit files (flatpak is transient)"
 
 # 78. deb-apps (docs/specs/2026-11-10-deb-apps-design.md §4.2, §4.5, §4.6, §5): os-release carries SYSEXT_LEVEL; mkosi.finalize writes
-#     /usr/lib/mastersos/ubuntu-source with all three keys from the snapshot build.sh passes in; ubuntu-keyring is in the package list;
+#     /usr/lib/arbella-os/ubuntu-source with all three keys from the snapshot build.sh passes in; ubuntu-keyring is in the package list;
 #     the work directory is made by tmpfiles; the deb-apps unit has the fixed sandbox and paths; its timer is enabled; both sysext
-#     units may write /run/mastersos (the merge lock lives there) and /run/mastersos exists at boot (0700); the last step of
-#     mkosi.finalize lists every path of /usr in /usr/lib/mastersos/usr-paths, which the agent requires
+#     units may write /run/arbella-os (the merge lock lives there) and /run/arbella-os exists at boot (0700); the last step of
+#     mkosi.finalize lists every path of /usr in /usr/lib/arbella-os/usr-paths, which the agent requires
 r=0
 # shellcheck disable=SC2016 # literal text on purpose
 grep -qF 'SYSEXT_LEVEL=${IMAGE_VERSION:-dev}' "$rel/mkosi.postinst.chroot" || {
@@ -3533,96 +3533,96 @@ grep -qF 'SYSEXT_LEVEL=${IMAGE_VERSION:-dev}' "$rel/mkosi.postinst.chroot" || {
 }
 for k in 'SNAPSHOT=' 'CODENAME=' 'COMPONENTS=main universe restricted'; do
 	grep -qF "$k" "$rel/mkosi.finalize" || {
-		bad 78 "mkosi.finalize should write $k into usr/lib/mastersos/ubuntu-source"
+		bad 78 "mkosi.finalize should write $k into usr/lib/arbella-os/ubuntu-source"
 		r=1
 	}
 done
-grep -qF 'usr/lib/mastersos/ubuntu-source' "$rel/mkosi.finalize" || {
-	bad 78 "mkosi.finalize should write usr/lib/mastersos/ubuntu-source"
+grep -qF 'usr/lib/arbella-os/ubuntu-source' "$rel/mkosi.finalize" || {
+	bad 78 "mkosi.finalize should write usr/lib/arbella-os/ubuntu-source"
 	r=1
 }
 # shellcheck disable=SC2016 # literal text on purpose
-grep -qF -- '--environment=MASTERSOS_SNAPSHOT="$snapshot"' "$rel/build.sh" || {
-	bad 78 "build.sh should pass the snapshot to mkosi with --environment=MASTERSOS_SNAPSHOT"
+grep -qF -- '--environment=ARBELLA_OS_SNAPSHOT="$snapshot"' "$rel/build.sh" || {
+	bad 78 "build.sh should pass the snapshot to mkosi with --environment=ARBELLA_OS_SNAPSHOT"
 	r=1
 }
 grep -qxE '[[:space:]]+ubuntu-keyring' "$rel/mkosi.conf" || {
 	bad 78 "mkosi.conf Packages= should list ubuntu-keyring"
 	r=1
 }
-tf=$rel/mkosi.extra/usr/lib/tmpfiles.d/mastersos.conf
-grep -qxE 'd /var/lib/mastersos/deb-apps 0700 root root -' "$tf" || {
-	bad 78 "$tf should have d /var/lib/mastersos/deb-apps 0700 root root -"
+tf=$rel/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf
+grep -qxE 'd /var/lib/arbella-os/deb-apps 0700 root root -' "$tf" || {
+	bad 78 "$tf should have d /var/lib/arbella-os/deb-apps 0700 root root -"
 	r=1
 }
-grep -qxE 'd /run/mastersos 0700 root root -' "$tf" || {
-	bad 78 "$tf should create /run/mastersos at boot, mode 0700"
+grep -qxE 'd /run/arbella-os 0700 root root -' "$tf" || {
+	bad 78 "$tf should create /run/arbella-os at boot, mode 0700"
 	r=1
 }
-grep -qxF -- 'd /run/mastersos/user-layer 0700 root root -' "$tf" || {
-	bad 78 "$tf should have: d /run/mastersos/user-layer 0700 root root - (user-layer session state)"
+grep -qxF -- 'd /run/arbella-os/user-layer 0700 root root -' "$tf" || {
+	bad 78 "$tf should have: d /run/arbella-os/user-layer 0700 root root - (user-layer session state)"
 	r=1
 }
-# The image's list of /usr: without it a vendor package could cover /usr/bin/mastersos-agent (not in any dpkg list);
+# The image's list of /usr: without it a vendor package could cover /usr/lib/arbella-os/agent (not in any dpkg list);
 # written as the last step of mkosi.finalize, listing itself, and read by the agent at that path
 # shellcheck disable=SC2016 # literal text on purpose
-for k in '(cd "$R" && find usr -printf '"'"'%y %p\n'"'"')' 'usr_paths=$R/usr/lib/mastersos/usr-paths' "'f usr/bin/mastersos-agent'"; do
+for k in '(cd "$R" && find usr -printf '"'"'%y %p\n'"'"')' 'usr_paths=$R/usr/lib/arbella-os/usr-paths' "'f usr/lib/arbella-os/agent'"; do
 	grep -qF -- "$k" "$rel/mkosi.finalize" || {
-		bad 78 "mkosi.finalize should write the list of /usr to usr/lib/mastersos/usr-paths ($k)"
+		bad 78 "mkosi.finalize should write the list of /usr to usr/lib/arbella-os/usr-paths ($k)"
 		r=1
 	}
 done
 # shellcheck disable=SC2016 # literal text on purpose
-[ "$(grep -vE '^[[:space:]]*(#|$)' "$rel/mkosi.finalize" | tail -n 1)" = 'echo "finalize: usr/lib/mastersos/usr-paths: $(wc -l <"$usr_paths") paths of /usr"' ] || {
-	bad 78 "mkosi.finalize should write usr/lib/mastersos/usr-paths as its last step (after every change to /usr)"
+[ "$(grep -vE '^[[:space:]]*(#|$)' "$rel/mkosi.finalize" | tail -n 1)" = 'echo "finalize: usr/lib/arbella-os/usr-paths: $(wc -l <"$usr_paths") paths of /usr"' ] || {
+	bad 78 "mkosi.finalize should write usr/lib/arbella-os/usr-paths as its last step (after every change to /usr)"
 	r=1
 }
-grep -qF 'pub const USR_PATHS: &str = "/usr/lib/mastersos/usr-paths";' core/mastersos-agent/src/deb_apps/assemble.rs || {
-	bad 78 "the agent should read /usr/lib/mastersos/usr-paths (deb_apps::assemble::USR_PATHS)"
+grep -qF 'pub const USR_PATHS: &str = "/usr/lib/arbella-os/usr-paths";' core/agent/src/deb_apps/assemble.rs || {
+	bad 78 "the agent should read /usr/lib/arbella-os/usr-paths (deb_apps::assemble::USR_PATHS)"
 	r=1
 }
-du=$qd/mastersos-deb-apps.service
-for l in 'ExecStart=/usr/bin/mastersos-agent deb-apps' \
-	'ReadWritePaths=/var/lib/extensions /var/lib/mastersos/deb-apps /var/lib/mastersos-public /run/mastersos' \
+du=$qd/os-deb-apps.service
+for l in 'ExecStart=/usr/lib/arbella-os/agent deb-apps' \
+	'ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
 	'TimeoutStartSec=3h' 'Nice=10' 'IOSchedulingClass=idle' 'Type=oneshot' 'ProtectSystem=strict' 'NoNewPrivileges=yes' \
 	'CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_FSETID' \
-	'ConditionKernelCommandLine=!systemd.unit=mastersos-installer.target'; do
+	'ConditionKernelCommandLine=!systemd.unit=os-installer.target'; do
 	grep -qxF "$l" "$du" 2>/dev/null || {
-		bad 78 "mastersos-deb-apps.service should have $l"
+		bad 78 "os-deb-apps.service should have $l"
 		r=1
 	}
 done
 grep -qE '^RestrictSUIDSGID=' "$du" 2>/dev/null && {
-	bad 78 "mastersos-deb-apps.service must not set RestrictSUIDSGID (dpkg-deb -x keeps setuid bits until the agent strips them)"
+	bad 78 "os-deb-apps.service must not set RestrictSUIDSGID (dpkg-deb -x keeps setuid bits until the agent strips them)"
 	r=1
 }
-dt=$qd/mastersos-deb-apps.timer
+dt=$qd/os-deb-apps.timer
 for l in 'OnBootSec=5min' 'OnCalendar=hourly' 'RandomizedDelaySec=30min' 'WantedBy=timers.target'; do
 	grep -qxF "$l" "$dt" 2>/dev/null || {
-		bad 78 "mastersos-deb-apps.timer should have $l"
+		bad 78 "os-deb-apps.timer should have $l"
 		r=1
 	}
 done
-[ "$(readlink "$qd/timers.target.wants/mastersos-deb-apps.timer" 2>/dev/null)" = ../mastersos-deb-apps.timer ] || {
-	bad 78 "timers.target.wants/mastersos-deb-apps.timer should link to ../mastersos-deb-apps.timer"
+[ "$(readlink "$qd/timers.target.wants/os-deb-apps.timer" 2>/dev/null)" = ../os-deb-apps.timer ] || {
+	bad 78 "timers.target.wants/os-deb-apps.timer should link to ../os-deb-apps.timer"
 	r=1
 }
-grep -qE '^ReadWritePaths=.*(^|[ =])/run/mastersos( |$)' "$qd/mastersos-chrome.service" || {
-	bad 78 "mastersos-chrome.service ReadWritePaths= should include /run/mastersos (the sysext merge lock)"
+grep -qE '^ReadWritePaths=.*(^|[ =])/run/arbella-os( |$)' "$qd/os-chrome.service" || {
+	bad 78 "os-chrome.service ReadWritePaths= should include /run/arbella-os (the sysext merge lock)"
 	r=1
 }
-[ "$r" = 0 ] && ok 78 "deb-apps: SYSEXT_LEVEL, ubuntu-source from the build snapshot, the list of /usr, ubuntu-keyring, work dir, unit and timer; Chrome and deb-apps units may write /run/mastersos (0700)"
+[ "$r" = 0 ] && ok 78 "deb-apps: SYSEXT_LEVEL, ubuntu-source from the build snapshot, the list of /usr, ubuntu-keyring, work dir, unit and timer; Chrome and deb-apps units may write /run/arbella-os (0700)"
 
 # 79. deb-apps dependency resolution (deb-apps Task 4, spec §4.2): tests/deb-apps-apt-test.sh runs the agent's private apt
 #     commands against real apt in CI, as root and required (a missing tool fails instead of skipping); the agent's
-#     tests_apt.rs keeps its options and apt.conf in step with core/mastersos-agent/src/deb_apps/apt.rs
+#     tests_apt.rs keeps its options and apt.conf in step with core/agent/src/deb_apps/apt.rs
 r=0
-grep -qxF '      - run: sudo MASTERSOS_DEB_APT_TEST_REQUIRE=1 bash image/tests/deb-apps-apt-test.sh' .github/workflows/mastersos.yml || {
-	bad 79 ".github/workflows/mastersos.yml image-lint should run sudo MASTERSOS_DEB_APT_TEST_REQUIRE=1 bash image/tests/deb-apps-apt-test.sh"
+grep -qxF '      - run: sudo ARBELLA_OS_DEB_APT_TEST_REQUIRE=1 bash image/tests/deb-apps-apt-test.sh' .github/workflows/ci.yml || {
+	bad 79 ".github/workflows/ci.yml image-lint should run sudo ARBELLA_OS_DEB_APT_TEST_REQUIRE=1 bash image/tests/deb-apps-apt-test.sh"
 	r=1
 }
-grep -qF 'include_str!("../../../../image/tests/deb-apps-apt-test.sh")' core/mastersos-agent/src/deb_apps/tests_apt.rs || {
-	bad 79 "core/mastersos-agent/src/deb_apps/tests_apt.rs should compare its apt options with tests/deb-apps-apt-test.sh"
+grep -qF 'include_str!("../../../../image/tests/deb-apps-apt-test.sh")' core/agent/src/deb_apps/tests_apt.rs || {
+	bad 79 "core/agent/src/deb_apps/tests_apt.rs should compare its apt options with tests/deb-apps-apt-test.sh"
 	r=1
 }
 [ "$r" = 0 ] && ok 79 "deb-apps: the private apt run is tested against real apt in CI and kept in step with the agent"
@@ -3633,17 +3633,17 @@ grep -qF 'include_str!("../../../../image/tests/deb-apps-apt-test.sh")' core/mas
 #     and disarms that timer when the card closes
 r=0
 # shellcheck disable=SC2016 # the workflow's text, $PATH unexpanded
-grep -qxF '      - run: sudo env "PATH=$PATH" bash image/tests/card-policy-chrome-test.sh' .github/workflows/mastersos.yml || {
-	bad 80 ".github/workflows/mastersos.yml image-lint should run image/tests/card-policy-chrome-test.sh"
+grep -qxF '      - run: sudo env "PATH=$PATH" bash image/tests/card-policy-chrome-test.sh' .github/workflows/ci.yml || {
+	bad 80 ".github/workflows/ci.yml image-lint should run image/tests/card-policy-chrome-test.sh"
 	r=1
 }
 # shellcheck disable=SC2016 # .labtest.yml's text, $HOME unexpanded
-grep -qF 'run: CHROME=$HOME/.cache/mastersos-card-chrome/root/opt/google/chrome/chrome bash image/tests/card-policy-chrome-test.sh' .labtest.yml || {
+grep -qF 'run: CHROME=$HOME/.cache/os-card-chrome/root/opt/google/chrome/chrome bash image/tests/card-policy-chrome-test.sh' .labtest.yml || {
 	bad 80 ".labtest.yml should have the card-chrome suite"
 	r=1
 }
-grep -qF 'fn card_policy_fixtures_match_the_code()' core/mastersos-agent/src/system/login.rs || {
-	bad 80 "core/mastersos-agent/src/system/login.rs should check the card policy fixtures"
+grep -qF 'fn card_policy_fixtures_match_the_code()' core/agent/src/system/login.rs || {
+	bad 80 "core/agent/src/system/login.rs should check the card policy fixtures"
 	r=1
 }
 n=0
@@ -3659,7 +3659,7 @@ done
 	bad 80 "image/tests/fixtures/card-policy should hold the five card policies"
 	r=1
 }
-card=image/mkosi.extra/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org/card.js
+card=image/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/card.js
 if ! { grep -qxF 'const CARD_LIFETIME_S = 10 * 60 - 30;' "$card" &&
 	grep -qF 'authCodeTimeout  = 10 * time.Minute' image/patches/authd-oidc/0003-authorization-code-on-greeter.patch &&
 	grep -qF 'this._lifetimeId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CARD_LIFETIME_S, () => {' "$card" &&
@@ -3670,18 +3670,18 @@ if ! { grep -qxF 'const CARD_LIFETIME_S = 10 * 60 - 30;' "$card" &&
 fi
 [ "$r" = 0 ] && ok 80 "sign-in card: its policies are checked in a real Chrome from fixtures kept equal to the agent's code; it closes just before the broker's 10 minutes"
 
-# 81. The broker's facts directory (2026-11-19, user layer plan C): tmpfiles makes /run/mastersos/facts root 0700, and the
+# 81. The broker's facts directory (2026-11-19, user layer plan C): tmpfiles makes /run/arbella-os/facts root 0700, and the
 #     broker's drop-in lets the broker write there. The "-" prefix: a missing directory must not stop the broker, so school
 #     sign-in keeps working and the person just gets the fallback config. No other drop-in may open a writable path.
 r=0
-grep -qxF 'd /run/mastersos/facts 0700 root root -' image/mkosi.extra/usr/lib/tmpfiles.d/mastersos.conf || {
-	bad 81 "image/mkosi.extra/usr/lib/tmpfiles.d/mastersos.conf should have the line d /run/mastersos/facts 0700 root root -"
+grep -qxF 'd /run/arbella-os/facts 0700 root root -' image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf || {
+	bad 81 "image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf should have the line d /run/arbella-os/facts 0700 root root -"
 	r=1
 }
-fd=image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/50-mastersos-facts.conf
+fd=image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/50-os-facts.conf
 # shellcheck disable=SC2016 # the $ in the grep pattern is a regex anchor, not an expansion
-if [ "$(grep -vE '^[[:space:]]*(#|$)' "$fd" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ReadWritePaths=-/run/mastersos/facts')" ]; then
-	bad 81 "$fd should hold only [Service] and ReadWritePaths=-/run/mastersos/facts (comments aside)"
+if [ "$(grep -vE '^[[:space:]]*(#|$)' "$fd" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ReadWritePaths=-/run/arbella-os/facts')" ]; then
+	bad 81 "$fd should hold only [Service] and ReadWritePaths=-/run/arbella-os/facts (comments aside)"
 	r=1
 fi
 for d in image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/*.conf; do
@@ -3691,20 +3691,20 @@ for d in image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/*.conf; d
 		r=1
 	}
 done
-[ "$r" = 0 ] && ok 81 "broker may write /run/mastersos/facts (root 0700 via tmpfiles, optional via ReadWritePaths=-), and no other drop-in opens a writable path"
+[ "$r" = 0 ] && ok 81 "broker may write /run/arbella-os/facts (root 0700 via tmpfiles, optional via ReadWritePaths=-), and no other drop-in opens a writable path"
 
 # 82. GitHub's latest release is always a command line release (2026-12-05): install.sh and install.ps1 install
 #     releases/latest. Image releases are made as prereleases, and promote makes them stable without taking latest;
 #     cli-release takes latest explicitly.
 r=0
 w=.github/workflows
-grep -qE 'gh release create "image-.*--prerelease' "$w/mastersos-image.yml" || {
-	bad 82 "$w/mastersos-image.yml should create image releases with --prerelease"
+grep -qE 'gh release create "image-.*--prerelease' "$w/image.yml" || {
+	bad 82 "$w/image.yml should create image releases with --prerelease"
 	r=1
 }
-pl=$(grep -E 'gh release edit "image-' "$w/mastersos-promote.yml")
+pl=$(grep -E 'gh release edit "image-' "$w/promote.yml")
 case $pl in *--latest=false*) ;; *)
-	bad 82 "$w/mastersos-promote.yml should mark the image release --latest=false (latest is the command line's)"
+	bad 82 "$w/promote.yml should mark the image release --latest=false (latest is the command line's)"
 	r=1
 	;;
 esac
@@ -3723,30 +3723,30 @@ if git ls-files --error-unmatch .source-commit >/dev/null 2>&1; then
 	r=1
 fi
 # shellcheck disable=SC2016 # the build's text, not an expansion
-grep -qF 'c=$(cat .source-commit) && cd core && MASTERSOS_SOURCE_COMMIT=$c cargo build' .labtest.yml || {
-	bad 84 ".labtest.yml linux-bins should build with MASTERSOS_SOURCE_COMMIT from .source-commit"
+grep -qF 'c=$(cat .source-commit) && cd core && ARBELLA_OS_SOURCE_COMMIT=$c cargo build' .labtest.yml || {
+	bad 84 ".labtest.yml linux-bins should build with ARBELLA_OS_SOURCE_COMMIT from .source-commit"
 	r=1
 }
 [ "$r" = 0 ] && ok 84 "linux-bins binaries name their source commit; .source-commit is untracked"
 
-# 85. The signed-in kiosk window (docs/specs/2026-12-14-signed-in-kiosk-window-design.md): mastersos-kiosk-window.socket
+# 85. The signed-in kiosk window (docs/specs/2026-12-14-signed-in-kiosk-window-design.md): os-kiosk-window.socket
 #     (0666, Accept=yes: one serve per connection, the peer's uid read from the connection) is enabled and starts
-#     mastersos-kiosk-window@.service, which runs the agent's `kiosk-window serve` with the connection as stdin and its own
+#     os-kiosk-window@.service, which runs the agent's `kiosk-window serve` with the connection as stdin and its own
 #     output in the journal; the socket path is the agent's, in its own 0755 directory; main.rs dispatches kiosk-window.
 r=0
-kw=$sd/mastersos-kiosk-window.socket
-kv=$sd/mastersos-kiosk-window@.service
-for l in 'ListenStream=/run/mastersos-kiosk-window/open.sock' 'SocketMode=0666' 'DirectoryMode=0755' 'Accept=yes' 'WantedBy=sockets.target'; do
+kw=$sd/os-kiosk-window.socket
+kv=$sd/os-kiosk-window@.service
+for l in 'ListenStream=/run/os-kiosk-window/open.sock' 'SocketMode=0666' 'DirectoryMode=0755' 'Accept=yes' 'WantedBy=sockets.target'; do
 	grep -qxF -- "$l" "$kw" 2>/dev/null || {
 		bad 85 "$kw should have the line: $l"
 		r=1
 	}
 done
-if [ "$(readlink "$sd/sockets.target.wants/mastersos-kiosk-window.socket" 2>/dev/null)" != ../mastersos-kiosk-window.socket ]; then
-	bad 85 "$sd/sockets.target.wants/mastersos-kiosk-window.socket should be a link to ../mastersos-kiosk-window.socket"
+if [ "$(readlink "$sd/sockets.target.wants/os-kiosk-window.socket" 2>/dev/null)" != ../os-kiosk-window.socket ]; then
+	bad 85 "$sd/sockets.target.wants/os-kiosk-window.socket should be a link to ../os-kiosk-window.socket"
 	r=1
 fi
-for l in 'ExecStart=/usr/bin/mastersos-agent kiosk-window serve' 'StandardInput=socket' 'StandardOutput=journal' \
+for l in 'ExecStart=/usr/lib/arbella-os/agent kiosk-window serve' 'StandardInput=socket' 'StandardOutput=journal' \
 	'StandardError=journal' 'ProtectSystem=strict' 'NoNewPrivileges=yes'; do
 	grep -qxF -- "$l" "$kv" 2>/dev/null || {
 		bad 85 "$kv should have the line: $l"
@@ -3757,52 +3757,30 @@ if [ "$(grep -c '^ExecStart=' "$kv" 2>/dev/null)" != 1 ] || grep -qxF '[Install]
 	bad 85 "$kv should have exactly one ExecStart= and no [Install] (the socket starts it)"
 	r=1
 fi
-grep -qxF 'pub const SOCKET: &str = "/run/mastersos-kiosk-window/open.sock";' "$core/mastersos-agent/src/kiosk_window.rs" || {
-	bad 85 "kiosk_window.rs should name the socket /run/mastersos-kiosk-window/open.sock"
+grep -qxF 'pub const SOCKET: &str = "/run/os-kiosk-window/open.sock";' "$core/agent/src/kiosk_window.rs" || {
+	bad 85 "kiosk_window.rs should name the socket /run/os-kiosk-window/open.sock"
 	r=1
 }
-grep -qF 'Some(OsStr::new("kiosk-window"))' "$core/mastersos-agent/src/main.rs" || {
+grep -qF 'Some(OsStr::new("kiosk-window"))' "$core/agent/src/main.rs" || {
 	bad 85 "main.rs should dispatch kiosk-window"
 	r=1
 }
-grep -qxF '      - run: bash image/tests/window-lock-model-test.sh' .github/workflows/mastersos.yml || {
-	bad 85 ".github/workflows/mastersos.yml should run image/tests/window-lock-model-test.sh (the shell lock's logic)"
+grep -qxF '      - run: bash image/tests/window-lock-model-test.sh' .github/workflows/ci.yml || {
+	bad 85 ".github/workflows/ci.yml should run image/tests/window-lock-model-test.sh (the shell lock's logic)"
 	r=1
 }
 [ "$r" = 0 ] && ok 85 "signed-in kiosk window: socket (0666, Accept=yes, enabled) starts kiosk-window serve per connection; names match the agent; the lock logic runs in CI"
 
-# 86. The product name (task 28, 2026-12-15): what a person sees says "Arbella OS". "MastersOS" stays only as an
-#     internal identifier that machines in the field depend on (partition labels, update file names, the ESP state
-#     directory, DesktopNames, key and certificate names) and in comments. Every shipped file is scanned.
+# 86. The old product name may not come back (task 32, 2026-12-18): every tracked file and path, with the exceptions and
+#     their reasons listed in old-name-check.py.
 r=0
-mapfile -t shipped < <(git ls-files -- "$rel/mkosi.extra" "$rel/mkosi.initrd.conf" "$rel/mkosi.profiles" "$rel/installer" \
-	"$rel/uki-profiles" "$rel/brand" "$rel/mkosi.conf" "$rel/mkosi.postinst.chroot" "$rel/make-installer.sh" "$rel/kiosk-ext" kiosk-extension \
-	kiosk-platform tools/install .github/workflows "$core/*/src/*" ":!$rel/brand/README.md")
-if ! out=$(python3 -I - "${shipped[@]}" <<'PY'
-import re, sys
-ident = re.compile(r"MastersOS(?=_|-root|\.efi|:GNOME|;GNOME| Secure Boot| updates| lab| pre-release)|root=MastersOS-\*|EFI/MastersOS|(?:ImageId|IMAGE_ID)=MastersOS")
-comment = re.compile(r"^\s*(//|/\*|\(\*|\*|#|<!--|;)")
-bad = []
-for f in sys.argv[1:]:
-    try:
-        text = open(f, encoding="utf-8").read()
-    except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
-        continue
-    for n, line in enumerate(text.splitlines(), 1):
-        if "MastersOS" not in line or comment.match(line):
-            continue
-        if "MastersOS" in ident.sub("", line):
-            bad.append(f"{f}:{n}: {line.strip()[:140]}")
-print("\n".join(bad))
-sys.exit(1 if bad else 0)
-PY
-); then
-	bad 86 "the old product name is shown to people (say Arbella OS; an identifier that must stay goes into the pattern):"
+if ! out=$(python3 -I "$rel/tests/old-name-check.py"); then
+	bad 86 "the old product name is back (a name that has to stay goes into old-name-check.py with its reason):"
 	echo "$out" >&2
 	r=1
 fi
 # The seed partition's FAT label is what IT sees on Windows and macOS: at most 11 characters (a longer one is cut,
-# as MASTERSOS-SEED showed as MASTERSOS-S), and the product name
+# as ARBELLAOS-SEED showed as ARBELLAOS-S), and the product name
 label=$(sed -n 's/^mformat .* -v \([^ ]*\) ::$/\1/p' "$rel/make-installer.sh")
 if [ "$label" != ARBELLASEED ] || [ ${#label} -gt 11 ]; then
 	bad 86 "make-installer.sh: the seed partition's FAT label is '$label', want ARBELLASEED (11 characters at most)"
@@ -3814,6 +3792,6 @@ if grep -n "github.repository ==" .github/workflows/*.yml >&2; then
 	bad 86 "a workflow guards on github.repository (the name); use github.repository_id == '1500874975'"
 	r=1
 fi
-[ "$r" = 0 ] && ok 86 "people see Arbella OS: MastersOS remains only in identifiers and comments; workflows know the repository by its id"
+[ "$r" = 0 ] && ok 86 "the old product name is only where old-name-check.py allows it; workflows know the repository by its id"
 
 exit $fail

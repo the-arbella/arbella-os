@@ -1,6 +1,6 @@
-// MastersOS 考试扩展的后台（MV3 service worker，计划 9 Task 7）。
-// 只做一件事：自己的内容脚本发来恰好 {cmd:"exit"} 时，经 native messaging 连 org.mastersos.kiosk_exit
-// （镜像里的 /usr/lib/mastersos/mastersos-kiosk-exit → mastersos-agent kiosk exit-host）请它结束锁定会话。
+// Arbella OS 考试扩展的后台（MV3 service worker，计划 9 Task 7）。
+// 只做一件事：自己的内容脚本发来恰好 {cmd:"exit"} 时，经 native messaging 连 com.arbellalabs.os.kiosk_exit
+// （镜像里的 /usr/lib/arbella-os/kiosk-exit → agent kiosk exit-host）请它结束锁定会话。
 // 宿主回 {"ok":true} 的意思是「已请求」：会话随即结束，之后什么都等不到；其余（{"ok":false}、没回就断开、
 // 连不上）一律回内容脚本 {ok:false}，由它请学生找老师。
 // Also (per-app mock env, design §4.9; deprecated, only NWEA's is left): on install, reload the tabs of every mock env's
@@ -12,15 +12,15 @@
 // here as an external message, and is taken only from the id the agent's policy puts in this extension's managed storage
 // (platform_extension, schema.json); from any other extension it is refused.
 // Get help (plan 2026-11-05 Task 7): the content script's {cmd:"help-enabled" | "help-submit" | "help-status"} become
-// one native message each to org.mastersos.support (/usr/lib/mastersos/mastersos-support-host → mastersos-agent
-// support native-host, which forwards one JSON line to /run/mastersos-support/support.sock and answers one line). The host
+// one native message each to com.arbellalabs.os.support (/usr/lib/arbella-os/support-host → agent
+// support native-host, which forwards one JSON line to /run/os-support/support.sock and answers one line). The host
 // decides who is asking and fills in the real kiosk:<app id> session; "kiosk" here is only a placeholder. No
 // screenshot in kiosk (Ruling P1): screenshot_png_b64 is always null. Only known fields go either way.
 "use strict";
 
-const EXIT_HOST = "org.mastersos.kiosk_exit";
-const SUPPORT_HOST = "org.mastersos.support";
-// SupportCategory's wire names (mastersos-bundle diag.rs)
+const EXIT_HOST = "com.arbellalabs.os.kiosk_exit";
+const SUPPORT_HOST = "com.arbellalabs.os.support";
+// SupportCategory's wire names (bundle diag.rs)
 const CATEGORIES = ["wifi", "sign_in", "app", "hardware", "battery", "other"];
 const TEXT_MAX = 1000; // UTF-16 units: never more characters than that
 const ID_MAX = 128;

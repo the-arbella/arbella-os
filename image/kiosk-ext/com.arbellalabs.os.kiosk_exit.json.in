@@ -1,0 +1,7 @@
+{
+  "name": "com.arbellalabs.os.kiosk_exit",
+  "description": "Arbella OS 考试扩展的退出宿主 / Arbella OS exam extension exit host",
+  "path": "/usr/lib/arbella-os/kiosk-exit",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://__EXAM_EXTENSION_ID__/"]
+}

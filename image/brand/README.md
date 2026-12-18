@@ -5,10 +5,10 @@ Masters for the Arbella OS look (design `docs/specs/2026-11-04-visual-identity-d
 
 | Master | Renders to |
 |---|---|
-| `logo.svg` | `usr/share/icons/hicolor/<N>x<N>/apps/mastersos-logo.png` (16 to 512) and `scalable/apps/mastersos-logo.svg` |
-| `logo-symbolic.svg` | `usr/share/icons/hicolor/symbolic/apps/mastersos-logo-symbolic.svg` |
-| `wordmark.py` + `fonts/` | `usr/share/mastersos/brand/wordmark-light.svg` (outlines; devices need no font) |
-| `wallpaper.html` | `usr/share/backgrounds/mastersos/mastersos-{day,night}.jpg` (3840x2400) |
+| `logo.svg` | `usr/share/icons/hicolor/<N>x<N>/apps/os-logo.png` (16 to 512) and `scalable/apps/os-logo.svg` |
+| `logo-symbolic.svg` | `usr/share/icons/hicolor/symbolic/apps/os-logo-symbolic.svg` |
+| `wordmark.py` + `fonts/` | `usr/share/arbella-os/brand/wordmark-light.svg` (outlines; devices need no font) |
+| `wallpaper.html` | `usr/share/backgrounds/arbella-os/os-{day,night}.jpg` (3840x2400) |
 
 Re-render after changing a master:
 
@@ -33,8 +33,8 @@ extension names, notification titles, installer, first-run and Ventoy text, the 
 the downloads (`ArbellaOS-installer_*`, `ArbellaOS-ventoy_*`, the `ArbellaOS` Ventoy folder) and the command line
 `arbella-os`. `image/tests/check-tree.sh` item 86 fails when the old name reaches such a place.
 
-"MastersOS" stays as the internal code name wherever machines in the field depend on it, and is never renamed:
-`ImageId`, partition labels and update file names (`MastersOS_<v>`, `MastersOS-root`), `EFI/MastersOS/` on the ESP,
+"Arbella OS" stays as the internal code name wherever machines in the field depend on it, and is never renamed:
+`ImageId`, partition labels and update file names (`ArbellaOS_<v>`, `ArbellaOS-root`), `EFI/ArbellaOS/` on the ESP,
 `DesktopNames`, unit, directory and package names, the protocol, and key material (the MOK certificate CN
 "MastersOS Secure Boot 2026", key names).
 

@@ -1,11 +1,11 @@
-// Unit tests for the sign-in card's authorization URL (mastersos-login@mastersos.org/card-url.js).
+// Unit tests for the sign-in card's authorization URL (os-login@arbellalabs.com/card-url.js).
 // Run with: bash image/tests/card-url-test.sh
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // card-url-test.sh copies card-url.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
-const {CARD_SETTINGS, idpHintFrom, withIdpHint} = await import(process.env.MASTERSOS_CARD_URL_MJS);
+const {CARD_SETTINGS, idpHintFrom, withIdpHint} = await import(process.env.ARBELLA_OS_CARD_URL_MJS);
 
 // What authd's patch 0003 hands the card (oauth2 AuthCodeURL with PKCE S256 and login_hint).
 const AUTHORIZE = 'https://sso.school.ac.th/auth/v1/oidc/authorize?client_id=mastersos&code_challenge=E9Mel0Q_x-yZ' +
@@ -64,5 +64,5 @@ test('card.json: the hint or null', () => {
 });
 
 test('card.json is beside the browser policy directory, not in it', () => {
-    assert.equal(CARD_SETTINGS, '/var/lib/mastersos-public/login-browser/card.json');
+    assert.equal(CARD_SETTINGS, '/var/lib/os-public/login-browser/card.json');
 });

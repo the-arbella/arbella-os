@@ -15,12 +15,12 @@
 // length and toString() match native methods. Nothing here is about attestation or tokens (design, bottom line).
 (() => {
   "use strict";
-  // @@MASTERSOS_MANAGED@@
+  // @@ARBELLA_OS_MANAGED@@
   // Only the app's own origin gets anything (the manifest's matches say the same; this is the second gate).
   const pageOrigin = location.origin;
   if (typeof DATA !== "object" || DATA === null || pageOrigin !== DATA.origin) return;
 
-  const MARK = Symbol.for("mastersos.platform.managed");
+  const MARK = Symbol.for("arbella-os.platform.managed");
   if (window[MARK]) return;
   Object.defineProperty(window, MARK, { __proto__: null, value: true });
 

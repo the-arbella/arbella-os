@@ -1,7 +1,7 @@
 #!/bin/bash
-# The protocol v1 `mastersos` command line on the lab build VM, shared by accept-common.sh (4a, 4b) and accept-5.sh.
+# The protocol v1 `arbella-os` command line on the lab build VM, shared by accept-common.sh (4a, 4b) and accept-5.sh.
 # Sourced, never run. It replaces the old server's admin API: settings are published, devices and recovery keys are read
-# and seeds are made with `mastersos --json --yes` running on the build VM, against the server team's lab harness.
+# and seeds are made with `arbella-os --json --yes` running on the build VM, against the server team's lab harness.
 #
 # Environment (all four required; a missing one fails with a message):
 #   LAB_SERVER_URL    the harness server, as the build VM's command line reaches it (https, or http on loopback)
@@ -10,12 +10,12 @@
 #   LAB_ARBELLA_STUB  absolute path, on the build VM, of the folder holding the stub `arbella` (put first on PATH; it
 #                     answers with FLEET_E2E_CONTROL=$LAB_CONTROL_URL, the same contract as tools/e2e/protocol-v1.sh)
 # Optional:
-#   LAB_BIN_DIR       absolute path, on the build VM, of the folder holding `mastersos` (default: already on PATH)
-#   LAB_KEY_FILE      the lab school key file on this Mac (default $cfg/mastersos-lab-school.kit)
-#   LAB_KEY_FILE_2    the lab school's second key file on this Mac (default $cfg/mastersos-lab-school-2.kit); `init`
+#   LAB_BIN_DIR       absolute path, on the build VM, of the folder holding `arbella-os` (default: already on PATH)
+#   LAB_KEY_FILE      the lab school key file on this Mac (default $cfg/os-lab-school.kit)
+#   LAB_KEY_FILE_2    the lab school's second key file on this Mac (default $cfg/os-lab-school-2.kit); `init`
 #                     takes two school keys, so a lab school that has published nothing needs both
 #   LAB_TRUST_FP_FILE fingerprints (xxxx-xxxx-xxxx-xxxx, one per line) of every key in the lab school's trust, on this
-#                     Mac (default $cfg/mastersos-lab-school.fp); only the first use of a fresh pin folder reads them
+#                     Mac (default $cfg/os-lab-school.fp); only the first use of a fresh pin folder reads them
 #   LAB_RUN           the function that runs a command on the build VM (default b161; accept-5.sh sets bld)
 # The caller sets: cfg (the Mac's lab config folder), state (0700 folder), and defines log.
 #
@@ -47,7 +47,7 @@ lab_env_check() {
 		return 1
 	}
 	local kf mode
-	for kf in "${LAB_KEY_FILE:-$cfg/mastersos-lab-school.kit}" "${LAB_KEY_FILE_2:-$cfg/mastersos-lab-school-2.kit}"; do
+	for kf in "${LAB_KEY_FILE:-$cfg/os-lab-school.kit}" "${LAB_KEY_FILE_2:-$cfg/os-lab-school-2.kit}"; do
 		[ -r "$kf" ] || {
 			echo "accept: the lab school key file $kf is not readable (LAB_KEY_FILE, LAB_KEY_FILE_2)" >&2
 			return 1
@@ -64,7 +64,7 @@ lab_pre() {
 
 # --trust-fingerprint for every key of the lab school's trust (first use of a pin folder; harmless afterwards).
 lab_fps() {
-	local f=${LAB_TRUST_FP_FILE:-$cfg/mastersos-lab-school.fp}
+	local f=${LAB_TRUST_FP_FILE:-$cfg/os-lab-school.fp}
 	[ -r "$f" ] || return 0
 	{ grep -E '^[0-9a-f]{4}(-[0-9a-f]{4}){3}$' "$f" || true; } | sed 's/^/--trust-fingerprint /' | tr '\n' ' '
 }
@@ -75,19 +75,19 @@ lab_setup() {
 	lab_env_check || return 1
 	local d
 	d=$(lab_dir)
-	lab_run "umask 077 && mkdir -p -m 700 $d/pins && cat > $d/school.kit.new && mv $d/school.kit.new $d/school.kit && chmod 600 $d/school.kit" <"${LAB_KEY_FILE:-$cfg/mastersos-lab-school.kit}" || return 1
-	lab_run "umask 077 && cat > $d/school2.kit.new && mv $d/school2.kit.new $d/school2.kit && chmod 600 $d/school2.kit" <"${LAB_KEY_FILE_2:-$cfg/mastersos-lab-school-2.kit}" || return 1
+	lab_run "umask 077 && mkdir -p -m 700 $d/pins && cat > $d/school.kit.new && mv $d/school.kit.new $d/school.kit && chmod 600 $d/school.kit" <"${LAB_KEY_FILE:-$cfg/os-lab-school.kit}" || return 1
+	lab_run "umask 077 && cat > $d/school2.kit.new && mv $d/school2.kit.new $d/school2.kit && chmod 600 $d/school2.kit" <"${LAB_KEY_FILE_2:-$cfg/os-lab-school-2.kit}" || return 1
 	: >"$state/cli-ready.$$"
 }
 
-# cli <mastersos arguments…>: one command on the build VM, in ~/accept-cli/<school>/ (school.kit, school2.kit and pins/
+# cli <arbella-os arguments…>: one command on the build VM, in ~/accept-cli/<school>/ (school.kit, school2.kit and pins/
 # are there).
 # stdout is the command's JSON (also its error object); the status is the command's.
 cli() {
 	local a args=""
 	lab_setup || return 1
 	for a in "$@"; do args="$args $(lab_q "$a")"; done
-	lab_run "cd $(lab_dir) && umask 077 && $(lab_pre) mastersos --json --yes --server $(lab_q "$LAB_SERVER_URL") --school $(lab_q "$LAB_SCHOOL_ID") --pin-dir pins $(lab_fps)$args"
+	lab_run "cd $(lab_dir) && umask 077 && $(lab_pre) arbella-os --json --yes --server $(lab_q "$LAB_SERVER_URL") --school $(lab_q "$LAB_SCHOOL_ID") --pin-dir pins $(lab_fps)$args"
 }
 
 # The operator commands of the harness (the server team's control endpoint): rotate | drop-retired.
@@ -106,7 +106,7 @@ umask 077
 server=$1 school=$2
 shift 2
 fps=("$@")
-run() { mastersos --json --yes --server "$server" --school "$school" --pin-dir pins "${fps[@]}" "$@"; }
+run() { arbella-os --json --yes --server "$server" --school "$school" --pin-dir pins "${fps[@]}" "$@"; }
 trap "rm -rf in wd" EXIT
 rm -rf in wd
 mkdir in
@@ -143,7 +143,7 @@ run publish wd --key-file school.kit
 '
 
 # publish_manifest <manifest file> [<path in the settings folder>=<local file> …]
-# Publishes through `mastersos publish` (the lab school key signs). The version goes to $state/last-version.
+# Publishes through `arbella-os publish` (the lab school key signs). The version goes to $state/last-version.
 publish_manifest() {
 	local m=$1 st f rel out v rc=0
 	shift
@@ -200,7 +200,7 @@ device_json() {
 	jq -e --arg id "$1" 'any(.[]; .device_id == $id)' <<<"$l" >/dev/null || return 0
 	cli devices show "$1" | jq -c .
 }
-# The device's recovery keys, opened with the school key (JSON array, as `mastersos --json recovery read`)
+# The device's recovery keys, opened with the school key (JSON array, as `arbella-os --json recovery read`)
 recovery_read() { cli recovery read "$1" --key-file school.kit; }
 recovery_rows() { recovery_read "$1" | jq 'length'; }
 # The newest recovery key of this device for this LUKS volume (stdout only)

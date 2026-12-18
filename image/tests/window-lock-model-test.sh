@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-cp image/mkosi.extra/usr/share/gnome-shell/extensions/mastersos-managed@mastersos.org/window-lock-model.js "$tmp/window-lock-model.mjs"
-MASTERSOS_WINDOW_LOCK_MODEL_MJS="$tmp/window-lock-model.mjs" node --test image/tests/window-lock-model-test.mjs
+cp image/mkosi.extra/usr/share/gnome-shell/extensions/os-managed@arbellalabs.com/window-lock-model.js "$tmp/window-lock-model.mjs"
+ARBELLA_OS_WINDOW_LOCK_MODEL_MJS="$tmp/window-lock-model.mjs" node --test image/tests/window-lock-model-test.mjs

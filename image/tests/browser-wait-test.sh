@@ -1,12 +1,12 @@
 #!/bin/bash
 # browser-wait (offline status Task 4): the session's wait for the web browser. Fake zenity and notify-send record their
-# calls; Chrome, the public dir and the poll interval are redirected through MASTERSOS_CHROME_BIN, MASTERSOS_PUBLIC and
-# MASTERSOS_POLL. Linux only (CI image-lint, or colima ubuntu:24.04 as non-root):
+# calls; Chrome, the public dir and the poll interval are redirected through ARBELLA_OS_CHROME_BIN, ARBELLA_OS_PUBLIC and
+# ARBELLA_OS_POLL. Linux only (CI image-lint, or colima ubuntu:24.04 as non-root):
 #   bash image/tests/browser-wait-test.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-bw=$here/../mkosi.extra/usr/lib/mastersos/browser-wait
+bw=$here/../mkosi.extra/usr/lib/arbella-os/browser-wait
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -41,7 +41,7 @@ while IFS= read -r l; do
 done
 exit 0
 EOF
-# gettext (MASTERSOS_GETTEXT): English sessions get the msgid back, the others "[<LANGUAGE>] <msgid>"
+# gettext (ARBELLA_OS_GETTEXT): English sessions get the msgid back, the others "[<LANGUAGE>] <msgid>"
 cat >"$bin/gettext-stub" <<'EOF'
 #!/bin/bash
 [ "$1" = -- ] && shift
@@ -55,8 +55,8 @@ run() {
 	shift
 	mkdir -p "$c/log" "$c/pub"
 	local rc=0
-	env PATH="$bin:$PATH" FAKE_LOG="$c/log" MASTERSOS_PUBLIC="$c/pub" MASTERSOS_CHROME_BIN="$c/chrome" MASTERSOS_POLL=0.2 MASTERSOS_READY_HOLD=0.2 \
-		MASTERSOS_NOTICE_LIB="$here/../mkosi.extra/usr/lib/mastersos/notice-lib" MASTERSOS_GETTEXT="$bin/gettext-stub" \
+	env PATH="$bin:$PATH" FAKE_LOG="$c/log" ARBELLA_OS_PUBLIC="$c/pub" ARBELLA_OS_CHROME_BIN="$c/chrome" ARBELLA_OS_POLL=0.2 ARBELLA_OS_READY_HOLD=0.2 \
+		ARBELLA_OS_NOTICE_LIB="$here/../mkosi.extra/usr/lib/arbella-os/notice-lib" ARBELLA_OS_GETTEXT="$bin/gettext-stub" \
 		USER=student LANG=en_US.UTF-8 "$@" timeout 5 bash "$bw" >"$c/out" 2>&1 || rc=$?
 	echo "$rc"
 }
@@ -258,7 +258,7 @@ check "zh: first line through gettext in zh_CN" yes "$(has 'ARG [zh_CN] The web 
 c=$tmp/c6n
 mkdir -p "$c/pub"
 status_json "$c" "$msg_net" null
-run "$c" LANG=th_TH.UTF-8 MASTERSOS_NOTICE_LIB="$tmp/no-lib" >/dev/null
+run "$c" LANG=th_TH.UTF-8 ARBELLA_OS_NOTICE_LIB="$tmp/no-lib" >/dev/null
 check "no notice-lib: English first line" yes "$(has 'ARG The web browser is not installed yet.' "$c/log/notify")"
 
 # 6b. the last screen in Chinese and Thai too

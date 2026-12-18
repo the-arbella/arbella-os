@@ -17,7 +17,7 @@
 // Bottom line: generateAppValidityCheckToken (Verified Access) is never forged and never forwarded.
 (() => {
   "use strict";
-  const MARK = Symbol.for("mastersos.mock.testnav");
+  const MARK = Symbol.for("arbella-os.mock.testnav");
   if (window[MARK]) return;
   Object.defineProperty(window, MARK, { value: true });
 
@@ -139,7 +139,7 @@
     try {
       if (real) real.sendMessage = sendMessage;
     } catch {
-      console.warn("MastersOS: TestNav mock env could not wrap chrome.runtime.sendMessage");
+      console.warn("ArbellaOS: TestNav mock env could not wrap chrome.runtime.sendMessage");
     }
   }
 })();

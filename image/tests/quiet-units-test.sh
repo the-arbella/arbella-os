@@ -23,13 +23,13 @@ check() { # check <name> <want> <got>
 mkdir "$tmp/bin"
 cat >"$tmp/bin/systemctl" <<'STUB'
 #!/bin/sh
-# only `is-active --quiet mastersos-quiet.target` is expected; STUB_STATE decides the answer
-[ "$1 $2 $3" = "is-active --quiet mastersos-quiet.target" ] || exit 99
+# only `is-active --quiet os-quiet.target` is expected; STUB_STATE decides the answer
+[ "$1 $2 $3" = "is-active --quiet os-quiet.target" ] || exit 99
 [ "$STUB_STATE" = active ]
 STUB
 chmod +x "$tmp/bin/systemctl"
 
-for u in mastersos-update mastersos-chrome mastersos-golden-fetch; do
+for u in os-update os-chrome os-golden-fetch; do
 	check "$u.service has one ExecCondition" 1 "$(grep -c '^ExecCondition=' "$units/$u.service" || true)"
 	line=$(grep -E '^ExecCondition=' "$units/$u.service")
 	cmd=${line#ExecCondition=}

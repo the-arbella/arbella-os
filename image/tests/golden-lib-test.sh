@@ -6,7 +6,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-lib=$here/../mkosi.extra/usr/lib/mastersos/golden-lib
+lib=$here/../mkosi.extra/usr/lib/arbella-os/golden-lib
 # shellcheck disable=SC1090 # the library under test; path is relative to this file
 . "$lib"
 
@@ -111,44 +111,44 @@ check "loader_partuuid has no dd if=... skip=" none "$(printf '%s\n' "$lp_body" 
 # --- uki_field (stubbed ukify prints the shape seen on VM 170) ---------------------------------------------------
 cat >"$tmp/ukify-stub" <<STUB
 #!/bin/bash
-printf '%s\n' '{".osrel": {"size": 204, "sha256": "71f3", "text": "NAME=\"Arbella OS\"\nID=ubuntu\nIMAGE_ID=\"MastersOS\"\nIMAGE_VERSION=\"20261026.1\"\n"}, ".cmdline": {"size": 456, "sha256": "4c3a", "text": "usrhash=$RH root=dissect mount.usr=dissect rw console=tty0"}}'
+printf '%s\n' '{".osrel": {"size": 204, "sha256": "71f3", "text": "NAME=\"Arbella OS\"\nID=ubuntu\nIMAGE_ID=\"ArbellaOS\"\nIMAGE_VERSION=\"20261026.1\"\n"}, ".cmdline": {"size": 456, "sha256": "4c3a", "text": "usrhash=$RH root=dissect mount.usr=dissect rw console=tty0"}}'
 STUB
 chmod +x "$tmp/ukify-stub"
 if command -v jq >/dev/null; then
-	check "uki_field version" 20261026.1 "$(MASTERSOS_UKIFY=$tmp/ukify-stub uki_field /x.efi version)"
-	check "uki_field usrhash" "$RH" "$(MASTERSOS_UKIFY=$tmp/ukify-stub uki_field /x.efi usrhash)"
-	check "uki_field unknown field -> 2" 2 "$(MASTERSOS_UKIFY=$tmp/ukify-stub rc_of uki_field /x.efi bogus)"
+	check "uki_field version" 20261026.1 "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub uki_field /x.efi version)"
+	check "uki_field usrhash" "$RH" "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub uki_field /x.efi usrhash)"
+	check "uki_field unknown field -> 2" 2 "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub rc_of uki_field /x.efi bogus)"
 	# a UKI without IMAGE_VERSION / usrhash must be an error, not an empty success
 	cat >"$tmp/ukify-stub-empty" <<'STUB'
 #!/bin/bash
 printf '%s\n' '{".osrel": {"text": "NAME=\"Arbella OS\"\nIMAGE_VERSION=\"\"\n"}, ".cmdline": {"text": "root=dissect rw usrhash= console=tty0"}}'
 STUB
 	chmod +x "$tmp/ukify-stub-empty"
-	check "uki_field empty IMAGE_VERSION -> 1" 1 "$(MASTERSOS_UKIFY=$tmp/ukify-stub-empty rc_of uki_field /x.efi version)"
-	check "uki_field empty usrhash= -> 1" 1 "$(MASTERSOS_UKIFY=$tmp/ukify-stub-empty rc_of uki_field /x.efi usrhash)"
+	check "uki_field empty IMAGE_VERSION -> 1" 1 "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub-empty rc_of uki_field /x.efi version)"
+	check "uki_field empty usrhash= -> 1" 1 "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub-empty rc_of uki_field /x.efi usrhash)"
 	cat >"$tmp/ukify-stub-missing" <<'STUB'
 #!/bin/bash
 printf '%s\n' '{".osrel": {"text": "NAME=x\n"}, ".cmdline": {"text": "root=dissect"}}'
 STUB
 	chmod +x "$tmp/ukify-stub-missing"
-	check "uki_field missing IMAGE_VERSION -> 1" 1 "$(MASTERSOS_UKIFY=$tmp/ukify-stub-missing rc_of uki_field /x.efi version)"
-	check "uki_field missing usrhash -> 1" 1 "$(MASTERSOS_UKIFY=$tmp/ukify-stub-missing rc_of uki_field /x.efi usrhash)"
+	check "uki_field missing IMAGE_VERSION -> 1" 1 "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub-missing rc_of uki_field /x.efi version)"
+	check "uki_field missing usrhash -> 1" 1 "$(ARBELLA_OS_UKIFY=$tmp/ukify-stub-missing rc_of uki_field /x.efi usrhash)"
 else
 	echo "SKIP uki_field (no jq on this machine)"
 fi
 
-# --- golden_dev (MASTERSOS_GOLDEN_LSBLK prints "NAME PARTTYPE") --------------------------------------------------
+# --- golden_dev (ARBELLA_OS_GOLDEN_LSBLK prints "NAME PARTTYPE") --------------------------------------------------
 cat >"$tmp/lsblk-golden" <<STUB
 #!/bin/bash
 printf '%s\n' '/dev/sda5 e7bb33fb-06cf-4e81-8273-e543b413e2e2' '/dev/sda10 $GOLDEN_USR_TYPE' '/dev/sda8 ${GOLDEN_SIG_TYPE^^}'
 STUB
 chmod +x "$tmp/lsblk-golden"
-check "golden_dev finds usr" /dev/sda10 "$(MASTERSOS_GOLDEN_LSBLK=$tmp/lsblk-golden golden_dev "$GOLDEN_USR_TYPE")"
-check "golden_dev is case-insensitive" /dev/sda8 "$(MASTERSOS_GOLDEN_LSBLK=$tmp/lsblk-golden golden_dev "$GOLDEN_SIG_TYPE")"
-check "golden_dev absent -> 1" 1 "$(MASTERSOS_GOLDEN_LSBLK=$tmp/lsblk-golden rc_of golden_dev "$GOLDEN_ESP_TYPE")"
+check "golden_dev finds usr" /dev/sda10 "$(ARBELLA_OS_GOLDEN_LSBLK=$tmp/lsblk-golden golden_dev "$GOLDEN_USR_TYPE")"
+check "golden_dev is case-insensitive" /dev/sda8 "$(ARBELLA_OS_GOLDEN_LSBLK=$tmp/lsblk-golden golden_dev "$GOLDEN_SIG_TYPE")"
+check "golden_dev absent -> 1" 1 "$(ARBELLA_OS_GOLDEN_LSBLK=$tmp/lsblk-golden rc_of golden_dev "$GOLDEN_ESP_TYPE")"
 
 # --- boot_disk ---------------------------------------------------------------------------------------------------
-check "boot_disk override" /dev/vdz "$(MASTERSOS_BOOT_DISK=/dev/vdz boot_disk)"
+check "boot_disk override" /dev/vdz "$(ARBELLA_OS_BOOT_DISK=/dev/vdz boot_disk)"
 # LoaderDevicePartUUID is 4 attribute bytes + UTF-16LE text; lsblk resolves the partition's parent
 mkdir -p "$tmp/efivars"
 { printf '\x07\x00\x00\x00'; printf '%s' "ABCDEF01-2345-6789-abcd-ef0123456789" | sed 's/./&\x00/g'; printf '\x00\x00'; } >"$tmp/efivars/LoaderDevicePartUUID"
@@ -180,16 +180,16 @@ nvme0n1p5 PARTTYPE e7bb33fb-06cf-4e81-8273-e543b413e2e2
 nvme0n1p6 PARTTYPE 77ff5f63-e7b6-4633-acf4-1565b864c0e6
 abcdef01-2345-6789-abcd-ef0123456789 PKNAME nvme0n1
 EOF
-sib() { PATH=$stubs:$PATH STUB_TABLE=$tmp/table MASTERSOS_SYSFS=$tmp/sys slot_siblings "$@"; }
+sib() { PATH=$stubs:$PATH STUB_TABLE=$tmp/table ARBELLA_OS_SYSFS=$tmp/sys slot_siblings "$@"; }
 check "slot_siblings bare names" "sda5 sda6" "$(sib sda7)"
 check "slot_siblings full paths" "/dev/sda5 /dev/sda6" "$(sib /dev/sda7)"
 check "slot_siblings nvme p-suffix" "/dev/nvme0n1p5 /dev/nvme0n1p6" "$(sib /dev/nvme0n1p7)"
 sed 's/^sda5 PARTTYPE .*/sda5 PARTTYPE 0fc63daf-8483-4772-8e79-3d69d8477de4/' "$tmp/table" >"$tmp/table2"
-check "slot_siblings wrong sig type -> 1" 1 "$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table2 MASTERSOS_SYSFS=$tmp/sys rc_of slot_siblings /dev/sda7)"
-check "slot_siblings partition number too low -> 1" 1 "$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table MASTERSOS_SYSFS=$tmp/sys rc_of slot_siblings /dev/sda6)"
+check "slot_siblings wrong sig type -> 1" 1 "$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table2 ARBELLA_OS_SYSFS=$tmp/sys rc_of slot_siblings /dev/sda7)"
+check "slot_siblings partition number too low -> 1" 1 "$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table ARBELLA_OS_SYSFS=$tmp/sys rc_of slot_siblings /dev/sda6)"
 check "whole_disk" /dev/sda "$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table whole_disk /dev/sda7)"
 check "boot_disk from LoaderDevicePartUUID" /dev/nvme0n1 \
-	"$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table MASTERSOS_LOADER_PARTUUID_FILE=$tmp/efivars/LoaderDevicePartUUID boot_disk)"
+	"$(PATH=$stubs:$PATH STUB_TABLE=$tmp/table ARBELLA_OS_LOADER_PARTUUID_FILE=$tmp/efivars/LoaderDevicePartUUID boot_disk)"
 
 # --- read_through ------------------------------------------------------------------------------------------------
 dd if=/dev/zero of="$tmp/blob" bs=1M count=100 status=none
@@ -220,15 +220,15 @@ vc() { # vc <log> <args...>
 	local log=$1
 	shift
 	: >"$log"
-	PATH=$stubs:$PATH STUB_VLOG=$log TMPDIR=$tmp MASTERSOS_SYSFS=$tmp/sys verity_check "$@"
+	PATH=$stubs:$PATH STUB_VLOG=$log TMPDIR=$tmp ARBELLA_OS_SYSFS=$tmp/sys verity_check "$@"
 }
 check "verity_check --no-read ok" 0 "$(rc_of vc "$tmp/v1.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
 vc "$tmp/v1.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read
-check "verity_check closes a stale mapping, opens with the signature, closes" "close mastersos-check-$$
-open $tmp/blob mastersos-check-$$ $tmp/blob $RH --root-hash-signature=<private-dir>/sig
-close mastersos-check-$$" "$(sed -E "s#--root-hash-signature=$tmp/tmp\.[A-Za-z0-9]+/sig#--root-hash-signature=<private-dir>/sig#" "$tmp/v1.log")"
+check "verity_check closes a stale mapping, opens with the signature, closes" "close os-check-$$
+open $tmp/blob os-check-$$ $tmp/blob $RH --root-hash-signature=<private-dir>/sig
+close os-check-$$" "$(sed -E "s#--root-hash-signature=$tmp/tmp\.[A-Za-z0-9]+/sig#--root-hash-signature=<private-dir>/sig#" "$tmp/v1.log")"
 check "verity_check --no-sig ok" 0 "$(rc_of vc "$tmp/v2.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig)"
-check "verity_check --no-sig open line has no signature option" "open $tmp/blob mastersos-check-$$ $tmp/blob $RH" "$(grep '^open' "$tmp/v2.log")"
+check "verity_check --no-sig open line has no signature option" "open $tmp/blob os-check-$$ $tmp/blob $RH" "$(grep '^open' "$tmp/v2.log")"
 check "verity_check signature partition disagrees -> 1" 1 "$(rc_of vc "$tmp/v3.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "${RH/8e231/00000}" --no-read --no-sig)"
 check "verity_check disagreeing signature partition never opens" 0 "$(grep -c '^open' "$tmp/v3.log" || true)"
 check "verity_check open failure -> 1" 1 "$(STUB_VFAIL=open rc_of vc "$tmp/v4.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
@@ -236,7 +236,7 @@ check "verity_check open failure -> 1" 1 "$(STUB_VFAIL=open rc_of vc "$tmp/v4.lo
 check "verity_check signed open rc 1 (ENOKEY) -> 3" 3 "$(STUB_VFAIL=open STUB_VRC=1 rc_of vc "$tmp/v8.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
 check "verity_check signed open rc 5 (bad signature or data) -> 1" 1 "$(STUB_VFAIL=open STUB_VRC=5 rc_of vc "$tmp/v8.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
 check "verity_check --no-sig open rc 1 -> 1, never 3" 1 "$(STUB_VFAIL=open STUB_VRC=1 rc_of vc "$tmp/v8.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig)"
-check "verity_check cleans up after an exit-3 failure" "close mastersos-check-$$" "$(tail -n 1 "$tmp/v8.log")"
+check "verity_check cleans up after an exit-3 failure" "close os-check-$$" "$(tail -n 1 "$tmp/v8.log")"
 # --rate N reaches read_through; without it the read is unthrottled (read_through is replaced by a recorder in a subshell)
 rt_log=$tmp/rt.log
 (
@@ -244,50 +244,50 @@ rt_log=$tmp/rt.log
 	read_through() { echo "$*" >"$rt_log"; }
 	vc "$tmp/v9.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --rate 150
 )
-check "verity_check --rate 150 passes the rate to read_through" "/dev/mapper/mastersos-check-$$ 150" "$(cat "$rt_log")"
+check "verity_check --rate 150 passes the rate to read_through" "/dev/mapper/os-check-$$ 150" "$(cat "$rt_log")"
 (
 	# shellcheck disable=SC2329 # called by verity_check
 	read_through() { echo "$*" >"$rt_log"; }
 	vc "$tmp/v9.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH"
 )
-check "verity_check without --rate reads unthrottled" "/dev/mapper/mastersos-check-$$" "$(cat "$rt_log")"
+check "verity_check without --rate reads unthrottled" "/dev/mapper/os-check-$$" "$(cat "$rt_log")"
 check "verity_check --rate with a non-number -> 2" 2 "$(rc_of vc "$tmp/v9.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --rate fast)"
 check "verity_check --rate without a value -> 2" 2 "$(rc_of vc "$tmp/v9.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --rate)"
-check "verity_check closes after a failed open" "close mastersos-check-$$" "$(tail -n 1 "$tmp/v4.log")"
+check "verity_check closes after a failed open" "close os-check-$$" "$(tail -n 1 "$tmp/v4.log")"
 # a transiently busy check mapping is closed again (about a second), then left to deferred removal: a mapping left behind in the
 # initrd would keep the active data partition held and systemd-veritysetup@usr could not open it on that boot
 mkdir -p "$tmp/mapper"
-: >"$tmp/mapper/mastersos-check-$$"
+: >"$tmp/mapper/os-check-$$"
 closes_after_open() { sed -n '/^open/,$p' "$1" | grep '^close' | paste -sd'|' -; }
 rm -f "$tmp/close.cnt"
-check "verity_check close busy twice, mapping present -> retried until it closes, rc 0" "0 close mastersos-check-$$|close mastersos-check-$$|close mastersos-check-$$" \
-	"$(STUB_CLOSE_FAILS=3 STUB_CLOSE_CNT=$tmp/close.cnt MASTERSOS_DEV_MAPPER=$tmp/mapper rc_of vc "$tmp/v10.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig) $(closes_after_open "$tmp/v10.log")"
+check "verity_check close busy twice, mapping present -> retried until it closes, rc 0" "0 close os-check-$$|close os-check-$$|close os-check-$$" \
+	"$(STUB_CLOSE_FAILS=3 STUB_CLOSE_CNT=$tmp/close.cnt ARBELLA_OS_DEV_MAPPER=$tmp/mapper rc_of vc "$tmp/v10.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig) $(closes_after_open "$tmp/v10.log")"
 rm -f "$tmp/close.cnt"
 check "verity_check close always busy -> five tries, then close --deferred" \
-	"close mastersos-check-$$|close mastersos-check-$$|close mastersos-check-$$|close mastersos-check-$$|close mastersos-check-$$|close --deferred mastersos-check-$$" \
-	"$(STUB_CLOSE_FAILS=99 STUB_CLOSE_CNT=$tmp/close.cnt MASTERSOS_DEV_MAPPER=$tmp/mapper rc_of vc "$tmp/v11.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig >/dev/null; closes_after_open "$tmp/v11.log")"
-rm -f "$tmp/close.cnt" "$tmp/mapper/mastersos-check-$$"
-check "verity_check close fails but no mapping node -> one try only" "close mastersos-check-$$" \
-	"$(STUB_CLOSE_FAILS=99 STUB_CLOSE_CNT=$tmp/close.cnt MASTERSOS_DEV_MAPPER=$tmp/mapper rc_of vc "$tmp/v12.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig >/dev/null; closes_after_open "$tmp/v12.log")"
+	"close os-check-$$|close os-check-$$|close os-check-$$|close os-check-$$|close os-check-$$|close --deferred os-check-$$" \
+	"$(STUB_CLOSE_FAILS=99 STUB_CLOSE_CNT=$tmp/close.cnt ARBELLA_OS_DEV_MAPPER=$tmp/mapper rc_of vc "$tmp/v11.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig >/dev/null; closes_after_open "$tmp/v11.log")"
+rm -f "$tmp/close.cnt" "$tmp/mapper/os-check-$$"
+check "verity_check close fails but no mapping node -> one try only" "close os-check-$$" \
+	"$(STUB_CLOSE_FAILS=99 STUB_CLOSE_CNT=$tmp/close.cnt ARBELLA_OS_DEV_MAPPER=$tmp/mapper rc_of vc "$tmp/v12.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read --no-sig >/dev/null; closes_after_open "$tmp/v12.log")"
 rm -f "$tmp/close.cnt"
 check "verity_check leaves no temp directory behind" "none" "$(find "$tmp" -mindepth 1 -maxdepth 1 -name 'tmp.*' | head -n 1 | grep . || echo none)"
 # temp files never sit at a predictable path in a world-writable directory: a pre-created symlink must not be followed
 echo canary >"$tmp/canary"
-ln -s "$tmp/canary" "$tmp/mastersos-check-$$.sig"
+ln -s "$tmp/canary" "$tmp/os-check-$$.sig"
 ln -s "$tmp/canary" "$tmp/golden-mok-$$.pem"
 vc "$tmp/v6.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read || true
 check "verity_check ignores a symlink pre-created at the old predictable path" "canary" "$(cat "$tmp/canary")"
 # without mktemp (initrd) the fallback is mkdir -m 0700 under /run; an existing path makes it fail instead of reusing it
 mkdir -p "$tmp/run" "$tmp/victim"
-ln -s "$tmp/victim" "$tmp/run/mastersos-golden.$$"
+ln -s "$tmp/victim" "$tmp/run/os-golden.$$"
 nomk=$tmp/nomktemp-bin
 mkdir -p "$nomk"
 for t in $INITRD_TOOLS; do case $t in lsblk | veritysetup | udevadm) continue ;; esac; ln -sf "$(command -v "$t")" "$nomk/$t"; done
 cp "$stubs/veritysetup" "$nomk/"
-check "verity_check without mktemp refuses a pre-created /run path" 1 "$(PATH=$nomk STUB_VLOG=$tmp/v7.log MASTERSOS_RUN_DIR=$tmp/run rc_of verity_check "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
+check "verity_check without mktemp refuses a pre-created /run path" 1 "$(PATH=$nomk STUB_VLOG=$tmp/v7.log ARBELLA_OS_RUN_DIR=$tmp/run rc_of verity_check "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
 check "the pre-created path's target stayed empty" "empty" "$([ -z "$(find "$tmp/victim" -mindepth 1 | head -n 1)" ] && echo empty || echo not-empty)"
-rm "$tmp/run/mastersos-golden.$$"
-check "verity_check without mktemp works through a fresh 0700 /run directory" 0 "$(PATH=$nomk STUB_VLOG=$tmp/v7.log MASTERSOS_RUN_DIR=$tmp/run rc_of verity_check "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
+rm "$tmp/run/os-golden.$$"
+check "verity_check without mktemp works through a fresh 0700 /run directory" 0 "$(PATH=$nomk STUB_VLOG=$tmp/v7.log ARBELLA_OS_RUN_DIR=$tmp/run rc_of verity_check "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --no-read)"
 check "that directory is removed afterwards" "none" "$(find "$tmp/run" -mindepth 1 | head -n 1 | grep . || echo none)"
 # golden_uki_ok with stub openssl/sbverify: must not write through a pre-created symlink either
 # shellcheck disable=SC2016 # the stub's own variables must stay literal
@@ -295,11 +295,11 @@ printf '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -out ] && echo pem >"$2"; s
 printf '#!/bin/bash\nexit 0\n' >"$stubs/sbverify"
 chmod +x "$stubs/openssl" "$stubs/sbverify"
 mkdir -p "$tmp/gesp"
-: >"$tmp/gesp/MastersOS.efi"
+: >"$tmp/gesp/ArbellaOS.efi"
 : >"$tmp/mok.der"
 if command -v jq >/dev/null; then
-	check "golden_uki_ok passes with matching usrhash" 0 "$(PATH=$stubs:$PATH MASTERSOS_MOK_DER=$tmp/mok.der MASTERSOS_UKIFY=$tmp/ukify-stub TMPDIR=$tmp rc_of golden_uki_ok "$tmp/gesp" "$RH")"
-	check "golden_uki_ok fails on another usrhash" 1 "$(PATH=$stubs:$PATH MASTERSOS_MOK_DER=$tmp/mok.der MASTERSOS_UKIFY=$tmp/ukify-stub TMPDIR=$tmp rc_of golden_uki_ok "$tmp/gesp" "${RH/8e231/00000}")"
+	check "golden_uki_ok passes with matching usrhash" 0 "$(PATH=$stubs:$PATH ARBELLA_OS_MOK_DER=$tmp/mok.der ARBELLA_OS_UKIFY=$tmp/ukify-stub TMPDIR=$tmp rc_of golden_uki_ok "$tmp/gesp" "$RH")"
+	check "golden_uki_ok fails on another usrhash" 1 "$(PATH=$stubs:$PATH ARBELLA_OS_MOK_DER=$tmp/mok.der ARBELLA_OS_UKIFY=$tmp/ukify-stub TMPDIR=$tmp rc_of golden_uki_ok "$tmp/gesp" "${RH/8e231/00000}")"
 	check "golden_uki_ok ignores a symlink pre-created at the old predictable path" "canary" "$(cat "$tmp/canary")"
 fi
 check "verity_check bad option -> 2" 2 "$(rc_of vc "$tmp/v5.log" "$tmp/blob" "$tmp/blob" "$tmp/sig.ok" "$RH" --bogus)"
@@ -331,16 +331,16 @@ erofs_bytes "$T/erofs.ok" >/dev/null || echo "erofs_bytes failed"
 [ "$(verity_data_bytes "$T/vsb.ok")" = 1812873216 ] || echo "verity_data_bytes failed"
 read_through "$T/blob" || echo "read_through failed"
 read_through "$T/blob" 4000 || echo "read_through (rate) failed"
-MASTERSOS_GOLDEN_LSBLK=$T/lsblk-golden golden_dev "$GOLDEN_USR_TYPE" >/dev/null || echo "golden_dev failed"
-MASTERSOS_BOOT_DISK=/dev/sda boot_disk >/dev/null || echo "boot_disk failed"
-MASTERSOS_LOADER_PARTUUID_FILE=$T/efivars/LoaderDevicePartUUID boot_disk >/dev/null || echo "boot_disk (efivar) failed"
+ARBELLA_OS_GOLDEN_LSBLK=$T/lsblk-golden golden_dev "$GOLDEN_USR_TYPE" >/dev/null || echo "golden_dev failed"
+ARBELLA_OS_BOOT_DISK=/dev/sda boot_disk >/dev/null || echo "boot_disk failed"
+ARBELLA_OS_LOADER_PARTUUID_FILE=$T/efivars/LoaderDevicePartUUID boot_disk >/dev/null || echo "boot_disk (efivar) failed"
 slot_siblings /dev/sda7 >/dev/null || echo "slot_siblings failed"
 whole_disk /dev/sda7 >/dev/null || echo "whole_disk failed"
 verity_check "$T/blob" "$T/blob" "$T/sig.ok" "$RH" --no-read --no-sig || echo "verity_check failed"
 echo done
 RUN
 out=$(env -i HOME="$tmp" GOLDEN_LIB="$lib" T="$tmp" RH="$RH" GOLDEN_USR_TYPE="$GOLDEN_USR_TYPE" \
-	STUB_TABLE="$tmp/table" STUB_VLOG="$tmp/initrd-v.log" MASTERSOS_SYSFS="$tmp/sys" TMPDIR="$tmp" PATH="$initrd_bin" \
+	STUB_TABLE="$tmp/table" STUB_VLOG="$tmp/initrd-v.log" ARBELLA_OS_SYSFS="$tmp/sys" TMPDIR="$tmp" PATH="$initrd_bin" \
 	"$bash_bin" "$tmp/initrd-run.sh" 2>&1 || true)
 check "initrd-tools-only run of the (i) functions" "done" "$out"
 

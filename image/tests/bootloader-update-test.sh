@@ -1,5 +1,5 @@
 #!/bin/bash
-# bootloader-update（mkosi.extra/usr/lib/mastersos/bootloader-update）的失败与断电注入，在一块 loop 挂载的
+# bootloader-update（mkosi.extra/usr/lib/arbella-os/bootloader-update）的失败与断电注入，在一块 loop 挂载的
 # FAT32 上跑真的脚本：
 #   sudo bash image/tests/bootloader-update-test.sh
 # 要 root（losetup、mount）、mkfs.vfat / fsck.vfat（dosfstools）、mtools；不是 root 或缺工具时跳过。
@@ -21,7 +21,7 @@
 set -euo pipefail
 
 img=$(cd "$(dirname "$0")/.." && pwd)
-script=$img/mkosi.extra/usr/lib/mastersos/bootloader-update
+script=$img/mkosi.extra/usr/lib/arbella-os/bootloader-update
 if [ "$(id -u)" != 0 ]; then
 	echo "bootloader-update-test: skip（要 root：sudo bash $0）"
 	exit 0
@@ -79,20 +79,20 @@ WRAP
 	chmod +x "$tmp/bin/$c"
 done
 
-# mastersos-agent shim-check 的包装（4b Task 22）：记下参数，退出 SHIM_CHECK_RC（默认 0：链得上）
+# agent shim-check 的包装（4b Task 22）：记下参数，退出 SHIM_CHECK_RC（默认 0：链得上）
 # shim-prepare (plan 5 Task 8): log the arguments plus the sha256 of the three ESP files at the moment of the call
 # (ESP_AT_PREPARE), exit SHIM_PREPARE_RC (default 0 = prepared); SHIM_PREPARE_RC=127 behaves like an agent that cannot run
-cat >"$tmp/bin/mastersos-agent" <<'WRAP'
+cat >"$tmp/bin/agent" <<'WRAP'
 #!/bin/bash
 echo "$*" >>"$SHIMCHECK_LOG"
 if [ "$1" = shim-prepare ]; then
 	for n in grubx64.efi mmx64.efi BOOTX64.EFI; do
-		printf '%s=%s ' "$n" "$(sha256sum <"$MASTERSOS_ESP/EFI/BOOT/$n" | cut -d' ' -f1)"
+		printf '%s=%s ' "$n" "$(sha256sum <"$ARBELLA_OS_ESP/EFI/BOOT/$n" | cut -d' ' -f1)"
 	done >>"$ESP_AT_PREPARE"
 	echo >>"$ESP_AT_PREPARE"
 	case "${SHIM_PREPARE_RC:-0}" in
 	0) echo "prepared: PCR 7 policy accepts the new SbatLevel" ;;
-	127) echo "mastersos-agent: cannot execute" >&2 ;;
+	127) echo "agent: cannot execute" >&2 ;;
 	*) echo "failed: test reason" ;;
 	esac
 	exit "${SHIM_PREPARE_RC:-0}"
@@ -100,7 +100,7 @@ fi
 [ "${SHIM_CHECK_RC:-0}" = 0 ] && echo "链到 db 里的 test" || echo "链不到活动 db 里的任何一张证书"
 exit "${SHIM_CHECK_RC:-0}"
 WRAP
-chmod +x "$tmp/bin/mastersos-agent"
+chmod +x "$tmp/bin/agent"
 
 # pad <目录> <前缀>：8 个长文件名的空占位文件（每个占约 5 条目录项），把前后两个文件的目录项隔到不同扇区
 pad() {
@@ -149,9 +149,10 @@ run() {
 	: >"$tmp/trace"
 	: >"$tmp/shimcheck.log"
 	: >"$tmp/esp-at-prepare"
-	env PATH="$tmp/bin:$PATH" STEPS="$tmp/steps" TRACE="$tmp/trace" MASTERSOS_ESP="$m" MASTERSOS_ESP_SRC="$tmp/new" \
-		SHIMCHECK_LOG="$tmp/shimcheck.log" ESP_AT_PREPARE="$tmp/esp-at-prepare" MASTERSOS_SHIM_CA_STATE="$tmp/state/shim-ca.json" \
-		MASTERSOS_IMAGE_VERSION="${VERSION:-20261013.20}" "$@" bash "$script" >"$tmp/last.log" 2>&1 || rc=$?
+	env PATH="$tmp/bin:$PATH" STEPS="$tmp/steps" TRACE="$tmp/trace" ARBELLA_OS_ESP="$m" ARBELLA_OS_ESP_SRC="$tmp/new" \
+		ARBELLA_OS_AGENT="$tmp/bin/agent" \
+		SHIMCHECK_LOG="$tmp/shimcheck.log" ESP_AT_PREPARE="$tmp/esp-at-prepare" ARBELLA_OS_SHIM_CA_STATE="$tmp/state/shim-ca.json" \
+		ARBELLA_OS_IMAGE_VERSION="${VERSION:-20261013.20}" "$@" bash "$script" >"$tmp/last.log" 2>&1 || rc=$?
 	return $rc
 }
 
@@ -192,7 +193,7 @@ bootable() {
 all_new() { [ "$1" = "grubx64.efi=new mmx64.efi=new BOOTX64.EFI=new" ]; }
 no_leftovers() { [ -z "$(find "$1" -iname '*.new')" ]; }
 untouched_fallback() { [ "$(cat "$1/EFI/BOOT/fbx64.efi")" = fallback ]; }
-stamp_is() { [ "$(cat "$1/loader/mastersos-bootloader.version" 2>/dev/null)" = "$2" ]; }
+stamp_is() { [ "$(cat "$1/loader/os-bootloader.version" 2>/dev/null)" = "$2" ]; }
 
 # --- 1. 正常跑一次 ----------------------------------------------------------------
 new_esp base
@@ -207,7 +208,7 @@ check "正常：fbx64.efi 没动" untouched_fallback "$m"
 check "正常：版本标记 = 20261013.20" stamp_is "$m" 20261013.20
 order=$(grep -oE 'mv -f \S+' "$tmp/trace" | sed -E 's|.*/||; s/\.new$//' | tr '\n' ' ')
 check "正常：换的顺序是 grubx64 → mmx64 → shim（→ 版本标记）（${order% }）" \
-	[ "${order% }" = "grubx64.efi mmx64.efi BOOTX64.EFI mastersos-bootloader.version" ]
+	[ "${order% }" = "grubx64.efi mmx64.efi BOOTX64.EFI os-bootloader.version" ]
 total=$(cat "$tmp/steps")
 echo "     一次完整的更新共 $total 步（cp / sync / mv 的调用）："
 sed 's/^/       /' "$tmp/trace"
@@ -284,14 +285,14 @@ for rc_want in 1 2; do
 		grep -q "^{\"ok\":false,\"exit\":${rc_want},\"image_version\":\"20261013.20\",\"reason\":\"" "$tmp/state/shim-ca.json"
 	check "  shim-ca.json 是 0600" [ "$(stat -c %a "$tmp/state/shim-ca.json")" = 600 ]
 	check "  日志说三个文件都不换" grep -q '都不换' "$tmp/last.log"
-	check "  没写版本标记" [ ! -e "$m/loader/mastersos-bootloader.version" ]
+	check "  没写版本标记" [ ! -e "$m/loader/os-bootloader.version" ]
 done
 rc=0
 run "$m" || rc=$?
 check "shim-check 退出 0：照旧全部换完" eval '[ $rc = 0 ] && all_new "$(state_dir "$m")" && no_leftovers "$m" && stamp_is "$m" 20261013.20'
 check "  shim-ca.json 改成 ok:true" grep -q '^{"ok":true,"exit":0,' "$tmp/state/shim-ca.json"
 order=$(grep -oE 'mv -f \S+' "$tmp/trace" | sed -E 's|.*/||; s/\.new$//' | tr '\n' ' ')
-check "  换的顺序不变（${order% }）" [ "${order% }" = "grubx64.efi mmx64.efi BOOTX64.EFI mastersos-bootloader.version" ]
+check "  换的顺序不变（${order% }）" [ "${order% }" = "grubx64.efi mmx64.efi BOOTX64.EFI os-bootloader.version" ]
 # shim 没变（只换 systemd-boot）：不跑 shim-check
 cp "$tmp/old/grubx64.efi" "$m/EFI/BOOT/grubx64.efi"
 rc=0
@@ -331,7 +332,7 @@ for rc_want in 1 127; do
 	check "  the log says the prediction failed and the next boot needs the recovery key" \
 		grep -q 'prediction failed: .*the next boot needs the recovery key' "$tmp/last.log"
 	order=$(grep -oE 'mv -f \S+' "$tmp/trace" | sed -E 's|.*/||; s/\.new$//' | tr '\n' ' ')
-	check "  same order (${order% })" [ "${order% }" = "grubx64.efi mmx64.efi BOOTX64.EFI mastersos-bootloader.version" ]
+	check "  same order (${order% })" [ "${order% }" = "grubx64.efi mmx64.efi BOOTX64.EFI os-bootloader.version" ]
 	umount_esp "prepfail$rc_want"
 done
 new_esp prepsame
@@ -361,7 +362,7 @@ check "ESP 上有上次留下的半截 BOOTX64.EFI.new、缺 mmx64.efi：退出 
 	eval '[ $rc = 0 ] && all_new "$(state_dir "$m")" && no_leftovers "$m"'
 # 不降级：ESP 上的引导程序来自更新的镜像
 cp "$tmp/old/BOOTX64.EFI" "$m/EFI/BOOT/BOOTX64.EFI"
-echo 20261013.30 >"$m/loader/mastersos-bootloader.version"
+echo 20261013.30 >"$m/loader/os-bootloader.version"
 rc=0
 VERSION=20261013.20 run "$m" || rc=$?
 check "本次开机的镜像（20261013.20）比 ESP 上的标记（20261013.30）旧：退出 0、不动" \

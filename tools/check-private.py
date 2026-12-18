@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Refuse private strings in the tree: hosts, account ids and the like.
 
-The patterns are themselves private, so they come from MASTERSOS_DENYLIST (one regex per line) in CI and from
-~/.config/mastersos/denylist.txt on a maintainer's machine. Without either this passes with a notice, so outside
+The patterns are themselves private, so they come from ARBELLA_OS_DENYLIST (one regex per line) in CI and from
+~/.config/arbella-os/denylist.txt on a maintainer's machine. Without either this passes with a notice, so outside
 contributors are not blocked; gitleaks still runs for them.
 """
 import os
@@ -12,12 +12,12 @@ import subprocess
 import sys
 
 SKIP = (".po", "pnpm-lock.yaml", "Cargo.lock")
-SKIP_DIRS = ("image/tests/fixtures/", "core/mastersos-bundle/testdata/", "image/patches/")
+SKIP_DIRS = ("image/tests/fixtures/", "core/bundle/testdata/", "image/patches/")
 
 
 def main():
-    text = os.environ.get("MASTERSOS_DENYLIST", "")
-    local = pathlib.Path.home() / ".config/mastersos/denylist.txt"
+    text = os.environ.get("ARBELLA_OS_DENYLIST", "")
+    local = pathlib.Path.home() / ".config/arbella-os/denylist.txt"
     if not text and local.exists():
         text = local.read_text()
     if not text.strip():

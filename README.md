@@ -7,10 +7,10 @@
 
 `core/` 是 Rust workspace：
 
-- `mastersos-bundle`：设置包的清单、打包、签名与验签（Ed25519；旧的 WebAuthn 签名只验不产）、每月确认（心跳）、发布前 lint。
-- `mastersos-agent`：机器上拉取、验签、应用设置的服务；另有恢复密钥托管与 TPM 槽（`luks`）、Chrome sysext（`mastersos-agent chrome`）、开机快速应用（`apply-local`）。
-- `mastersos-cli`: the `arbella-os` command line (the only one). Settings are edited in a local directory; the command line pulls, checks, diffs and publishes, makes and registers school keys, verifies the published versions, renews the monthly check-in and reads a computer's disk recovery code. An AI assistant only edits files and cannot publish.
-- `mastersos-installer`：U 盘安装器（tty 上的纯文本流程）与未受管机器的首次开机建用户（`mastersos-firstrun`）。
+- `bundle`：设置包的清单、打包、签名与验签（Ed25519；旧的 WebAuthn 签名只验不产）、每月确认（心跳）、发布前 lint。
+- `agent`：机器上拉取、验签、应用设置的服务；另有恢复密钥托管与 TPM 槽（`luks`）、Chrome sysext（`agent chrome`）、开机快速应用（`apply-local`）。
+- `cli`: the `arbella-os` command line (the only one). Settings are edited in a local directory; the command line pulls, checks, diffs and publishes, makes and registers school keys, verifies the published versions, renews the monthly check-in and reads a computer's disk recovery code. An AI assistant only edits files and cannot publish.
+- `installer`：U 盘安装器（tty 上的纯文本流程）与未受管机器的首次开机建用户（`firstrun`）。
 
 系统镜像在 `image/`（mkosi），见 `image/README.md`；给 IT 的装机说明在 `image/docs/install.md`。
 
@@ -40,7 +40,7 @@ then open a new terminal. A given release: `… | sh -s -- --version cli-0123456
 irm https://raw.githubusercontent.com/the-arbella/arbella-os/master/tools/install/install.ps1 | iex
 ```
 
-This installs into `%LOCALAPPDATA%\Programs\mastersos` and adds that folder to your user `PATH`; open a new
+This installs into `%LOCALAPPDATA%\Programs\arbella-os` and adds that folder to your user `PATH`; open a new
 PowerShell window afterwards. A given release:
 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/the-arbella/arbella-os/master/tools/install/install.ps1))) -Version cli-0123456789ab`.
 
@@ -62,8 +62,8 @@ sign-in. There are no token files and no tokens to paste.
 
 | | macOS, Linux | Windows |
 |---|---|---|
-| the sign-in (`credentials.json`, mode 0600) | `~/.config/mastersos/` | `%APPDATA%\mastersos\` |
-| what `arbella-os` has verified of each server's versions (`--pin-dir`) | `~/.config/mastersos/pins/` | `%APPDATA%\mastersos\pins\` |
+| the sign-in (`credentials.json`, mode 0600) | `~/.config/arbella-os/` | `%APPDATA%\arbella-os\` |
+| what `arbella-os` has verified of each server's versions (`--pin-dir`) | `~/.config/arbella-os/pins/` | `%APPDATA%\arbella-os\pins\` |
 
 Only your user account can read these files.
 
@@ -103,7 +103,7 @@ approved with either key. For a school that has published before, use `arbella-o
 
 ### 5. Change, check, publish
 
-Edit `school/manifest.toml` (or let an AI assistant do it, see `skills/mastersos-admin/`), then:
+Edit `school/manifest.toml` (or let an AI assistant do it, see `skills/os-admin/`), then:
 
 ```bash
 arbella-os check ./school      # on this computer, no network
@@ -142,7 +142,7 @@ cd core && cargo clippy --workspace --all-targets -- -D warnings
 cd core && cargo test --workspace
 ```
 
-工具链是 Rust 1.98（`core/rust-toolchain.toml`）。CI 见 `.github/workflows/mastersos.yml`。`image-lint` 对 `image/` 跑 shellcheck、`tests/check-tree.sh` 与几个不碰 VM 的脚本测试。
+工具链是 Rust 1.98（`core/rust-toolchain.toml`）。CI 见 `.github/workflows/ci.yml`。`image-lint` 对 `image/` 跑 shellcheck、`tests/check-tree.sh` 与几个不碰 VM 的脚本测试。
 
 ## The command line: editing settings in a local directory
 
@@ -162,11 +162,11 @@ arbella-os publish ./school --key-file <school key file> # verify on this comput
 arbella-os publish ./school       # without --key-file: refused, nothing is uploaded
 ```
 
-The directory holds `mastersos.toml` (the school's host and `base_version`), `manifest.toml` (secrets only as references),
-`secrets.toml` (readable only by its owner, ignored by git, the secret values), `files/` and `.mastersos/base/` (what was
+The directory holds `arbella-os.toml` (the school's host and `base_version`), `manifest.toml` (secrets only as references),
+`secrets.toml` (readable only by its owner, ignored by git, the secret values), `files/` and `.arbella-os/base/` (what was
 pulled, byte for byte, used by `diff`). The base is an ordinary file tree anyone can edit, so `check`, `diff` and `publish`
 verify it first: when `base_version > 0` the content digest of the base (secrets filled back in, files included) must equal the
-digest this computer's pin (`<config dir>/mastersos/pins/<host>.toml`, outside the directory) recorded for that version;
+digest this computer's pin (`<config dir>/arbella-os/pins/<host>.toml`, outside the directory) recorded for that version;
 when `base_version = 0` the base must be empty. A mismatch is refused, and the message suggests `arbella-os pull --force`.
 After this computer approves a publish, the base becomes the copy stamped with `version` and `issued_at`, and an unedited
 `manifest.toml` is updated with it. `pull` refuses to overwrite unpublished changes unless `--force`; `--version N` takes only
@@ -174,7 +174,7 @@ an older version this computer has verified. `publish` runs `check`, synthesises
 `version`, `issued_at` and the school name written), uploads the bundle for approval, and stops with the reason when the server
 refuses it (someone published after the base, or a blocking check failed).
 
-The config folder is `~/.config/mastersos/` on macOS and Linux (`XDG_CONFIG_HOME` is not read) and `%APPDATA%\mastersos\` on
+The config folder is `~/.config/arbella-os/` on macOS and Linux (`XDG_CONFIG_HOME` is not read) and `%APPDATA%\arbella-os\` on
 Windows. It holds `credentials.json` (written by `login`, 0600) and the pins, in `pins/` (`--pin-dir`
 changes it). Paths the command line prints are absolute, written the way the platform writes them. Pins kept by an earlier
 install in its own separate folder are not read, so IT confirms the key fingerprints once after upgrading.
@@ -233,15 +233,15 @@ folder, 0600). There are no token files. **Never hand `credentials.json` to an A
 ### 装命令行与 skill
 
 `tools/install/install.sh`（macOS、Linux，装到 `~/.local/bin`）与 `tools/install/install.ps1`（Windows，装到
-`%LOCALAPPDATA%\Programs\mastersos` 并加进用户 `PATH`）从本仓库的 GitHub release 下载本机的包，先对照 `SHA256SUMS` 核对
+`%LOCALAPPDATA%\Programs\arbella-os` 并加进用户 `PATH`）从本仓库的 GitHub release 下载本机的包，先对照 `SHA256SUMS` 核对
 SHA-256 再安装，不要管理员权限。release 由 `.github/workflows/cli-release.yml` 手动构建（输入 `ref`；勾上 `publish` 才建
 `cli-<12 位提交>` 的 tag 与 release），五个目标：`aarch64-apple-darwin`、`x86_64-apple-darwin`、`x86_64-unknown-linux-musl`、
 `aarch64-unknown-linux-musl`、`x86_64-pc-windows-msvc`。每次运行都在三个系统上用刚构建的包、经本机假 release
-（`MASTERSOS_RELEASE_BASE`）跑 `tools/install/test-install.sh` / `test-install.ps1`：装上的 `arbella-os --version` 能跑，
+（`ARBELLA_OS_RELEASE_BASE`）跑 `tools/install/test-install.sh` / `test-install.ps1`：装上的 `arbella-os --version` 能跑，
 篡改过的 `SHA256SUMS` 什么都不装。安装脚本的测试在本地也能跑：`bash tools/install/test-install.sh`（桩程序）。
 
-skill 在 `skills/mastersos-admin/`（复制到 `~/.claude/skills/mastersos-admin/`）：在 IT 给的本地目录里改 `manifest.toml`、跑 `check` 与 `diff`、给人看差异，
-不读 `secrets.toml` 与合成出的包，改完请 IT `arbella-os publish`；红线写在 `SKILL.md`。`reference/settings-reference.md` 是 `core/mastersos-bundle/docs/manifest-spec.md` 的逐字副本，改了规范要重新复制
+skill 在 `skills/os-admin/`（复制到 `~/.claude/skills/os-admin/`）：在 IT 给的本地目录里改 `manifest.toml`、跑 `check` 与 `diff`、给人看差异，
+不读 `secrets.toml` 与合成出的包，改完请 IT `arbella-os publish`；红线写在 `SKILL.md`。`reference/settings-reference.md` 是 `core/bundle/docs/manifest-spec.md` 的逐字副本，改了规范要重新复制
 （`skill_reference_matches_spec` 测试会红）；`reference/recipes.md` 的每个 TOML 块由 `skill_recipes_parse` 检查。
 
 ## 锁定应用
@@ -251,7 +251,7 @@ skill 在 `skills/mastersos-admin/`（复制到 `~/.claude/skills/mastersos-admi
 
 一个锁定应用是一个独立、临时、锁住的会话：没有 GNOME Shell，只有全屏的这一个应用（网页、PWA 或本地程序）；学生自己的东西
 （Cookie、输入、下载）在会话结束时全部清掉。考试平台自己管登录、试卷与监考；Arbella OS 只保证环境是锁住的，进出只写本机日志
-（`journalctl MASTERSOS_KIOSK=<id>`），不上报、不截屏。
+（`journalctl ARBELLA_OS_KIOSK=<id>`），不上报、不截屏。
 
 ### 写法
 
@@ -348,7 +348,7 @@ Make a school key with `arbella-os key new --out <folder> --school-name <name>` 
 `arbella-os key register --key-file <file> --label <text>` (it uses your sign-in). The file is named
 `<school>-school-key-<key code>.kit` and the printed copy carries the same key code; keep each file on its own USB stick,
 and make two, kept apart.
-`mastersos-bundle` 与 agent 仍然验旧的 `webauthn-es256` 签名（没有在用的学校，以后再删），只是不再产生新的。
+`bundle` 与 agent 仍然验旧的 `webauthn-es256` 签名（没有在用的学校，以后再删），只是不再产生新的。
 
 ### Trust on this computer
 
@@ -359,7 +359,7 @@ and make two, kept apart.
 ### Commands for school keys and verification
 
 IT uses only `arbella-os`. `--key-file` reads a school key file; `--key-file -` reads the first line of stdin (use a pipe or
-a redirect: pasting into a terminal echoes it). The server comes from `--server`, the directory's `mastersos.toml` or the saved sign-in;
+a redirect: pasting into a terminal echoes it). The server comes from `--server`, the directory's `arbella-os.toml` or the saved sign-in;
 the credentials from `arbella` or `arbella-os login`.
 
 ```bash
@@ -395,7 +395,7 @@ arbella-os recovery read <device_id> --key-file <file>
   确知服务端是有意重建的，才删掉那个文件。pin 只会沿着验过的链往前走：版本不升、或不是从磁盘上那个 pin 验过来的，一律不写。
   发布第一版之前没有装机文件可做（`arbella-os seed make` 回 `no_published_version`）。
 - **pin 与首次信任**：第一次对某台服务端批准时，本机还没有记录。它打印最新版受信钥匙的指纹，要求 IT 与自己的打印件对照后输入 `yes`，
-  然后把 `(版本, trust)` 记进 `<配置目录>/mastersos/pins/` 下的 `<主机>.toml`（地址带端口时写成 `<主机>_<端口>.toml`；`--pin-dir` 可以改位置）。Pins kept by an earlier install in its own separate folder are not read, so IT confirms the key fingerprints once after upgrading.
+  然后把 `(版本, trust)` 记进 `<配置目录>/arbella-os/pins/` 下的 `<主机>.toml`（地址带端口时写成 `<主机>_<端口>.toml`；`--pin-dir` 可以改位置）。Pins kept by an earlier install in its own separate folder are not read, so IT confirms the key fingerprints once after upgrading.
   之后每一次都从这一版往下验，验过的最新版成为新的 pin。pin 按 `--server` 解析后的「主机[:端口]」命名：主机名转小写、默认端口去掉，
   路径不算。同一台服务端换一种写法（IP 与域名、别名主机名、显式写出非默认端口）会被当成另一台、重新走首次信任，所以每次都用同一个地址。
   写 pin 时先对 `<pin>.lock` 加独占锁，在锁里比对磁盘上的 pin 再写：两个进程同时对同一台服务端运行，后到的那个比对不过就拒绝。

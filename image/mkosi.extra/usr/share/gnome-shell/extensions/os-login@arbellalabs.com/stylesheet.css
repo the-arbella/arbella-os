@@ -1,0 +1,488 @@
+/* Arbella OS login screen: shelf, notice, sign-in card, language screen, the list under the email field. */
+/* "Managed by <school>": plain text, until on the username step the pointer or the keyboard reaches it (IT sign-in). */
+.os-login-managed {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 10pt;
+    padding: 3px 4px;
+    margin-bottom: 7px;
+    border-radius: 6px;
+    transition-duration: 100ms;
+}
+
+.os-login-managed:hover {
+    color: #ffe6c8;
+    text-decoration: underline;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.os-login-managed:active {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.os-login-managed:focus {
+    color: #ffe6c8;
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-shelf-row {
+    spacing: 8px;
+}
+
+.os-pill {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #f2f3f5;
+    border-radius: 20px;
+    padding: 9px 18px 9px 14px;
+    font-size: 11pt;
+    transition-duration: 100ms;
+}
+
+.os-pill:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.os-pill:active {
+    background-color: rgba(255, 255, 255, 0.26);
+}
+
+.os-pill:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-pill-content {
+    spacing: 8px;
+}
+
+.os-pill-icon {
+    icon-size: 16px;
+}
+
+.os-app-icon {
+    icon-size: 24px;
+    margin-right: 10px;
+}
+
+/* The night picture behind the login screen and the sign-in card (design 2026-11-04 visual identity §5.4). */
+.os-login-background,
+.os-card-scrim {
+    background-color: #070818;
+    background-image: url("file:///usr/share/backgrounds/arbella-os/os-night.jpg");
+    background-size: cover;
+}
+
+/* A soft darkening over the picture keeps white text readable at the top and around the shelf. The school card hides the
+   login dialog with the rest of the screen shield, so its background carries the same darkening as a layer of its own. */
+.login-dialog,
+.os-card-scrim-shade {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(7, 8, 26, 0.40);
+    background-gradient-end: rgba(7, 8, 26, 0.55);
+}
+
+/* The username step as a frosted card: translucent night blue, a fine light edge, soft shadow. GNOME 50 gives the same class to
+   the AuthPrompt (avatar and input) and to its input well inside it: only the AuthPrompt, the dialog's own child, is the card. */
+.login-dialog > .login-dialog-prompt-layout {
+    background-color: rgba(20, 18, 40, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px;
+    padding: 32px 36px 24px 36px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+}
+
+.login-dialog .login-dialog-prompt-entry:focus {
+    border-color: rgba(255, 190, 130, 0.75);
+    box-shadow: 0 0 0 3px rgba(255, 154, 77, 0.22);
+}
+
+/* The Arbella OS mark at the start of the top bar (login screen; the lock screen's is os-managed's). */
+.os-brand-corner {
+    spacing: 8px;
+    padding: 0 10px;
+}
+
+.os-brand-wordmark {
+    background-image: url("file:///usr/share/arbella-os/brand/wordmark-light.svg");
+    background-size: contain;
+    background-repeat: no-repeat;
+    width: 78px;
+    height: 20px;
+}
+
+.os-card {
+    background-color: #ffffff;
+    border-radius: 20px;
+    color: #1f1f1f;
+    box-shadow: 0 8px 32px 4px rgba(0, 0, 0, 0.5);
+}
+
+.os-card-status {
+    spacing: 14px;
+    padding: 24px 40px;
+}
+
+.os-card-status-body {
+    color: #444746;
+    font-size: 11pt;
+    text-align: center;
+}
+
+.os-card-cancel {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 9px 32px;
+    font-size: 11pt;
+}
+
+.os-card-cancel:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+.os-card-cancel:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-login-refusal {
+    color: #f2b8b5;
+    font-size: 10.5pt;
+    padding: 6px 12px;
+}
+
+.os-notice {
+    spacing: 8px;
+}
+
+.os-notice-retry,
+.os-setup-continue {
+    /* #b8512e: white text at 4.9:1 (WCAG AA); the lighter brand orange #d9653b is only 3.6:1 */
+    background-color: #b8512e;
+    color: #ffffff;
+    border-radius: 18px;
+    padding: 8px 24px;
+    font-size: 11pt;
+}
+
+.os-notice-retry:hover,
+.os-setup-continue:hover {
+    background-color: #9c4426;
+}
+
+.os-notice-retry:focus,
+.os-setup-continue:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-setup {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 16px;
+    padding: 24px 32px;
+    spacing: 16px;
+    color: #f2f3f5;
+}
+
+.os-setup-columns {
+    spacing: 24px;
+}
+
+.os-setup-column {
+    spacing: 8px;
+}
+
+.os-setup-heading {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 11pt;
+    font-weight: 600;
+}
+
+.os-setup-item {
+    color: #f2f3f5;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12pt;
+}
+
+.os-setup-item > StLabel {
+    text-align: left;
+}
+
+.os-setup-item:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.os-setup-item:focus {
+    /* St draws no inset ring on a row without a background (20261127.31: the focused row was invisible) */
+    background-color: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-setup-item:checked {
+    background-color: #b8512e;
+    color: #ffffff;
+}
+
+.os-setup-footer {
+    spacing: 12px;
+}
+
+/* The people found as the person types, under the entry (design 2026-11-03, login single field). */
+.os-people {
+    spacing: 2px;
+    padding-top: 8px;
+    width: 300px;
+}
+
+.os-person {
+    border-radius: 10px;
+    padding: 6px 10px;
+    color: #f2f3f5;
+}
+
+.os-person:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.os-person:selected {
+    background-color: rgba(255, 179, 92, 0.26);
+}
+
+.os-person-content {
+    spacing: 10px;
+}
+
+.os-person-icon {
+    icon-size: 24px;
+}
+
+.os-person-name {
+    font-size: 11pt;
+}
+
+.os-person-user {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 9pt;
+}
+
+.os-person-more {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 9pt;
+    padding: 4px 10px;
+}
+
+/* While IT collects diagnostics (status.json diag_collecting_until): one line above "Managed by". */
+.os-login-collecting {
+    spacing: 8px;
+    color: #ffe6c8;
+    font-size: 10pt;
+    padding: 6px 14px 6px 10px;
+    margin-bottom: 8px;
+    background-color: rgba(184, 81, 46, 0.32);
+    border-radius: 14px;
+}
+
+/* Get help dialog (help.js). The same block is in both extensions' stylesheet.css (check-tree rule 65): the night card of the
+   login screen, pill categories that turn brand orange when picked, the 2px light-orange focus ring used everywhere else. */
+.os-help.modal-dialog {
+    background-color: #17152b;
+    color: #f2f3f5;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px;
+    padding: 0;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.os-help .modal-dialog-content-box {
+    padding: 28px 32px 4px 32px;
+    margin: 0;
+    spacing: 0;
+}
+
+.os-help-body {
+    width: 460px;
+    spacing: 18px;
+}
+
+.os-help-title {
+    color: #ffffff;
+    font-size: 16pt;
+    font-weight: 700;
+}
+
+.os-help-form {
+    spacing: 14px;
+}
+
+.os-help-category {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #f2f3f5;
+    border-radius: 18px;
+    padding: 8px 16px;
+    font-size: 11pt;
+    transition-duration: 100ms;
+}
+
+.os-help-category:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.os-help-category:active {
+    background-color: rgba(255, 255, 255, 0.26);
+}
+
+.os-help-category:checked {
+    background-color: #b8512e;
+    color: #ffffff;
+}
+
+.os-help-category:checked:hover {
+    background-color: #9c4426;
+}
+
+.os-help-category:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-help-text {
+    min-height: 96px;
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #f2f3f5;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 11pt;
+    caret-color: #ffb35c;
+    selection-background-color: rgba(255, 179, 92, 0.40);
+    selected-color: #ffffff;
+}
+
+.os-help-text:focus {
+    border-color: rgba(255, 190, 130, 0.75);
+    box-shadow: 0 0 0 3px rgba(255, 154, 77, 0.22);
+}
+
+.os-help-hint {
+    color: rgba(255, 255, 255, 0.50);
+}
+
+.os-help-counter {
+    color: rgba(255, 255, 255, 0.60);
+    font-size: 9pt;
+}
+
+.os-help-attach {
+    color: #f2f3f5;
+    font-size: 11pt;
+    border-radius: 8px;
+    padding: 4px 6px;
+}
+
+.os-help-attach StBoxLayout {
+    spacing: 10px;
+}
+
+.os-help-attach StBin {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+}
+
+.os-help-attach StIcon {
+    icon-size: 14px;
+    color: transparent;
+}
+
+.os-help-attach:checked StBin {
+    background-color: #b8512e;
+    border-color: #b8512e;
+}
+
+.os-help-attach:checked StIcon {
+    color: #ffffff;
+}
+
+.os-help-attach:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+/* 160 px wide, under the tick box, in a thin light frame. */
+.os-help-preview {
+    padding: 1px;
+    margin-left: 34px;
+    background-color: rgba(255, 255, 255, 0.28);
+    border-radius: 4px;
+}
+
+.os-help-result {
+    spacing: 14px;
+    padding: 6px 0 2px 0;
+    min-height: 40px;
+}
+
+.os-help-result-text {
+    color: #f2f3f5;
+    font-size: 12pt;
+}
+
+.os-help-icon {
+    icon-size: 24px;
+    color: #f2f3f5;
+}
+
+.os-help-sent .os-help-icon {
+    color: #7ed69b;
+}
+
+.os-help-queued .os-help-icon {
+    color: #ffb35c;
+}
+
+.os-help-rate-limited .os-help-icon,
+.os-help-disabled .os-help-icon,
+.os-help-error .os-help-icon {
+    color: #f2b8b5;
+}
+
+.os-help .modal-dialog-button-box {
+    padding: 20px 32px 28px 32px;
+    border-top-width: 0;
+    background-color: transparent;
+}
+
+.os-help .modal-dialog-button {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #f2f3f5;
+    border: none;
+    border-radius: 20px;
+    box-shadow: none;
+    padding: 10px 24px;
+    font-size: 11pt;
+    font-weight: 600;
+}
+
+.os-help .modal-dialog-button:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.os-help .modal-dialog-button:active {
+    background-color: rgba(255, 255, 255, 0.26);
+}
+
+.os-help .modal-dialog-button:focus {
+    box-shadow: inset 0 0 0 2px #ffb35c;
+}
+
+.os-help .modal-dialog-button.os-help-send {
+    background-color: #b8512e;
+    color: #ffffff;
+}
+
+.os-help .modal-dialog-button.os-help-send:hover {
+    background-color: #9c4426;
+}
+
+.os-help .modal-dialog-button.os-help-send:insensitive {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.38);
+}
+/* End of the Get help dialog. */

@@ -1,0 +1,7 @@
+{
+    "parentMode": "gdm",
+    "allowExtensions": true,
+    "enabledExtensions": [
+        "os-login@arbellalabs.com"
+    ]
+}

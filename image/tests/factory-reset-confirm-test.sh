@@ -8,7 +8,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-script=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/factory-reset-confirm
+script=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/factory-reset-confirm
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -78,7 +78,7 @@ FACTORY_RESET=$bin/factory-reset
 TPM_PROBE=$bin/tpm-probe
 ROOT_LUKS=$tmp/root-luks
 ROOT_LUKS_FR=$tmp/root-luks-ignore-factory-reset
-SEED_MNT=$tmp/run/mastersos/seed-check
+SEED_MNT=$tmp/run/arbella-os/seed-check
 EFIVARS=$tmp/efivars
 COMPLETE_FLAG=$STATE/complete-flag
 
@@ -97,7 +97,7 @@ fresh() {
 	# GPT 类型：ESP、usr-verity-sig、usr-verity、usr、种子（Linux data）、根（x86-64 root）
 	printf '/dev/vda1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n/dev/vda2 e7bb33fb-06cf-4e81-8273-e543b413e2e2\n/dev/vda3 77ff5f63-e7b6-4633-acf4-1565b864c0e6\n/dev/vda4 8484680c-9521-48c6-9c11-b0720656f69e\n/dev/vda5 0fc63daf-8483-4772-8e79-3d69d8477de4\n/dev/vda9 4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709\n' >"$STATE/parttypes"
 	printf '%s' "$KEY" >"$STATE/key"
-	printf '/dev/vda1 esp\n/dev/vda2 usr\n/dev/vda3 mastersos-seed\n/dev/vda4 root\n' >"$STATE/parts"
+	printf '/dev/vda1 esp\n/dev/vda2 usr\n/dev/vda3 os-seed\n/dev/vda4 root\n' >"$STATE/parts"
 	: >"$STATE/seed-toml"
 	: >"$STATE/luks"
 	: >"$STATE/recovery"
@@ -151,7 +151,7 @@ unmanaged_erase_proceeds() {
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
 		check "$1" "没调 complete" not_logged "^factory-reset " &&
-		check "$1" "只问了 ERASE" [ "$(asks)" = "mastersos-factory-reset " ] &&
+		check "$1" "只问了 ERASE" [ "$(asks)" = "os-factory-reset " ] &&
 		check "$1" "未受管时不碰 LUKS" not_logged "cryptsetup"
 }
 
@@ -168,7 +168,7 @@ managed_right_key_and_erase_proceeds() {
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
 		check "$1" "没调 complete" not_logged "^factory-reset " &&
-		check "$1" "先问密钥再问 ERASE" [ "$(asks)" = "mastersos-factory-reset-key mastersos-factory-reset " ] &&
+		check "$1" "先问密钥再问 ERASE" [ "$(asks)" = "os-factory-reset-key os-factory-reset " ] &&
 		check "$1" "cryptsetup 带 --disable-external-tokens 与 --key-file=-" \
 			logged "cryptsetup open --test-passphrase --disable-external-tokens --key-file=- $ROOT_LUKS_FR" &&
 		check "$1" "命令行里没有密钥" not_logged "cbdefghi" &&
@@ -186,7 +186,7 @@ managed_wrong_key_keeps_data() {
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
 		check "$1" "调了 complete" logged "^factory-reset complete --retrigger" &&
 		check "$1" "问了三次密钥、没问 ERASE" \
-			[ "$(asks)" = "mastersos-factory-reset-key mastersos-factory-reset-key mastersos-factory-reset-key " ]
+			[ "$(asks)" = "os-factory-reset-key os-factory-reset-key os-factory-reset-key " ]
 }
 
 managed_right_key_wrong_word_keeps_data() {
@@ -194,14 +194,14 @@ managed_right_key_wrong_word_keeps_data() {
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
 		check "$1" "调了 complete" logged "^factory-reset complete --retrigger" &&
-		check "$1" "问了密钥与 ERASE" [ "$(asks)" = "mastersos-factory-reset-key mastersos-factory-reset " ]
+		check "$1" "问了密钥与 ERASE" [ "$(asks)" = "os-factory-reset-key os-factory-reset " ]
 }
 
 managed_key_timeout_keeps_data() {
 	answers # 一个回答都没有：超时
 	run_main
 	check "$1" "调了 complete" logged "^factory-reset complete --retrigger" &&
-		check "$1" "超时一次就不再问" [ "$(asks)" = "mastersos-factory-reset-key " ]
+		check "$1" "超时一次就不再问" [ "$(asks)" = "os-factory-reset-key " ]
 }
 
 managed_no_recovery_slot_refuses() {
@@ -224,7 +224,7 @@ managed_no_luks_asks_erase() {
 	answers ERASE
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
-		check "$1" "只问 ERASE" [ "$(asks)" = "mastersos-factory-reset " ] &&
+		check "$1" "只问 ERASE" [ "$(asks)" = "os-factory-reset " ] &&
 		check "$1" "按 ESP 的 PARTUUID 找磁盘" logged "lsblk -no PKNAME /dev/disk/by-partuuid/ab12cd34-0000-4000-8000-00000000aa01" &&
 		check "$1" "看过种子分区（受管）" logged "mount -t ext4" &&
 		check "$1" "没调 complete" not_logged "^factory-reset "
@@ -235,7 +235,7 @@ managed_not_luks_asks_erase() {
 	answers ERASE
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
-		check "$1" "只问 ERASE" [ "$(asks)" = "mastersos-factory-reset " ] &&
+		check "$1" "只问 ERASE" [ "$(asks)" = "os-factory-reset " ] &&
 		check "$1" "没看恢复 token" not_logged "luksDump"
 }
 
@@ -243,7 +243,7 @@ seed_unmountable_is_managed() {
 	: >"$STATE/mount-fails"
 	answers wrong-1 wrong-2 wrong-3
 	run_main
-	check "$1" "问了恢复密钥" eval '[[ $(asks) == mastersos-factory-reset-key* ]]' &&
+	check "$1" "问了恢复密钥" eval '[[ $(asks) == os-factory-reset-key* ]]' &&
 		check "$1" "调了 complete" logged "^factory-reset complete --retrigger"
 }
 
@@ -251,17 +251,17 @@ disk_unknown_is_managed() {
 	: >"$STATE/no-disk"
 	answers wrong-1 wrong-2 wrong-3
 	run_main
-	check "$1" "问了恢复密钥" eval '[[ $(asks) == mastersos-factory-reset-key* ]]' &&
+	check "$1" "问了恢复密钥" eval '[[ $(asks) == os-factory-reset-key* ]]' &&
 		check "$1" "没去挂种子分区" not_logged "mount "
 }
 
 seed_partition_on_other_disk_is_ignored() {
-	# 这块盘上没有 mastersos-seed（U 盘上的同名分区不在 lsblk 这块盘的列表里）
+	# 这块盘上没有 os-seed（U 盘上的同名分区不在 lsblk 这块盘的列表里）
 	printf '/dev/vda1 esp\n/dev/vda2 usr\n/dev/vda4 root\n' >"$STATE/parts"
 	answers ERASE
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
-		check "$1" "未受管：只问 ERASE" [ "$(asks)" = "mastersos-factory-reset " ]
+		check "$1" "未受管：只问 ERASE" [ "$(asks)" = "os-factory-reset " ]
 }
 
 tpm_unusable_keeps_data() {
@@ -307,7 +307,7 @@ only_plain_root_link_asks_key() {
 	: >"$ROOT_LUKS"
 	answers wrong-1 wrong-2 wrong-3
 	run_main
-	check "$1" "问了恢复密钥" eval '[[ $(asks) == mastersos-factory-reset-key* ]]' &&
+	check "$1" "问了恢复密钥" eval '[[ $(asks) == os-factory-reset-key* ]]' &&
 		check "$1" "对着 root-luks 核对" logged "cryptsetup open --test-passphrase --disable-external-tokens --key-file=- $ROOT_LUKS"
 }
 
@@ -319,7 +319,7 @@ no_link_but_luks_on_disk_asks_key() {
 	answers "$KEY" ERASE
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
-		check "$1" "先问密钥再问 ERASE" [ "$(asks)" = "mastersos-factory-reset-key mastersos-factory-reset " ] &&
+		check "$1" "先问密钥再问 ERASE" [ "$(asks)" = "os-factory-reset-key os-factory-reset " ] &&
 		check "$1" "对着盘上找到的 LUKS 分区核对" logged "cryptsetup open --test-passphrase --disable-external-tokens --key-file=- /dev/vda9"
 }
 
@@ -360,7 +360,7 @@ no_link_root_type_not_luks_asks_erase() {
 	answers ERASE
 	run_main
 	check "$1" "退出 0" [ "$rc" = 0 ] &&
-		check "$1" "只问 ERASE" [ "$(asks)" = "mastersos-factory-reset " ] &&
+		check "$1" "只问 ERASE" [ "$(asks)" = "os-factory-reset " ] &&
 		check "$1" "对按类型找到的根分区跑 isLuks" logged "cryptsetup isLuks /dev/vda9"
 }
 

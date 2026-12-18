@@ -3,7 +3,7 @@
 #   publish.sh <version> <stable|beta> [--allow-shim-change [--allow-unchained-shim]] [--allow-bootloader-change]
 #   publish.sh <version> installer      安装 U 盘镜像发到 <根>/installer/（版本须已在 stable，见下面那一段）
 #   publish.sh <version> chrome         这个构建打包的考试扩展（crx 与 updates.xml）发到 <根>/chrome/（计划 9 Task 8，见下面那一段）
-# 0. 构建与这棵根对得上：build-info 的 update_base 等于 <根>/mastersos-root.conf 的 base；lab=no 的根不收
+# 0. 构建与这棵根对得上：build-info 的 update_base 等于 <根>/os-root.conf 的 base；lab=no 的根不收
 #    lab profile 与 --broken 的构建（见 channel-common.sh）。build-info 跟着进通道，promote 时再查一次。
 # 1. 发布闸门：UKI 的 .pcrpkey 必须与这棵根的 PCR 公钥（lab=no：keys/tpm2-pcr-public-key.pem，lab=yes：
 #    keys/lab/ 的那份）逐字节相同，每个 profile 都有用这把钥匙签的 .pcrsig；不符就 exit 1，通道目录一个字节都不动（Ruling 4）。
@@ -50,9 +50,9 @@ if [ "$channel" = installer ]; then
 	check_build_info "$out/build-info.txt"
 	lock_root
 	stable=$root/stable dir=$root/installer
-	[ -f "$stable/MastersOS_${version}_x86-64.efi" ] ||
+	[ -f "$stable/ArbellaOS_${version}_x86-64.efi" ] ||
 		die "stable 里没有 ${version}：U 盘只发已经在 stable 的版本（先 publish 或 promote 到 stable）"
-	cmp -s "$out/MastersOS_${version}_x86-64.efi" "$stable/MastersOS_${version}_x86-64.efi" ||
+	cmp -s "$out/ArbellaOS_${version}_x86-64.efi" "$stable/ArbellaOS_${version}_x86-64.efi" ||
 		die "$out 里的 UKI 与 stable 里的 ${version} 不是同一份字节（重建过？）：U 盘装出来的不会是 stable 上的版本"
 	mkdir -p "$dir"
 	# 已有的同名文件字节必须相同（一个也不动就拒绝）；zip 作为一个整体发，不解包（里面也有个同名 ArbellaOS-installer_<v>_x86-64.efi，是 Ventoy 版的）
@@ -111,8 +111,8 @@ if [ "$channel" = installer ]; then
 fi
 
 # --- 考试扩展：publish.sh <version> chrome（计划 9 Task 8）--------------------------------------------
-# <根>/chrome/ 放考试扩展的 mastersos-kiosk-ext.crx 与 updates.xml（Chrome 按镜像里 kiosk-ext.json 的 update_url 来取），
-# 对外的地址是 <base>/chrome（lab=yes 的根用 mastersos-root.conf 的 chrome_base=，试验网的 base 是 http）。扩展不分通道：
+# <根>/chrome/ 放考试扩展的 kiosk-ext.crx 与 updates.xml（Chrome 按镜像里 kiosk-ext.json 的 update_url 来取），
+# 对外的地址是 <base>/chrome（lab=yes 的根用 os-root.conf 的 chrome_base=，试验网的 base 是 http）。扩展不分通道：
 # 每台机器（不论 stable、beta）都按同一个 updates.xml 更新。所以：
 #   - 这个版本已经在这棵根的 beta 或 stable 里（UKI 字节相同；复审 M1）；
 #   - 构建与这棵根对得上（check_build_info）、build-info 记着扩展（kiosk_ext_*），两个文件的 sha256 与记的相同；
@@ -141,7 +141,7 @@ if [ "$channel" = chrome ]; then
 		die "build-info 里没有像样的 kiosk_ext_id / kiosk_ext_version（$ext_id / $ext_ver）"
 	[ "$ext_url" = "$root_chrome_base/updates.xml" ] ||
 		die "构建的考试扩展 update_url（${ext_url:-空}）不是这棵根的 $root_chrome_base/updates.xml：装上它的机器会去别处找扩展"
-	crx=$out/kiosk-ext/mastersos-kiosk-ext.crx upd=$out/kiosk-ext/updates.xml
+	crx=$out/kiosk-ext/kiosk-ext.crx upd=$out/kiosk-ext/updates.xml
 	{ [ -f "$crx" ] && [ -f "$upd" ]; } || die "没有 $crx 或 ${upd}（build.sh 打包考试扩展时放的）"
 	[ "$(sha256sum <"$crx" | cut -d' ' -f1)" = "$(kv kiosk_ext_crx_sha256)" ] || die "$crx 的 sha256 与 build-info 记的不同（构建之后被改过）"
 	[ "$(sha256sum <"$upd" | cut -d' ' -f1)" = "$(kv kiosk_ext_updates_sha256)" ] || die "$upd 的 sha256 与 build-info 记的不同（构建之后被改过）"
@@ -154,12 +154,12 @@ u = a.find(ns + "updatecheck")
 print(a.get("appid")); print(u.get("version")); print(u.get("codebase"))' "$1"
 	}
 	mapfile -t f < <(upd_fields "$upd") || die "读不懂 $upd"
-	[ "${f[*]}" = "$ext_id $ext_ver $root_chrome_base/mastersos-kiosk-ext.crx" ] ||
-		die "$upd 的 appid / version / codebase（${f[*]}）与 build-info 和这棵根（$ext_id $ext_ver $root_chrome_base/mastersos-kiosk-ext.crx）对不上"
+	[ "${f[*]}" = "$ext_id $ext_ver $root_chrome_base/kiosk-ext.crx" ] ||
+		die "$upd 的 appid / version / codebase（${f[*]}）与 build-info 和这棵根（$ext_id $ext_ver $root_chrome_base/kiosk-ext.crx）对不上"
 	# 复审 M1：扩展不分通道、发了就到所有机器，只发已经进了这棵根的 beta 或 stable（UKI 字节相同）的构建带的扩展
 	in_ch=""
 	for c in beta stable; do
-		if [ -f "$root/$c/MastersOS_${version}_x86-64.efi" ] && cmp -s "$out/MastersOS_${version}_x86-64.efi" "$root/$c/MastersOS_${version}_x86-64.efi"; then
+		if [ -f "$root/$c/ArbellaOS_${version}_x86-64.efi" ] && cmp -s "$out/ArbellaOS_${version}_x86-64.efi" "$root/$c/ArbellaOS_${version}_x86-64.efi"; then
 			in_ch=$c
 		fi
 	done
@@ -174,7 +174,7 @@ print(a.get("appid")); print(u.get("version")); print(u.get("codebase"))' "$1"
 		[ "${g[0]:-}" = "$ext_id" ] ||
 			die "根里的考试扩展 id 是 ${g[0]:-?}，这个构建是 ${ext_id}（换了扩展钥匙）：已装的机器的 kiosk-ext.json 还是旧 id，发了它们就装不上扩展"
 		if [ "${g[1]:-}" = "$ext_ver" ]; then
-			{ cmp -s "$crx" "$dir/mastersos-kiosk-ext.crx" && cmp -s "$upd" "$dir/updates.xml"; } ||
+			{ cmp -s "$crx" "$dir/kiosk-ext.crx" && cmp -s "$upd" "$dir/updates.xml"; } ||
 				die "根里已有考试扩展 ${ext_ver}，字节不同：同一版本 Chrome 不会再下载（改了扩展要调高 manifest.json 的 version）"
 			same=1
 			echo "publish.sh: chrome/ 里已是同样字节的考试扩展 ${ext_ver}，只重签"
@@ -187,10 +187,10 @@ print(a.get("appid")); print(u.get("version")); print(u.get("codebase"))' "$1"
 		trap 'rm -rf "$stage"' EXIT
 		cp "$crx" "$upd" "$stage/"
 		chmod 0644 "$stage"/*
-		mv -f "$stage/mastersos-kiosk-ext.crx" "$dir/mastersos-kiosk-ext.crx"
+		mv -f "$stage/kiosk-ext.crx" "$dir/kiosk-ext.crx"
 		mv -f "$stage/updates.xml" "$dir/updates.xml"
 	fi
-	(cd "$dir" && sha256sum mastersos-kiosk-ext.crx updates.xml) >"$dir/.SHA256SUMS.new"
+	(cd "$dir" && sha256sum kiosk-ext.crx updates.xml) >"$dir/.SHA256SUMS.new"
 	if ! gpg --homedir "$gnupghome" --batch --yes --detach-sign --output "$dir/.SHA256SUMS.gpg.new" "$dir/.SHA256SUMS.new" ||
 		! gpgv --keyring "$pubring" "$dir/.SHA256SUMS.gpg.new" "$dir/.SHA256SUMS.new" 2>/dev/null; then
 		rm -f "$dir/.SHA256SUMS.new" "$dir/.SHA256SUMS.gpg.new"
@@ -199,7 +199,7 @@ print(a.get("appid")); print(u.get("version")); print(u.get("codebase"))' "$1"
 	mv -f "$dir/.SHA256SUMS.gpg.new" "$dir/SHA256SUMS.gpg"
 	mv -f "$dir/.SHA256SUMS.new" "$dir/SHA256SUMS"
 	echo "publish.sh: 考试扩展 $ext_id $ext_ver → ${dir}（$root_chrome_base/updates.xml）"
-	(cd "$dir" && ls -l SHA256SUMS SHA256SUMS.gpg mastersos-kiosk-ext.crx updates.xml)
+	(cd "$dir" && ls -l SHA256SUMS SHA256SUMS.gpg kiosk-ext.crx updates.xml)
 	exit 0
 fi
 check_channel "$channel"
@@ -207,7 +207,7 @@ check_channel "$channel"
 out=$outdir/$version
 [ -d "$out" ] || die "没有 ${out}（先 build.sh ${version}）"
 require_complete "$out" "$version" .raw
-uki=$out/MastersOS_${version}_x86-64.efi
+uki=$out/ArbellaOS_${version}_x86-64.efi
 
 # --- 0、1. 构建与根对得上、发布闸门（在动任何东西之前）-------------------------------
 read_root_conf sign
@@ -224,7 +224,7 @@ newest=$(newest_in "$dir")
 if [ -n "$newest" ] && older_than "$version" "$newest"; then
 	die "$version 比 $channel 最新的 $newest 旧：机器不会降级，发了也装不上（换个更大的版本号重建）"
 fi
-check_shim "$out/build-info.txt" "$dir" "$allow_shim" "$out/MastersOS_${version}_x86-64.shim.bin" "$allow_unchained"
+check_shim "$out/build-info.txt" "$dir" "$allow_shim" "$out/ArbellaOS_${version}_x86-64.shim.bin" "$allow_unchained"
 check_sdboot "$out/build-info.txt" "$dir" "$allow_bootloader"
 
 # --- 2. 压缩、复制 ---------------------------------------------------------------
@@ -236,7 +236,7 @@ for f in $(files_of "$out" "$version" .raw); do
 	*) zstd -q -T0 "$out/$f" -o "$stage/$f.zst" ;;
 	esac
 done
-cp "$out/build-info.txt" "$stage/MastersOS_${version}_x86-64.build-info.txt"
+cp "$out/build-info.txt" "$stage/ArbellaOS_${version}_x86-64.build-info.txt"
 chmod 0644 "$stage"/*
 # 分区文件先进、UKI 与 build-info 最后：SHA256SUMS 还没改之前 sysupdate 看不见它们
 mapfile -t moved < <(files_of "$stage" "$version" .raw.zst | sort -r)
@@ -255,5 +255,5 @@ case $seal_rc in
 *) die "${version} 已签进 SHA256SUMS，但收尾出错（见上），要人工检查 ${dir}" ;;
 esac
 echo "publish.sh: $version → ${channel}（${dir}）"
-# shellcheck disable=SC2046 # 文件名是 MastersOS_<v>_… 加 UUID，没有空白
+# shellcheck disable=SC2046 # 文件名是 ArbellaOS_<v>_… 加 UUID，没有空白
 (cd "$dir" && ls -l SHA256SUMS SHA256SUMS.gpg $(files_of . "$version" .raw.zst))

@@ -15,15 +15,15 @@
 #             只签名、不过期、uid「MastersOS updates 2026」；kiosk-ext.pem 是考试扩展（计划 9）的 crx 签名钥匙，RSA 2048 的
 #             PKCS#8 PEM（kiosk-ext-pack.sh 要 ≥ 2048 位、不加密），扩展 id = sha256(公钥 DER) 前 16 字节、0–f 映射成 a–p。
 #             私钥文件都不加口令：LUKS（write-stick）或 age（seal）是那一层（裁定 8）。
-#   write-stick：只收可移动的 USB 盘（lsblk 的 TRAN,RM 是「usb 1」；MASTERSOS_TEST=1 时放过，只给 tests/ceremony-test.sh 的
+#   write-stick：只收可移动的 USB 盘（lsblk 的 TRAN,RM 是「usb 1」；ARBELLA_OS_TEST=1 时放过，只给 tests/ceremony-test.sh 的
 #             loop 设备），打印型号与容量、要求输入 YES；口令从 stdin 读两次（不回显、不经参数，长度不限、不能为空）；
-#             LUKS2 + argon2id、标签 MASTERSOS-KEYS-<A|B>，里面 ext4；写完关闭、再重新打开核对清单，不符退出 1。
+#             LUKS2 + argon2id、标签 ARBELLA-KEYS-<A|B>，里面 ext4；写完关闭、再重新打开核对清单，不符退出 1。
 #   seal: tar the <tmpfs dir> (same layout as a stick's root) and encrypt it with age's passphrase mode (scrypt). age reads the
 #             passphrase from the terminal twice; it is then read a third time to decrypt into a scratch dir on the same tmpfs and
 #             check the manifest (type it from the paper copy, so a miscopy shows up here). Only then is <out.age>.part renamed to
 #             <out.age>. The file may live anywhere (S3); the passphrase is the only protection (user ruling 2026-10-27,
 #             docs/key-ceremony.md).
-#   export-public：写 mastersos-mok.der、tpm2-pcr-public-key.pem、import-pubring.pgp、kiosk-ext-public.pem 与 FINGERPRINTS.txt
+#   export-public：写 mok.der、tpm2-pcr-public-key.pem、import-pubring.pgp、kiosk-ext-public.pem 与 FINGERPRINTS.txt
 #             （前四个拷回仓库的 keys/；keys-load.sh 拿它们核对 U 盘）。
 #   wipe：同 keys-unload.sh：停 gpg-agent、shred -u 每个文件、rm -rf、核对目录已不存在。
 set -euo pipefail
@@ -46,15 +46,15 @@ need_tmpfs() {
 	local p=$1 fs
 	[ -e "$p" ] || p=$(dirname "$p")
 	fs=$(stat -f -c %T "$p" 2>/dev/null) || fs='?'
-	case "$fs" in tmpfs | ramfs) ;; *) die "$1 在 $fs 上：私钥只许放在 tmpfs（例如 /run/mastersos-ceremony）" ;; esac
+	case "$fs" in tmpfs | ramfs) ;; *) die "$1 在 $fs 上：私钥只许放在 tmpfs（例如 /run/os-ceremony）" ;; esac
 }
 
 # 有 swap（或读不出来）就不生成、不写盘：tmpfs 里的私钥与内存里的口令可能被换到磁盘上。
-# 只给 tests/ceremony-test.sh：MASTERSOS_TEST=1 时改看 MASTERSOS_TEST_SWAP（非空当作有 swap），与 keyset.sh 相同
+# 只给 tests/ceremony-test.sh：ARBELLA_OS_TEST=1 时改看 ARBELLA_OS_TEST_SWAP（非空当作有 swap），与 keyset.sh 相同
 need_no_swap() {
 	local s
-	if [ "${MASTERSOS_TEST:-}" = 1 ]; then
-		[ -z "${MASTERSOS_TEST_SWAP:-}" ] || die "有 swap（MASTERSOS_TEST_SWAP）：先 swapoff -a，或用 noswap 启动 live 系统"
+	if [ "${ARBELLA_OS_TEST:-}" = 1 ]; then
+		[ -z "${ARBELLA_OS_TEST_SWAP:-}" ] || die "有 swap（ARBELLA_OS_TEST_SWAP）：先 swapoff -a，或用 noswap 启动 live 系统"
 		return 0
 	fi
 	s=$(swapon --show --noheadings 2>/dev/null) || die "读不出 swap 的状态（swapon --show 失败），不生成也不写盘"
@@ -152,14 +152,14 @@ read_pass() { # 从 stdin 读两次口令（不回显），放进全局 pass；�
 cmd_write_stick() {
 	local d=$1 dev=$2 which=$3 label map info ans mnt
 	case "$which" in A | B) ;; *) usage ;; esac
-	label=MASTERSOS-KEYS-$which map=mastersos-ceremony-$which
+	label=ARBELLA-KEYS-$which map=os-ceremony-$which
 	need_tmpfs "$d"
 	check_tree "$d" || die "$d 不是 generate 生成的完整目录"
 	[ -b "$dev" ] || die "$dev 不是块设备"
 	info=$(lsblk -dno TRAN,RM "$dev" | tr -s ' ' | sed 's/^ //; s/ $//')
 	if [ "$info" != "usb 1" ]; then
-		if [ "${MASTERSOS_TEST:-}" = 1 ]; then
-			echo "gen-release-keys: 警告：MASTERSOS_TEST=1，$dev 不是可移动的 USB 盘（$info）也照写（只给测试）" >&2
+		if [ "${ARBELLA_OS_TEST:-}" = 1 ]; then
+			echo "gen-release-keys: 警告：ARBELLA_OS_TEST=1，$dev 不是可移动的 USB 盘（$info）也照写（只给测试）" >&2
 		else
 			die "$dev 不是可移动的 USB 盘（lsblk TRAN,RM：'$info'，应是 'usb 1'）"
 		fi
@@ -183,7 +183,7 @@ cmd_write_stick() {
 	trap "umount '$mnt' 2>/dev/null || true; cryptsetup close '$map' 2>/dev/null || true; rmdir '$mnt' 2>/dev/null || true" EXIT
 	mkfs.ext4 -q -m 0 "/dev/mapper/$map"
 	mount -o nodev,nosuid,noexec "/dev/mapper/$map" "$mnt"
-	# 盘上的文件给 VM 161 的 mastersos 用户读（0644 / 0755）：保护是 LUKS 本身，keys-load.sh 挂在一个 0700 的目录下面
+	# 盘上的文件给 VM 161 的 arbella-os 用户读（0644 / 0755）：保护是 LUKS 本身，keys-load.sh 挂在一个 0700 的目录下面
 	cp -r --no-preserve=mode "$d/mastersos-release-keys" "$d/MANIFEST.sha256" "$d/FINGERPRINTS.txt" "$mnt/"
 	chmod -R u=rwX,go=rX "$mnt/mastersos-release-keys" "$mnt/MANIFEST.sha256" "$mnt/FINGERPRINTS.txt"
 	chmod 0755 "$mnt"
@@ -246,13 +246,13 @@ cmd_export_public() {
 	local d=$1 o=$2 k=$1/mastersos-release-keys
 	check_tree "$d" || die "$d 不是 generate 生成的完整目录"
 	mkdir -p "$o"
-	openssl x509 -in "$k/db.crt" -outform DER -out "$o/mastersos-mok.der"
+	openssl x509 -in "$k/db.crt" -outform DER -out "$o/mok.der"
 	openssl x509 -in "$k/pcr.crt" -pubkey -noout >"$o/tpm2-pcr-public-key.pem"
 	gpg --homedir "$k/gpg" --batch --export >"$o/import-pubring.pgp" 2>/dev/null
 	gpgconf --homedir "$k/gpg" --kill all >/dev/null 2>&1 || true
 	openssl pkey -in "$k/kiosk-ext.pem" -pubout -out "$o/kiosk-ext-public.pem" 2>/dev/null
 	cp "$d/FINGERPRINTS.txt" "$o/FINGERPRINTS.txt"
-	chmod 0644 "$o/mastersos-mok.der" "$o/tpm2-pcr-public-key.pem" "$o/import-pubring.pgp" "$o/kiosk-ext-public.pem" "$o/FINGERPRINTS.txt"
+	chmod 0644 "$o/mok.der" "$o/tpm2-pcr-public-key.pem" "$o/import-pubring.pgp" "$o/kiosk-ext-public.pem" "$o/FINGERPRINTS.txt"
 	# 导出的只能是公钥
 	if grep -qF 'PRIVATE'' KEY' "$o/tpm2-pcr-public-key.pem" "$o/kiosk-ext-public.pem" ||
 		gpg --batch --list-packets "$o/import-pubring.pgp" 2>/dev/null | grep -qi 'secret'; then
@@ -263,7 +263,7 @@ cmd_export_public() {
 		die "导出的 import-pubring.pgp 指纹与 FINGERPRINTS.txt 不符"
 	[ "$(ext_id_of_pub "$o/kiosk-ext-public.pem")" = "$(sed -n 's/^kiosk-ext-id //p' "$d/FINGERPRINTS.txt")" ] ||
 		die "导出的 kiosk-ext-public.pem 算出的 id 与 FINGERPRINTS.txt 不符"
-	echo "gen-release-keys: 公钥写到 $o（mastersos-mok.der、tpm2-pcr-public-key.pem、import-pubring.pgp、kiosk-ext-public.pem、FINGERPRINTS.txt）"
+	echo "gen-release-keys: 公钥写到 $o（mok.der、tpm2-pcr-public-key.pem、import-pubring.pgp、kiosk-ext-public.pem、FINGERPRINTS.txt）"
 }
 
 cmd_wipe() {

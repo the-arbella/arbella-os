@@ -12,7 +12,7 @@
 // Never anything about attestation or tokens: only what the platform looks like (design, bottom line).
 (() => {
   "use strict";
-  const MARK = Symbol.for("mastersos.platform.chromeos");
+  const MARK = Symbol.for("arbella-os.platform.chromeos");
   if (window[MARK]) return;
   Object.defineProperty(window, MARK, { value: true });
 

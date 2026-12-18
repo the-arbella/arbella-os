@@ -107,7 +107,7 @@ if [ "$patches" != none ]; then
 		echo "authd-oidc patch tests: expected $want top-level TestMastersOS passes, got $got" >&2
 		exit 1
 	fi
-	version_suffix=+mastersos
+	version_suffix=+arbella-os
 fi
 # 默认 provider（!withgoogle && !withmsentraid）就是通用 OIDC；-tags=release 与上游 snap 的构建一致
 go build -trimpath -tags=release \
@@ -116,7 +116,7 @@ go build -trimpath -tags=release \
 "$DESTDIR/usr/libexec/authd-oidc" version
 
 # 上游 snap 的 broker 定义（conf/variants/oidc/authd.conf）给出总线名与对象路径；我们的注册文件
-# （mkosi.extra/usr/lib/mastersos/authd/oidc-broker.conf）与总线策略、D-Bus 服务文件必须与它一致，不一致就是上游改了名字，失败
+# （mkosi.extra/usr/lib/arbella-os/authd/oidc-broker.conf）与总线策略、D-Bus 服务文件必须与它一致，不一致就是上游改了名字，失败
 up=$src/conf/variants/oidc/authd.conf
 for kv in 'dbus_name = com.ubuntu.authd.Oidc' 'dbus_object = /com/ubuntu/authd/Oidc'; do
 	grep -qxF -- "$kv" "$up" || {
@@ -130,22 +130,22 @@ install -D -m 0644 "$src/conf/variants/oidc/broker.conf" "$DESTDIR/usr/share/doc
 
 # 构建来源：build.sh 从镜像里读出来写进 build-info.txt
 # The login screen's own text: one catalogue per language (login-i18n/README.md)
-ext=$DESTDIR/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org
+ext=$DESTDIR/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
 for po in "$SRCDIR"/login-i18n/*.po; do
 	[ -e "$po" ] || continue
 	lang=$(basename "$po" .po)
 	install -d "$ext/locale/$lang/LC_MESSAGES"
-	msgfmt --check -o "$ext/locale/$lang/LC_MESSAGES/mastersos-login.mo" "$po"
+	msgfmt --check -o "$ext/locale/$lang/LC_MESSAGES/os-login.mo" "$po"
 done
-# The system notices (notice-lib, mastersos-agent): same languages, the system locale directory (system-i18n/README.md)
+# The system notices (notice-lib, agent): same languages, the system locale directory (system-i18n/README.md)
 for po in "$SRCDIR"/system-i18n/*.po; do
 	[ -e "$po" ] || continue
 	lang=$(basename "$po" .po)
 	install -d "$DESTDIR/usr/share/locale/$lang/LC_MESSAGES"
-	msgfmt --check -o "$DESTDIR/usr/share/locale/$lang/LC_MESSAGES/mastersos-system.mo" "$po"
+	msgfmt --check -o "$DESTDIR/usr/share/locale/$lang/LC_MESSAGES/os-system.mo" "$po"
 done
 
-install -d "$DESTDIR/usr/lib/mastersos"
+install -d "$DESTDIR/usr/lib/arbella-os"
 {
 	echo "authd_oidc_tag=$TAG"
 	echo "authd_oidc_commit=$got"
@@ -154,5 +154,5 @@ install -d "$DESTDIR/usr/lib/mastersos"
 	echo "authd_oidc_go=$(go version)"
 	echo "authd_oidc_go_sha256=$GO_SHA256"
 	echo "authd_oidc_sha256=$(sha256sum "$DESTDIR/usr/libexec/authd-oidc" | cut -d' ' -f1)"
-} >"$DESTDIR/usr/lib/mastersos/authd-oidc.build-info"
-cat "$DESTDIR/usr/lib/mastersos/authd-oidc.build-info"
+} >"$DESTDIR/usr/lib/arbella-os/authd-oidc.build-info"
+cat "$DESTDIR/usr/lib/arbella-os/authd-oidc.build-info"

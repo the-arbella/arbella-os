@@ -2,7 +2,7 @@
 """Run keys-load.sh --age on a CI runner, where nobody is at the terminal.
 
 age reads the passphrase only from a terminal, so keys-load.sh runs on a pty and this script types
-MASTERSOS_AGE_PASSPHRASE when age asks. Every check in keys-load.sh still applies.
+ARBELLA_OS_AGE_PASSPHRASE when age asks. Every check in keys-load.sh still applies.
 usage: ci-load-release-keys.py <file.age>
 """
 import os
@@ -13,9 +13,9 @@ PROMPT = b"Enter passphrase"
 
 
 def main():
-    secret = os.environ.pop("MASTERSOS_AGE_PASSPHRASE", "")
+    secret = os.environ.pop("ARBELLA_OS_AGE_PASSPHRASE", "")
     if len(sys.argv) != 2 or not secret:
-        sys.exit("ci-load-release-keys.py: needs <file.age> and MASTERSOS_AGE_PASSPHRASE")
+        sys.exit("ci-load-release-keys.py: needs <file.age> and ARBELLA_OS_AGE_PASSPHRASE")
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "keys-load.sh")
     pid, fd = pty.fork()
     if pid == 0:

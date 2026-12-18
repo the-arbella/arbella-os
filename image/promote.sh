@@ -6,7 +6,7 @@
 # beta 里没有这个版本、它的 build-info 与这棵根对不上（lab 构建、坏版本、update_base 不同）、或比 stable
 # 最新的版本旧（机器不降级，Ruling 5）、shim 与 stable 最新的不同（除非 --allow-shim-change，且新 shim 链到微软 CA 之一，见 check_shim_chain）、systemd-boot 与 stable 最新的不同（除非
 # --allow-bootloader-change；stable 最新的没有记录时放行并警告）都失败；stable 里已有同样字节的这个版本时只重签。
-# 目录布局与 mastersos-root.conf 见 channel-common.sh。
+# 目录布局与 os-root.conf 见 channel-common.sh。
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=channel-common.sh
 . "$(dirname "$0")/channel-common.sh"
@@ -27,7 +27,7 @@ fi
 mapfile -t files < <(files_of "$beta" "$version" .raw.zst)
 [ ${#files[@]} -gt 0 ] || die "beta 里没有 ${version}（beta 现有：$(versions_in "$beta" | tr '\n' ' ')）"
 require_complete "$beta" "$version" .raw.zst
-[ -f "$beta/MastersOS_${version}_x86-64.build-info.txt" ] || die "beta 里的 $version 没有 build-info（不知道它是怎么构建的，不 promote）"
+[ -f "$beta/ArbellaOS_${version}_x86-64.build-info.txt" ] || die "beta 里的 $version 没有 build-info（不知道它是怎么构建的，不 promote）"
 
 # beta 的 SHA256SUMS 是签过的、列着这几个文件、哈希对得上
 (
@@ -40,12 +40,12 @@ require_complete "$beta" "$version" .raw.zst
 		die "beta 里 $version 的文件与 beta/SHA256SUMS 不符"
 )
 # build-info 已经按签过的 SHA256SUMS 核对过，再看它与这棵根对不对得上
-check_build_info "$beta/MastersOS_${version}_x86-64.build-info.txt"
-check_uki "$beta/MastersOS_${version}_x86-64.efi"
+check_build_info "$beta/ArbellaOS_${version}_x86-64.build-info.txt"
+check_uki "$beta/ArbellaOS_${version}_x86-64.efi"
 # stable 里已有这个版本（只重签）时不再比 shim 与 systemd-boot
 if [ -z "$(files_of "$stable" "$version" .raw.zst)" ]; then
-	check_shim "$beta/MastersOS_${version}_x86-64.build-info.txt" "$stable" "$allow_shim" "$beta/MastersOS_${version}_x86-64.shim.bin" "$allow_unchained"
-	check_sdboot "$beta/MastersOS_${version}_x86-64.build-info.txt" "$stable" "$allow_bootloader"
+	check_shim "$beta/ArbellaOS_${version}_x86-64.build-info.txt" "$stable" "$allow_shim" "$beta/ArbellaOS_${version}_x86-64.shim.bin" "$allow_unchained"
+	check_sdboot "$beta/ArbellaOS_${version}_x86-64.build-info.txt" "$stable" "$allow_bootloader"
 fi
 
 mkdir -p "$stable"

@@ -8,21 +8,21 @@
 
 ```
 固件（微软的 KEK/db）→ EFI/BOOT/BOOTX64.EFI   Ubuntu 的 shim（微软 UEFI CA 2011 签）
-                     → EFI/BOOT/grubx64.efi   我们签的 systemd-boot（shim 用 MokList 里的 mastersos-mok.der 验）
-                     → EFI/Linux/MastersOS_<v>_x86-64*.efi   我们签的 UKI（systemd-boot 经 shim 的协议验，同一张证书）
+                     → EFI/BOOT/grubx64.efi   我们签的 systemd-boot（shim 用 MokList 里的 mok.der 验）
+                     → EFI/Linux/ArbellaOS_<v>_x86-64*.efi   我们签的 UKI（systemd-boot 经 shim 的协议验，同一张证书）
                      → /usr（dm-verity，签名也是这把钥匙）
 EFI/BOOT/mmx64.efi   MokManager（Ubuntu 签），shim 验不过 grubx64.efi 或有登记请求时启动它
 ```
 
-- **MOK = `keys/mastersos-mok.der`**：构建机 `~/mastersos-keys/db.crt`（`CN=MastersOS Secure Boot db`，RSA 2048，20 年）的
+- **MOK = `keys/mok.der`**：构建机 `~/os-keys/db.crt`（`CN=MastersOS Secure Boot db`，RSA 2048，20 年）的
   DER。私钥只在 VM 161。`mkosi.finalize` 用 `sbverify --cert` 核对 ESP 上的 systemd-boot 确实由它签，对不上就不构建——
   否则每台机器都会停在 `Security Violation`，登记了 MOK 也没用。
-- 证书在镜像里两处：**ESP 根目录** `mastersos-mok.der`（MokManager「Enroll key from disk」选它；安装 U 盘的 ESP 上
-  同样有一份，Task 11）与 `/usr/share/mastersos/mastersos-mok.der`（Secure Boot 关着时 `mokutil --import` 用）。
+- 证书在镜像里两处：**ESP 根目录** `mok.der`（MokManager「Enroll key from disk」选它；安装 U 盘的 ESP 上
+  同样有一份，Task 11）与 `/usr/share/arbella-os/mok.der`（Secure Boot 关着时 `mokutil --import` 用）。
 - **「BIOS 追加 db」的备选路线用的也是这同一张证书**：shim 先查 db 再查 MokList，db 里有它就不需要 MOK。
-- **lab 镜像用另一张证书**（4b Task 1，Ruling 19）：`keys/lab/mastersos-mok.der` 是 `~/mastersos-keys/lab/db.crt`
+- **lab 镜像用另一张证书**（4b Task 1，Ruling 19）：`keys/lab/mok.der` 是 `~/os-keys/lab/db.crt`
   （`CN=MastersOS lab Secure Boot`）的 DER，lab 镜像的 systemd-boot、UKI、`/usr` verity 与安装器 UKI 都由它签，
-  ESP 根目录与 `/usr/share/mastersos/` 放的也是它（`mkosi.finalize` 按 profile 取，核对 systemd-boot 同样按 profile 选证书）。
+  ESP 根目录与 `/usr/share/arbella-os/` 放的也是它（`mkosi.finalize` 按 profile 取，核对 systemd-boot 同样按 profile 选证书）。
   正式机器只登记了正式的 MOK：从 lab U 盘启动，shim 拒绝 lab 签的 systemd-boot（`Security Violation`），进不了 lab 系统
   （实测 `lab/results/2026-10-14-4b/t1-build.txt`）。PVE 试验机登记的是 lab 的这张。
 - 内核是 Ubuntu 签的、模块由 Canonical 签：shim 内置 Canonical 的证书，`mokutil --list-enrolled` 里那条
@@ -38,7 +38,7 @@ EFI/BOOT/mmx64.efi   MokManager（Ubuntu 签），shim 验不过 grubx64.efi 或
 | 0 | `Shim UEFI key management — Press any key to perform MOK management`（**10 秒**倒数） | 任意键 | `4a-t4-mok-2-press-any-key.png` |
 | 1 | `Perform MOK management`：Continue boot / **Enroll key from disk** / Enroll hash from disk | ↓ 回车 | `4a-t4-mok-3-menu.png` |
 | 2 | `Select Key`：设备列表（`ESP`；插着 U 盘时选 U 盘那一个） | 回车 | `4a-t4-mok-4-select-device.png` |
-| 3 | 文件列表：`EFI/`、`System.map…`、`config…`、`grub/`、**`mastersos-mok.der`**、`loader/`、`vmlinuz…` | 选 `mastersos-mok.der` 回车 | `4a-t4-mok-5-select-file.png` |
+| 3 | 文件列表：`EFI/`、`System.map…`、`config…`、`grub/`、**`mok.der`**、`loader/`、`vmlinuz…` | 选 `mok.der` 回车 | `4a-t4-mok-5-select-file.png` |
 | 4 | `[Enroll MOK]`：View key 0 / **Continue** | ↓ 回车 | `4a-t4-mok-6-enroll-mok.png` |
 | 5 | `Enroll the key(s)?`：No / **Yes** | ↓ 回车 | `4a-t4-mok-7-confirm.png` |
 | — | 回到菜单，第一项变成 **Reboot** | 回车 | `4a-t4-mok-8-reboot.png` |
@@ -49,7 +49,7 @@ EFI/BOOT/mmx64.efi   MokManager（Ubuntu 签），shim 验不过 grubx64.efi 或
 
 - 「Press any key」只等 10 秒；错过了，shim 再试一次启动、再报 `Security Violation`，回车又回到第 0 步，不会卡死。
 - 文件列表的顺序是 FAT 目录的顺序，不是字母序；IT 照名字选，别照位置。
-- 试验网：`lab/keys.sh <vmid> mok-enroll-from-disk[:N]`（N = 要按几次 ↓ 才到 `mastersos-mok.der`，装好的镜像是 4）。
+- 试验网：`lab/keys.sh <vmid> mok-enroll-from-disk[:N]`（N = 要按几次 ↓ 才到 `mok.der`，装好的镜像是 4）。
 
 ## Secure Boot 关着时：`mokutil --import`
 
@@ -57,8 +57,8 @@ EFI/BOOT/mmx64.efi   MokManager（Ubuntu 签），shim 验不过 grubx64.efi 或
 MokManager 本身就要求在场，公开它不降低安全性；印在安装完成屏与安装说明里）：
 
 ```bash
-mokutil --generate-hash=mastersos > /run/mok.hash
-mokutil --import /usr/share/mastersos/mastersos-mok.der --hash-file /run/mok.hash
+mokutil --generate-hash=arbellaos > /run/mok.hash
+mokutil --import /usr/share/arbella-os/mok.der --hash-file /run/mok.hash
 ```
 
 然后在 BIOS 里打开 Secure Boot、重启：
@@ -81,7 +81,7 @@ Secure Boot 已经打开而报 `Security Violation`，回到菜单时已经没�
 ## 备选：BIOS 里追加 db（Dell「Expert Key Management」）
 
 在 Dell BIOS 的 Secure Boot → Expert Key Management 里，对 **db** 选「Append from file」，选 U 盘上的
-`mastersos-mok.der`。**只追加，不替换**微软的 PK/KEK/db：显卡、网卡的 Option ROM 是微软签的，换掉微软的钥匙它们就
+`mok.der`。**只追加，不替换**微软的 PK/KEK/db：显卡、网卡的 Option ROM 是微软签的，换掉微软的钥匙它们就
 起不来（S2）。这一条之后 shim 直接在 db 里认出我们签的 systemd-boot，不出 MokManager。试验网对应
 `lab/vm-create.sh --own-db`（Task 1–3 的 VM 用的就是它）。
 
@@ -108,10 +108,10 @@ sysupdate 只换 `/usr` 与 UKI；ESP 上的 shim、systemd-boot、MokManager �
 Update 往 dbx 写进新的吊销、SbatLevel 抬高之后，留在旧版本的 shim / systemd-boot 会被固件或 shim 拒绝，整批机器就停在
 开机第一屏。所以：
 
-- 每个镜像在 `/usr/lib/mastersos/esp/` 带一份签好的 `BOOTX64.EFI`、`grubx64.efi`、`mmx64.efi`（`mkosi.finalize` 从 mkosi
+- 每个镜像在 `/usr/lib/arbella-os/esp/` 带一份签好的 `BOOTX64.EFI`、`grubx64.efi`、`mmx64.efi`（`mkosi.finalize` 从 mkosi
   装好的 ESP 复制；`/usr` 有 verity 签名，这一份可信）。
-- `mastersos-bootloader-update.service`（`Requisite=` + `After=boot-complete.target`，`After=systemd-bless-boot.service`；
-  由 `/usr/lib` 的 `multi-user.target.wants` 链接启用）在**被标好的开机**之后跑 `/usr/lib/mastersos/bootloader-update`：
+- `os-bootloader-update.service`（`Requisite=` + `After=boot-complete.target`，`After=systemd-bless-boot.service`；
+  由 `/usr/lib` 的 `multi-user.target.wants` 链接启用）在**被标好的开机**之后跑 `/usr/lib/arbella-os/bootloader-update`：
   逐个比 sha256，不同的换掉。坏版本的开机过不了健康检查，`boot-complete.target` 不到，它不跑——坏版本的引导程序
   永远不会落到 ESP 上（VM 167：`20261013.10` 的三次失败开机日志里一行都没有它，退回 `.9` 后才把旧的 systemd-boot 换掉）。
   用 `Requisite=` 而不是 `Requires=`：后者在有人手动 start 时会重新拉起已经失败的健康检查（Task 2 的裁定）。
@@ -130,7 +130,7 @@ Update 往 dbx 写进新的吊销、SbatLevel 抬高之后，留在旧版本的 
     （旧或新），shim 是新的则 systemd-boot 也是新的」，fsck 除了「没卸载的脏标记」没有别的问题，下一次运行都能换完。
     反例：直接 `cp` 覆盖、先改名成 `.old`、shim 先换，这三种写法都被它判红。另外实测：改名之后、`fsync` 之前断电，
     盘上是「旧文件 + `.new`」，`fsync` 之后才是新文件，fsck 都干净。
-- **不降级**：ESP 的 `loader/mastersos-bootloader.version` 记最后一次写引导程序的镜像版本，本次开机的镜像比它旧（有人在启动
+- **不降级**：ESP 的 `loader/os-bootloader.version` 记最后一次写引导程序的镜像版本，本次开机的镜像比它旧（有人在启动
   菜单里手动选了旧版本）就不动——新 shim 抬高过的 SbatLevel 可能已经吊销了旧版本的 systemd-boot。
 - `EFI/BOOT/` 下的其他文件（例如 `fbx64.efi`）、`EFI/systemd/`、`loader/` 都不动。
 
@@ -153,15 +153,15 @@ Update 往 dbx 写进新的吊销、SbatLevel 抬高之后，留在旧版本的 
 **shim 不同的镜像要显式放行才能发布；`publish.sh` / `promote.sh` 把关。** `build.sh` 把 shim 的 sha256 与它的
 `.sbatlevel` 段记进 build-info（`shim_sha256=`、`shim_sbatlevel=`）；发布时与目标通道里最新版本的 shim 比较，不同（升级、
 降级都算——更新的镜像版本可能用的是更旧的快照）或任一边没有记录就拒绝，除非显式 `--allow-shim-change`，这时打印
-警告（受管机器换 shim 前会先预测、多数不需要恢复密钥；预测失败的机器下次开机要输一次，面板上 `luks:pcrlock` 标出）。`MASTERSOS_SNAPSHOT` 默认是当天的快照，重建可能悄悄带进新的 `shim-signed`，
+警告（受管机器换 shim 前会先预测、多数不需要恢复密钥；预测失败的机器下次开机要输一次，面板上 `luks:pcrlock` 标出）。`ARBELLA_OS_SNAPSHOT` 默认是当天的快照，重建可能悄悄带进新的 `shim-signed`，
 这道关就是为它设的，计划 5 Task 8 之后也保留：换 shim 仍要有人有意决定（预测失败的机器各要输一次恢复密钥）。用恢复密钥进来之后，
 `systemd-pcrlock-make-policy.service` 失败（`None of the alternative values for PCR 7 … match`，同 Task 3 第 4 行），
-**照 Task 3 的 PIN 做法**用 `/var/lib/mastersos/pcrlock-pin` 经凭据目录跑一次
+**照 Task 3 的 PIN 做法**用 `/var/lib/arbella-os/pcrlock-pin` 经凭据目录跑一次
 `systemd-pcrlock make-policy --pcr=7 --recovery-pin=query`（`Written new policy … NV index 0x187ec43`，同一个索引），
 再重启就恢复无感（VM 168 实测：`TPM2 token unlocks volume`，`Prediction is identical to current policy`）。
 
 **systemd-boot 不同的镜像同样要显式放行（终审 I5）。** 它不改 PCR 7（上表第一行），但 ESP 上它只有一份、没有 A/B：
-`mastersos-bootloader-update.service` 在一次被标为「好」的开机之后把新的换上去，而那次开机用的还是旧的，新的 systemd-boot
+`os-bootloader-update.service` 在一次被标为「好」的开机之后把新的换上去，而那次开机用的还是旧的，新的 systemd-boot
 没有被任何一次开机验证过；它起不来，全体机器停在固件里，UKI 的启动计数救不回来。`build.sh` 把 ESP 上
 `EFI/BOOT/grubx64.efi` 的 sha256 记进 build-info（`sdboot_sha256=`）；`publish.sh` / `promote.sh` 与目标通道里最新版本的
 比较，不同（升级、降级都算）或本构建没有记录就拒绝，除非显式 `--allow-bootloader-change`（这时打印警告）。两道闸门各管各的，
@@ -172,38 +172,38 @@ Update 往 dbx 写进新的吊销、SbatLevel 抬高之后，留在旧版本的 
 systemd-boot-efi 包的两次构建只差签名时间）。所以 build-info 另记去掉签名后的 sha256（`sdboot_unsigned_sha256=`，
 `sbattach --remove`）与签名证书 DER 的 sha256（`sdboot_signer_sha256=`）；两边都有这两行、而且都相同时是同一份程序
 同一把钥匙，闸门放行并打印「只是重新签了名」。缺一行照旧按签名后的字节比。
-`build.sh` 还核对 ESP 上这份与镜像里 `/usr/lib/mastersos/esp/grubx64.efi`（`mastersos-bootloader-update` 换到 ESP 的就是它）
+`build.sh` 还核对 ESP 上这份与镜像里 `/usr/lib/arbella-os/esp/grubx64.efi`（`os-bootloader-update` 换到 ESP 的就是它）
 是同一份字节（`systemd-dissect --copy-from`），不等就退出、不写 build-info（4a 终审复审 m7）：闸门比较的 `sdboot_sha256`
 必须是机器上真正会换上的那份。
 
 agent 做的：
 
 1. **换 shim 之前先预测（计划 5 Task 8，裁定 14；VM 170 实测，`lab/results/2026-10-19-5/t8-shim-update.txt`）。**
-   `mastersos-bootloader-update` 在 `shim-check` 通过之后、写任何文件之前跑 `mastersos-agent shim-prepare <镜像里的 BOOTX64.EFI>`
-   （`mastersos_agent::shim_predict`）：
+   `os-bootloader-update` 在 `shim-check` 通过之后、写任何文件之前跑 `agent shim-prepare <镜像里的 BOOTX64.EFI>`
+   （`agent::shim_predict`）：
    - 只对数据分区绑了 pcrlock、Secure Boot 开着的机器做；读新 shim 的 `.sbatlevel` 段（`previous` / `latest` 两套），按 shim 的
      默认策略（`previous` 的日期戳比当前 `SbatLevelRT` 的新才改写）算出它第一次开机将写下的值；不改写就什么都不做。
    - systemd 259 的签发者组件是 `/var/lib/pcrlock.d/620-secureboot-authority.pcrlock.d/generated.pcrlock`，由
      `systemd-pcrlock-secureboot-authority.service` **每次开机**按事件日志重写；同目录下的每个 `*.pcrlock` 都是一个变体，pcrlock
      对它们取「或」。agent 把 `generated.pcrlock` 里 `SbatLevel` 那一条（`EV_EFI_VARIABLE_AUTHORITY` 的 digest，即
-     `UEFI_VARIABLE_DATA` 的 sha256，手算与事件日志逐字节相同）换成新值，写成同目录的 `400-mastersos-next-shim.pcrlock`。
+     `UEFI_VARIABLE_DATA` 的 sha256，手算与事件日志逐字节相同）换成新值，写成同目录的 `400-os-next-shim.pcrlock`。
    - 按事件日志（`systemd-pcrlock log --json=short`）重放 PCR 7：原样重放必须等于 TPM 里当前的 PCR 7，把那一条 digest 换掉
      重放得到换 shim 之后的预期值；用 PIN 重建策略（`make-policy --location=770 --pcr=7 --recovery-pin=query`，凭据目录），
      `predict --json=short` 列出的 PCR 7 候选值里必须**同时**有当前值与预期值。
    - 任何一步失败：删掉变体、用 PIN 再建一次策略（TPM 里的策略与文件重新一致），退出 1；`bootloader-update` **照样换 shim**
      （停在可能已被吊销的旧 shim 上更糟），日志写「prediction failed … the next boot needs the recovery key」。
-   - 结果写 `/var/lib/mastersos-system/shim-prepare.json`（0600）。新 shim 开机之后（`generated.pcrlock` 已是新值，开机时的
-     `make-policy` 自己就把旧值去掉了），agent 的 luks 任务核对 `SbatLevelRT` 等于预测值，删掉 `400-mastersos-next-shim.pcrlock`、
+   - 结果写 `/var/lib/os-system/shim-prepare.json`（0600）。新 shim 开机之后（`generated.pcrlock` 已是新值，开机时的
+     `make-policy` 自己就把旧值去掉了），agent 的 luks 任务核对 `SbatLevelRT` 等于预测值，删掉 `400-os-next-shim.pcrlock`、
      用 PIN 重建策略，`luks:pcrlock` 在这次开机余下的回报里都写「shim update completed without the recovery key」（下次开机清掉记录）。
      `SbatLevel` 与预测相同、这次开机的策略服务却失败过（要了恢复密钥：PCR 7 里别的一条也变了，例如签 shim 的 CA 换了）时
      不算完成：回报失败「shim replaced, but the prediction did not hold: this boot needed the recovery key; …」。设了 shim 的
      `SbatPolicy` 变量（`mokutil --set-sbat-policy`）时不预测，按失败处理。预测失败的那次开机里
      `luks:pcrlock` 回报失败（「shim replaced, prediction failed (…); this machine needs the recovery key at its next boot」），
-     IT 在面板上看得到。lab 镜像上 `/run/mastersos-test/shim-prepare-fail` 让它故意失败（只给 VM 验收）。
+     IT 在面板上看得到。lab 镜像上 `/run/os-test/shim-prepare-fail` 让它故意失败（只给 VM 验收）。
 2. **兜底（4a Task 8 已做，VM 165 实测）**：`systemd-pcrlock-make-policy.service` 失败时用 PIN 重建策略。VM 165（own-db，vTPM，
    20261013.14）：agent 首次开机绑好 pcrlock → 关机把 ESP 上的 shim 与 MokManager 换成 15.7、`SbatLevel` 变量改回 15.7
    时代的 `sbat,1,2022052400 grub,2`、版本标记写成 `.99` → 开机要恢复密钥 → agent 用 PIN 改写 → 下次开机无感 → 删掉标记、
-   `mastersos-bootloader-update` 换回 15.8（`SbatLevel` 变成 `sbat,1,2023012900 …`）→ 开机要恢复密钥 → agent 改写 → 下次
+   `os-bootloader-update` 换回 15.8（`SbatLevel` 变成 `sbat,1,2023012900 …`）→ 开机要恢复密钥 → agent 改写 → 下次
    开机无感。NV 索引始终是同一个（`lab/results/4a-t8-luks.txt`）。预测失败时 shim 更新的代价就是这**一次**恢复密钥。
 3. Ubuntu 的 shim 不常更新，而更新 shim 往往正是为了 SBAT 吊销。第 2 条保证了最坏情况只是「这一次输恢复密钥」，不是砖。
 
@@ -228,7 +228,7 @@ agent 做的：
 | `MicCorUEFCA2011_2011-06-27.der` | `CN=Microsoft Corporation UEFI CA 2011`（签发者 Third Party Marketplace Root，2026-06-27 到期） | `48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507` |
 | `microsoft-uefi-ca-2023.der` | `CN=Microsoft UEFI CA 2023`（签发者 Microsoft RSA Devices Root CA 2021，2038-06-13 到期） | `f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901` |
 
-agent（`mastersos_agent::secureboot`）认 db 里的证书**只按 DER 的 sha256**，不看 CN（谁都能自签一张同名的），两个常量由测试
+agent（`agent::secureboot`）认 db 里的证书**只按 DER 的 sha256**，不看 CN（谁都能自签一张同名的），两个常量由测试
 逐字节对着这两个文件核对。
 
 **「shim 链得到某张证书」怎么验**（agent 的 `shim_chains` 与发布闸门的 `keyset_shim_chains` 同一做法）：取出 shim 的每个
@@ -279,25 +279,25 @@ efivars 没挂上（`/sys/firmware/efi` 在、`efivars` 空）、内容看不懂
 
 **三道检查**：
 
-1. **安装前（`mastersos-installer`，TPM 之后、选盘之前）**：读 efivars 的活动 db（`db-d719b2cb-…`，逐个 EFI_SIGNATURE_LIST
-   取 X.509 项），再按上面的做法逐张验要装的 shim（`/usr/lib/mastersos/esp/BOOTX64.EFI`）。三档：
+1. **安装前（`installer`，TPM 之后、选盘之前）**：读 efivars 的活动 db（`db-d719b2cb-…`，逐个 EFI_SIGNATURE_LIST
+   取 X.509 项），再按上面的做法逐张验要装的 shim（`/usr/lib/arbella-os/esp/BOOTX64.EFI`）。三档：
    - db 读不到 / 是空的（Setup Mode）、db 里没有 2023 CA、shim 链不到 db 的任何一张：**正式版拒装**（盘不动），写原因与
      按顺序的改法——升 BIOS → Reset All Keys → 清 TPM → 重装；**lab 版只警告**，多一句 PVE 的说明
      （`ms-cert=2023k`、`virt-fw-vars --add-db`）。今天的 shim 只有 2011 签名，所以正式版等于同时要求 2011 与 2023 都在。
    - BIOS 设了管理员密码、无线网卡不在支持清单或用不了：**警告**，列出全部之后按一次 `y` 才继续（`docs/hardware.md`）。
    - 都没有：不提示。安装界面的样子见 `docs/install.md`「安装前的检查」。
 2. **换 shim 之前（每台机器，`bootloader-update`）**：镜像里的 `BOOTX64.EFI` 与 ESP 上的不同时，在写任何文件之前跑
-   `mastersos-agent shim-check /usr/lib/mastersos/esp/BOOTX64.EFI`：Secure Boot 关着 → 退出 0（不核对）；链到本机活动 db 的某张 →
+   `agent shim-check /usr/lib/arbella-os/esp/BOOTX64.EFI`：Secure Boot 关着 → 退出 0（不核对）；链到本机活动 db 的某张 →
    0；链不上 → 1；db 读不到、`openssl` / `sbverify` 不在 → 2。非 0 时**三个文件都不换**（新的 systemd-boot 可能要新 shim 的 SBAT），
-   写 `/var/lib/mastersos-system/shim-ca.json`（`{"ok":false,"exit":…,"image_version":…,"reason":…}`，0600），脚本照样退出 0；
+   写 `/var/lib/os-system/shim-ca.json`（`{"ok":false,"exit":…,"image_version":…,"reason":…}`，0600），脚本照样退出 0；
    agent 回报 **`system:shim-ca` 失败**，详情「新镜像带的 shim 链不到这台的 Secure Boot db，引导程序停在旧版本：按 §6.9 升 BIOS、
    Reset All Keys」。机器照常从 ESP 上的旧 shim 启动。shim 没变时不跑 shim-check；文件不在时回报成功「引导程序还没换过」。
 3. **发布闸门（`publish.sh` / `promote.sh`，`channel-common.sh` 的 `check_shim_chain`）**：shim 与通道最新的不同、带了
    `--allow-shim-change` 时，用 `keys/microsoft/` 的两张（运行时 `openssl x509 -inform DER` 转 PEM）各验一次，打印链到
    哪一张：两张都链不上 → 拒发（lab 根可以再加 `--allow-unchained-shim`，只给做坏的 `bad-shim`
    版本用，`lab=no` 的根不认这个开关）；只链 2023 → 警告「db 只有 2011 的机器会停在旧 shim、回报 system:shim-ca」。
-   `build.sh` 记的 `shim_sha256` 是镜像 `/usr/lib/mastersos/esp/BOOTX64.EFI` 那份（机器上真正会换上的），并把它作为
-   `MastersOS_<v>_x86-64.shim.bin` 放进产物与通道（promote 时同样验；sysupdate 不下载它）。
+   `build.sh` 记的 `shim_sha256` 是镜像 `/usr/lib/arbella-os/esp/BOOTX64.EFI` 那份（机器上真正会换上的），并把它作为
+   `ArbellaOS_<v>_x86-64.shim.bin` 放进产物与通道（promote 时同样验；sysupdate 不下载它）。
 
 **以后 Canonical 发了只有 2023 签名的 shim**：闸门放行并警告；装着它的 db 只有 2011 的机器 `system:shim-ca` 失败、停在旧 shim，
 IT 照 `docs/hardware.md` 的出货步骤升 BIOS、Reset All Keys（之后那次开机要一次恢复密钥，见上面「引导程序更新与 TPM」），
@@ -307,7 +307,7 @@ IT 照 `docs/hardware.md` 的出货步骤升 BIOS、Reset All Keys（之后那�
 
 工厂里每台：插安装 U 盘开机 → 「Enroll key from disk」五步（或在 BIOS 里追加 db）→ 装好系统 → 关机出货。学校拿到的机器
 开机即用，不再见到 MokManager。若 IT 之后在 BIOS 里「恢复出厂的 Secure Boot 钥匙」，MokList 不受影响（它是 shim 的变量，
-不在 db 里）；若有人清空了 NVRAM，开机会再报 `Security Violation`，ESP 根目录的 `mastersos-mok.der` 就是为这种情况留的。
+不在 db 里）；若有人清空了 NVRAM，开机会再报 `Security Violation`，ESP 根目录的 `mok.der` 就是为这种情况留的。
 
 ## 为什么不申请自有 shim（spec §6.2）
 

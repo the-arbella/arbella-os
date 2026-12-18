@@ -116,7 +116,7 @@ fresh
 bash "$pw" apply "$tmp/d" >/dev/null
 sed -i.bak "s/user !~ \*@\*/user !~ *x*/" "$tmp/d/common-password"
 check "check：分流条件被改就不通过" fails_with bash "$pw" check "$tmp/d"
-# PAM 钩子（MASTERSOS_PAM_HOOKS=1）在 common-account 最前面插的 pam-check 不影响核对
+# PAM 钩子（ARBELLA_OS_PAM_HOOKS=1）在 common-account 最前面插的 pam-check 不影响核对
 fresh
 bash "$pw" apply "$tmp/d" >/dev/null
 # systemd-user 在 vendor 目录（拷一份，pam-hooks.sh 改副本）

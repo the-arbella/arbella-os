@@ -9,14 +9,14 @@ set -euo pipefail
 cat >/usr/lib/os-release <<OSR
 NAME="Arbella OS"
 ID=ubuntu
-ID_LIKE="mastersos-ubuntu debian"
+ID_LIKE="os-ubuntu debian"
 PRETTY_NAME="Arbella OS ${IMAGE_VERSION:-dev} (Ubuntu $VERSION_ID)"
 VERSION_ID="$VERSION_ID"
 VERSION_CODENAME=$VERSION_CODENAME
-IMAGE_ID=MastersOS
+IMAGE_ID=ArbellaOS
 IMAGE_VERSION=${IMAGE_VERSION:-dev}
 SYSEXT_LEVEL=${IMAGE_VERSION:-dev}
-LOGO=mastersos-logo
+LOGO=os-logo
 OSR
 
 # 登录提示 5 分钟没人输入就超时（S1）
@@ -104,19 +104,19 @@ grep -E '^password' /etc/pam.d/common-password
 chmod 0600 /etc/authd/oidc/broker.conf
 install -d -m 0700 /etc/authd/oidc/broker.conf.d
 test -x /usr/libexec/authd-oidc
-grep -qxF 'dbus_name = com.ubuntu.authd.Oidc' /usr/lib/mastersos/authd/oidc-broker.conf
+grep -qxF 'dbus_name = com.ubuntu.authd.Oidc' /usr/lib/arbella-os/authd/oidc-broker.conf
 
-# PAM 钩子（Ruling 4、5）：mastersos-agent 的 pam-check / pam-session 与插行一起进镜像——子命令还不存在时插了，
-# agent 对未知子命令退出码非 0，所有人都登录不了。所以只在 MASTERSOS_PAM_HOOKS=1 时插，没设或别的值都不插；
+# PAM 钩子（Ruling 4、5）：agent 的 pam-check / pam-session 与插行一起进镜像——子命令还不存在时插了，
+# agent 对未知子命令退出码非 0，所有人都登录不了。所以只在 ARBELLA_OS_PAM_HOOKS=1 时插，没设或别的值都不插；
 # 两个 profile 都设成 1（Task 11 起，mkosi.conf 与 mkosi.profiles/lab.conf 的 [Build] Environment=）。插行与位置核对在 pam-hooks.sh
-if [ "${MASTERSOS_PAM_HOOKS:-}" = 1 ]; then
+if [ "${ARBELLA_OS_PAM_HOOKS:-}" = 1 ]; then
 	# systemd-user（user@<uid>.service 的栈）由 systemd 装在 /usr/lib/pam.d，pam-hooks.sh 在那里给它插守卫与 pam_namespace
 	"${SRCDIR:?}/pam-hooks.sh" /etc/pam.d /usr/lib/pam.d
-elif grep -rlF 'mastersos-agent pam-' /etc/pam.d; then
-	echo "postinst: 没有 MASTERSOS_PAM_HOOKS=1，/etc/pam.d 里却有 mastersos-agent 的钩子" >&2
+elif grep -rlF 'agent pam-' /etc/pam.d; then
+	echo "postinst: 没有 ARBELLA_OS_PAM_HOOKS=1，/etc/pam.d 里却有 agent 的钩子" >&2
 	exit 1
 else
-	echo "postinst: MASTERSOS_PAM_HOOKS 未设成 1，不插 PAM 钩子"
+	echo "postinst: ARBELLA_OS_PAM_HOOKS 未设成 1，不插 PAM 钩子"
 fi
 
 # SSO 登录靠它：authd 的 gdm-authd 在 pam_authd 成功后跳过 common-auth，setcred 只剩 pam_gnome_keyring 能给出成功，
@@ -137,7 +137,7 @@ fi
 # /var/cache/cracklib/cracklib_dict.*——镜像只发 /usr，装好的机器上 /var 里没有它，任何口令都报「error loading dictionary」
 # （GNOME 显示「Avoid common words」、「更改」一直是灰的）。字典在构建时由 cracklib-runtime 生成，挪到 /usr 里，
 # pwquality.conf 的 dictpath 指过去（/etc/security 是指回 factory 的链接，跟着镜像走）。
-dict=/usr/share/mastersos/cracklib/cracklib_dict
+dict=/usr/share/arbella-os/cracklib/cracklib_dict
 install -d -m 0755 "$(dirname "$dict")"
 for ext in hwm pwd pwi; do
 	install -m 0644 "/var/cache/cracklib/cracklib_dict.$ext" "$dict.$ext"
@@ -164,9 +164,9 @@ PY
 
 # GNOME 的默认值（gschema override，排在发行版的 00_/10_ 之后）：Dock 里放 Chrome（Task 9）。改了 override 要重新编译
 glib-compile-schemas /usr/share/glib-2.0/schemas
-# Read the defaults back as the desktop session sees them (XDG_CURRENT_DESKTOP=MastersOS:GNOME, design 2026-11-10): one set, no
+# Read the defaults back as the desktop session sees them (XDG_CURRENT_DESKTOP=ArbellaOS:GNOME, design 2026-11-10): one set, no
 # [schema:ubuntu] defaults and no ubuntu-settings, so nothing points at Yaru (not installed).
-gget() { env -u DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP=MastersOS:GNOME GSETTINGS_BACKEND=memory HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent gsettings get "$1" "$2"; }
+gget() { env -u DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP=ArbellaOS:GNOME GSETTINGS_BACKEND=memory HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent gsettings get "$1" "$2"; }
 for sk in "org.gnome.desktop.interface gtk-theme" "org.gnome.desktop.interface icon-theme" "org.gnome.desktop.sound theme-name"; do
 	read -r schema key <<<"$sk"
 	got=$(gget "$schema" "$key") || { echo "postinst: cannot read $schema $key" >&2; exit 1; }
@@ -175,8 +175,8 @@ for sk in "org.gnome.desktop.interface gtk-theme" "org.gnome.desktop.interface i
 		exit 1
 	fi
 done
-for kv in "org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/mastersos/mastersos-day.jpg'" \
-	"org.gnome.desktop.background picture-uri-dark 'file:///usr/share/backgrounds/mastersos/mastersos-night.jpg'" \
+for kv in "org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/arbella-os/os-day.jpg'" \
+	"org.gnome.desktop.background picture-uri-dark 'file:///usr/share/backgrounds/arbella-os/os-night.jpg'" \
 	"org.gnome.desktop.interface color-scheme 'default'" \
 	"org.gnome.desktop.interface accent-color 'orange'"; do
 	read -r schema key want <<<"$kv"
@@ -186,29 +186,29 @@ for kv in "org.gnome.desktop.background picture-uri 'file:///usr/share/backgroun
 		exit 1
 	fi
 done
-for f in /usr/share/backgrounds/mastersos/mastersos-day.jpg /usr/share/backgrounds/mastersos/mastersos-night.jpg; do
+for f in /usr/share/backgrounds/arbella-os/os-day.jpg /usr/share/backgrounds/arbella-os/os-night.jpg; do
 	test -f "$f" || { echo "postinst: $f missing" >&2; exit 1; }
 done
 # The logo PNGs went in after the hicolor package built its cache: rebuild it so the about page and the shell find them
-# (always: a missing tool fails the build rather than leave a stale cache that hides mastersos-logo)
+# (always: a missing tool fails the build rather than leave a stale cache that hides os-logo)
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor
 echo "postinst: GNOME defaults: one set, no Yaru; light style; Arbella OS wallpapers"
 # Boot splash (design 2026-11-04 visual identity §5.2): our theme is the default and two-step, which it uses, is installed
-grep -qx 'Theme=mastersos' /usr/share/plymouth/plymouthd.defaults || { echo "postinst: plymouthd.defaults does not choose mastersos" >&2; exit 1; }
-test -f /usr/share/plymouth/themes/mastersos/mastersos.plymouth || { echo "postinst: mastersos Plymouth theme missing" >&2; exit 1; }
+grep -qx 'Theme=arbella-os' /usr/share/plymouth/plymouthd.defaults || { echo "postinst: plymouthd.defaults does not choose arbella-os" >&2; exit 1; }
+test -f /usr/share/plymouth/themes/arbella-os/arbella-os.plymouth || { echo "postinst: arbella-os Plymouth theme missing" >&2; exit 1; }
 ls /usr/lib/*/plymouth/two-step.so >/dev/null 2>&1 || { echo "postinst: Plymouth two-step module missing" >&2; exit 1; }
 for f in capslock.png keyboard.png keymap-render.png; do
-	test -f "/usr/share/plymouth/themes/mastersos/$f" || { echo "postinst: Plymouth theme picture $f does not resolve" >&2; exit 1; }
+	test -f "/usr/share/plymouth/themes/arbella-os/$f" || { echo "postinst: Plymouth theme picture $f does not resolve" >&2; exit 1; }
 done
 
 # gnome-shell extensions (phase B, Task 13): the quick-settings "managed by" line must load under the locked learning profile, where
 # disable-user-extensions=true switches the ordinary user-extension path off. Extensions listed in the session mode's JSON are not
-# affected. The desktop is our session mastersos (design 2026-11-10, upstream GNOME): the drop-in
-# org.gnome.Shell@user.service.d/50-mastersos-mode.conf runs gnome-shell in the mode mastersos, whose JSON (ours, in mkosi.extra)
+# affected. The desktop is our session arbella-os (design 2026-11-10, upstream GNOME): the drop-in
+# org.gnome.Shell@user.service.d/50-os-mode.conf runs gnome-shell in the mode arbella-os, whose JSON (ours, in mkosi.extra)
 # lists the tray and the managed extensions. Check it as the shell will read it.
-mu=mastersos-managed@mastersos.org
-lu=mastersos-login@mastersos.org
-um=/usr/share/gnome-shell/modes/mastersos.json
+mu=os-managed@arbellalabs.com
+lu=os-login@arbellalabs.com
+um=/usr/share/gnome-shell/modes/arbella-os.json
 jq -e --arg u "$mu" '.parentMode == "user" and .enabledExtensions == ["ubuntu-appindicators@ubuntu.com", $u]' "$um" >/dev/null || {
 	echo "postinst: $um should have parentMode user and enable exactly ubuntu-appindicators@ubuntu.com and $mu" >&2
 	exit 1
@@ -235,30 +235,30 @@ for sd in /usr/share/wayland-sessions /usr/share/xsessions; do
 	for f in "$sd"/*.desktop; do
 		[ -e "$f" ] || continue
 		case "${f##*/}" in
-		mastersos.desktop | mastersos-kiosk.desktop) ;;
+		arbella-os.desktop | os-kiosk.desktop) ;;
 		*) rm -f -- "$f" || exit 1 ;;
 		esac
 	done
 done
 got=$(cd /usr/share/wayland-sessions && LC_ALL=C && echo *.desktop)
-[ "$got" = "mastersos-kiosk.desktop mastersos.desktop" ] || {
-	echo "postinst: /usr/share/wayland-sessions should hold mastersos-kiosk.desktop mastersos.desktop, has: $got" >&2
+[ "$got" = "arbella-os.desktop os-kiosk.desktop" ] || {
+	echo "postinst: /usr/share/wayland-sessions should hold arbella-os.desktop os-kiosk.desktop, has: $got" >&2
 	exit 1
 }
 # A new account's session is named, not left to GDM's fallback. With no saved session GDM tries "gnome" (gone) and then the
 # first session file by name in all its directories, which include the login screen's own (/usr/share/gdm/greeter/
-# wayland-sessions): gnome-greeter sorts before mastersos, so a person's first sign-in started the login screen's session
+# wayland-sessions): gnome-greeter sorted before our session under its old name, so a person's first sign-in started the login screen's session
 # as their desktop. AccountsService gives a new account's record the template's Session; a locked-app account's record is
-# written by the agent (Session=mastersos-kiosk).
+# written by the agent (Session=os-kiosk).
 for t in standard administrator; do
 	f=/usr/share/accountsservice/user-templates/$t
 	[ "$(grep -c '^Session=' "$f")" = 1 ] || {
 		echo "postinst: $f should have one Session= line" >&2
 		exit 1
 	}
-	sed -i 's/^Session=.*$/Session=mastersos/' "$f" || exit 1
-	grep -qxF 'Session=mastersos' "$f" || {
-		echo "postinst: $f does not name the mastersos session" >&2
+	sed -i 's/^Session=.*$/Session=arbella-os/' "$f" || exit 1
+	grep -qxF 'Session=arbella-os' "$f" || {
+		echo "postinst: $f does not name the arbella-os session" >&2
 		exit 1
 	}
 done
@@ -280,25 +280,25 @@ for u in "$mu" "$lu" ubuntu-appindicators@ubuntu.com; do
 	}
 	test -f "/usr/share/gnome-shell/extensions/$u/extension.js"
 done
-jq -e --arg u "$lu" '.parentMode == "gdm" and .allowExtensions == true and (.enabledExtensions | index($u))' /usr/share/gnome-shell/modes/mastersos-gdm.json >/dev/null
-grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=mastersos-gdm' '/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/50-mastersos-mode.conf'
+jq -e --arg u "$lu" '.parentMode == "gdm" and .allowExtensions == true and (.enabledExtensions | index($u))' /usr/share/gnome-shell/modes/os-gdm.json >/dev/null
+grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=os-gdm' '/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/50-os-mode.conf'
 # The desktop's shell: gnome-session 50 starts it as org.gnome.Shell@user.service and ignores GNOME_SHELL_SESSION_MODE, so only
 # our drop-in sets the mode. A GNOME that names another instance or unit would leave the drop-in unused: fail the build then.
 grep -qxF 'Requires=org.gnome.Shell@user.service' /usr/lib/systemd/user/gnome-session@gnome.target.d/gnome.session.conf || {
 	echo "postinst: gnome.session.conf no longer requires org.gnome.Shell@user.service (the mode drop-in would not apply)" >&2
 	exit 1
 }
-grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=mastersos' '/usr/lib/systemd/user/org.gnome.Shell@user.service.d/50-mastersos-mode.conf'
-echo "postinst: gnome-shell $gsmajor: session mastersos with $mu in mastersos.json, $lu in mode mastersos-gdm"
+grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=arbella-os' '/usr/lib/systemd/user/org.gnome.Shell@user.service.d/50-os-mode.conf'
+echo "postinst: gnome-shell $gsmajor: session arbella-os with $mu in arbella-os.json, $lu in mode os-gdm"
 
-# 锁定应用（计划 9 Task 8）：kiosk 会话（DCONF_PROFILE=mastersos-kiosk）的 dconf 数据库在构建时编好，放在只读的 /usr 里
+# 锁定应用（计划 9 Task 8）：kiosk 会话（DCONF_PROFILE=os-kiosk）的 dconf 数据库在构建时编好，放在只读的 /usr 里
 # （profile 是 file-db：不经 /etc、不靠机器上的 dconf update，agent 编 /etc/dconf/db 时也碰不到它）。核对每个锁住的键在这个
 # profile 下读出来是 @as []、而且不可写：键的类型与 schema 不符时 GSettings 不认这个值、照用默认，锁住的就成了默认的快捷键
-kdb=/usr/share/mastersos/dconf/mastersos-kiosk
-dconf compile /usr/share/mastersos/dconf/mastersos-kiosk /usr/share/mastersos/dconf/mastersos-kiosk.d
+kdb=/usr/share/arbella-os/dconf/os-kiosk
+dconf compile /usr/share/arbella-os/dconf/os-kiosk /usr/share/arbella-os/dconf/os-kiosk.d
 chmod 0644 "$kdb"
-test -f /usr/share/dconf/profile/mastersos-kiosk
-kget() { env -u DBUS_SESSION_BUS_ADDRESS DCONF_PROFILE=mastersos-kiosk GSETTINGS_BACKEND=dconf HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent gsettings "$@"; }
+test -f /usr/share/dconf/profile/os-kiosk
+kget() { env -u DBUS_SESSION_BUS_ADDRESS DCONF_PROFILE=os-kiosk GSETTINGS_BACKEND=dconf HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent gsettings "$@"; }
 nk=0
 while IFS= read -r key; do
 	case "$key" in '' | '#'*) continue ;; esac
@@ -314,27 +314,27 @@ while IFS= read -r key; do
 		exit 1
 	fi
 	nk=$((nk + 1))
-done </usr/share/mastersos/dconf/mastersos-kiosk.d/locks/50-mastersos-kiosk
+done </usr/share/arbella-os/dconf/os-kiosk.d/locks/50-os-kiosk
 [ "$nk" -ge 12 ] || {
 	echo "postinst: kiosk 的 dconf 只锁了 $nk 个键（至少 switch-to-session-1…12）" >&2
 	exit 1
 }
-echo "postinst: kiosk 的 dconf：$nk 个键在 profile mastersos-kiosk 下是 @as []、不可写"
+echo "postinst: kiosk 的 dconf：$nk 个键在 profile os-kiosk 下是 @as []、不可写"
 
-# kernel.sysrq = 0（锁定应用，设计 §4.6）：/usr/lib/sysctl.d/99-mastersos-kiosk.conf 要排在发行版的设置之后（50-default.conf、resolute 的 55-magic-sysrq.conf、
+# kernel.sysrq = 0（锁定应用，设计 §4.6）：/usr/lib/sysctl.d/99-os-kiosk.conf 要排在发行版的设置之后（50-default.conf、resolute 的 55-magic-sysrq.conf、
 # /etc/sysctl.d/10-magic-sysrq.conf）。按 systemd-sysctl 读的顺序取最后一处设置 kernel.sysrq 的值
 sysrq=$(/usr/lib/systemd/systemd-sysctl --cat-config --no-pager | sed -nE 's/^[[:space:]]*-?kernel[./]sysrq[[:space:]]*=[[:space:]]*([^[:space:]]*).*/\1/p' | tail -n 1)
 [ "$sysrq" = 0 ] || {
-	echo "postinst: 最后生效的 kernel.sysrq 是「${sysrq}」，应是 0（有排在 99-mastersos-kiosk.conf 之后的设置？）" >&2
+	echo "postinst: 最后生效的 kernel.sysrq 是「${sysrq}」，应是 0（有排在 99-os-kiosk.conf 之后的设置？）" >&2
 	exit 1
 }
 echo "postinst: kernel.sysrq 最后生效的是 0"
 
 # 最后再核对一次 PAM 钩子（Task 8 复审 M4）：上面之后的步骤（日后的 pam-auth-update 之类）改了 /etc/pam.d 也拦得下
-if [ "${MASTERSOS_PAM_HOOKS:-}" = 1 ]; then
+if [ "${ARBELLA_OS_PAM_HOOKS:-}" = 1 ]; then
 	for f in common-account gdm-password gdm-authd; do
-		[ "$(grep -cF 'mastersos-agent pam-' "/etc/pam.d/$f")" = 1 ] || {
-			echo "postinst: MASTERSOS_PAM_HOOKS=1，但 /etc/pam.d/$f 里 mastersos-agent 的钩子不是恰好一行" >&2
+		[ "$(grep -cF 'agent pam-' "/etc/pam.d/$f")" = 1 ] || {
+			echo "postinst: ARBELLA_OS_PAM_HOOKS=1，但 /etc/pam.d/$f 里 agent 的钩子不是恰好一行" >&2
 			exit 1
 		}
 	done
@@ -351,8 +351,8 @@ if [ "${MASTERSOS_PAM_HOOKS:-}" = 1 ]; then
 			exit 1
 		fi
 	done
-elif grep -rlF 'mastersos-agent pam-' /etc/pam.d; then
-	echo "postinst: 没有 MASTERSOS_PAM_HOOKS=1，/etc/pam.d 里却有 mastersos-agent 的钩子" >&2
+elif grep -rlF 'agent pam-' /etc/pam.d; then
+	echo "postinst: 没有 ARBELLA_OS_PAM_HOOKS=1，/etc/pam.d 里却有 agent 的钩子" >&2
 	exit 1
 fi
 # No ~/.pam_environment (locked-session hardening, 2026-11-10): gdm-password and Ubuntu's other GDM services read it with

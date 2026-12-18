@@ -4,7 +4,7 @@
 # cross-repo run against the real server belongs to the server team's runner.
 #
 # Usage: tools/e2e/mock/run.sh --bin-dir DIR
-#   --bin-dir  holds Linux builds of `arbella-os` and `mastersos-agent` (this script builds nothing)
+#   --bin-dir  holds Linux builds of `arbella-os` and `agent` (this script builds nothing)
 #   E2E_AWK_ROOT  optional: a folder with mawk and gawk unpacked from their .deb files
 #                 (usr/bin/{mawk,gawk}); the script's --self-test then runs under each.
 #
@@ -25,7 +25,7 @@ export LC_ALL=C
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
 script=$root/tools/e2e/protocol-v1.sh
-vectors=$root/core/mastersos-bundle/testdata
+vectors=$root/core/bundle/testdata
 
 bin=""
 while [[ $# -gt 0 ]]; do

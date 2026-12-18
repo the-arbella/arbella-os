@@ -4,22 +4,22 @@ Installs the Arbella OS command line (arbella-os.exe) for the current Windows us
 
 .DESCRIPTION
 Downloads arbella-os-x86_64-pc-windows-msvc.zip and SHA256SUMS from the GitHub release, checks the SHA-256 before
-anything is installed, installs into %LOCALAPPDATA%\Programs\mastersos and adds that folder to the user PATH.
+anything is installed, installs into %LOCALAPPDATA%\Programs\arbella-os and adds that folder to the user PATH.
 No administrator rights.
 
   irm https://raw.githubusercontent.com/the-arbella/arbella-os/master/tools/install/install.ps1 | iex
   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/the-arbella/arbella-os/master/tools/install/install.ps1))) -Version cli-0123456789ab
 
 Environment (for tests and mirrors):
-  MASTERSOS_VERSION        the release to install, like -Version
-  MASTERSOS_RELEASE_BASE   download base; assets are read from <base>/<version>/<asset>
-  MASTERSOS_LATEST_API     the latest release (GitHub API JSON); image releases are prereleases, so it is a cli-* one
+  ARBELLA_OS_VERSION        the release to install, like -Version
+  ARBELLA_OS_RELEASE_BASE   download base; assets are read from <base>/<version>/<asset>
+  ARBELLA_OS_LATEST_API     the latest release (GitHub API JSON); image releases are prereleases, so it is a cli-* one
 
 .PARAMETER Version
 The release tag, such as cli-0123456789ab. Default: the newest cli-* release.
 #>
 param(
-    [string]$Version = $env:MASTERSOS_VERSION
+    [string]$Version = $env:ARBELLA_OS_VERSION
 )
 
 # Everything runs inside the function, so `irm | iex` leaves IT's PowerShell session as it was (preferences,
@@ -37,11 +37,11 @@ function Install-ArbellaOS([string]$Version) {
     }
 
     $repo = 'the-arbella/arbella-os'
-    $base = if ($env:MASTERSOS_RELEASE_BASE) { $env:MASTERSOS_RELEASE_BASE } else { "https://github.com/$repo/releases/download" }
-    $api = if ($env:MASTERSOS_LATEST_API) { $env:MASTERSOS_LATEST_API } else { "https://api.github.com/repos/$repo/releases/latest" }
-    # HTTPS only; plain http only for a release served by a test (MASTERSOS_RELEASE_BASE set)
+    $base = if ($env:ARBELLA_OS_RELEASE_BASE) { $env:ARBELLA_OS_RELEASE_BASE } else { "https://github.com/$repo/releases/download" }
+    $api = if ($env:ARBELLA_OS_LATEST_API) { $env:ARBELLA_OS_LATEST_API } else { "https://api.github.com/repos/$repo/releases/latest" }
+    # HTTPS only; plain http only for a release served by a test (ARBELLA_OS_RELEASE_BASE set)
     foreach ($url in @($base, $api)) {
-        if ($url -notlike 'https://*' -and -not $env:MASTERSOS_RELEASE_BASE) {
+        if ($url -notlike 'https://*' -and -not $env:ARBELLA_OS_RELEASE_BASE) {
             Stop-Install "only https:// addresses are used, not: $url"
         }
     }
@@ -58,7 +58,7 @@ function Install-ArbellaOS([string]$Version) {
     if (-not $localAppData) {
         Stop-Install 'LOCALAPPDATA is not set'
     }
-    $dir = [IO.Path]::GetFullPath((Join-Path $localAppData 'Programs\mastersos'))
+    $dir = [IO.Path]::GetFullPath((Join-Path $localAppData 'Programs\arbella-os'))
 
     $version = $Version
     if (-not $version) {
@@ -150,23 +150,6 @@ function Install-ArbellaOS([string]$Version) {
     Write-Output "Installed $exe"
     Write-Output "$installed"
 
-    # Programs an earlier installer put in this folder: mastersos-sign.exe (its key commands are part of arbella-os now)
-    # and mastersos.exe (the program's old name). Renamed first like a running program, so a locked copy is reported,
-    # never fatal.
-    foreach ($old in @(@('mastersos-sign.exe', 'now part of arbella-os'), @('mastersos.exe', 'the program is called arbella-os now'))) {
-        $stale = Join-Path $dir $old[0]
-        if (Test-Path -LiteralPath $stale) {
-            try {
-                $gone = "$stale.$([Guid]::NewGuid().ToString('N')).old"
-                Move-Item -LiteralPath $stale -Destination $gone -Force -ErrorAction Stop
-                Remove-Item -LiteralPath $gone -Force -ErrorAction SilentlyContinue
-                Write-Output "Removed the old $stale ($($old[1]))"
-            } catch {
-                Write-Output "Could not remove the old $stale ($($old[1])): close it and delete it by hand"
-            }
-        }
-    }
-
     # The user PATH (never the machine PATH), read and written raw so %VARIABLES% in it stay unexpanded
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
     try {
@@ -176,8 +159,8 @@ function Install-ArbellaOS([string]$Version) {
             $newPath = if ($userPath.TrimEnd(';')) { $userPath.TrimEnd(';') + ";$dir" } else { $dir }
             $key.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
             # Setting a user variable through .NET tells open programs (Explorer, new terminals) that the environment changed
-            [Environment]::SetEnvironmentVariable('MASTERSOS_INSTALL_NOTIFY', '1', 'User')
-            [Environment]::SetEnvironmentVariable('MASTERSOS_INSTALL_NOTIFY', $null, 'User')
+            [Environment]::SetEnvironmentVariable('ARBELLA_OS_INSTALL_NOTIFY', '1', 'User')
+            [Environment]::SetEnvironmentVariable('ARBELLA_OS_INSTALL_NOTIFY', $null, 'User')
             Write-Output "Added $dir to your user PATH. Open a new terminal to use arbella-os."
         }
     } finally {

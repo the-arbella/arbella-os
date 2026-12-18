@@ -9,10 +9,10 @@
 #                                                 (from the version's GitHub Release) into installer/
 # The --allow-shim-change / --allow-unchained-shim / --allow-bootloader-change flags are passed to promote.sh unchanged.
 # Environment:
-#   MASTERSOS_OS_BUCKET     the S3 bucket behind the update source (a secret of the release environment)
-#   MASTERSOS_OS_CDN        its CloudFront distribution id (a secret too)
-#   MASTERSOS_UPDATE_BASE   the update source, default https://os.arbellalabs.com (build.sh's release default)
-#   MASTERSOS_PUBLISH_ROOT  where the temporary root goes, default $RUNNER_TEMP/mastersos-release
+#   ARBELLA_OS_BUCKET     the S3 bucket behind the update source (a secret of the release environment)
+#   ARBELLA_OS_CDN        its CloudFront distribution id (a secret too)
+#   ARBELLA_OS_UPDATE_BASE   the update source, default https://os.arbellalabs.com (build.sh's release default)
+#   ARBELLA_OS_PUBLISH_ROOT  where the temporary root goes, default $RUNNER_TEMP/image-release
 #   AWS credentials in the environment (configure-aws-credentials with the publish role); the release keys loaded
 #   (keys-load.sh, through ci-load-release-keys.py). For promote also GH_TOKEN and GITHUB_REPOSITORY (gh release).
 set -euo pipefail
@@ -39,7 +39,7 @@ promote)
 *) die "unknown step '$step'" ;;
 esac
 
-base=${MASTERSOS_UPDATE_BASE:-https://os.arbellalabs.com}
+base=${ARBELLA_OS_UPDATE_BASE:-https://os.arbellalabs.com}
 
 # The release assets are what promote later publishes to installer/ with this root's key: they must carry a signature from
 # the same key (made here, while the build's keys are loaded), so nobody who can edit a GitHub Release can get other bytes
@@ -47,9 +47,9 @@ base=${MASTERSOS_UPDATE_BASE:-https://os.arbellalabs.com}
 if [ "$step" = sign-release ]; then
 	assets=$1
 	[ -f "$assets/SHA256SUMS" ] || die "no $assets/SHA256SUMS"
-	MASTERSOS_PUBLISH_ROOT=$(mktemp -d)
-	export MASTERSOS_PUBLISH_ROOT
-	printf 'base=%s\nlab=no\n' "$base" >"$MASTERSOS_PUBLISH_ROOT/mastersos-root.conf"
+	ARBELLA_OS_PUBLISH_ROOT=$(mktemp -d)
+	export ARBELLA_OS_PUBLISH_ROOT
+	printf 'base=%s\nlab=no\n' "$base" >"$ARBELLA_OS_PUBLISH_ROOT/os-root.conf"
 	# shellcheck source-path=SCRIPTDIR source=channel-common.sh
 	. "$here/channel-common.sh"
 	read_root_conf sign
@@ -57,21 +57,21 @@ if [ "$step" = sign-release ]; then
 		die "cannot sign $assets/SHA256SUMS"
 	gpgv --keyring "$pubring" "$assets/SHA256SUMS.gpg" "$assets/SHA256SUMS" 2>/dev/null ||
 		die "the new signature of $assets/SHA256SUMS does not verify with $pubring"
-	rm -rf "$MASTERSOS_PUBLISH_ROOT"
+	rm -rf "$ARBELLA_OS_PUBLISH_ROOT"
 	say "signed $assets/SHA256SUMS"
 	exit 0
 fi
 
-bucket=${MASTERSOS_OS_BUCKET:?MASTERSOS_OS_BUCKET is empty}
-cdn=${MASTERSOS_OS_CDN:?MASTERSOS_OS_CDN is empty}
-export MASTERSOS_PUBLISH_ROOT=${MASTERSOS_PUBLISH_ROOT:-${RUNNER_TEMP:?}/mastersos-release}
+bucket=${ARBELLA_OS_BUCKET:?ARBELLA_OS_BUCKET is empty}
+cdn=${ARBELLA_OS_CDN:?ARBELLA_OS_CDN is empty}
+export ARBELLA_OS_PUBLISH_ROOT=${ARBELLA_OS_PUBLISH_ROOT:-${RUNNER_TEMP:?}/image-release}
 # sync-s3.sh: an empty profile means the credentials in the environment
-export MASTERSOS_AWS_PROFILE=
-root=$MASTERSOS_PUBLISH_ROOT
+export ARBELLA_OS_AWS_PROFILE=
+root=$ARBELLA_OS_PUBLISH_ROOT
 
 [ ! -e "$root" ] || die "$root already exists: one root per job"
 mkdir -p "$root"
-printf 'base=%s\nlab=no\nmirror_s3=s3://%s\nmirror_cdn=%s\n' "$base" "$bucket" "$cdn" >"$root/mastersos-root.conf"
+printf 'base=%s\nlab=no\nmirror_s3=s3://%s\nmirror_cdn=%s\n' "$base" "$bucket" "$cdn" >"$root/os-root.conf"
 
 # The public key this root signs with (read_root_conf in channel-common.sh, without the private side). channel-common.sh
 # sets root and here to the same values as above and brings its own die.
@@ -110,7 +110,7 @@ promote)
 	restore beta
 	restore stable
 	restore installer
-	[ -f "$root/beta/MastersOS_${version}_x86-64.efi" ] || die "$version is not in beta"
+	[ -f "$root/beta/ArbellaOS_${version}_x86-64.efi" ] || die "$version is not in beta"
 	# An empty stable/ would mean no baseline for promote.sh's shim and systemd-boot gates: never the case once the update
 	# source exists, so treat it as a damaged bucket rather than a first promote
 	[ -f "$root/stable/SHA256SUMS" ] || die "stable/ is empty in the bucket: refusing to promote without the gates' baseline"
@@ -119,7 +119,7 @@ promote)
 	# The installer of this version, from the GitHub Release the image workflow made. publish.sh installer checks that the
 	# image and the Ventoy package come from one make-installer.sh run; the build-info must be the one beta signed, so the
 	# release is this build and no other.
-	out=${MASTERSOS_OUTPUT_DIR:-$here/mkosi.output}/$version
+	out=${ARBELLA_OS_OUTPUT_DIR:-$here/mkosi.output}/$version
 	[ ! -e "$out" ] || die "$out already exists"
 	mkdir -p "$out"
 	tag=image-release-$version
@@ -131,7 +131,7 @@ promote)
 	listed=$(awk '{ print $2 } END { print "SHA256SUMS"; print "SHA256SUMS.gpg" }' "$out/SHA256SUMS" | LC_ALL=C sort)
 	extra=$(cd "$out" && find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort | comm -23 - <(echo "$listed"))
 	[ -z "$extra" ] || die "release $tag has assets its SHA256SUMS does not list: $extra"
-	cmp -s "$out/build-info.txt" "$root/beta/MastersOS_${version}_x86-64.build-info.txt" ||
+	cmp -s "$out/build-info.txt" "$root/beta/ArbellaOS_${version}_x86-64.build-info.txt" ||
 		die "the build-info of release $tag is not the one beta has for $version"
 	for f in "$out"/*.part-00; do
 		[ -e "$f" ] || continue
@@ -139,7 +139,7 @@ promote)
 		cat "$whole".part-* >"$whole"
 		rm -f "$whole".part-*
 	done
-	cp "$root/stable/MastersOS_${version}_x86-64.efi" "$out/"
+	cp "$root/stable/ArbellaOS_${version}_x86-64.efi" "$out/"
 	"$here/publish.sh" "$version" installer
 
 	"$here/sync-s3.sh"

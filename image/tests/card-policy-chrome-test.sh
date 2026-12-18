@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The sign-in card's Chrome policy in a real Chrome: for every fixture in fixtures/card-policy/ (the policies the agent
-# renders, kept equal to the code by mastersos-agent's card_policy_fixtures_match_the_code test), install it as Chrome's
+# renders, kept equal to the code by agent's card_policy_fixtures_match_the_code test), install it as Chrome's
 # only managed policy, start a headless Chrome and check each `allow` / `block` line of <name>.cases
 # (card-policy-chrome-test.mjs). Needs google-chrome-stable (or $CHROME: the extracted .deb is enough), node >= 22 and
 # unshare(1). Chrome on Linux reads managed policy only from /etc/opt/chrome/policies/managed, so the test runs in a mount
@@ -56,7 +56,7 @@ const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 if (p.DeveloperToolsAvailability !== 2) throw new Error(process.argv[1] + ": DeveloperToolsAvailability is not 2");
 delete p.DeveloperToolsAvailability;
 fs.writeFileSync(process.argv[2], JSON.stringify(p, null, 2), {mode: 0o644});
-' "$policy" "$policy_dir/mastersos-login.json"
+' "$policy" "$policy_dir/os-login.json"
 	mkdir -p "$work/profile-$name"
 	if ! node "$here/card-policy-chrome-test.mjs" "$chrome" "$work/profile-$name" "$work/chrome-$name.log" "$cases"; then
 		fail=1

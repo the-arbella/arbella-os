@@ -1,11 +1,11 @@
 // NWEA mock env, isolated world, document_start (design §4.9). page.js runs before any page script and posts exactly
-// {type: "MASTERSOS_NWEA_EXIT_PORT"} with one MessagePort to this window; take the first such message of the document
+// {type: "ARBELLA_OS_NWEA_EXIT_PORT"} with one MessagePort to this window; take the first such message of the document
 // and no other, hide it from the page's listeners, and turn "exit" on that port, and only that, into the background's
 // {cmd:"exit"} (the same path as the exit button, §4.7). page.js holds the other end and sends "exit" only from
 // kioskChromiumExit(); a page script can post the same message only later, and it is ignored then.
 (() => {
   "use strict";
-  const TYPE = "MASTERSOS_NWEA_EXIT_PORT";
+  const TYPE = "ARBELLA_OS_NWEA_EXIT_PORT";
   let taken = false;
   window.addEventListener(
     "message",

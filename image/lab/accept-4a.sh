@@ -9,13 +9,13 @@
 #   （factory_reset 只对 4a 的镜像：4b 的镜像用 accept-4b.sh 的 reset_local。
 #    4a 在 VM 166 上验的「没有 TPM 装成空口令」已去掉：4b 起 TPM 2.0 是前提，没有 TPM 的机器安装器拒装，
 #    这条验收换成 4b Task 20 的 no_tpm_refused。）
-# Commands go through gx.sh, shot.sh, keys.sh, serial.sh and the protocol v1 `mastersos` command line on VM 161 (accept-cli.sh).
+# Commands go through gx.sh, shot.sh, keys.sh, serial.sh and the protocol v1 `arbella-os` command line on VM 161 (accept-cli.sh).
 # Required environment: LAB_SERVER_URL, LAB_SCHOOL_ID, LAB_CONTROL_URL, LAB_ARBELLA_STUB (the server team's lab harness).
 # The school key file reaches the build VM over stdin only (0600) and never appears on a command line or in a log; recovery
 # keys also go over stdin only (qm guest exec --pass-stdin, the serial console). The seed (it holds the fetch_token) is only
 # put on PVE for a moment and deleted once the USB stick is made.
 #
-# 构建与发布（在 VM 161 上，MASTERSOS_SNAPSHOT 固定为 A4_SNAPSHOT）：check 需要的版本没构建过就先构建；只发 lab 根的
+# 构建与发布（在 VM 161 上，ARBELLA_OS_SNAPSHOT 固定为 A4_SNAPSHOT）：check 需要的版本没构建过就先构建；只发 lab 根的
 # beta（坏版本也只进 beta，不进 stable）；发布之后删掉构建产物，只留装机的那一版。版本号（都可用环境变量改）：
 #   A4_V_BASE   U 盘装的版本          A4_V_BETA1  channel_beta      A4_V_BETA2  update_interrupted
 #   A4_V_BROKEN_USER / A4_V_BROKEN_INITRD  rollback      A4_V_GOOD  bad_bundle_no_rollback   A4_V_TAMPER  tamper
@@ -40,17 +40,17 @@ esac
 date_=${A4_DATE:-$(date +%Y-%m-%d)}
 out=${A4_OUT:-$here/results/$date_-4a}
 # 跨 check 的中间值（种子的 sha256、试验口令、清单）放在仓库外：试验口令绝不进 results/
-state=${A4_STATE:-$HOME/.cache/mastersos-accept-4a/$date_}
+state=${A4_STATE:-$HOME/.cache/os-accept-4a/$date_}
 mkdir -p "$out"
 mkdir -p "$state" && chmod 700 "$state"
 export SHOT_DIR=$out
 
 snapshot=${A4_SNAPSHOT:-20261013T000000Z}
 bhost=${A4_BUILD_HOST:-mastersos@192.0.2.99}
-upd=http://192.0.2.99/mastersos
-root161=/var/www/html/mastersos
-lab=/var/lib/vz/mastersos-lab
-cfg=$HOME/.config/testlab/mastersos
+upd=http://192.0.2.99/arbella-os
+root161=/var/www/html/arbella-os
+lab=/var/lib/vz/os-lab
+cfg=$HOME/.config/testlab/arbella-os
 V_BASE=${A4_V_BASE:-20261014.20}
 V_BETA1=${A4_V_BETA1:-20261014.31}
 V_BETA2=${A4_V_BETA2:-20261014.32}
@@ -60,7 +60,7 @@ V_GOOD=${A4_V_GOOD:-20261014.35}
 V_TAMPER=${A4_V_TAMPER:-20261014.36}
 V_OLD=${A4_V_OLD:-20261013.12}
 for v in "$V_BASE" "$V_BETA1" "$V_BETA2" "$V_BROKEN_USER" "$V_BROKEN_INITRD" "$V_GOOD" "$V_TAMPER" "$V_OLD"; do
-	# 这些值会拼进远端的 rm -rf mastersos-image/mkosi.output/<v>：格式不对就停
+	# 这些值会拼进远端的 rm -rf os-image/mkosi.output/<v>：格式不对就停
 	[[ $v =~ ^[0-9]{8}\.[0-9]+$ ]] || {
 		echo "accept-4a.sh: 版本号应形如 20261014.1，实际：'$v'" >&2
 		exit 2
@@ -107,44 +107,44 @@ test -L /etc/os-release || echo "os-release 不是链接"
 for p in pam.d nsswitch.conf issue fstab; do [ ! -e /usr/share/factory/etc/$p ] || [ -L /etc/$p ] || echo "/etc/$p 应是指回 factory 的链接"; done
 test -f /etc/passwd -a ! -L /etc/passwd || echo "passwd 不是真实文件"
 for d in /etc/NetworkManager/system-connections /etc/opt/chrome/policies/managed; do test -d $d -a ! -L $d || echo "$d 不是真实目录"; done
-src=$(findmnt -no SOURCE /var/lib/mastersos-seed); fs=$(findmnt -no FSTYPE /var/lib/mastersos-seed); opt=$(findmnt -no OPTIONS /var/lib/mastersos-seed)
+src=$(findmnt -no SOURCE /var/lib/os-seed); fs=$(findmnt -no FSTYPE /var/lib/os-seed); opt=$(findmnt -no OPTIONS /var/lib/os-seed)
 echo "  种子：$src $fs $opt" >&2
 [ "$fs" = ext4 ] || echo "种子分区不是 ext4"
 for x in nosuid nodev noexec; do case ",$opt," in *",$x,"*) ;; *) echo "种子挂载没有 $x";; esac; done
 ls "$(bootctl -p)" >/dev/null # ESP 是 automount，先碰一下
 boot=$(lsblk -no PKNAME "$(findmnt -nr -o SOURCE,FSTYPE "$(bootctl -p)" | awk "\$2 == \"vfat\" {print \$1}")")
 [ "$(lsblk -no PKNAME "$src")" = "$boot" ] || echo "种子分区不在启动盘 $boot 上"
-for d in /var/lib/mastersos /var/lib/mastersos-seed /var/lib/mastersos-system; do [ "$(stat -c %a $d)" = 700 ] || echo "$d 不是 700"; done
-[ -z "$(findmnt -no SOURCE /var/lib/mastersos)" ] || echo "/var/lib/mastersos 是单独的挂载"
+for d in /var/lib/arbella-os /var/lib/os-seed /var/lib/os-system; do [ "$(stat -c %a $d)" = 700 ] || echo "$d 不是 700"; done
+[ -z "$(findmnt -no SOURCE /var/lib/arbella-os)" ] || echo "/var/lib/arbella-os 是单独的挂载"
 [ "$(systemctl is-active display-manager)" = active ] || echo "display-manager 不是 active"
 test ! -e /usr/share/applications/gnome-initial-setup.desktop || echo "有 gnome-initial-setup"
 # 顶层的真实项只许：策略表的 copy/dir、包 tmpfiles 建的目录、开机生成的（machine-id、preset 写的 systemd、ldconfig）
 allow=" "
-for e in $(grep -E "^[Cd] /etc/[^/ ]+ " /usr/lib/tmpfiles.d/00-mastersos-factory-etc.conf | awk "{print \$2}" | sed "s|/etc/||"); do allow="$allow$e "; done
+for e in $(grep -E "^[Cd] /etc/[^/ ]+ " /usr/lib/tmpfiles.d/00-os-factory-etc.conf | awk "{print \$2}" | sed "s|/etc/||"); do allow="$allow$e "; done
 allow="$allow machine-id .updated systemd ld.so.cache credstore credstore.encrypted colord passwd- group- shadow- gshadow- subuid- subgid- .pwd.lock adjtime "
 cd /etc; for e in * .[!.]*; do [ -e "$e" ] || continue; [ -L "$e" ] && continue; case "$allow" in *" $e "*) ;; *) echo "/etc/$e 是真实的，策略表与已知的开机生成项里都没有";; esac; done
 ') || o="远端检查块没有跑完（guest agent），一条都不算通过"
 [ -z "$o" ] || bad="$bad${o//$'\n'/；}；"
 log "常规项：${o:-全部成立}"
 
-# 冒名的种子分区：第二块盘上 PARTLABEL=mastersos-seed、内容不同
+# 冒名的种子分区：第二块盘上 PARTLABEL=os-seed、内容不同
 local imp=$lab/a4-impostor.raw
-pve "test -f $imp || { set -e; d=\$(mktemp -d); mkdir \$d/fs; echo 'server = \"http://impostor.invalid\"' > \$d/fs/seed.toml; truncate -s 62M \$d/p.img; mkfs.ext4 -q -d \$d/fs -L mastersos-seed \$d/p.img; truncate -s 64M $imp; printf 'label: gpt\nstart=2048, size=126976, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=mastersos-seed\n' | sfdisk -q $imp; dd if=\$d/p.img of=$imp bs=512 seek=2048 conv=notrunc status=none; rm -rf \$d; }"
+pve "test -f $imp || { set -e; d=\$(mktemp -d); mkdir \$d/fs; echo 'server = \"http://impostor.invalid\"' > \$d/fs/seed.toml; truncate -s 62M \$d/p.img; mkfs.ext4 -q -d \$d/fs -L os-seed \$d/p.img; truncate -s 64M $imp; printf 'label: gpt\nstart=2048, size=126976, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=os-seed\n' | sfdisk -q $imp; dd if=\$d/p.img of=$imp bs=512 seek=2048 conv=notrunc status=none; rm -rf \$d; }"
 # 第二块盘：local-lvm 上 1 GiB 的卷，写进冒名的分区表与 ext4（local 存储不收虚拟盘）
 pve "set -e; qm set $vmid --scsi1 local-lvm:1 >/dev/null; v=\$(qm config $vmid | sed -n 's/^scsi1: \([^,]*\),.*/\1/p'); dev=\$(pvesm path \$v); [ -b \$dev ] || lvchange -ay \$dev; dd if=$imp of=\$dev bs=1M conv=fsync status=none"
 reboot_wait || bad="${bad}挂冒名盘后起不来；"
-o=$(gx 'lsblk -no NAME,PARTLABEL | grep mastersos-seed; echo "挂载：$(findmnt -no SOURCE /var/lib/mastersos-seed)"; cat /run/mastersos/seed-generator.log 2>/dev/null')
+o=$(gx 'lsblk -no NAME,PARTLABEL | grep os-seed; echo "挂载：$(findmnt -no SOURCE /var/lib/os-seed)"; cat /run/arbella-os/seed-generator.log 2>/dev/null')
 echo "$o" | sed 's/^/  冒名盘：/'
-gx 'ls "$(bootctl -p)" >/dev/null; boot=$(lsblk -no PKNAME "$(findmnt -nr -o SOURCE,FSTYPE "$(bootctl -p)" | awk "\$2 == \"vfat\" {print \$1}")"); s=$(findmnt -no SOURCE /var/lib/mastersos-seed) && [ "$(lsblk -no PKNAME "$s")" = "$boot" ] && grep -q "忽略" /run/mastersos/seed-generator.log' || bad="${bad}冒名盘时种子挂载不对或生成器没记下忽略；"
+gx 'ls "$(bootctl -p)" >/dev/null; boot=$(lsblk -no PKNAME "$(findmnt -nr -o SOURCE,FSTYPE "$(bootctl -p)" | awk "\$2 == \"vfat\" {print \$1}")"); s=$(findmnt -no SOURCE /var/lib/os-seed) && [ "$(lsblk -no PKNAME "$s")" = "$boot" ] && grep -q "忽略" /run/arbella-os/seed-generator.log' || bad="${bad}冒名盘时种子挂载不对或生成器没记下忽略；"
 stop_vm
 pve "v=\$(qm config $vmid | sed -n 's/^scsi1: \([^,]*\),.*/\1/p'); qm set $vmid --delete scsi1; u=\$(qm config $vmid | sed -n \"s|^\(unused[0-9]*\): \$v\$|\1|p\"); [ -z \"\$u\" ] || qm set $vmid --delete \$u" >/dev/null
 
 # 种子分区坏了：快照 → wipefs → 重启照常进 GDM → 回滚
 start_wait || true
 snap a4-etc "accept-4a etc_policy: before wiping the seed partition"
-gx 'p=$(findmnt -no SOURCE /var/lib/mastersos-seed); umount /var/lib/mastersos-seed && wipefs -a "$p" && blkid "$p"; echo "（blkid 之后）"' || bad="${bad}wipefs 失败；"
+gx 'p=$(findmnt -no SOURCE /var/lib/os-seed); umount /var/lib/os-seed && wipefs -a "$p" && blkid "$p"; echo "（blkid 之后）"' || bad="${bad}wipefs 失败；"
 if reboot_wait 400; then
-	o=$(gx 'echo "种子挂载：$(findmnt -no SOURCE /var/lib/mastersos-seed || echo 无)；is-system-running：$(systemctl is-system-running)"; systemctl is-active emergency.target rescue.target 2>/dev/null | tr "\n" " "')
+	o=$(gx 'echo "种子挂载：$(findmnt -no SOURCE /var/lib/os-seed || echo 无)；is-system-running：$(systemctl is-system-running)"; systemctl is-active emergency.target rescue.target 2>/dev/null | tr "\n" " "')
 	log "种子坏了：$o"
 	shot etc-seed-wiped-gdm
 else
@@ -167,16 +167,16 @@ c_seed_and_agent() {
 	o=$(gxm "
 e=\$(bootctl -p)
 ls \$e/EFI/Linux | grep -q '+' && echo 'ESP 的主 UKI 带启动计数（刚装好不该带）: '\$(ls \$e/EFI/Linux)
-for f in /var/lib/mastersos-seed/seed.toml /var/lib/mastersos/seed.toml; do
+for f in /var/lib/os-seed/seed.toml /var/lib/arbella-os/seed.toml; do
   [ \"\$(sha256sum < \$f | cut -d' ' -f1)\" = '$want' ] || echo \"\$f 与 U 盘上的种子不同\"
   [ \"\$(stat -c '%a %U' \$f)\" = '600 root' ] || echo \"\$f 不是 600 root\"
 done
-for d in /var/lib/mastersos /var/lib/mastersos-seed; do [ \"\$(stat -c %a \$d)\" = 700 ] || echo \"\$d 不是 700\"; done
-runuser -u student -- cat /var/lib/mastersos/current/manifest.toml >/dev/null 2>&1 && echo 'student 读得到 manifest'
-[ \"\$(systemctl is-active mastersos-agent)\" = active ] || echo 'mastersos-agent 不是 active'
-[ \"\$(systemctl show -p ConditionResult --value mastersos-firstrun)\" = no ] || echo 'mastersos-firstrun 在带种子的机器上跑了'
+for d in /var/lib/arbella-os /var/lib/os-seed; do [ \"\$(stat -c %a \$d)\" = 700 ] || echo \"\$d 不是 700\"; done
+runuser -u student -- cat /var/lib/arbella-os/current/manifest.toml >/dev/null 2>&1 && echo 'student 读得到 manifest'
+[ \"\$(systemctl is-active os-agent)\" = active ] || echo 'agent 不是 active'
+[ \"\$(systemctl show -p ConditionResult --value os-firstrun)\" = no ] || echo 'firstrun 在带种子的机器上跑了'
 test ! -e /usr/libexec/gnome-initial-setup || echo '有 gnome-initial-setup'
-mokutil --test-key /usr/share/mastersos/mastersos-mok.der 2>&1 | grep -q 'already enrolled' || echo 'MOK 没登记'
+mokutil --test-key /usr/share/arbella-os/mok.der 2>&1 | grep -q 'already enrolled' || echo 'MOK 没登记'
 [ -z \"\$(mokutil --list-new 2>/dev/null)\" ] || echo '还有待登记的 MOK（安装器 mokutil --import 了？）'
 bootctl list --no-pager 2>/dev/null | grep -qi installer && echo '启动菜单里有安装器'
 bootctl list --no-pager 2>/dev/null | grep -qi 'factory reset' || echo '启动菜单里没有恢复出厂'
@@ -202,7 +202,7 @@ c_luks_sealed() {
 	grep -qE 'tpm2-pcrlock: +true' <<<"$o" || bad="${bad}tpm2 token 没有 pcrlock；"
 	grep -qE 'tpm2-hash-pcrs: *$' <<<"$o" || bad="${bad}字面 PCR 不为空；"
 	grep -qE 'tpm2-pubkey-pcrs: +11' <<<"$o" || bad="${bad}签名 PCR 不是 11；"
-	gx 'test ! -e /var/lib/mastersos-system/escrow-pending.json' || bad="${bad}还有 escrow-pending.json；"
+	gx 'test ! -e /var/lib/os-system/escrow-pending.json' || bad="${bad}还有 escrow-pending.json；"
 	id=$(device_id)
 	luks=$(gx 'cryptsetup luksUUID /dev/gpt-auto-root-luks' | tr -d '\n')
 	o=$(recovery_read "$id")
@@ -242,7 +242,7 @@ c_channel_beta() {
 	publish "$V_BETA1" beta || bad="${bad}publish $V_BETA1 beta 失败；"
 	in_channel "$V_BETA1" stable && bad="${bad}$V_BETA1 也在 stable；"
 	o=$(run_update)
-	log "mastersos-update：${o//$'\n'/ }"
+	log "os-update：${o//$'\n'/ }"
 	reboot_wait || bad="${bad}更新后重启起不来；"
 	o=$(img_version)
 	log "重启后 IMAGE_VERSION=$o"
@@ -264,13 +264,13 @@ c_update_interrupted() {
 	}
 	publish "$V_BETA2" beta || bad="${bad}publish 失败；"
 	# brief 写的是 20 秒；试验网是千兆局域网，整次下载约 15 秒就完（channel_beta 实测），20 秒时早已下完、测不到
-	# 「下载到一半」——改为 A4_INTERRUPT_AFTER 秒（默认 5），并核对断网那一刻 mastersos-update 还在跑
+	# 「下载到一半」——改为 A4_INTERRUPT_AFTER 秒（默认 5），并核对断网那一刻 os-update 还在跑
 	local after=${A4_INTERRUPT_AFTER:-5}
-	gx 'systemctl start --no-block mastersos-update.service'
+	gx 'systemctl start --no-block os-update.service'
 	sleep "$after"
-	o=$(gx 'systemctl is-active mastersos-update.service; journalctl -u mastersos-update -b --no-pager -o cat | grep -vE "^$" | tail -2')
+	o=$(gx 'systemctl is-active os-update.service; journalctl -u os-update -b --no-pager -o cat | grep -vE "^$" | tail -2')
 	log "${after} 秒时：${o//$'\n'/ | }"
-	head -1 <<<"$o" | grep -qxE 'activating|active' || bad="${bad}断网前 mastersos-update 已经结束（没断在下载中）；"
+	head -1 <<<"$o" | grep -qxE 'activating|active' || bad="${bad}断网前 os-update 已经结束（没断在下载中）；"
 	link 1
 	pve "qm reboot $vmid --timeout 180" >/dev/null || pve "qm reset $vmid" >/dev/null
 	sleep 10
@@ -282,7 +282,7 @@ c_update_interrupted() {
 	link 0
 	sleep 5
 	o=$(run_update)
-	log "恢复网络后 mastersos-update：${o//$'\n'/ }"
+	log "恢复网络后 os-update：${o//$'\n'/ }"
 	grep -qx success <<<"$o" || bad="${bad}恢复网络后更新没成功；"
 	reboot_wait || bad="${bad}更新后起不来；"
 	o=$(img_version)
@@ -301,17 +301,17 @@ c_bad_bundle_no_rollback() {
 		fail "$name" "构建 $V_GOOD 失败"
 		return
 	}
-	gx 'mkdir -p /etc/systemd/system/mastersos-agent-local.service.d && printf "[Service]\nExecStart=\nExecStart=/bin/false\n" > /etc/systemd/system/mastersos-agent-local.service.d/zz-a4-broken.conf && systemctl daemon-reload'
+	gx 'mkdir -p /etc/systemd/system/os-agent-local.service.d && printf "[Service]\nExecStart=\nExecStart=/bin/false\n" > /etc/systemd/system/os-agent-local.service.d/zz-a4-broken.conf && systemctl daemon-reload'
 	publish "$V_GOOD" beta || bad="${bad}publish 失败；"
 	run_update | sed 's/^/  /'
 	reboot_wait || bad="${bad}重启起不来；"
 	sleep 90
-	o=$(gx 'echo "$(. /usr/lib/os-release; echo $IMAGE_VERSION) local=$(systemctl show -p Result --value mastersos-agent-local) up=$(cut -d. -f1 /proc/uptime)s"; journalctl -b -u systemd-bless-boot --no-pager -o cat | grep -m1 "Marked boot"; ls "$(bootctl -p)/EFI/Linux" | tr "\n" " "')
+	o=$(gx 'echo "$(. /usr/lib/os-release; echo $IMAGE_VERSION) local=$(systemctl show -p Result --value os-agent-local) up=$(cut -d. -f1 /proc/uptime)s"; journalctl -b -u systemd-bless-boot --no-pager -o cat | grep -m1 "Marked boot"; ls "$(bootctl -p)/EFI/Linux" | tr "\n" " "')
 	log "${o//$'\n'/ | }"
-	grep -q "^$V_GOOD local=exit-code" <<<"$o" || bad="${bad}不是「$V_GOOD 且 mastersos-agent-local 失败」；"
+	grep -q "^$V_GOOD local=exit-code" <<<"$o" || bad="${bad}不是「$V_GOOD 且 os-agent-local 失败」；"
 	grep -q "Marked boot as 'good'" <<<"$o" || bad="${bad}这次开机没有被标记为好；"
-	grep -q "MastersOS_${V_GOOD}_x86-64.efi" <<<"$o" || bad="${bad}ESP 上 $V_GOOD 的 UKI 还带计数；"
-	gx 'rm -rf /etc/systemd/system/mastersos-agent-local.service.d && systemctl daemon-reload'
+	grep -q "ArbellaOS_${V_GOOD}_x86-64.efi" <<<"$o" || bad="${bad}ESP 上 $V_GOOD 的 UKI 还带计数；"
+	gx 'rm -rf /etc/systemd/system/os-agent-local.service.d && systemctl daemon-reload'
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
@@ -322,19 +322,19 @@ c_bootloader_update() {
 		return
 	}
 	# 上一版镜像（A4_V_OLD）里签好的 systemd-boot，经 nginx 临时给 VM 取
-	b161 "set -e; d=$root161/a4-tmp; mkdir -p \$d; mcopy -n -i mastersos-image/mkosi.output/$V_OLD/MastersOS_${V_OLD}_x86-64.esp.raw ::EFI/BOOT/grubx64.efi \$d/old-grubx64.efi; chmod -R a+rX \$d; sha256sum \$d/old-grubx64.efi"
-	o=$(gx "set -e; e=\$(bootctl -p); f=\$(ls \$e/EFI/BOOT/ | grep -i '^grubx64.efi\$'); curl -fsS -o \$e/EFI/BOOT/\$f ${upd}/a4-tmp/old-grubx64.efi; sha256sum \$e/EFI/BOOT/\$f /usr/lib/mastersos/esp/grubx64.efi; systemctl restart mastersos-bootloader-update; journalctl -b -u mastersos-bootloader-update --no-pager -o cat | grep -E \"替换|换好了|相同\" | tail -2; sha256sum \$e/EFI/BOOT/\$f; find \$e -name '*.new' | wc -l")
+	b161 "set -e; d=$root161/a4-tmp; mkdir -p \$d; mcopy -n -i os-image/mkosi.output/$V_OLD/ArbellaOS_${V_OLD}_x86-64.esp.raw ::EFI/BOOT/grubx64.efi \$d/old-grubx64.efi; chmod -R a+rX \$d; sha256sum \$d/old-grubx64.efi"
+	o=$(gx "set -e; e=\$(bootctl -p); f=\$(ls \$e/EFI/BOOT/ | grep -i '^grubx64.efi\$'); curl -fsS -o \$e/EFI/BOOT/\$f ${upd}/a4-tmp/old-grubx64.efi; sha256sum \$e/EFI/BOOT/\$f /usr/lib/arbella-os/esp/grubx64.efi; systemctl restart os-bootloader-update; journalctl -b -u os-bootloader-update --no-pager -o cat | grep -E \"替换|换好了|相同\" | tail -2; sha256sum \$e/EFI/BOOT/\$f; find \$e -name '*.new' | wc -l")
 	echo "$o" | sed 's/^/  /'
 	b161 "rm -rf $root161/a4-tmp"
 	[ "$(sed -n 1p <<<"$o" | cut -d' ' -f1)" != "$(sed -n 2p <<<"$o" | cut -d' ' -f1)" ] || bad="${bad}旧的 systemd-boot 与镜像里的一样（没换成功）；"
-	[ "$(tail -2 <<<"$o" | head -1 | cut -d' ' -f1)" = "$(sed -n 2p <<<"$o" | cut -d' ' -f1)" ] || bad="${bad}更新后 ESP 上的 grubx64.efi 与 /usr/lib/mastersos/esp 的不同；"
+	[ "$(tail -2 <<<"$o" | head -1 | cut -d' ' -f1)" = "$(sed -n 2p <<<"$o" | cut -d' ' -f1)" ] || bad="${bad}更新后 ESP 上的 grubx64.efi 与 /usr/lib/arbella-os/esp 的不同；"
 	[ "$(tail -1 <<<"$o")" = 0 ] || bad="${bad}留下了 .new；"
 	reboot_wait || bad="${bad}重启起不来；"
 	gx 'bootctl status --no-pager 2>/dev/null | grep -E "Product|Secure Boot"' | sed 's/^/  /'
 	o=$(cat "$state/bootloader-unblessed.txt" 2>/dev/null || echo "")
 	log "坏版本（计数未用完）那次开机：${o:-没有记录（先跑 rollback）}"
 	[ "$(grep -c 'health_failed=[1-9] marked_good=0 bootloader_update_lines=0' <<<"$o")" = 3 ] ||
-		bad="${bad}坏版本（计数未用完）的三次开机里 mastersos-bootloader-update 跑过、被标好，或者没有记录；"
+		bad="${bad}坏版本（计数未用完）的三次开机里 os-bootloader-update 跑过、被标好，或者没有记录；"
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
@@ -346,20 +346,20 @@ c_factory_reset() {
 		fail "$name" "起不来"
 		return
 	}
-	# 包里放一个往 /var/lib/mastersos-system/ran 追加一行的脚本
-	printf '#!/bin/sh\nset -e\necho "ran $(date -u +%%FT%%TZ) boot=$(cat /proc/sys/kernel/random/boot_id)" >> /var/lib/mastersos-system/ran\n' >"$state/ran.sh"
+	# 包里放一个往 /var/lib/os-system/ran 追加一行的脚本
+	printf '#!/bin/sh\nset -e\necho "ran $(date -u +%%FT%%TZ) boot=$(cat /proc/sys/kernel/random/boot_id)" >> /var/lib/os-system/ran\n' >"$state/ran.sh"
 	publish_manifest "$(manifest beta script)" "scripts/ran.sh=$state/ran.sh"
 	local t0=$SECONDS
-	until gx 'test -s /var/lib/mastersos-system/ran' 2>/dev/null || [ $((SECONDS - t0)) -gt 120 ]; do sleep 3; done
+	until gx 'test -s /var/lib/os-system/ran' 2>/dev/null || [ $((SECONDS - t0)) -gt 120 ]; do sleep 3; done
 	sleep 5
 	id=$(device_id)
 	rows0=$(recovery_rows "$id")
-	before=$(gx 'cd /var/lib/mastersos-seed && sha256sum seed.toml cache/current.bundle identity.json; echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"; echo "machine-id $(cat /etc/machine-id)"; echo "version $(jq -r .version /var/lib/mastersos/state.json)"; echo "ran $(wc -l < /var/lib/mastersos-system/ran)"')
+	before=$(gx 'cd /var/lib/os-seed && sha256sum seed.toml cache/current.bundle identity.json; echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"; echo "machine-id $(cat /etc/machine-id)"; echo "version $(jq -r .version /var/lib/arbella-os/state.json)"; echo "ran $(wc -l < /var/lib/os-system/ran)"')
 	echo "$before" | sed 's/^/  之前：/'
 	v0=$(awk '/^version/{print $2}' <<<"$before")
 	log "之前：device_id ${id}，服务端恢复密钥 $rows0 行"
 	link 1
-	uki=$(gx '. /usr/lib/os-release; bootctl list --no-pager | sed -n "s/^ *id: \(MastersOS_${IMAGE_VERSION}_x86-64\.efi@[^ ]*\).*/\1/p" | grep -v "@main" | head -1' | tr -d '\n')
+	uki=$(gx '. /usr/lib/os-release; bootctl list --no-pager | sed -n "s/^ *id: \(ArbellaOS_${IMAGE_VERSION}_x86-64\.efi@[^ ]*\).*/\1/p" | grep -v "@main" | head -1' | tr -d '\n')
 	log "恢复出厂的启动项：$uki"
 	gx "bootctl set-oneshot '$uki' && bootctl status --no-pager | grep -iE 'oneshot|One-shot'" | sed 's/^/  /'
 	m=$(serial_mark)
@@ -372,7 +372,7 @@ c_factory_reset() {
 	sleep 20
 	wait_up 400 || bad="${bad}恢复出厂后起不来；"
 	sleep 30
-	after=$(gx 'cd /var/lib/mastersos-seed && sha256sum seed.toml cache/current.bundle identity.json; echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"; echo "machine-id $(cat /etc/machine-id)"; echo "version $(jq -r .version /var/lib/mastersos/state.json 2>/dev/null)"; echo "ran $(wc -l < /var/lib/mastersos-system/ran 2>/dev/null || echo 0)"; grep -o "systemd.factory_reset=1" /proc/cmdline')
+	after=$(gx 'cd /var/lib/os-seed && sha256sum seed.toml cache/current.bundle identity.json; echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"; echo "machine-id $(cat /etc/machine-id)"; echo "version $(jq -r .version /var/lib/arbella-os/state.json 2>/dev/null)"; echo "ran $(wc -l < /var/lib/os-system/ran 2>/dev/null || echo 0)"; grep -o "systemd.factory_reset=1" /proc/cmdline')
 	echo "$after" | sed 's/^/  之后（断网）：/'
 	log "串口：$(serial_since "$m" | grep -aE 'factory reset|Removing partition' | head -3 | tr '\n' ' ')"
 	[ "$(head -3 <<<"$before")" = "$(head -3 <<<"$after")" ] || bad="${bad}种子分区的三个文件变了；"
@@ -399,8 +399,8 @@ c_factory_reset() {
 	o=$(device_json "$id")
 	log "联网后：服务端 $id last_seen $(jq -r .last_seen <<<"$o")，恢复密钥 $rows0 → $rows1 行；luks:escrow $(jq -c '.results[]? | select(.item=="luks:escrow")' <<<"$o")"
 	[ "$rows1" -eq $((rows0 + 1)) ] || bad="${bad}服务端恢复密钥没有多一行（$rows0 → ${rows1}）；"
-	gx 'journalctl -b -u mastersos-agent --no-pager -o cat | grep -E "403|托管|escrow" | tail -3' | sed 's/^/  /'
-	o=$(gxm 'journalctl -b -u mastersos-agent --no-pager -o cat | grep -c " 403"') || o=""
+	gx 'journalctl -b -u os-agent --no-pager -o cat | grep -E "403|托管|escrow" | tail -3' | sed 's/^/  /'
+	o=$(gxm 'journalctl -b -u os-agent --no-pager -o cat | grep -c " 403"') || o=""
 	[ "$o" = 0 ] || bad="${bad}托管被 403，或 journal 没查成（${o:-无输出}）；"
 	local t2=$SECONDS
 	until gx 'systemd-sysext status --no-pager 2>/dev/null | grep -q google-chrome' 2>/dev/null || [ $((SECONDS - t2)) -gt 300 ]; do sleep 10; done
@@ -452,8 +452,8 @@ c_tpm_matrix() {
 	}
 	# 第 4 行：关机时往 efidisk 的 db 追加一张无关的证书
 	stop_vm
-	pve "set -e; d=\$(mktemp -d); openssl req -x509 -newkey rsa:2048 -nodes -keyout \$d/k -out \$d/c.pem -days 30 -subj '/CN=mastersos dummy db cert (T12 row 4)' 2>/dev/null; vol=\$(qm config $vmid | sed -n 's/^efidisk0: \([^,]*\),.*/\1/p'); dev=\$(pvesm path \$vol); [ -b \$dev ] || lvchange -ay \$dev; dd if=\$dev of=\$d/v.fd bs=540672 count=1 status=none; virt-fw-vars --inplace \$d/v.fd --add-db 6b68756e-6f73-4b68-756e-4f5300000012 \$d/c.pem >/dev/null; dd if=\$d/v.fd of=\$dev bs=540672 count=1 conv=notrunc status=none; rm -rf \$d"
-	log "第 4 行：db 追加了 CN=mastersos dummy db cert (T12 row 4)"
+	pve "set -e; d=\$(mktemp -d); openssl req -x509 -newkey rsa:2048 -nodes -keyout \$d/k -out \$d/c.pem -days 30 -subj '/CN=arbella-os dummy db cert (T12 row 4)' 2>/dev/null; vol=\$(qm config $vmid | sed -n 's/^efidisk0: \([^,]*\),.*/\1/p'); dev=\$(pvesm path \$vol); [ -b \$dev ] || lvchange -ay \$dev; dd if=\$dev of=\$d/v.fd bs=540672 count=1 status=none; virt-fw-vars --inplace \$d/v.fd --add-db 6b68756e-6f73-4b68-756e-4f5300000012 \$d/c.pem >/dev/null; dd if=\$d/v.fd of=\$dev bs=540672 count=1 conv=notrunc status=none; rm -rf \$d"
+	log "第 4 行：db 追加了 CN=arbella-os dummy db cert (T12 row 4)"
 	m=$(serial_mark)
 	pve "qm start $vmid" >/dev/null
 	if o=$(type_recovery_key "$id" "$luks"); then
@@ -464,7 +464,7 @@ c_tpm_matrix() {
 	fi
 	wait_up 400 || bad="${bad}第 4 行：输了恢复密钥也起不来；"
 	sleep 30
-	gx 'journalctl -b --no-pager -o cat -u mastersos-agent | grep -E "pcrlock" | tail -2; systemctl is-failed systemd-pcrlock-make-policy' | sed 's/^/  /'
+	gx 'journalctl -b --no-pager -o cat -u os-agent | grep -E "pcrlock" | tail -2; systemctl is-failed systemd-pcrlock-make-policy' | sed 's/^/  /'
 	reboot_wait || bad="${bad}第 4 行：第二次重启起不来；"
 	tpm_unlocked "第 4 行第二次重启" || bad="${bad}第 4 行：第二次重启不是 TPM 解开的；"
 
@@ -523,7 +523,7 @@ c_tamper() {
 cur=$(. /usr/lib/os-release; echo $IMAGE_VERSION)
 ls "$(bootctl -p)" >/dev/null # ESP 是 automount，先碰一下
 disk=/dev/$(lsblk -no PKNAME "$(findmnt -nr -o SOURCE,FSTYPE "$(bootctl -p)" | awk "\$2 == \"vfat\" {print \$1}")")
-other=$(lsblk -nro NAME,PARTLABEL "$disk" | awk -v c="MastersOS_$cur" "\$2 ~ /^MastersOS_[0-9.]+$/ && \$2 != c {print \$2; exit}")
+other=$(lsblk -nro NAME,PARTLABEL "$disk" | awk -v c="ArbellaOS_$cur" "\$2 ~ /^ArbellaOS_[0-9.]+$/ && \$2 != c {print \$2; exit}")
 [ -n "$other" ] || { echo "没有非活动槽"; exit 1; }
 data=/dev/$(lsblk -nro NAME,PARTLABEL "$disk" | awk -v l="$other" "\$2 == l {print \$1}")
 hash=/dev/$(lsblk -nro NAME,PARTLABEL "$disk" | awk -v l="${other}_verity" "\$2 == l {print \$1}")
@@ -544,9 +544,9 @@ veritysetup verify "$data" "$hash" "$rh" 2>&1 | tail -1; echo "verify rc=${PIPES
 	}
 	publish "$V_TAMPER" beta || bad="${bad}publish 失败；"
 	run_update | sed 's/^/  /'
-	o=$(gx "set -e; f=\$(ls -d \$(bootctl -p)/EFI/Linux/MastersOS_${V_TAMPER}_x86-64+3*.efi); test -f \$f; case \$f in *+3.efi|*+3-0.efi) ;; *) echo \"\$f 已经启动过\"; exit 1;; esac; sz=\$(stat -c %s \$f); printf '\\xde\\xad\\xbe\\xef\\xde\\xad\\xbe\\xef' | dd of=\$f bs=1 seek=\$((sz / 2)) conv=notrunc status=none; sync; echo \"改了 \$f 中间的 8 字节（\$sz 字节）\"; ls \$(bootctl -p)/EFI/Linux")
+	o=$(gx "set -e; f=\$(ls -d \$(bootctl -p)/EFI/Linux/ArbellaOS_${V_TAMPER}_x86-64+3*.efi); test -f \$f; case \$f in *+3.efi|*+3-0.efi) ;; *) echo \"\$f 已经启动过\"; exit 1;; esac; sz=\$(stat -c %s \$f); printf '\\xde\\xad\\xbe\\xef\\xde\\xad\\xbe\\xef' | dd of=\$f bs=1 seek=\$((sz / 2)) conv=notrunc status=none; sync; echo \"改了 \$f 中间的 8 字节（\$sz 字节）\"; ls \$(bootctl -p)/EFI/Linux")
 	echo "$o" | sed 's/^/  /'
-	grep -q "改了" <<<"$o" || bad="${bad}ESP 上没有还没启动过的 MastersOS_${V_TAMPER}_x86-64+3(-0).efi；"
+	grep -q "改了" <<<"$o" || bad="${bad}ESP 上没有还没启动过的 ArbellaOS_${V_TAMPER}_x86-64+3(-0).efi；"
 	local m
 	m=$(serial_mark)
 	pve "qm reboot $vmid --timeout 180" >/dev/null
@@ -555,10 +555,10 @@ veritysetup verify "$data" "$hash" "$rh" 2>&1 | tail -1; echo "verify rc=${PIPES
 	wait_version "$cur" 600 || bad="${bad}没有回到 ${cur}；"
 	o=$(gx 'ls "$(bootctl -p)/EFI/Linux" | tr "\n" " "; journalctl --list-boots --no-pager | tail -2')
 	log "重启后 $(img_version)：${o//$'\n'/ | }"
-	log "串口：$(serial_since "$m" | grep -aiE 'security|violation|verif|denied|MastersOS_'"$V_TAMPER" | head -4 | tr '\n' ' ')"
+	log "串口：$(serial_since "$m" | grep -aiE 'security|violation|verif|denied|ArbellaOS_'"$V_TAMPER" | head -4 | tr '\n' ' ')"
 	# 被拒的那个 UKI 计数用完（+0-3）才算「重启时被拒、试满三次」；之后删掉它
-	grep -q "MastersOS_${V_TAMPER}_x86-64+0-3.efi" <<<"$o" || bad="${bad}ESP 上 ${V_TAMPER} 的 UKI 不是 +0-3（没被试满三次就被跳过？）；"
-	gx "rm -f \"\$(bootctl -p)\"/EFI/Linux/MastersOS_${V_TAMPER}_x86-64+*.efi"
+	grep -q "ArbellaOS_${V_TAMPER}_x86-64+0-3.efi" <<<"$o" || bad="${bad}ESP 上 ${V_TAMPER} 的 UKI 不是 +0-3（没被试满三次就被跳过？）；"
+	gx "rm -f \"\$(bootctl -p)\"/EFI/Linux/ArbellaOS_${V_TAMPER}_x86-64+*.efi"
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
@@ -595,7 +595,7 @@ cat /proc/$b/attr/current 2>/dev/null')
 }
 
 agent_local_report() {
-	gxm 'echo "gdm $(systemctl show -p ActiveEnterTimestampMonotonic --value gdm) local $(systemctl show -p ExecMainStartTimestampMonotonic --value mastersos-agent-local)-$(systemctl show -p ExecMainExitTimestampMonotonic --value mastersos-agent-local) result $(systemctl show -p Result --value mastersos-agent-local)"'
+	gxm 'echo "gdm $(systemctl show -p ActiveEnterTimestampMonotonic --value gdm) local $(systemctl show -p ExecMainStartTimestampMonotonic --value os-agent-local)-$(systemctl show -p ExecMainExitTimestampMonotonic --value os-agent-local) result $(systemctl show -p Result --value os-agent-local)"'
 }
 c_offline_first_boot() {
 	local name=offline_first_boot bad="" o g s e t0
@@ -618,24 +618,24 @@ c_offline_first_boot() {
 	else
 		bad="${bad}拿不到 GDM / apply-local 的时间（'${o}'）；"
 	fi
-	o=$(gxm 'systemctl is-active mastersos-agent; jq -c "{version, last_fetch_ok}" /var/lib/mastersos/state.json 2>/dev/null || echo "没有 state.json"; journalctl -b --no-pager -o cat -u mastersos-agent -u mastersos-agent-local | grep -cE "已接受设置包"; cryptsetup luksDump /dev/gpt-auto-root-luks | grep -E "^ +[0-9]+: |tpm2-pcrlock"; ls /var/lib/mastersos-system/') || o=""
+	o=$(gxm 'systemctl is-active os-agent; jq -c "{version, last_fetch_ok}" /var/lib/arbella-os/state.json 2>/dev/null || echo "没有 state.json"; journalctl -b --no-pager -o cat -u os-agent -u os-agent-local | grep -cE "已接受设置包"; cryptsetup luksDump /dev/gpt-auto-root-luks | grep -E "^ +[0-9]+: |tpm2-pcrlock"; ls /var/lib/os-system/') || o=""
 	echo "$o" | sed 's/^/  断网时：/'
-	head -1 <<<"$o" | grep -qx active || bad="${bad}mastersos-agent 不是 active；"
+	head -1 <<<"$o" | grep -qx active || bad="${bad}agent 不是 active；"
 	grep -qE '"version":[0-9]' <<<"$o" && bad="${bad}断网时 state.json 已有 version；"
 	[ "$(sed -n 3p <<<"$o")" = 0 ] || bad="${bad}断网时有「已接受设置包」；"
 	grep -q 'escrow-pending.json' <<<"$o" || bad="${bad}断网时没有待托管文件（Task 8：先登记恢复密钥再托管）；"
 	grep -qE 'tpm2-pcrlock: +true' <<<"$o" && bad="${bad}托管之前就绑了 pcrlock；"
 	link 0
 	t0=$SECONDS
-	until gx 'jq -e ".version != null" /var/lib/mastersos/state.json' >/dev/null 2>&1 || [ $((SECONDS - t0)) -gt 60 ]; do sleep 1; done
-	log "link_down=0 之后 $((SECONDS - t0)) 秒 state.json 的 version = $(gx 'jq -r .version /var/lib/mastersos/state.json' | tr -d '\n')"
+	until gx 'jq -e ".version != null" /var/lib/arbella-os/state.json' >/dev/null 2>&1 || [ $((SECONDS - t0)) -gt 60 ]; do sleep 1; done
+	log "link_down=0 之后 $((SECONDS - t0)) 秒 state.json 的 version = $(gx 'jq -r .version /var/lib/arbella-os/state.json' | tr -d '\n')"
 	[ $((SECONDS - t0)) -le 30 ] || bad="${bad}联网后 $((SECONDS - t0)) 秒才拿到设置（要 ≤30）；"
 	# 托管失败后 agent 按退避重试（离上一轮不到 60 秒的推迟到满 60 秒，Task 8），联网后最多等 180 秒
 	t0=$SECONDS
 	until gx 'cryptsetup luksDump /dev/gpt-auto-root-luks | grep -qE "tpm2-pcrlock: +true"' 2>/dev/null || [ $((SECONDS - t0)) -gt 180 ]; do sleep 5; done
 	log "联网后 $((SECONDS - t0)) 秒（再加上面拿到设置的时间）pcrlock 绑上"
-	gx 'journalctl -b -u mastersos-agent --no-pager -o short-monotonic | grep -E "托管|pcrlock|escrow" | tail -4' | sed 's/^/  /'
-	o=$(gx 'cryptsetup luksDump /dev/gpt-auto-root-luks | grep -E "tpm2-pcrlock"; ls /var/lib/mastersos-system/ | tr "\n" " "')
+	gx 'journalctl -b -u os-agent --no-pager -o short-monotonic | grep -E "托管|pcrlock|escrow" | tail -4' | sed 's/^/  /'
+	o=$(gx 'cryptsetup luksDump /dev/gpt-auto-root-luks | grep -E "tpm2-pcrlock"; ls /var/lib/os-system/ | tr "\n" " "')
 	log "联网后：${o//$'\n'/ | }"
 	grep -qE 'tpm2-pcrlock: +true' <<<"$o" || bad="${bad}联网托管之后没补上 pcrlock；"
 	grep -q 'escrow-pending' <<<"$o" && bad="${bad}联网后还有待托管文件；"
@@ -651,13 +651,13 @@ c_online_first_boot() {
 	pve "qm start $vmid" >/dev/null
 	wait_up 300 || bad="${bad}首次开机 300 秒内没有 GDM；"
 	shot online-first-boot-gdm
-	gx 'journalctl -b --no-pager -o short-monotonic -u mastersos-agent-local -u NetworkManager-wait-online | grep -vE "^\s*$" | cut -c1-200' | sed 's/^/  agent-local：/'
-	o=$(gx 'journalctl -b --no-pager -o short-monotonic -u mastersos-agent-local -u gdm | grep -E "已接受设置包|Started gdm|Starting gdm|Finished mastersos-agent-local"; jq -c "{version}" /var/lib/mastersos/state.json')
+	gx 'journalctl -b --no-pager -o short-monotonic -u os-agent-local -u NetworkManager-wait-online | grep -vE "^\s*$" | cut -c1-200' | sed 's/^/  agent-local：/'
+	o=$(gx 'journalctl -b --no-pager -o short-monotonic -u os-agent-local -u gdm | grep -E "已接受设置包|Started gdm|Starting gdm|Finished os-agent-local"; jq -c "{version}" /var/lib/arbella-os/state.json')
 	echo "$o" | sed 's/^/  /'
 	local acc gdm
 	acc=$(grep -m1 '已接受设置包' <<<"$o" | sed -E 's/^\[ *([0-9.]+)\].*/\1/')
 	gdm=$(grep -m1 'Starting gdm' <<<"$o" | sed -E 's/^\[ *([0-9.]+)\].*/\1/')
-	[ -n "$acc" ] || bad="${bad}mastersos-agent-local 没有接受记录；"
+	[ -n "$acc" ] || bad="${bad}os-agent-local 没有接受记录；"
 	[ -n "$acc" ] && [ -n "$gdm" ] && awk -v a="$acc" -v g="$gdm" 'BEGIN{exit !(a < g)}' || bad="${bad}接受（${acc:-无}）不在 GDM 启动（${gdm:-无}）之前；"
 	grep -qE '"version":[0-9]' <<<"$o" || bad="${bad}state.json 没有 version；"
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
@@ -671,11 +671,11 @@ c_unmanaged() {
 	}
 	grep -q 'unmanaged personal computer' "$state/confirm-$vmid.txt" || bad="${bad}确认屏没写「unmanaged personal computer」；"
 	pve "qm start $vmid" >/dev/null
-	wait_vcs 'Username:' 300 || bad="${bad}tty1 上没有 mastersos-firstrun 的提示；"
+	wait_vcs 'Username:' 300 || bad="${bad}tty1 上没有 firstrun 的提示；"
 	shot unmanaged-firstrun
-	o=$(gx 'systemctl show -p ConditionResult --value mastersos-agent; test -e /usr/libexec/gnome-initial-setup && echo has-gis || echo no-gis')
-	log "mastersos-agent ConditionResult=$(head -1 <<<"$o")；$(tail -1 <<<"$o")"
-	[ "$(head -1 <<<"$o")" = no ] || bad="${bad}mastersos-agent 在未受管的机器上启动了；"
+	o=$(gx 'systemctl show -p ConditionResult --value os-agent; test -e /usr/libexec/gnome-initial-setup && echo has-gis || echo no-gis')
+	log "agent ConditionResult=$(head -1 <<<"$o")；$(tail -1 <<<"$o")"
+	[ "$(head -1 <<<"$o")" = no ] || bad="${bad}agent 在未受管的机器上启动了；"
 	[ "$(tail -1 <<<"$o")" = no-gis ] || bad="${bad}有 gnome-initial-setup；"
 	# 试验口令：只在本机 state 里（不入库，见 .gitignore 外的 state/ 由提交前删掉）
 	pw=$(LC_ALL=C tr -dc 'a-km-z2-9' </dev/urandom | head -c 10)

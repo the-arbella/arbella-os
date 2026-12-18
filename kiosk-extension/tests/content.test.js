@@ -8,7 +8,7 @@
 // ?raw: vite hands over the source as a string (not executed as a module).
 import SRC from "../content.js?raw";
 
-const KEY = "mastersos-exit-pos";
+const KEY = "os-exit-pos";
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // Observers and document listeners each injection leaves behind: torn down between tests so an earlier instance does
@@ -128,7 +128,7 @@ function chooseExit(root) {
 }
 
 beforeEach(() => {
-  document.documentElement.querySelectorAll("mastersos-exit").forEach((e) => e.remove());
+  document.documentElement.querySelectorAll("os-exit").forEach((e) => e.remove());
   document.head.innerHTML = "";
   document.body.innerHTML = "<p>exam page</p>";
   sessionStorage.clear();
@@ -180,7 +180,7 @@ describe("floating handle", () => {
   it("page styles button { display:none } and styles aimed at the host do not affect it", () => {
     const style = document.createElement("style");
     style.textContent =
-      "button { display: none !important; } mastersos-exit { display: none !important; visibility: hidden !important; }";
+      "button { display: none !important; } os-exit { display: none !important; visibility: hidden !important; }";
     document.head.append(style);
     const { host, root } = inject();
     expect(getComputedStyle(host).display).not.toBe("none");
@@ -216,7 +216,7 @@ describe("floating handle", () => {
     await tick();
     expect(host.isConnected).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0][0])).toContain("mastersos-exit");
+    expect(String(warn.mock.calls[0][0])).toContain("os-exit");
     // stopped means stopped: later changes to <html> do not reattach it
     document.documentElement.append(document.createElement("div"));
     await tick();
@@ -265,7 +265,7 @@ describe("floating handle", () => {
 
   it("an unknown or malformed saved value falls back to the middle of the right edge", () => {
     for (const bad of ["middle", "{", JSON.stringify({ side: "x", y: 0.2 }), JSON.stringify({ side: "l", y: 7 })]) {
-      document.documentElement.querySelectorAll("mastersos-exit").forEach((e) => e.remove());
+      document.documentElement.querySelectorAll("os-exit").forEach((e) => e.remove());
       sessionStorage.setItem(KEY, bad);
       const { root } = inject();
       expect(dock(root).dataset.side).toBe("r");
@@ -274,7 +274,7 @@ describe("floating handle", () => {
   });
 
   it("the old corner value of the previous version is ignored", () => {
-    sessionStorage.setItem("mastersos-exit-corner", "tl");
+    sessionStorage.setItem("os-exit-corner", "tl");
     const { root } = inject();
     expect(dock(root).dataset.side).toBe("r");
     expect(y(root)).toBe(0.5);
@@ -662,7 +662,7 @@ describe("Get help", () => {
   /** Tear down one injection inside a test that injects several times. */
   const reset = () => {
     while (cleanups.length) cleanups.pop()();
-    document.documentElement.querySelectorAll("mastersos-exit").forEach((e) => e.remove());
+    document.documentElement.querySelectorAll("os-exit").forEach((e) => e.remove());
   };
 
   /** A support host that is on and answers submit and each status poll from the lists given. */
@@ -1005,8 +1005,8 @@ describe("top layer (page modal dialogs, popovers, fullscreen, transform on <htm
     calls.length = 0;
     pop.dispatchEvent(new Event("toggle"));
     expect(calls).toEqual([
-      ["hide", "mastersos-exit"],
-      ["show", "mastersos-exit"],
+      ["hide", "os-exit"],
+      ["show", "os-exit"],
     ]);
   });
 
@@ -1031,7 +1031,7 @@ describe("top layer (page modal dialogs, popovers, fullscreen, transform on <htm
     inject();
     calls.length = 0;
     document.dispatchEvent(new Event("fullscreenchange"));
-    expect(calls.at(-1)).toEqual(["show", "mastersos-exit"]);
+    expect(calls.at(-1)).toEqual(["show", "os-exit"]);
   });
 
   it("page calls hidePopover on the host: shown again", () => {
@@ -1154,8 +1154,8 @@ describe("watchdog (once a second, touches the DOM only when something is wrong)
     calls.length = 0;
     await vi.advanceTimersByTimeAsync(10000);
     expect(calls).toEqual([
-      ["hide", "mastersos-exit"],
-      ["show", "mastersos-exit"],
+      ["hide", "os-exit"],
+      ["show", "os-exit"],
     ]);
   });
 

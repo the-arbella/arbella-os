@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- MastersOS logo, symbolic (one colour, GTK recolours #bebebe): quick settings fallback and other 16 px places.
+<!-- Arbella OS logo, symbolic (one colour, GTK recolours #bebebe): quick settings fallback and other 16 px places.
      Same M and light as logo.svg, built from filled shapes only (no strokes) so symbolic recolouring is exact. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 100 100">
   <g fill="#bebebe">

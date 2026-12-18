@@ -2,13 +2,13 @@
 # health-check 的「有没有可退回的版本」判断（本机与 CI 都跑，不需要 VM）：
 #   bash image/tests/health-check-test.sh
 # 只测 fallback_state：健康检查失败时，只有它说有回退版本才 exit 1（触发重启、让启动计数退回去）；
-# 没有计数、或 ESP 上没有别的可启动（计数没用完）的 MastersOS UKI 时必须 exit 0，免得唯一的版本进重启循环；
+# 没有计数、或 ESP 上没有别的可启动（计数没用完）的 Arbella OS UKI 时必须 exit 0，免得唯一的版本进重启循环；
 # 读不懂计数或找不到 ESP 时是 unknown：exit 1 但不重启（不标好，也不冒险让单版本的机器进循环）。
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091 # 被测的脚本，路径相对本文件
-. "$here/../mkosi.extra/usr/lib/mastersos/health-check"
+. "$here/../mkosi.extra/usr/lib/arbella-os/health-check"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -32,9 +32,9 @@ case_() {
 	fi
 }
 
-V1=MastersOS_20261012.1_x86-64
-V2=MastersOS_20261012.2_x86-64
-V3=MastersOS_20261012.3_x86-64
+V1=ArbellaOS_20261012.1_x86-64
+V2=ArbellaOS_20261012.2_x86-64
+V3=ArbellaOS_20261012.3_x86-64
 
 case_ "没有计数（安装后的第一个版本）" "no counter" "" "$V1.efi"
 case_ "有计数、旧版本还在" "fallback $V1.efi" "/EFI/Linux/$V2+2-1.efi" "$V1.efi" "$V2+2-1.efi"

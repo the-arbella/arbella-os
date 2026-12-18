@@ -1,7 +1,7 @@
 # ---- 构建产物 ----
 core/target/
-core/mastersos-server/web/dist/
-core/mastersos-server/web/dist-sign/
+core/os-server/web/dist/
+core/os-server/web/dist-sign/
 node_modules/
 *.tsbuildinfo
 

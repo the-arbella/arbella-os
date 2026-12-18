@@ -1,5 +1,5 @@
 #!/bin/bash
-# 首次开机临时钥匙持久化脚本（mkosi.initrd.conf/…/usr/lib/mastersos/luks-bootstrap-persist）的测试（不需要 root）：
+# 首次开机临时钥匙持久化脚本（mkosi.initrd.conf/…/usr/lib/arbella-os/luks-bootstrap-persist）的测试（不需要 root）：
 #   bash image/tests/luks-bootstrap-test.sh
 # 路径变量（ROOT_LUKS、SYSROOT、RUN_DIR）指到临时目录；cryptsetup 是 PATH 前面的桩，记录每次调用、
 # 按用例给退出码。source 被测脚本只定义函数（persist_bootstrap_key），本测试驱动它。
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-script=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/luks-bootstrap-persist
+script=$here/../mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/luks-bootstrap-persist
 [ -f "$script" ] || {
 	echo "找不到被测脚本：$script" >&2
 	exit 1
@@ -72,7 +72,7 @@ case_() {
 		persist_bootstrap_key
 	) >"$d/out.txt" 2>&1 || rc=$?
 
-	local key="$d/sysroot/var/lib/mastersos-system/luks-bootstrap-key"
+	local key="$d/sysroot/var/lib/os-system/luks-bootstrap-key"
 	local ok=1
 	# /run 里那份一律应被删掉
 	[ ! -e "$d/run/luks-bootstrap-key" ] || {

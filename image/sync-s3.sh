@@ -1,22 +1,22 @@
 #!/bin/bash
 # 把签好的本地发布根镜像到 S3（CloudFront 的源站），在构建机 VM 161 上跑：
 #   sync-s3.sh [--dry-run]
-# 本地根（MASTERSOS_PUBLISH_ROOT，正式的是 /srv/mastersos/release）是唯一的真相，S3 只是它的镜像（计划 5 裁定 5）；
-# 根的 mastersos-root.conf 要有 lab=no、mirror_s3=s3://<桶>、mirror_cdn=<DistributionId>。publish.sh / promote.sh 不碰网络，
+# 本地根（ARBELLA_OS_PUBLISH_ROOT，正式的是 /srv/arbella-os/release）是唯一的真相，S3 只是它的镜像（计划 5 裁定 5）；
+# 根的 os-root.conf 要有 lab=no、mirror_s3=s3://<桶>、mirror_cdn=<DistributionId>。publish.sh / promote.sh 不碰网络，
 # 发布 = 先它们、再本脚本；同步中断就重跑（每一步都可以重来）。
 #
 # 顺序保证 CDN 上任何时刻都没有指向不存在文件的清单（裁定 4）：
 #   1 本地自检  stable、beta、installer、chrome 中存在的每个目录：SHA256SUMS 的签名用这棵根的公钥验得过、列着的每个文件都在且
 #               sha256 对得上；任何一项不过就退出，桶一个字节都不动。传的 = 各目录 SHA256SUMS 列着的文件 + SHA256SUMS +
-#               SHA256SUMS.gpg，别的（mastersos-root.conf、.lock、临时目录）一概不传
+#               SHA256SUMS.gpg，别的（os-root.conf、.lock、临时目录）一概不传
 #   2 带版本号的文件  桶里没有才传（Cache-Control 一年 immutable，metadata sha256）；已有且 sha256 相同就跳过；
 #               已有而不同就拒绝（边缘节点上一年的缓存会留着旧字节，换版本号重建）。先把所有对象都查完、没有一个冲突，才开始传
-#   2b 考试扩展 chrome/ 的 mastersos-kiosk-ext.crx 与 updates.xml（计划 9 Task 8）名字不带版本、每次发布都换字节（Chrome 按 updates.xml
+#   2b 考试扩展 chrome/ 的 kiosk-ext.crx 与 updates.xml（计划 9 Task 8）名字不带版本、每次发布都换字节（Chrome 按 updates.xml
 #               的固定地址来取），不走第 2 步的「同名不同字节就拒绝」：先 crx、后 updates.xml，max-age=300，每次都传
 #   3 清单      每个目录先 SHA256SUMS、后 SHA256SUMS.gpg（max-age=60）
 #   4 失效      /<目录>/SHA256SUMS*（chrome/ 是整个 /chrome/*）失效并等它完成；失败就退出，不删任何东西
 #   5 删除      四个前缀里不在第 1 步集合的对象。本地没有的目录，桶里对应的前缀不碰
-# 环境变量：MASTERSOS_PUBLISH_ROOT（同 publish.sh）、MASTERSOS_SYNC_SETTLE（删除前多等几秒，默认 60 = 清单的 max-age，只给测试设 0）、MASTERSOS_AWS_PROFILE（默认 mastersos-publish；只写这一个桶、只能给这一个分发做失效；设成空字符串就用环境里已有的凭据，CI 的 OIDC 角色）。
+# 环境变量：ARBELLA_OS_PUBLISH_ROOT（同 publish.sh）、ARBELLA_OS_SYNC_SETTLE（删除前多等几秒，默认 60 = 清单的 max-age，只给测试设 0）、ARBELLA_OS_AWS_PROFILE（默认 mastersos-publish；只写这一个桶、只能给这一个分发做失效；设成空字符串就用环境里已有的凭据，CI 的 OIDC 角色）。
 # --dry-run 只打印第 2–5 步要做的事，只调 head-object 与 list-objects-v2。
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=channel-common.sh
@@ -24,7 +24,7 @@ set -euo pipefail
 
 DIRS="stable beta installer chrome"
 # chrome/ 里只许这两个文件（publish.sh <版本> chrome 写的），名字固定、内容可变
-CHROME_FILES="mastersos-kiosk-ext.crx updates.xml"
+CHROME_FILES="kiosk-ext.crx updates.xml"
 dry=0
 case "${1:-}" in
 "") ;;
@@ -37,12 +37,12 @@ read_root_conf verify # 只核对签过的清单，不要私钥（正式私钥�
 [ "$root_lab" = no ] || die "$root 是 lab=yes 的根，不镜像到 S3"
 [ -n "$root_mirror_s3" ] || die "${root_conf} 没有 mirror_s3= / mirror_cdn=（这棵根没声明镜像到哪里）"
 lock_root
-# MASTERSOS_AWS_PROFILE set but empty: use the credentials already in the environment (the CI role from OIDC)
-if [ -n "${MASTERSOS_AWS_PROFILE+set}" ] && [ -z "$MASTERSOS_AWS_PROFILE" ]; then
+# ARBELLA_OS_AWS_PROFILE set but empty: use the credentials already in the environment (the CI role from OIDC)
+if [ -n "${ARBELLA_OS_AWS_PROFILE+set}" ] && [ -z "$ARBELLA_OS_AWS_PROFILE" ]; then
 	unset AWS_PROFILE
 	profile_desc="credentials from the environment"
 else
-	export AWS_PROFILE=${MASTERSOS_AWS_PROFILE:-mastersos-publish}
+	export AWS_PROFILE=${ARBELLA_OS_AWS_PROFILE:-mastersos-publish}
 	profile_desc="profile $AWS_PROFILE"
 fi
 bucket=${root_mirror_s3#s3://}
@@ -170,8 +170,8 @@ else
 		die "CloudFront 失效失败：没删任何东西，重跑即可"
 	aws cloudfront wait invalidation-completed --distribution-id "$root_mirror_cdn" --id "$inv" ||
 		die "等不到失效 ${inv} 完成：没删任何东西，重跑即可"
-	# 第 5 步：删。先等旧清单在边缘节点和客户端的 max-age=60 过去（失效之外的保险），MASTERSOS_SYNC_SETTLE 秒，默认 60，只给测试改
-	sleep "${MASTERSOS_SYNC_SETTLE:-60}"
+	# 第 5 步：删。先等旧清单在边缘节点和客户端的 max-age=60 过去（失效之外的保险），ARBELLA_OS_SYNC_SETTLE 秒，默认 60，只给测试改
+	sleep "${ARBELLA_OS_SYNC_SETTLE:-60}"
 	for k in "${to_delete[@]}"; do
 		aws s3 rm "s3://$bucket/$k" --only-show-errors || die "删 $k 失败（重跑即可）"
 	done

@@ -1,0 +1,45 @@
+# Builds the systemd-sysext extensions for the .deb apps the school chose: fetches the packages (and their dependencies, resolved
+# against the image's Ubuntu snapshot, /usr/lib/arbella-os/ubuntu-source), assembles them and asks PID 1 to merge. One round, then
+# it exits; os-deb-apps.timer starts it. It runs with the same sandbox as os-chrome.service.
+[Unit]
+Description=Arbella OS: build and merge the .deb app extensions (sysext)
+Documentation=file:/usr/lib/arbella-os/agent
+After=NetworkManager.service NetworkManager-wait-online.service systemd-sysext.service
+# Not in the installer: see os-chrome.service.
+ConditionKernelCommandLine=!systemd.unit=os-installer.target
+
+[Service]
+Type=oneshot
+# Not started while a locked app session is running (ExecCondition= and not Conflicts=, see os-chrome.service).
+ExecCondition=/bin/sh -c '! systemctl is-active --quiet os-quiet.target'
+ExecStart=/usr/lib/arbella-os/agent deb-apps
+# Wake the resident agent so it reports the result at once (ignored when it is not running).
+ExecStopPost=-/usr/bin/systemctl kill -s USR1 --kill-whom=main os-agent.service
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle
+
+# Hardening, as os-chrome.service: it fetches from the network and parses package files, and writes only these paths.
+# The merge itself is done by PID 1's systemd-sysext.service. /var/lib/arbella-os/deb-apps is made by tmpfiles (arbella-os.conf, 0700);
+# /run/arbella-os holds the sysext merge lock shared with the Chrome unit.
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+# No RestrictSUIDSGID: dpkg-deb -x unpacks setuid files; the agent strips the setuid bits itself afterwards.
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# dpkg-deb -x runs as root: it changes owners, keeps modes and writes into a 0700 directory.
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_FSETID

@@ -13,7 +13,7 @@
 | Latitude 5420 | 1.49.0 | Intel AX201 / AX210 → 支持；MediaTek MT792x → 警告 | 待真机（第一批） |
 | Latitude 3420（10 代 i3-1005G1，另一条 BIOS 线，LVFS 上最新 1.37.0） | 没核实 | — | **不在清单**：核实这条 BIOS 线带 2023 证书之前不收 |
 
-**无线网卡的允许清单**（`mastersos_agent::hw::WIFI_ALLOW`）从已核实的 Intel PCI ID 起步（Ubuntu 认证页）：
+**无线网卡的允许清单**（`agent::hw::WIFI_ALLOW`）从已核实的 Intel PCI ID 起步（Ubuntu 认证页）：
 
 | PCI ID | 网卡 |
 |---|---|
@@ -75,7 +75,7 @@ TPM 检查之后、选盘之前，带不带种子都一样。三档：**拒装**
 
 ## 打印机与扫描仪
 
-设置文件里分组的 `printers` 与 `scanners`（`name` + `uri`）由 mastersos-agent 在每台机器上配好，不装任何厂商驱动：
+设置文件里分组的 `printers` 与 `scanners`（`name` + `uri`）由 agent 在每台机器上配好，不装任何厂商驱动：
 
 - **打印机**：只支持 **IPP Everywhere**（免驱动）的网络打印机，地址以 `ipp://`、`ipps://`、`http://` 或 `https://` 开头，
   通常是 `ipp://<打印机地址>/ipp/print`。2014 年以后的网络打印机大多支持；打印机的网页管理界面里找 IPP / AirPrint /
@@ -91,7 +91,7 @@ TPM 检查之后、选盘之前，带不带种子都一样。三档：**拒装**
   地址里不能带账号口令（`ipps://user:pass@…`），面板同样拒收。
 
   清单第一台设为系统默认（`lpadmin -d`）。agent 只改、只删它自己加的队列（记在
-  `/var/lib/mastersos-system/system-state.json`）：本机已有一个同名队列（IT 手工加的）时不动它，那台打印机回报失败——
+  `/var/lib/os-system/system-state.json`）：本机已有一个同名队列（IT 手工加的）时不动它，那台打印机回报失败——
   改个名字，或先在本机删掉那个队列。
   名称改了就是换一台：旧队列删掉、新队列加上（用户在旧队列上的选项不跟过去）。只改大小写（`office` → `Office`）在 CUPS 里
   是同一个队列，不重加，对话框里仍显示原来的写法。
@@ -103,7 +103,7 @@ TPM 检查之后、选盘之前，带不带种子都一样。三档：**拒装**
   ```
 
 - **扫描仪**：只支持 **eSCL**（AirScan）的网络扫描仪，地址以 `http://` 或 `https://` 开头，通常是 `http://<地址>/eSCL`。
-  agent 写 `/etc/sane.d/airscan.d/mastersos.conf`（sane-airscan 0.99.36 读 `airscan.conf` 之后读这个目录），学生用
+  agent 写 `/etc/sane.d/airscan.d/arbella-os.conf`（sane-airscan 0.99.36 读 `airscan.conf` 之后读这个目录），学生用
   「文档扫描仪」（simple-scan）扫描。地址里同样不能带账号口令（文件所有人可读）。
 
 验证记录：`lab/results/2026-10-16-4b/t15-printing.txt`（VM 上用 `ippeveprinter` 当打印机；真的扫描仪与真打印机在

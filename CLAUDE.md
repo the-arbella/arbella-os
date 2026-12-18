@@ -19,4 +19,4 @@ bash image/tests/check-tree.sh
 ```
 
 Shell tests need GNU tools: run them in an `ubuntu:24.04` amd64 container on a Mac.
-Release images are built by `.github/workflows/mastersos-image.yml`, approved through the `release` environment.
+Release images are built by `.github/workflows/image.yml`, approved through the `release` environment.

@@ -9,10 +9,10 @@
 # Carries its own copy of the helpers it needs; dedupe with 4b's lab/accept-common.sh once plan 4b is merged.
 #
 # Lab parameters (env, defaults = the second builder VM 164 and its VM group 170–173):
-#   A5_BUILD_HOST (mastersos@192.0.2.121)  A5_LAB_ROOT (/var/www/html/mastersos)
+#   A5_BUILD_HOST (mastersos@192.0.2.121)  A5_LAB_ROOT (/var/www/html/arbella-os)
 #   A5_SNAPSHOT (20261017T000000Z)  A5_V_BASE (20261017.100)  A5_V_NEW (20261017.102, the build with this task)
 #   A5_SNAP_OLD (p5-old-shim)  A5_SNAP_BASE (p5-base)  A5_DATE  A5_STATE
-# Settings, devices and recovery keys go through the protocol v1 `mastersos` command line on the builder (accept-cli.sh).
+# Settings, devices and recovery keys go through the protocol v1 `arbella-os` command line on the builder (accept-cli.sh).
 # Required environment: LAB_SERVER_URL, LAB_SCHOOL_ID, LAB_CONTROL_URL, LAB_ARBELLA_STUB (the server team's lab harness).
 # Secrets: the lab school key file (0600 on the Mac, see accept-cli.sh) reaches the builder over stdin only; recovery keys
 # only over stdin / the serial console; never printed.
@@ -34,16 +34,16 @@ esac
 
 date_=${A5_DATE:-$(date +%Y-%m-%d)}
 out=${A5_OUT:-$here/results/$date_-5}
-state=${A5_STATE:-$HOME/.cache/mastersos-accept-5}
+state=${A5_STATE:-$HOME/.cache/os-accept-5}
 mkdir -p "$out"
 mkdir -p "$state" && chmod 700 "$state"
 export SHOT_DIR=$out
 
 snapshot=${A5_SNAPSHOT:-20261017T000000Z}
 bhost=${A5_BUILD_HOST:-mastersos@192.0.2.121}
-broot=${A5_LAB_ROOT:-/var/www/html/mastersos}
-lab=/var/lib/vz/mastersos-lab
-cfg=$HOME/.config/testlab/mastersos
+broot=${A5_LAB_ROOT:-/var/www/html/arbella-os}
+lab=/var/lib/vz/os-lab
+cfg=$HOME/.config/testlab/arbella-os
 V_BASE=${A5_V_BASE:-20261017.100}
 V_NEW=${A5_V_NEW:-20261017.102}
 SNAP_OLD=${A5_SNAP_OLD:-p5-old-shim}
@@ -137,7 +137,7 @@ wait_vcs() {
 }
 
 # --- serial console ---------------------------------------------------------------
-serial_logger() { "$here/serial.sh" "$vmid" '^mastersos-a5-never$' 1 >/dev/null 2>&1 || true; }
+serial_logger() { "$here/serial.sh" "$vmid" '^os-a5-never$' 1 >/dev/null 2>&1 || true; }
 serial_mark() {
 	serial_logger
 	pve "wc -c < $lab/serial-$vmid.log 2>/dev/null || echo 0" | tr -d '\n'
@@ -148,7 +148,7 @@ serial_since() { pve "tail -c +$(($1 + 1)) $lab/serial-$vmid.log | tr -d '\r' | 
 # socket takes one client, so the logger is stopped first and restarted afterwards). Same as 4b's serial_answer, plus
 # a third argument: 1 = the prompt is already on the console (seen by the logger), type right away.
 serial_answer() {
-	pve "pkill -f '[k]hunos-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
+	pve "pkill -f '[o]s-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
 python3 -c '
 import re, select, socket, sys, time
 ans = sys.stdin.readline().rstrip(\"\\n\")
@@ -184,7 +184,7 @@ manifest() { # manifest <channel> → local file
 	printf '[school]\ntimezone = "Asia/Bangkok"\nupdate_channel = "%s"\n\n[[config]]\nid = "default"\nname = "default"\nlogin_methods = ["local"]\n\n[[group]]\nid = "default"\nname = "default"\nconfig = "default"\n' "$1" >"$f"
 	echo "$f"
 }
-device_id() { gx 'jq -r .device_id /var/lib/mastersos-seed/identity.json' | tr -d '\n'; }
+device_id() { gx 'jq -r .device_id /var/lib/os-seed/identity.json' | tr -d '\n'; }
 luks_uuid() { gx 'cryptsetup luksUUID /dev/gpt-auto-root-luks' | tr -d '\n'; }
 # Read the current recovery key from the server and type it on the serial console (never stored or printed)
 type_recovery_key() { # type_recovery_key <device id> <luks uuid> [1 = prompt already shown]
@@ -230,7 +230,7 @@ reboot_maybe_key() {
 }
 # Run the agent's luks round now (SIGUSR1 makes it fetch and run its jobs; the luks job runs at most once a minute)
 agent_round() {
-	gx 'systemctl kill -s USR1 --kill-whom=main mastersos-agent' >/dev/null 2>&1 || true
+	gx 'systemctl kill -s USR1 --kill-whom=main os-agent' >/dev/null 2>&1 || true
 	sleep "${1:-75}"
 }
 luks_item() { # the device's last reported luks:pcrlock item (JSON)
@@ -238,26 +238,26 @@ luks_item() { # the device's last reported luks:pcrlock item (JSON)
 }
 
 # --- builds -----------------------------------------------------------------------
-built() { bld "test -f mastersos-image/mkosi.output/$1/build-info.txt"; }
+built() { bld "test -f os-image/mkosi.output/$1/build-info.txt"; }
 build() { # build <v>
 	built "$1" && return 0
 	check_pool
-	log "VM 164: build.sh $1 --profile lab (MASTERSOS_SNAPSHOT=$snapshot)"
-	bld "cd mastersos-image && MASTERSOS_SNAPSHOT=$snapshot MASTERSOS_UPDATE_BASE=http://${bhost#*@}/mastersos ./build.sh $1 --profile lab > mkosi.output/build-$1.log 2>&1" || built "$1" || {
-		bld "tail -20 mastersos-image/mkosi.output/build-$1.log"
+	log "VM 164: build.sh $1 --profile lab (ARBELLA_OS_SNAPSHOT=$snapshot)"
+	bld "cd os-image && ARBELLA_OS_SNAPSHOT=$snapshot ARBELLA_OS_UPDATE_BASE=http://${bhost#*@}/arbella-os ./build.sh $1 --profile lab > mkosi.output/build-$1.log 2>&1" || built "$1" || {
+		bld "tail -20 os-image/mkosi.output/build-$1.log"
 		return 1
 	}
-	bld "grep -E '^(version|git_commit|update_base|shim_sha256)=' mastersos-image/mkosi.output/$1/build-info.txt" | tr '\n' ' '
+	bld "grep -E '^(version|git_commit|update_base|shim_sha256)=' os-image/mkosi.output/$1/build-info.txt" | tr '\n' ' '
 	echo
 }
-in_channel() { bld "test -f $broot/$2/MastersOS_$1_x86-64.efi"; }
+in_channel() { bld "test -f $broot/$2/ArbellaOS_$1_x86-64.efi"; }
 publish() { # publish <v> beta; the build outputs are removed afterwards (except the install version)
 	in_channel "$1" "$2" && return 0
 	# Each build signs systemd-boot anew (the sha256 differs from build to build), so the lab beta needs
 	# --allow-bootloader-change (A5_PUBLISH_FLAGS); the shim gate is not touched (same shim-signed)
-	bld "cd mastersos-image && ./publish.sh $1 $2 ${A5_PUBLISH_FLAGS---allow-bootloader-change} 2>&1 | tail -5"
+	bld "cd os-image && ./publish.sh $1 $2 ${A5_PUBLISH_FLAGS---allow-bootloader-change} 2>&1 | tail -5"
 	in_channel "$1" "$2" || return 1
-	[ "$1" = "$V_BASE" ] || bld "rm -rf mastersos-image/mkosi.output/$1 && sudo fstrim / >/dev/null"
+	[ "$1" = "$V_BASE" ] || bld "rm -rf os-image/mkosi.output/$1 && sudo fstrim / >/dev/null"
 }
 
 # ==================================================================================
@@ -348,7 +348,7 @@ c_old_shim() { # from the current state: ESP gets shim 15.7, SbatLevel goes back
 	log "old shim $(shasum -a 256 "$d/BOOTX64.EFI" | cut -c1-12)…, MokManager $(shasum -a 256 "$d/mmx64.efi" | cut -c1-12)…, stamp $OLD_STAMP"
 	stop_vm
 	esp_put "$d/BOOTX64.EFI" EFI/BOOT/BOOTX64.EFI && esp_put "$d/mmx64.efi" EFI/BOOT/mmx64.efi &&
-		esp_put "$d/stamp" loader/mastersos-bootloader.version && sbat_set "$OLD_SBAT" || {
+		esp_put "$d/stamp" loader/os-bootloader.version && sbat_set "$OLD_SBAT" || {
 		rm -rf "$d"
 		fail "$name" "writing the ESP or the SbatLevel variable failed"
 		return
@@ -377,7 +377,7 @@ c_old_shim() { # from the current state: ESP gets shim 15.7, SbatLevel goes back
 	o=$(gx 'od -An -c /sys/firmware/efi/efivars/SbatLevelRT-605dab50-e046-4300-abb6-3dd810dd8b23 | tr -s " " | tr -d "\n"; echo; systemctl is-failed systemd-pcrlock-make-policy; true')
 	log "old shim boot: ${o//$'\n'/ | }"
 	agent_round 75
-	gx 'journalctl -u mastersos-agent -b -o cat --no-pager | grep -i pcrlock | tail -3' | sed 's/^/  agent: /'
+	gx 'journalctl -u os-agent -b -o cat --no-pager | grep -i pcrlock | tail -3' | sed 's/^/  agent: /'
 	r=$(reboot_maybe_key | tail -n 1)
 	log "reboot after the PIN re-seal: $r"
 	[ "$r" = noprompt ] && tpm_unlocked "old shim, second boot" || {
@@ -399,30 +399,30 @@ ensure_beta() {
 	[ -f "$state/beta-published" ] && return 0
 	publish_manifest "$(manifest beta)" && : >"$state/beta-published"
 }
-# From a running V_BASE: wait for the beta override, run mastersos-update, reboot into V_NEW (no recovery key expected:
+# From a running V_BASE: wait for the beta override, run os-update, reboot into V_NEW (no recovery key expected:
 # only the UKI changed, PCR 7 does not). Prints the reboot result.
 update_to_new() {
 	local t0=$SECONDS o
 	until gx 'grep -lq "/beta/" /etc/sysupdate.d/*.transfer 2>/dev/null' || [ $((SECONDS - t0)) -gt 300 ]; do
 		agent_round 10
 	done
-	o=$(gx 'systemctl start mastersos-update.service; systemctl show -p Result --value mastersos-update.service; ls "$(bootctl -p)/EFI/Linux"')
-	log "mastersos-update: ${o//$'\n'/ }" >&2
-	grep -q "MastersOS_${V_NEW}_x86-64" <<<"$o" || return 1
+	o=$(gx 'systemctl start os-update.service; systemctl show -p Result --value os-update.service; ls "$(bootctl -p)/EFI/Linux"')
+	log "os-update: ${o//$'\n'/ }" >&2
+	grep -q "ArbellaOS_${V_NEW}_x86-64" <<<"$o" || return 1
 	reboot_maybe_key | tail -n 1
 }
-# Wait until mastersos-bootloader-update has run in this boot (it starts after the boot is marked good)
+# Wait until os-bootloader-update has run in this boot (it starts after the boot is marked good)
 wait_bootloader_update() {
 	local end=$((SECONDS + ${1:-300}))
 	while [ "$SECONDS" -lt "$end" ]; do
-		if gx 'journalctl -b -u mastersos-bootloader-update -o cat --no-pager | grep -qE "换好了|相同|不降级|都不换"' 2>/dev/null; then
+		if gx 'journalctl -b -u os-bootloader-update -o cat --no-pager | grep -qE "换好了|相同|不降级|都不换"' 2>/dev/null; then
 			return 0
 		fi
 		sleep 5
 	done
 	return 1
 }
-bl_journal() { gx 'journalctl -b -u mastersos-bootloader-update -o cat --no-pager'; }
+bl_journal() { gx 'journalctl -b -u os-bootloader-update -o cat --no-pager'; }
 ensure_new_published() {
 	in_channel "$V_NEW" beta && return 0
 	build "$V_NEW" || return 1
@@ -450,7 +450,7 @@ c_shim_update_no_prompt() {
 	r=$(update_to_new) || bad="${bad}update to $V_NEW failed; "
 	log "reboot into $V_NEW: $r"
 	[ "$(img_version)" = "$V_NEW" ] || bad="${bad}not running $V_NEW; "
-	wait_bootloader_update 600 || bad="${bad}mastersos-bootloader-update did not finish; "
+	wait_bootloader_update 600 || bad="${bad}os-bootloader-update did not finish; "
 	o=$(bl_journal)
 	echo "$o" | sed 's/^/  bootloader-update: /'
 	# shim-prepare before the first write, and it prepared
@@ -461,7 +461,7 @@ c_shim_update_no_prompt() {
 		bad="${bad}shim-prepare is not before the first write; "
 	grep -q 'shim-prepare (exit 0): prepared' <<<"$o" || bad="${bad}shim-prepare did not prepare; "
 	grep -q '换好了：.*BOOTX64.EFI' <<<"$o" || bad="${bad}the shim was not replaced; "
-	gx 'ls -la /var/lib/pcrlock.d/620-secureboot-authority.pcrlock.d; cat /var/lib/mastersos-system/shim-prepare.json' | sed 's/^/  /'
+	gx 'ls -la /var/lib/pcrlock.d/620-secureboot-authority.pcrlock.d; cat /var/lib/os-system/shim-prepare.json' | sed 's/^/  /'
 	# reboot: no recovery key
 	r=$(reboot_maybe_key | tail -n 1)
 	log "first boot on the new shim: $r"
@@ -471,10 +471,10 @@ c_shim_update_no_prompt() {
 	log "PCR 7 / SbatLevelRT: ${o//$'\n'/ | }"
 	grep -q 'sbat,1,2023012900' <<<"$o" || bad="${bad}SbatLevelRT is not 15.8's; "
 	agent_round 75
-	o=$(gx 'journalctl -u mastersos-agent -b -o cat --no-pager | grep -E "shim update completed|next-shim" | tail -3; ls /var/lib/pcrlock.d/620-secureboot-authority.pcrlock.d; jq -r .outcome /var/lib/mastersos-system/shim-prepare.json; true')
+	o=$(gx 'journalctl -u os-agent -b -o cat --no-pager | grep -E "shim update completed|next-shim" | tail -3; ls /var/lib/pcrlock.d/620-secureboot-authority.pcrlock.d; jq -r .outcome /var/lib/os-system/shim-prepare.json; true')
 	echo "$o" | sed 's/^/  /'
 	grep -q 'shim update completed without the recovery key' <<<"$o" || bad="${bad}the agent did not finish the shim update; "
-	grep -q '400-mastersos-next-shim' <<<"$o" && bad="${bad}the next-shim variant is still there; "
+	grep -q '400-os-next-shim' <<<"$o" && bad="${bad}the next-shim variant is still there; "
 	grep -qx completed <<<"$o" || bad="${bad}shim-prepare.json does not say completed; "
 	o=$(pcrlock_report "$id")
 	log "server: luks:pcrlock = $o"
@@ -502,11 +502,11 @@ c_shim_update_predict_fail_falls_back() {
 	id=$(device_id)
 	# Keep V_NEW's automatic bootloader update from running before the marker is in place (/run is per boot): a stamp
 	# newer than V_NEW makes it a no-op ("不降级"); after the marker, remove the stamp and run it by hand (4a's recipe)
-	gx "printf '%s\n' $V_NEW.5 > \"\$(bootctl -p)/loader/mastersos-bootloader.version\""
+	gx "printf '%s\n' $V_NEW.5 > \"\$(bootctl -p)/loader/os-bootloader.version\""
 	r=$(update_to_new) || bad="${bad}update to $V_NEW failed; "
 	log "reboot into $V_NEW: $r"
 	wait_bootloader_update 600 || true
-	gx 'mkdir -p /run/mastersos-test && touch /run/mastersos-test/shim-prepare-fail; rm -f "$(bootctl -p)/loader/mastersos-bootloader.version"; systemctl restart mastersos-bootloader-update; true'
+	gx 'mkdir -p /run/os-test && touch /run/os-test/shim-prepare-fail; rm -f "$(bootctl -p)/loader/os-bootloader.version"; systemctl restart os-bootloader-update; true'
 	o=$(bl_journal)
 	echo "$o" | sed 's/^/  bootloader-update: /'
 	grep -q 'prediction failed: failed: test: forced failure' <<<"$o" || bad="${bad}no \"prediction failed\" in the journal; "
@@ -520,7 +520,7 @@ c_shim_update_predict_fail_falls_back() {
 	log "first boot on the new shim: $r"
 	[ "$r" = prompt ] || bad="${bad}expected the recovery key prompt, got $r; "
 	agent_round 75
-	o=$(gx 'journalctl -u mastersos-agent -b -o cat --no-pager | grep -E "PIN" | tail -2; test -e /var/lib/mastersos-system/shim-prepare.json && echo STATE-LEFT; true')
+	o=$(gx 'journalctl -u os-agent -b -o cat --no-pager | grep -E "PIN" | tail -2; test -e /var/lib/os-system/shim-prepare.json && echo STATE-LEFT; true')
 	echo "$o" | sed 's/^/  /'
 	grep -q STATE-LEFT <<<"$o" && bad="${bad}shim-prepare.json is still there after the reboot; "
 	grep -q 'rewritten with the PIN' <<<"$o" || bad="${bad}the agent did not re-seal with its PIN; "
@@ -551,7 +551,7 @@ c_shim_unchanged_no_prepare() {
 	r=$(update_to_new) || bad="${bad}update to $V_NEW failed; "
 	log "reboot into $V_NEW: $r"
 	[ "$r" = noprompt ] || bad="${bad}reboot into $V_NEW: $r; "
-	wait_bootloader_update 600 || bad="${bad}mastersos-bootloader-update did not finish; "
+	wait_bootloader_update 600 || bad="${bad}os-bootloader-update did not finish; "
 	o=$(bl_journal)
 	echo "$o" | sed 's/^/  bootloader-update: /'
 	grep -q 'shim-prepare' <<<"$o" && bad="${bad}shim-prepare ran although the shim did not change; "

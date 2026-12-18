@@ -13,7 +13,7 @@
 "use strict";
 
 importScripts("config.js");
-const CFG = self.MASTERSOS_PLATFORM;
+const CFG = self.ARBELLA_OS_PLATFORM;
 
 const START_PAGE = "start.html";
 const PLATFORM_RULE = 1;
