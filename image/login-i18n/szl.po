@@ -18,6 +18,9 @@ msgstr "Przeglōndej jako gość"
 msgid "Apps"
 msgstr "Aplikacyje"
 
+msgid "Bottom Bar"
+msgstr "Dolny posek"
+
 msgid "Cancel"
 msgstr "Anuluj"
 

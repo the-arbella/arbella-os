@@ -17,6 +17,9 @@ msgstr "Przeglądaj jako gość"
 msgid "Apps"
 msgstr "Aplikacje"
 
+msgid "Bottom Bar"
+msgstr "Dolny pasek"
+
 msgid "Cancel"
 msgstr "Anuluj"
 

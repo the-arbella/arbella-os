@@ -17,6 +17,9 @@ msgstr "Войти как гость"
 msgid "Apps"
 msgstr "Приложения"
 
+msgid "Bottom Bar"
+msgstr "Нижняя панель"
+
 msgid "Cancel"
 msgstr "Отмена"
 

@@ -17,6 +17,9 @@ msgstr "पाहुणा म्हणून ब्राउझ करा"
 msgid "Apps"
 msgstr "अ‍ॅप्स"
 
+msgid "Bottom Bar"
+msgstr "तळाची पट्टी"
+
 msgid "Cancel"
 msgstr "रद्द करा"
 

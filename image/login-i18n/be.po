@@ -17,6 +17,9 @@ msgstr "Праглядаць як госць"
 msgid "Apps"
 msgstr "Праграмы"
 
+msgid "Bottom Bar"
+msgstr "Ніжняя панэль"
+
 msgid "Cancel"
 msgstr "Скасаваць"
 

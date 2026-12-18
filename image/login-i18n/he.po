@@ -17,6 +17,9 @@ msgstr "גלישה כאורח"
 msgid "Apps"
 msgstr "אפליקציות"
 
+msgid "Bottom Bar"
+msgstr "סרגל תחתון"
+
 msgid "Cancel"
 msgstr "ביטול"
 

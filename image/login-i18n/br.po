@@ -17,6 +17,9 @@ msgstr "Merdeiñ evel den pedet"
 msgid "Apps"
 msgstr "Arloadoù"
 
+msgid "Bottom Bar"
+msgstr "Barenn traoñ"
+
 msgid "Cancel"
 msgstr "Nullañ"
 

@@ -17,6 +17,9 @@ msgstr "Böngészés vendégként"
 msgid "Apps"
 msgstr "Alkalmazások"
 
+msgid "Bottom Bar"
+msgstr "Alsó sáv"
+
 msgid "Cancel"
 msgstr "Mégse"
 

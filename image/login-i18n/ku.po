@@ -17,6 +17,9 @@ msgstr "Wekî mêvan bigere"
 msgid "Apps"
 msgstr "Sepan"
 
+msgid "Bottom Bar"
+msgstr "Darika jêrîn"
+
 msgid "Cancel"
 msgstr "Betal bike"
 

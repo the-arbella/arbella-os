@@ -17,6 +17,9 @@ msgstr "ဧည့်သည်အဖြစ် အသုံးပြုမည်"
 msgid "Apps"
 msgstr "အက်ပ်များ"
 
+msgid "Bottom Bar"
+msgstr "အောက်ခြေဘား"
+
 msgid "Cancel"
 msgstr "မလုပ်တော့ပါ"
 

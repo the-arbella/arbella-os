@@ -17,6 +17,9 @@ msgstr "ゲストとして使う"
 msgid "Apps"
 msgstr "アプリ"
 
+msgid "Bottom Bar"
+msgstr "下部バー"
+
 msgid "Cancel"
 msgstr "キャンセル"
 

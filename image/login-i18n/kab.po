@@ -18,6 +18,9 @@ msgstr "Inig am anebgi"
 msgid "Apps"
 msgstr "Isnasen"
 
+msgid "Bottom Bar"
+msgstr "Afeggun n wadda"
+
 msgid "Cancel"
 msgstr "Sefsex"
 

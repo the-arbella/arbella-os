@@ -17,6 +17,9 @@ msgstr "Navighează ca invitat"
 msgid "Apps"
 msgstr "Aplicații"
 
+msgid "Bottom Bar"
+msgstr "Bara de jos"
+
 msgid "Cancel"
 msgstr "Anulează"
 

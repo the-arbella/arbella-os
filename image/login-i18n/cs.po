@@ -17,6 +17,9 @@ msgstr "Procházet jako host"
 msgid "Apps"
 msgstr "Aplikace"
 
+msgid "Bottom Bar"
+msgstr "Spodní lišta"
+
 msgid "Cancel"
 msgstr "Zrušit"
 

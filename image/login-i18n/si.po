@@ -17,6 +17,9 @@ msgstr "අමුත්තෙකු ලෙස පිරික්සන්න"
 msgid "Apps"
 msgstr "යෙදුම්"
 
+msgid "Bottom Bar"
+msgstr "පහළ තීරුව"
+
 msgid "Cancel"
 msgstr "අවලංගු කරන්න"
 

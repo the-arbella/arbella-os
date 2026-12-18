@@ -17,6 +17,9 @@ msgstr "Restolar como invitáu"
 msgid "Apps"
 msgstr "Aplicaciones"
 
+msgid "Bottom Bar"
+msgstr "Barra inferior"
+
 msgid "Cancel"
 msgstr "Encaboxar"
 

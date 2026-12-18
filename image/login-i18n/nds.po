@@ -17,6 +17,9 @@ msgstr "As Gast surfen"
 msgid "Apps"
 msgstr "Apps"
 
+msgid "Bottom Bar"
+msgstr "Ünnere Balken"
+
 msgid "Cancel"
 msgstr "Afbreken"
 

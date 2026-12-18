@@ -17,6 +17,9 @@ msgstr "Blaai as gas"
 msgid "Apps"
 msgstr "Toepassings"
 
+msgid "Bottom Bar"
+msgstr "Onderste balk"
+
 msgid "Cancel"
 msgstr "Kanselleer"
 

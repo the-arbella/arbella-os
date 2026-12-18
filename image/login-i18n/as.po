@@ -17,6 +17,9 @@ msgstr "অতিথি হিচাপে ব্ৰাউজ কৰক"
 msgid "Apps"
 msgstr "এপসমূহ"
 
+msgid "Bottom Bar"
+msgstr "তলৰ বাৰ"
+
 msgid "Cancel"
 msgstr "বাতিল কৰক"
 

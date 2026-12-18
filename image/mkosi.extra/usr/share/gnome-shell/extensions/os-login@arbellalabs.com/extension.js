@@ -30,6 +30,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as AuthPrompt from 'resource:///org/gnome/shell/gdm/authPrompt.js';
+import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 import * as Authd from 'resource:///org/gnome/shell/gdm/authd.js';
 import * as GdmUtil from 'resource:///org/gnome/shell/gdm/util.js';
 import * as LoginDialog from 'resource:///org/gnome/shell/gdm/loginDialog.js';
@@ -41,6 +42,7 @@ import {LoginCard} from './card.js';
 import {EraseDialog} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
 import {FeedbackDialog, FeedbackFab} from './feedback.js';
+import {firstRunStep, shouldAskLanguage} from './first-run.js';
 import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
@@ -86,9 +88,6 @@ function readBranding() {
     return readJson(BRANDING);
 }
 
-// Whether to ask for the language now that nobody has chosen one. A machine with neither file has no school. A machine with a
-// school waits for its first settings: only they can say the school keeps the language (the seed cannot), and the agent's status
-// says "ok" once there are any.
 // NetworkManager says there is none. Anything else, including no answer, lets the app try.
 function noNetwork() {
     try {
@@ -100,12 +99,6 @@ function noNetwork() {
         log(`os-login: connectivity: ${e.message ?? e}`);
         return false;
     }
-}
-
-export function shouldAskLanguage(branding, status) {
-    if (branding?.locale_managed === true)
-        return false;
-    return (branding === null && status === null) || status?.settings === 'ok';
 }
 
 // The school set the language: the agent keeps it, so nothing here may offer to change it.
@@ -346,14 +339,16 @@ export default class OsLoginExtension extends Extension {
     _patchGreeter() {
         const ext = this;
 
-        // The agent writes the banner in English (dconf has no language): show its sentence in the screen's language.
+        // The agent writes the banner in English (dconf has no language): show its sentence in the screen's language. GNOME 50's
+        // _updateBanner is async (it reads the text first) and its callers chain .catch on what it returns.
         if (typeof LoginDialog.LoginDialog.prototype._updateBanner === 'function') {
             this._patch(LoginDialog.LoginDialog.prototype, '_updateBanner', original =>
-                function (...args) {
-                    original.apply(this, args);
+                async function (...args) {
+                    const result = await original.apply(this, args);
                     const text = this._bannerLabel?.get_text?.();
                     if (text)
                         this._bannerLabel.set_text(bannerText(text));
+                    return result;
                 });
         } else {
             log('os-login: LoginDialog._updateBanner is missing; the banner stays in English');
@@ -362,10 +357,8 @@ export default class OsLoginExtension extends Extension {
         this._patch(AuthPrompt.AuthPrompt.prototype, '_openWebLoginDialog', original =>
             function (verifier, service, message, url, code, autoAck, customButton) {
                 // A login code means the broker runs the device flow: that is what the stock dialog is for.
-                if (code || !url?.startsWith('https://')) {
-                    original.call(this, verifier, service, message, url, code, autoAck, customButton);
-                    return;
-                }
+                if (code || !url?.startsWith('https://'))
+                    return original.call(this, verifier, service, message, url, code, autoAck, customButton);
                 if (this._queryingService)
                     this.clear();
                 this._closeWebLoginDialog();
@@ -381,7 +374,7 @@ export default class OsLoginExtension extends Extension {
         this._patch(AuthPrompt.AuthPrompt.prototype, '_closeWebLoginDialog', original =>
             function () {
                 ext._card.close();
-                original.call(this);
+                return original.call(this);
             });
 
         // No broker or auth mode lists: the person only ever sees their sign-in.
@@ -389,7 +382,7 @@ export default class OsLoginExtension extends Extension {
             function (id, prompt, choices) {
                 const key = pickChoice(id, choices, ext._userName());
                 if (key === null)
-                    original.call(this, id, prompt, choices);
+                    return original.call(this, id, prompt, choices);
                 else if (id === BROKER_CHOICE)
                     this._selectBroker(key);
                 else
@@ -419,7 +412,7 @@ export default class OsLoginExtension extends Extension {
                         (response.access === AUTH_DENIED && ext._noteDenied(response.msg));
                     response.msg = noted ? '' : ext._say(response.msg);
                 }
-                original.call(this, response);
+                return original.call(this, response);
             });
 
         // pam-check speaks through pam_exec, which reaches the shell as an info message. Those are dropped for gdm-authd (not
@@ -427,13 +420,13 @@ export default class OsLoginExtension extends Extension {
         this._patch(GdmUtil.ShellUserVerifier.prototype, '_onInfo', original =>
             function (client, service, info) {
                 if (!ext._noteRefusal(info))
-                    original.call(this, client, service, info);
+                    return original.call(this, client, service, info);
             });
 
         this._patch(AuthPrompt.AuthPrompt.prototype, '_onShowMessage', original =>
             function (verifier, service, message, type) {
                 if (!message || !ext._noteRefusal(message))
-                    original.call(this, verifier, service, ext._say(message), type);
+                    return original.call(this, verifier, service, ext._say(message), type);
             });
 
         // Going back leaves the sign-in, it does not step back through lists that are never shown.
@@ -447,21 +440,22 @@ export default class OsLoginExtension extends Extension {
             function () {
                 if (this._uiLayout?.label)
                     this._uiLayout.label = ext._say(this._uiLayout.label);
-                original.call(this);
+                return original.call(this);
             });
 
         this._patch(LoginDialog.LoginDialog.prototype, '_askForUsernameAndBeginVerification', original =>
             function () {
-                original.call(this);
+                const result = original.call(this);
                 this._authPrompt.setQuestion(ext._text.email);
                 ext._takeUsernameStep(this);
+                return result;
             });
 
         this._patch(LoginDialog.LoginDialog.prototype, '_beginVerification', original =>
             function (params) {
                 ext._hideMatches();
                 ext._clearNotice();
-                original.call(this, params);
+                return original.call(this, params);
             });
 
         // The stock layout stays (the accessibility button keeps its corner); only the centre goes into the login area.
@@ -562,7 +556,7 @@ export default class OsLoginExtension extends Extension {
         this._patch(list, 'addUser', original =>
             function (user) {
                 if (!hidden(user))
-                    original.call(this, user);
+                    return original.call(this, user);
             });
         if (dlg._userManager?.is_loaded) {
             for (const u of dlg._userManager.list_users()) {
@@ -583,8 +577,9 @@ export default class OsLoginExtension extends Extension {
             this._patch(sessions, 'show', () => () => {});
             this._patch(sessions, 'updateSensitivity', original =>
                 function (sensitive) {
-                    original.call(this, sensitive);
+                    const result = original.call(this, sensitive);
                     this.hide();
+                    return result;
                 });
             if (typeof dlg._shouldShowSessionMenuButton === 'function')
                 this._patch(dlg, '_shouldShowSessionMenuButton', () => () => false);
@@ -599,8 +594,9 @@ export default class OsLoginExtension extends Extension {
         this._patch(options, 'show', () => () => {});
         this._patch(options, 'updateSensitivity', original =>
             function (sensitive) {
-                original.call(this, sensitive);
+                const result = original.call(this, sensitive);
                 this.hide();
+                return result;
             });
 
         const prompt = dlg._authPrompt;
@@ -640,6 +636,9 @@ export default class OsLoginExtension extends Extension {
             removeSchool: school => this._openRemove(school),
         });
         this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup, CORNER_RESERVE);
+        // Out of the login dialog's focus group like the shelf: Ctrl+Alt+Tab reaches it.
+        Main.ctrlAltTabManager.addGroup(this._fab, this._text.feedback, 'help-browser-symbolic',
+            {sortGroup: CtrlAltTab.SortGroup.BOTTOM});
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.
@@ -674,18 +673,23 @@ export default class OsLoginExtension extends Extension {
     _syncFirstRun() {
         if (!this._firstRun)
             return;
-        if (languageChosen()) {
-            this._firstRun = false;
-            if (!this._card.isOpen)
-                restartGreeter();
-            return;
-        }
         const b = readBranding();
         this._localeManaged = localeManaged(b);
-        if (shouldAskLanguage(b, readJson(STATUS)))
+        const step = firstRunStep({
+            chosen: languageChosen(),
+            ask: shouldAskLanguage(b, readJson(STATUS)),
+            shown: !!this._language,
+            signingIn: this._card.isOpen ||
+                this._dialog._authPrompt.verificationStatus !== AuthPrompt.AuthPromptStatus.NOT_VERIFYING,
+        });
+        if (step === 'restart') {
+            this._firstRun = false;
+            restartGreeter();
+        } else if (step === 'show') {
             this._showLanguageScreen(false);
-        else if (this._language)
+        } else if (step === 'close') {
             this._closeLanguageScreen();
+        }
     }
 
     _showLanguageScreen(mayCancel) {

@@ -17,6 +17,9 @@ msgstr "অতিথি হিসেবে ব্রাউজ করুন"
 msgid "Apps"
 msgstr "অ্যাপ"
 
+msgid "Bottom Bar"
+msgstr "নিচের বার"
+
 msgid "Cancel"
 msgstr "বাতিল"
 

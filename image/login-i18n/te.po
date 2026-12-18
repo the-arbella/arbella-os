@@ -17,6 +17,9 @@ msgstr "అతిథిగా బ్రౌజ్ చేయండి"
 msgid "Apps"
 msgstr "యాప్‌లు"
 
+msgid "Bottom Bar"
+msgstr "దిగువ పట్టీ"
+
 msgid "Cancel"
 msgstr "రద్దు చేయండి"
 

@@ -17,6 +17,9 @@ msgstr "Shfleto si vizitor"
 msgid "Apps"
 msgstr "Aplikacione"
 
+msgid "Bottom Bar"
+msgstr "Shiriti i poshtëm"
+
 msgid "Cancel"
 msgstr "Anulo"
 

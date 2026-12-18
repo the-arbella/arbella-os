@@ -17,6 +17,9 @@ msgstr "Misafir olaraq közden keçir"
 msgid "Apps"
 msgstr "Programmalar"
 
+msgid "Bottom Bar"
+msgstr "Aşağı çubuq"
+
 msgid "Cancel"
 msgstr "Ret et"
 

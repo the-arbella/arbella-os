@@ -17,6 +17,9 @@ msgstr "Sirvi külalisena"
 msgid "Apps"
 msgstr "Rakendused"
 
+msgid "Bottom Bar"
+msgstr "Alumine riba"
+
 msgid "Cancel"
 msgstr "Tühista"
 

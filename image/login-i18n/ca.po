@@ -17,6 +17,9 @@ msgstr "Navega com a convidat"
 msgid "Apps"
 msgstr "Aplicacions"
 
+msgid "Bottom Bar"
+msgstr "Barra inferior"
+
 msgid "Cancel"
 msgstr "Cancel·la"
 

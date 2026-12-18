@@ -17,6 +17,9 @@ msgstr "Pori fel gwestai"
 msgid "Apps"
 msgstr "Apiau"
 
+msgid "Bottom Bar"
+msgstr "Bar gwaelod"
+
 msgid "Cancel"
 msgstr "Diddymu"
 

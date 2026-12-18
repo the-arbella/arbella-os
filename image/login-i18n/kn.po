@@ -17,6 +17,9 @@ msgstr "ಅತಿಥಿಯಾಗಿ ಬ್ರೌಸ್ ಮಾಡಿ"
 msgid "Apps"
 msgstr "ಆ್ಯಪ್‌ಗಳು"
 
+msgid "Bottom Bar"
+msgstr "ಕೆಳಗಿನ ಪಟ್ಟಿ"
+
 msgid "Cancel"
 msgstr "ರದ್ದುಮಾಡಿ"
 

@@ -17,6 +17,9 @@ msgstr "Foliumi kiel gasto"
 msgid "Apps"
 msgstr "Aplikaĵoj"
 
+msgid "Bottom Bar"
+msgstr "Malsupra breto"
+
 msgid "Cancel"
 msgstr "Nuligi"
 

@@ -17,6 +17,9 @@ msgstr "Selaa vieraana"
 msgid "Apps"
 msgstr "Sovellukset"
 
+msgid "Bottom Bar"
+msgstr "Alapalkki"
+
 msgid "Cancel"
 msgstr "Peruuta"
 

@@ -17,6 +17,9 @@ msgstr "Qonaq kimi gəz"
 msgid "Apps"
 msgstr "Tətbiqlər"
 
+msgid "Bottom Bar"
+msgstr "Aşağı panel"
+
 msgid "Cancel"
 msgstr "Ləğv et"
 

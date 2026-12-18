@@ -17,6 +17,9 @@ msgstr "Misafir olarak gez"
 msgid "Apps"
 msgstr "Uygulamalar"
 
+msgid "Bottom Bar"
+msgstr "Alt Çubuk"
+
 msgid "Cancel"
 msgstr "İptal"
 

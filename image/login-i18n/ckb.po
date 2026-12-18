@@ -17,6 +17,9 @@ msgstr "وەک میوان بگەڕێ"
 msgid "Apps"
 msgstr "ئەپەکان"
 
+msgid "Bottom Bar"
+msgstr "شریتی خوارەوە"
+
 msgid "Cancel"
 msgstr "هەڵوەشاندنەوە"
 

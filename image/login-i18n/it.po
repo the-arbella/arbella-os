@@ -17,6 +17,9 @@ msgstr "Naviga come ospite"
 msgid "Apps"
 msgstr "App"
 
+msgid "Bottom Bar"
+msgstr "Barra inferiore"
+
 msgid "Cancel"
 msgstr "Annulla"
 

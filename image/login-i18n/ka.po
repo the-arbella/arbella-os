@@ -17,6 +17,9 @@ msgstr "დათვალიერება სტუმრად"
 msgid "Apps"
 msgstr "აპები"
 
+msgid "Bottom Bar"
+msgstr "ქვედა ზოლი"
+
 msgid "Cancel"
 msgstr "გაუქმება"
 

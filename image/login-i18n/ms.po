@@ -17,6 +17,9 @@ msgstr "Layari sebagai Tetamu"
 msgid "Apps"
 msgstr "Apl"
 
+msgid "Bottom Bar"
+msgstr "Bar Bawah"
+
 msgid "Cancel"
 msgstr "Batal"
 

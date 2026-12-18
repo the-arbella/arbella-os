@@ -17,6 +17,9 @@ msgstr "Naviguer en invité"
 msgid "Apps"
 msgstr "Applications"
 
+msgid "Bottom Bar"
+msgstr "Barre inférieure"
+
 msgid "Cancel"
 msgstr "Annuler"
 
