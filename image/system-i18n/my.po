@@ -50,9 +50,6 @@ msgstr "သင့်ကျောင်းသည် ဤစနစ်ကို မ�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "သင့်ကျောင်းသည် ကွန်ပျူတာများအတွက် ဆက်တင်များကို မထုတ်ပြန်သေးပါ။ သင့်ကျောင်း၏ IT အဖွဲ့ကို မေးပါ။"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ဤကွန်ပျူတာသည် အခြားကျောင်းတစ်ခုနှင့် သက်ဆိုင်သည်။ ထိုကျောင်းက ဦးစွာ ဖယ်ရှားရမည်။"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "သင်၏ ဝင်ရောက်မှု သက်တမ်းကုန်သွားပါပြီ။ ကျေးဇူးပြု၍ ထပ်မံဝင်ရောက်ပါ။"
 

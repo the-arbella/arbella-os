@@ -50,9 +50,6 @@ msgstr "Sekolah Anda belum menggunakan sistem ini. Tanyakan kepada tim TI sekola
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Sekolah Anda belum menerbitkan pengaturan untuk komputernya. Tanyakan kepada tim TI sekolah Anda."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Komputer ini milik sekolah lain. Sekolah itu harus menghapusnya terlebih dahulu."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Sesi masuk Anda telah berakhir. Silakan masuk lagi."
 

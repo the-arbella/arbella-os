@@ -50,9 +50,6 @@ msgstr "আপোনাৰ বিদ্যালয়ে এতিয়াও 
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "আপোনাৰ বিদ্যালয়ে এতিয়ালৈকে নিজৰ কমপিউটাৰৰ ছেটিং প্ৰকাশ কৰা নাই। আপোনাৰ বিদ্যালয়ৰ আইটি দলক সোধক।"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "এই কমপিউটাৰ আন এখন বিদ্যালয়ৰ। সেই বিদ্যালয়ে প্ৰথমে ইয়াক আঁতৰাব লাগিব।"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "আপোনাৰ ছাইন ইনৰ মেয়াদ শেষ হৈছে। অনুগ্ৰহ কৰি পুনৰ ছাইন ইন কৰক।"
 

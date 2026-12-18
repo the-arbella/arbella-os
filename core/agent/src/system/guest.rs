@@ -806,9 +806,9 @@ mod tests {
         let mut asked = Vec::new();
         let refused = join_gate("alice@a.example", None, |u| {
             asked.push(u.to_string());
-            Some(crate::join::JOIN_SERIAL_HELD)
+            Some(crate::join::JOIN_FAILED)
         });
-        assert_eq!(refused, Some(crate::join::JOIN_SERIAL_HELD));
+        assert_eq!(refused, Some(crate::join::JOIN_FAILED));
         assert_eq!(asked, vec!["alice@a.example"]);
         assert_eq!(join_gate("alice@a.example", None, |_| None), None);
         for local in ["itadmin", "student"] {

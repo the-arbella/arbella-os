@@ -129,11 +129,10 @@ fn diag_collect(
     use agent::diag::{collect, CollectOpts};
     use anyhow::Context;
     use bundle::diag::{DiagKind, DIAG_INBOX_MAX_BYTES};
-    // only the device id of the credential, never its secret
-    let device_id = agent::credential::load(state_dir)
+    // only the device id of the selected school's credential, never its secret
+    let device_id = agent::school::load(state_dir)
         .ok()
-        .flatten()
-        .map(|c| c.device_id)
+        .and_then(|s| s.selected().map(|s| s.credential.device_id.clone()))
         .unwrap_or_else(|| "unknown".into());
     let dir = match out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),

@@ -65,10 +65,6 @@ msgstr ""
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr ""
 
-#. Shown on the sign-in screen when a school sign-in on a computer that has not joined a school is refused: the computer belongs to another school.
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr ""
-
 #. Shown on the sign-in screen when a school sign-in on a computer that has not joined a school is refused: the sign-in has expired.
 msgid "Your sign-in has expired. Please sign in again."
 msgstr ""

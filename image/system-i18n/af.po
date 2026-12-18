@@ -50,9 +50,6 @@ msgstr "Jou skool gebruik hierdie stelsel nog nie. Vra jou skool se IT-span."
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Jou skool het nog nie instellings vir sy rekenaars gepubliseer nie. Vra jou skool se IT-span."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Hierdie rekenaar behoort aan 'n ander skool. Daardie skool moet dit eers verwyder."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Jou aanmelding het verval. Meld asseblief weer aan."
 

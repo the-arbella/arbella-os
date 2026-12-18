@@ -50,9 +50,6 @@ msgstr "Məktəbiniz bu sistemdən hələ istifadə etmir. Məktəbinizin İT ko
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Məktəbiniz kompüterləri üçün parametrləri hələ dərc etməyib. Məktəbinizin İT komandasından soruşun."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Bu kompüter başqa məktəbə məxsusdur. Həmin məktəb onu əvvəlcə silməlidir."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Girişinizin müddəti bitib. Zəhmət olmasa, yenidən daxil olun."
 

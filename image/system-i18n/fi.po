@@ -50,9 +50,6 @@ msgstr "Koulusi ei vielä käytä tätä järjestelmää. Kysy koulusi IT-tiimil
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Koulusi ei ole vielä julkaissut asetuksia tietokoneilleen. Kysy koulusi IT-tiimiltä."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Tämä tietokone kuuluu toiselle koululle. Sen koulun on poistettava se ensin."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Kirjautumisesi on vanhentunut. Kirjaudu sisään uudelleen."
 

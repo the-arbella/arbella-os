@@ -352,8 +352,8 @@ struct Lab {
     fake: Arc<FakeRunner>,
     cx: JobCtx,
     srv: MockServer,
-    /// The device API client of a joined computer; `None` makes the computer free.
-    client_tx: tokio::sync::watch::Sender<Option<Client>>,
+    /// The device API of each joined school, in join order; empty makes the computer free.
+    client_tx: tokio::sync::watch::Sender<Vec<Client>>,
 }
 
 /// The age X25519 test identities 1 to 3 (secret bytes all `n`) and their recipients. Public test values.
@@ -414,7 +414,7 @@ async fn lab() -> Lab {
     let srv = MockServer::start().await;
     let fake = Arc::new(FakeRunner::new());
     let (client_tx, client_rx) =
-        tokio::sync::watch::channel(Some(Client::new(&srv.uri(), lab_cred())));
+        tokio::sync::watch::channel(vec![Client::new(&srv.uri(), lab_cred())]);
     let cx = JobCtx {
         ident: DeviceIdent {
             serial: Some("PF-1".into()),
@@ -426,7 +426,7 @@ async fn lab() -> Lab {
         reapply: Default::default(),
         fetch_error: tokio::sync::watch::channel(None).1,
         quiet: tokio::sync::watch::channel(None).1,
-        client: client_rx,
+        clients: client_rx,
         descriptor: descriptor_for(lab_recipient()),
     };
     Lab {
@@ -536,8 +536,8 @@ impl Lab {
         .unwrap();
     }
 
-    /// Joins (a client for `srv`) or frees (None) the computer.
-    fn set_client(&self, c: Option<Client>) {
+    /// The joined schools' device API, in join order (empty: the computer is free).
+    fn set_clients(&self, c: Vec<Client>) {
         self.client_tx.send_replace(c);
     }
 
@@ -843,6 +843,95 @@ async fn all_cryptenroll_unlock_via_stdin() {
     }
 }
 
+/// EscrowVia / EscrowBeforePcrlock: the one recovery key is escrowed with the first joined school's credential; that
+/// credential answered `401` (the platform removed the computer from that school), so the same sealed key goes with
+/// the next joined school's credential, and pcrlock is bound only after its `204`.
+#[tokio::test]
+async fn escrow_falls_back_to_the_next_school_on_401() {
+    let l = lab().await;
+    let second = MockServer::start().await;
+    let cred_b = DeviceCred {
+        device_id: "dev-2".into(),
+        secret: "B".repeat(43),
+    };
+    l.set_clients(vec![
+        Client::new(&l.srv.uri(), lab_cred()),
+        Client::new(&second.uri(), cred_b.clone()),
+    ]);
+    l.bootstrap();
+    l.escrow_status(401).expect(1).mount(&l.srv).await;
+    Mock::given(method("POST"))
+        .and(path("/api/device/v2/escrow"))
+        .and(header("X-Arbella-Device", "dev-2"))
+        .and(header("X-Arbella-Device-Secret", cred_b.secret.as_str()))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&second)
+        .await;
+    l.policy_exists();
+    let first = add_stray(FIRST_BOOT, "7");
+    let rec = add_stray(RECOVERY, "7");
+    let sealed_stray = add_stray(SEALED, "7");
+    l.dumps(UUID, &[&first, &rec, &rec, &sealed_stray, SEALED]);
+    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
+    let r = l.round().await;
+    assert_eq!(l.calls_with("--recovery-key").len(), 1, "one recovery key");
+    let first_body = &l.escrow_bodies().await[0];
+    let second_body = second
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|q| q.url.path() == "/api/device/v2/escrow")
+        .unwrap()
+        .body;
+    assert_eq!(first_body, &second_body, "the same sealed key");
+    assert!(!l.pending_path().exists());
+    assert_eq!(
+        l.calls_with("--tpm2-pcrlock").len(),
+        1,
+        "{:?}",
+        l.fake.calls()
+    );
+    for i in ["luks:escrow", "luks:pcrlock"] {
+        assert!(item(&r, i).ok, "{r:?}");
+    }
+}
+
+/// EscrowBeforePcrlock: every joined school's credential answered `401`: nothing is escrowed, pcrlock is not bound,
+/// and the key waits for the next round.
+#[tokio::test]
+async fn escrow_without_any_accepting_school_does_not_bind() {
+    let l = lab().await;
+    let second = MockServer::start().await;
+    let cred_b = DeviceCred {
+        device_id: "dev-2".into(),
+        secret: "B".repeat(43),
+    };
+    l.set_clients(vec![
+        Client::new(&l.srv.uri(), lab_cred()),
+        Client::new(&second.uri(), cred_b),
+    ]);
+    l.bootstrap();
+    l.escrow_status(401).expect(1).mount(&l.srv).await;
+    Mock::given(method("POST"))
+        .and(path("/api/device/v2/escrow"))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(1)
+        .mount(&second)
+        .await;
+    l.policy_exists();
+    l.dumps(
+        UUID,
+        &[&add_stray(FIRST_BOOT, "7"), &add_stray(RECOVERY, "7")],
+    );
+    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
+    let r = l.round().await;
+    assert!(!item(&r, "luks:escrow").ok, "{r:?}");
+    assert!(l.pending_path().exists());
+    assert!(l.calls_with("--tpm2-pcrlock").is_empty());
+}
+
 /// 待托管密钥在托管失败后重试、不再登记第二把；托管成功后 HeldKey 在、pcrlock 补上。
 #[tokio::test]
 async fn pending_key_is_retried_not_reenrolled() {
@@ -986,7 +1075,7 @@ async fn escrow_rejections_are_reported_with_status() {
 #[tokio::test]
 async fn free_computer_does_not_escrow_or_bind() {
     let l = lab().await;
-    l.set_client(None);
+    l.set_clients(vec![]);
     l.bootstrap();
     l.escrow_status(204).expect(0).mount(&l.srv).await;
     l.policy_exists();
@@ -1859,7 +1948,7 @@ async fn origin_change_does_not_reescrow() {
     let new_srv = MockServer::start().await;
     l.escrow_status(204).expect(0).mount(&l.srv).await;
     l.escrow_status(204).expect(0).mount(&new_srv).await;
-    l.set_client(Some(Client::new(&new_srv.uri(), lab_cred())));
+    l.set_clients(vec![Client::new(&new_srv.uri(), lab_cred())]);
     l.dumps(UUID, &[SEALED]);
     let r = l.round().await;
     assert!(item(&r, "luks:escrow").ok, "{r:?}");

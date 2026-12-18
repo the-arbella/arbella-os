@@ -50,9 +50,6 @@ msgstr "Aɣerbaz-ik ur yesseqdac ara anagraw-a i tikkelt-a. Steqsi agraw IT n u�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Aɣerbaz-ik ur d-yessufeɣ ara iɣewwaren n yiselkimen-is. Steqsi agraw IT n uɣerbaz-ik."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Aselkim-a yettwali i uɣerbaz-nniḍen. Aɣerbaz-nni ilaq ad t-yekkes tazwara."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Tuqqna-ik tfat. Ma ulac aɣilif, kcem tikkelt-nniḍen."
 

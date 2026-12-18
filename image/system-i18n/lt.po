@@ -50,9 +50,6 @@ msgstr "Jūsų mokykla dar nenaudoja šios sistemos. Kreipkitės į mokyklos IT 
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Jūsų mokykla dar nepaskelbė savo kompiuterių nustatymų. Kreipkitės į mokyklos IT komandą."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Šis kompiuteris priklauso kitai mokyklai. Ta mokykla pirmiausia turi jį pašalinti."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Jūsų prisijungimo galiojimas pasibaigė. Prisijunkite dar kartą."
 

@@ -50,9 +50,6 @@ msgstr "तपाईंको विद्यालयले अहिलेस�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "तपाईंको विद्यालयले अहिलेसम्म आफ्ना कम्प्युटरका सेटिङहरू प्रकाशित गरेको छैन। आफ्नो विद्यालयको आईटी टोलीलाई सोध्नुहोस्।"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "यो कम्प्युटर अर्को विद्यालयको हो। पहिले त्यो विद्यालयले यसलाई हटाउनुपर्छ।"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "तपाईंको साइन-इनको अवधि सकियो। कृपया फेरि साइन इन गर्नुहोस्।"
 

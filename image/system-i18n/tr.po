@@ -50,9 +50,6 @@ msgstr "Okulunuz bu sistemi henüz kullanmıyor. Okulunuzun BT ekibine danışı
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Okulunuz bilgisayarları için ayarları henüz yayımlamadı. Okulunuzun BT ekibine danışın."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Bu bilgisayar başka bir okula ait. Önce o okulun bilgisayarı kaldırması gerekir."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Oturumunuzun süresi doldu. Lütfen yeniden oturum açın."
 

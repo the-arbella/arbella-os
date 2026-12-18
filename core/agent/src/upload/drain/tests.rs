@@ -689,11 +689,6 @@ fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
             &format!("issuer = \"{server}\""),
         );
     std::fs::write(root.join("usr/lib/arbella-os/platform.toml"), text).unwrap();
-    std::fs::write(
-        m.tmp.path().join("credential.json"),
-        format!(r#"{{"device_id":"dev-1","secret":"{}"}}"#, "A".repeat(43)),
-    )
-    .unwrap();
     m.queue
         .enqueue(&Item::new(
             Job::Ack {
@@ -711,31 +706,19 @@ fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
     }
 }
 
-/// Joins `m` to a school (the record `school.json` and its envelope).
-fn join_school(m: &Machine) {
-    let lock = crate::school::lock(m.tmp.path(), Duration::from_secs(5)).unwrap();
-    let key = bundle::package::ContentKey {
-        number: 1,
-        key: [7; 32],
-    };
-    crate::school::store(
-        &lock,
-        crate::testutil::SCHOOL_ID,
-        "Test School",
-        &key,
-        1,
-        b"envelope",
-    )
-    .unwrap();
+/// Joins `m` to a school (its record and envelope in the index of schools).
+fn join_school(m: &Machine) -> crate::school::School {
+    let root = m.tmp.path().join("root");
+    crate::school::test_join(m.tmp.path(), &root, crate::testutil::SCHOOL_ID, "alice")
 }
 
 /// Phase 1: the drain entry point sends nothing and leaves the queue as it is. The same machine
-/// with help available does send, with the credential of `credential.json` to the descriptor's
+/// with help available does send, with the selected school's credential to the descriptor's
 /// origin, so the test fails when the guard is gone.
 #[tokio::test]
 async fn drain_main_sends_nothing_in_phase_1() {
     let m = Machine::new();
-    join_school(&m);
+    let school = join_school(&m);
     let c = cloud(None, 200, 204).await;
     let cfg = sendable_cfg(&m, &c.srv.uri());
     drain_main_with(&cfg, false).await.unwrap();
@@ -749,8 +732,11 @@ async fn drain_main_sends_nothing_in_phase_1() {
     assert!(m.queue.is_empty());
     let q = c.srv.received_requests().await.unwrap();
     let h = |n: &str| q[0].headers.get(n).map(|v| v.to_str().unwrap().to_string());
-    assert_eq!(h("x-arbella-device").as_deref(), Some("dev-1"));
-    assert_eq!(h("x-arbella-device-secret"), Some("A".repeat(43)));
+    assert_eq!(
+        h("x-arbella-device").as_deref(),
+        Some(school.credential.device_id.as_str())
+    );
+    assert_eq!(h("x-arbella-device-secret"), Some(school.credential.secret));
 }
 
 /// A computer that has not joined a school has nothing to upload to: a clean exit, nothing sent, the queue stays.

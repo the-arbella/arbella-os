@@ -50,9 +50,6 @@ msgstr "Jūsu skola vēl neizmanto šo sistēmu. Jautājiet skolas IT komandai."
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Jūsu skola vēl nav publicējusi savu datoru iestatījumus. Jautājiet skolas IT komandai."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Šis dators pieder citai skolai. Šai skolai tas vispirms jānoņem."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Jūsu pierakstīšanās ir beigusies. Lūdzu, pierakstieties vēlreiz."
 

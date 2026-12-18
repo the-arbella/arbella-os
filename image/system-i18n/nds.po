@@ -50,9 +50,6 @@ msgstr "Dien School bruukt dit System noch nich. Fraag dat IT-Team vun dien Scho
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Dien School hett noch keen Instellen för ehr Reekners publiceert. Fraag dat IT-Team vun dien School."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Disse Reekner höört to en anner School. Disse School mutt em eerst wegnehmen."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Dien Anmellen is aflopen. Mell di bitte nochmal an."
 

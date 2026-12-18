@@ -50,9 +50,6 @@ msgstr "Școala dumneavoastră nu folosește încă acest sistem. Întrebați ec
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Școala dumneavoastră nu a publicat încă setările pentru calculatoarele sale. Întrebați echipa IT a școlii."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Acest calculator aparține altei școli. Acea școală trebuie să îl elimine mai întâi."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Autentificarea a expirat. Conectați-vă din nou."
 

@@ -573,7 +573,7 @@ pub fn low_battery(root: &Path) -> bool {
     !caps.is_empty() && caps.iter().sum::<u32>() / (caps.len() as u32) < LOW_BATTERY_PERCENT
 }
 
-/// `agent upload drain` on this machine: the device credential from `<state_dir>/credential.json` and the platform
+/// `agent upload drain` on this machine: the selected school's device credential ([`crate::school`]) and the platform
 /// origin from the image's descriptor. A computer that has not joined a school has nothing to upload to: the queue
 /// stays and the run ends cleanly.
 pub async fn drain_main(cfg: &crate::AgentConfig) -> Result<()> {
@@ -592,12 +592,11 @@ async fn drain_main_with(cfg: &crate::AgentConfig, help_available: bool) -> Resu
         queue.remove_orphans()?;
         return Ok(());
     }
-    if crate::school::load(&cfg.state_dir)?.is_none() {
+    let Some(cred) = crate::school::load(&cfg.state_dir)?
+        .selected()
+        .map(|s| s.credential.clone())
+    else {
         log::info!("upload queue: this computer has not joined a school, nothing to upload");
-        return Ok(());
-    }
-    let Some(cred) = crate::credential::load(&cfg.state_dir)? else {
-        log::warn!("upload queue: no device credential, nothing sent");
         return Ok(());
     };
     let descriptor = crate::apply::load_descriptor(&cfg.root)?;

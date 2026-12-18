@@ -50,9 +50,6 @@ msgstr "Вашето училиште сè уште не го користи о�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Вашето училиште сè уште не ги објавило поставките за своите компјутери. Прашајте го ИТ-тимот на училиштето."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Овој компјутер припаѓа на друго училиште. Тоа училиште прво мора да го отстрани."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Вашата најава истече. Најавете се повторно."
 

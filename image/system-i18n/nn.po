@@ -50,9 +50,6 @@ msgstr "Skulen din brukar ikkje dette systemet enno. Spør IT-teamet på skulen 
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Skulen din har ikkje publisert innstillingar for datamaskinene sine enno. Spør IT-teamet på skulen din."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Denne datamaskinen høyrer til ein annan skule. Den skulen må fjerne han først."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Pålogginga di har gått ut. Logg inn på nytt."
 

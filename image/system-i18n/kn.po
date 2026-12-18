@@ -50,9 +50,6 @@ msgstr "ನಿಮ್ಮ ಶಾಲೆ ಇನ್ನೂ ಈ ವ್ಯವಸ್ಥ�
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "ನಿಮ್ಮ ಶಾಲೆ ತನ್ನ ಕಂಪ್ಯೂಟರ್‌ಗಳ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಇನ್ನೂ ಪ್ರಕಟಿಸಿಲ್ಲ. ನಿಮ್ಮ ಶಾಲೆಯ ಐಟಿ ತಂಡವನ್ನು ಕೇಳಿ."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ಬೇರೊಂದು ಶಾಲೆಗೆ ಸೇರಿದೆ. ಆ ಶಾಲೆ ಮೊದಲು ಇದನ್ನು ತೆಗೆದುಹಾಕಬೇಕು."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "ನಿಮ್ಮ ಸೈನ್-ಇನ್ ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
 

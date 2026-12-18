@@ -258,21 +258,71 @@ impl Computer {
             .map(|t| t.lines().last().unwrap_or("").to_string())
     }
 
+    /// The device id of the selected school's credential.
     pub(crate) fn device_id(&self) -> String {
-        crate::credential::load(&self.state())
+        self.schools()
+            .selected()
             .unwrap()
-            .unwrap()
+            .credential
             .device_id
+            .clone()
+    }
+
+    /// The credential of the joined school `id`.
+    pub(crate) fn cred(&self, id: &str) -> crate::credential::DeviceCred {
+        self.schools().get(id).unwrap().credential.clone()
+    }
+
+    pub(crate) fn schools(&self) -> school::Schools {
+        school::load(&self.state()).unwrap()
+    }
+
+    /// The id of the selected school.
+    pub(crate) fn selected(&self) -> Option<String> {
+        self.schools().selected().map(|s| s.school_id.clone())
+    }
+
+    /// Every device secret in the index of schools (joined and pending).
+    fn secrets(&self) -> Vec<String> {
+        let Ok(b) = std::fs::read(self.state().join(school::SCHOOLS_FILE)) else {
+            return vec![];
+        };
+        let v: serde_json::Value = serde_json::from_slice(&b).unwrap();
+        let mut out = vec![];
+        for s in v["joined"].as_array().unwrap() {
+            out.push(s["credential"]["secret"].as_str().unwrap().to_string());
+        }
+        for c in v["pending"].as_object().unwrap().values() {
+            out.push(c["secret"].as_str().unwrap().to_string());
+        }
+        out
+    }
+
+    /// The join's answer was lost: the school's record is gone, its credential is the one made for its next join, and
+    /// os-expected-org names the school selected without it (none: free). Only the test reaches into the index.
+    pub(crate) fn forget_join(&self, id: &str) {
+        let p = self.state().join(school::SCHOOLS_FILE);
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        let joined = v["joined"].as_array_mut().unwrap();
+        let at = joined.iter().position(|s| s["school_id"] == id).unwrap();
+        let rec = joined.remove(at);
+        let next = joined.first().map(|s| s["school_id"].clone());
+        v["pending"][id] = rec["credential"].clone();
+        v["selected"] = next.clone().unwrap_or(serde_json::Value::Null);
+        v["people"].as_object_mut().unwrap().retain(|_, s| s != id);
+        std::fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
+        let _ = match next {
+            Some(n) => {
+                crate::system::login::write_expected_org(&self.root(), n.as_str().unwrap()).unwrap()
+            }
+            None => crate::system::login::remove_expected_org(&self.root()).unwrap(),
+        };
     }
 
     /// Nothing of a school is stored and the broker is not told of one: the computer is free.
     #[track_caller]
     pub(crate) fn assert_free(&self, why: &str) {
-        assert_eq!(
-            school::load(&self.state()).unwrap(),
-            None,
-            "{why}: no school record"
-        );
+        assert!(self.schools().is_free(), "{why}: no school record");
         let pkgs = self.state().join(school::PACKAGES);
         assert!(
             std::fs::read_dir(&pkgs).map_or(true, |mut d| d.next().is_none()),
@@ -435,7 +485,6 @@ async fn join_refusals_leave_computer_free() {
         Refusal::Expired,
         Refusal::Network,
         Refusal::Failed,
-        Refusal::OtherSchool,
     ] {
         assert!(
             crate::i18n::AGENT_MSGIDS.contains(&r.msgid()),
@@ -452,16 +501,14 @@ async fn session_opens_only_after_settings_stored() {
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     let s = pc.joins(USER).await;
-    let stored = school::load(&pc.state())
-        .unwrap()
-        .expect("the school record");
+    let stored = pc.schools().selected().expect("the school record").clone();
     assert_eq!(stored, s);
     assert_eq!(stored.school_id, SCHOOL_A);
     assert_eq!(stored.version, 1);
     let env = school::envelope(&pc.state(), &stored).unwrap();
     let opened = package::open(
         &env,
-        std::slice::from_ref(&stored.key),
+        &stored.keys,
         &pc.descriptor.trust(),
         SCHOOL_A,
         Some(stored.version),
@@ -482,9 +529,9 @@ async fn session_opens_only_after_settings_stored() {
     assert_eq!(me["serial"], "S1");
     assert_eq!(me["model"], "Test Laptop 14");
 
-    // A joined computer does not join again.
+    // A held school does not join again.
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Held(SCHOOL_A.into())));
     assert_eq!(p.devices().await.len(), devices.len());
 }
 
@@ -498,9 +545,8 @@ async fn retried_join_is_idempotent() {
     pc.joins(USER).await;
     let id = pc.device_id();
     // The answer is lost: the computer stored nothing.
-    std::fs::remove_file(pc.state().join(school::SCHOOL_FILE)).unwrap();
+    pc.forget_join(SCHOOL_A);
     std::fs::remove_dir_all(pc.state().join(school::PACKAGES)).unwrap();
-    std::fs::remove_file(pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).unwrap();
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     pc.joins(USER).await;
     assert_eq!(pc.device_id(), id, "the same credential");
@@ -518,9 +564,8 @@ async fn free_computer_renews_credential_on_secret_mismatch_once() {
     pc.joins(USER).await;
     let old = pc.device_id();
     p.remove(&old).await;
-    // The computer is free again, with its old credential.
-    std::fs::remove_file(pc.state().join(school::SCHOOL_FILE)).unwrap();
-    std::fs::remove_file(pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).unwrap();
+    // The computer is free again, with its old credential for school A.
+    pc.forget_join(SCHOOL_A);
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     pc.joins(USER).await;
     let new = pc.device_id();
@@ -657,9 +702,9 @@ async fn credential_and_keys_live_on_the_encrypted_root() {
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     let s = pc.joins(USER).await;
-    let cred = crate::credential::load(&pc.state()).unwrap().unwrap();
+    let cred = pc.cred(SCHOOL_A);
     let env = school::envelope(&pc.state(), &s).unwrap();
-    let key_b64 = serde_json::to_value(&s.key).unwrap()["key"]
+    let key_b64 = serde_json::to_value(&s.keys[0]).unwrap()["key"]
         .as_str()
         .unwrap()
         .to_string();
@@ -729,7 +774,7 @@ async fn joined_computer_is_never_free_to_the_broker() {
     std::fs::write(pc.root().join("etc/authd"), "not a directory").unwrap();
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     assert_eq!(pc.join_as(USER).await, Err(Refusal::Failed));
-    assert_eq!(school::load(&pc.state()).unwrap(), None, "nothing stored");
+    assert!(pc.schools().is_free(), "nothing stored");
 
     // The record cannot be stored.
     let pc = Computer::new(&p.base, "S2");
@@ -737,7 +782,7 @@ async fn joined_computer_is_never_free_to_the_broker() {
     std::fs::write(pc.state().join(school::PACKAGES), "not a directory").unwrap();
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     assert_eq!(pc.join_as(USER).await, Err(Refusal::Failed));
-    assert_eq!(school::load(&pc.state()).unwrap(), None);
+    assert!(pc.schools().is_free());
     assert_eq!(pc.expected_org(), None, "os-expected-org is rolled back");
 
     // A joined computer whose os-expected-org went missing writes it again at the next sign-in.
@@ -745,22 +790,39 @@ async fn joined_computer_is_never_free_to_the_broker() {
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     pc.joins(USER).await;
     std::fs::remove_file(pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).unwrap();
-    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Held(SCHOOL_A.into())));
     assert_eq!(pc.expected_org().as_deref().map(str::trim), Some(SCHOOL_A));
 }
 
-// MemberHasSchoolSettings, defence in depth: on a joined computer a session whose issuer facts name another school is
-// refused, whatever the broker let through. Facts of the joined school, or no facts, let it open (the broker's
-// os-expected-org check is the gate; facts can be missing when the issuer's userinfo fails).
+// SignInHeld and SessionInSelected: a sign-in whose school the computer holds selects that school (the index, the
+// account's school and os-expected-org name it) and opens without the network; the join file's token is deleted
+// unused. The school is the join file's org, else the person's facts' org, else (a known person's card) the selected
+// one. Mutation: "SignInHeld does not select".
 #[tokio::test]
-async fn joined_computer_refuses_another_schools_member() {
+async fn sign_in_held_selects_that_school() {
     let p = Platform::start().await;
     let pc = Computer::new(&p.base, "S1");
+    let bob = "bob@b.example";
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     pc.joins(USER).await;
-    let bob = "bob@b.example";
+    pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
+    pc.joins(bob).await;
+    assert_eq!(pc.selected().as_deref(), Some(SCHOOL_B));
+    let devices = p.devices().await.len();
+
+    // The join file names A.
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Held(SCHOOL_A.into())));
+    assert!(!pc.join_file(USER).exists(), "the token is gone");
+    assert_eq!(pc.selected().as_deref(), Some(SCHOOL_A));
+    assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_A));
+    assert_eq!(pc.schools().school_of(USER).unwrap().school_id, SCHOOL_A);
+
+    // No join file: the facts name B.
     put_facts(&pc, bob, SCHOOL_B);
-    assert_eq!(pc.join_as(bob).await, Err(Refusal::OtherSchool));
+    assert_eq!(pc.join_as(bob).await, Ok(Joined::Held(SCHOOL_B.into())));
+    assert_eq!(pc.selected().as_deref(), Some(SCHOOL_B));
+    assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_B));
     assert!(
         pc.root()
             .join(crate::user_layer::FACTS_DIR)
@@ -768,32 +830,144 @@ async fn joined_computer_refuses_another_schools_member() {
             .exists(),
         "the facts stay for the user layer"
     );
-    put_facts(&pc, USER, SCHOOL_A);
-    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
-    assert_eq!(pc.join_as("carol@a.example").await, Ok(Joined::Before));
-    assert_eq!(
-        Refusal::OtherSchool.msgid(),
-        JOIN_SERIAL_HELD,
-        "this computer belongs to another school"
-    );
+
+    // Neither: the broker admitted the selected school's member.
+    let carol = "carol@b.example";
+    assert_eq!(pc.join_as(carol).await, Ok(Joined::Held(SCHOOL_B.into())));
+    assert_eq!(pc.schools().school_of(carol).unwrap().school_id, SCHOOL_B);
+    assert_eq!(p.devices().await.len(), devices, "no join call");
 }
 
-// The join file holds a live access token: a joined computer does not join, and deletes the file the broker left at
-// every sign-in, also when it refuses the person (another school's member).
+// SignInJoin, CommitSecond and SchoolKeepsItsOwn: a sign-in of a school the computer does not hold joins it with a new
+// credential for that school only; the first school's credential, key and package stay; the new school is last in
+// join order, selected, named by os-expected-org and the account's school. Mutation: "one credential for all
+// schools".
 #[tokio::test]
-async fn joined_computer_discards_the_join_file() {
+async fn sign_in_joins_a_second_school_with_its_own_credential() {
     let p = Platform::start().await;
+    let pc = Computer::new(&p.base, "S1");
+    let bob = "bob@b.example";
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    let a = pc.joins(USER).await;
+    pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
+    let b = pc.joins(bob).await;
+    assert_ne!(a.credential.device_id, b.credential.device_id);
+    let s = pc.schools();
+    assert_eq!(s.get(SCHOOL_A).unwrap(), &a, "A is as it was");
+    let ids: Vec<_> = s.joined().iter().map(|x| x.school_id.as_str()).collect();
+    assert_eq!(ids, [SCHOOL_A, SCHOOL_B]);
+    assert_eq!(pc.selected().as_deref(), Some(SCHOOL_B));
+    assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_B));
+    assert_eq!(s.school_of(bob).unwrap().school_id, SCHOOL_B);
+    assert_eq!(s.school_of(USER).unwrap().school_id, SCHOOL_A);
+    let env = school::envelope(&pc.state(), &a).unwrap();
+    package::open(&env, &a.keys, &pc.descriptor.trust(), SCHOOL_A, None).unwrap();
+    let devices = p.devices().await;
+    for (id, cred) in [(SCHOOL_A, &a.credential), (SCHOOL_B, &b.credential)] {
+        let d = devices
+            .iter()
+            .find(|d| d["device_id"] == cred.device_id.as_str())
+            .unwrap();
+        assert_eq!(d["school_id"], id);
+        assert_eq!(d["serial"], "S1");
+    }
+    // The public view lists both, in join order.
+    let v: school::PublicSchools =
+        serde_json::from_slice(&std::fs::read(pc.root().join(school::PUBLIC_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(v.selected, SCHOOL_B);
+    assert_eq!(v.schools.len(), 2);
+}
+
+// CommitFirst before CommitSecond, ExpectedOrgNeverFree: on a computer that holds A, a join of B whose os-expected-org
+// cannot be written stores nothing of B; one whose record cannot be stored writes os-expected-org back for A. Either
+// way A stays selected. Mutation: "CommitSecond before CommitFirst".
+#[tokio::test]
+async fn commit_first_then_second_on_a_joined_computer() {
+    let p = Platform::start().await;
+    let bob = "bob@b.example";
+
     let pc = Computer::new(&p.base, "S1");
     pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     pc.joins(USER).await;
-    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
-    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
-    assert!(!pc.join_file(USER).exists(), "the token is gone");
-    let bob = "bob@b.example";
-    put_facts(&pc, bob, SCHOOL_B);
+    let org = pc.root().join(ORG_DIR).join(EXPECTED_ORG_FILE);
+    std::fs::remove_file(&org).unwrap();
+    std::fs::create_dir(&org).unwrap();
     pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
-    assert_eq!(pc.join_as(bob).await, Err(Refusal::OtherSchool));
-    assert!(!pc.join_file(bob).exists(), "the token is gone");
+    assert_eq!(pc.join_as(bob).await, Err(Refusal::Failed));
+    assert!(pc.schools().get(SCHOOL_B).is_none(), "nothing of B stored");
+    assert_eq!(pc.selected().as_deref(), Some(SCHOOL_A));
+
+    let pc = Computer::new(&p.base, "S2");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    std::fs::remove_dir_all(pc.state().join(school::PACKAGES)).unwrap();
+    std::fs::write(pc.state().join(school::PACKAGES), "not a directory").unwrap();
+    pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
+    assert_eq!(pc.join_as(bob).await, Err(Refusal::Failed));
+    assert!(pc.schools().get(SCHOOL_B).is_none());
+    assert_eq!(pc.selected().as_deref(), Some(SCHOOL_A));
+    assert_eq!(
+        pc.expected_org().as_deref(),
+        Some(SCHOOL_A),
+        "os-expected-org names the selected school again"
+    );
+}
+
+// RenewOnMismatch, only for a school not joined: secret_mismatch on the join of B renews B's credential; A's is never
+// renewed (a held school is selected without any call). Mutation: "renewal replaces a joined school's credential".
+#[tokio::test]
+async fn renewal_only_for_an_unjoined_school() {
+    let p = Platform::start().await;
+    let mut pc = Computer::new(&p.base, "S1");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    let a = pc.cred(SCHOOL_A);
+    let s = fake_platform(
+        403,
+        json!({"error": {"code": "secret_mismatch", "message": "x"}}),
+    )
+    .await;
+    pc.descriptor = descriptor_for(&s.uri(), 1);
+    let bob = "bob@b.example";
+    pc.hand_over(bob, SCHOOL_B, "tok");
+    assert_eq!(pc.join_as(bob).await, Err(Refusal::Failed));
+    let calls = s.received_requests().await.unwrap();
+    let ids: Vec<_> = calls
+        .iter()
+        .map(|r| {
+            r.headers
+                .get("x-arbella-device")
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1], "B's credential renewed");
+    assert!(!ids.contains(&a.device_id), "A's credential is not B's");
+    assert_eq!(pc.cred(SCHOOL_A), a, "A's credential stays");
+    pc.hand_over(USER, SCHOOL_A, "tok");
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Held(SCHOOL_A.into())));
+    assert_eq!(
+        s.received_requests().await.unwrap().len(),
+        2,
+        "no call for a held school"
+    );
+    assert_eq!(pc.cred(SCHOOL_A), a);
+}
+
+// EndNew: the end of a sign-in removes the new person's marker; none is no error.
+#[test]
+fn end_new_person_removes_the_marker() {
+    let t = tempfile::tempdir().unwrap();
+    let m = t.path().join(NEW_PERSON);
+    std::fs::create_dir_all(m.parent().unwrap()).unwrap();
+    std::fs::write(&m, "").unwrap();
+    end_new_person(t.path());
+    assert!(!m.exists());
+    end_new_person(t.path());
 }
 
 // pam-session's outcome is in the journal (the lab reads it there): the refusal's code, no answer, the renewal on
@@ -810,9 +984,7 @@ async fn join_outcomes_are_logged_without_secrets() {
         lines: Vec<String>,
         want: &str,
     ) -> Vec<String> {
-        if let Some(c) = crate::credential::load(&pc.state()).unwrap() {
-            secrets.push(c.secret);
-        }
+        secrets.extend(pc.secrets());
         assert!(
             lines.iter().any(|l| l.contains(want)),
             "a line with {want:?} in {lines:?}"

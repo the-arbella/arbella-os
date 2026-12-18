@@ -11,8 +11,9 @@
 //!    `escrow-pending.json` on the encrypted root, and only then is it escrowed: when the platform cannot be
 //!    reached the next round (or the next start of the agent) retries with the same key instead of enrolling
 //!    another and leaving on the disk one the platform never received.
-//! 2. **Escrow** (protocol v2, `docs/protocol.md` §4.5; design §6.5): `POST escrow` through the device API
-//!    client. Only a computer joined to a school has one, and only an image with a readable platform descriptor
+//! 2. **Escrow** (protocol v2, `docs/protocol.md` §4.5; design §6.5): `POST escrow` with the credential of the
+//!    school joined first; on `401` with the next joined school's. Only a computer joined to a school has one, and
+//!    only an image with a readable platform descriptor
 //!    names the recipient ([`escrow_mode`]): a free computer, or an image without a descriptor, waits, and
 //!    nothing is enrolled or sent. The key is sealed with age to exactly the descriptor's `escrow_recipient`
 //!    once, the armor kept in `escrow-pending.json` ([`Pending::sealed`]) and resent unchanged until the
@@ -627,14 +628,14 @@ struct Round<'a> {
     shim: Option<crate::shim_predict::Followup>,
     /// From the client and the descriptor at the start of the round ([`escrow_mode`]).
     mode: EscrowMode,
-    /// The device API client of this round; `None` while the computer is free.
-    client: Option<Client>,
+    /// The joined schools' device API of this round, in join order; empty while the computer is free.
+    clients: Vec<Client>,
 }
 
 impl<'a> Round<'a> {
     fn new(runner: Arc<dyn Runner>, cx: &'a JobCtx) -> Self {
-        let client = cx.client.borrow().clone();
-        let mode = escrow_mode(client.is_some(), cx.descriptor.as_deref());
+        let clients = cx.clients.borrow().clone();
+        let mode = escrow_mode(!clients.is_empty(), cx.descriptor.as_deref());
         Round {
             runner,
             cx,
@@ -644,7 +645,7 @@ impl<'a> Round<'a> {
             bootstrap_slot_verified: false,
             shim: None,
             mode,
-            client,
+            clients,
         }
     }
 
@@ -1003,9 +1004,9 @@ impl<'a> Round<'a> {
             EscrowMode::Sealed { recipient, fp } => (recipient, fp),
             EscrowMode::Wait(why) => return Err(escrow_err((*why).into())),
         };
-        let Some(client) = &self.client else {
+        if self.clients.is_empty() {
             return Err(escrow_err(WAIT_NOT_JOINED.into()));
-        };
+        }
         let sealed = match &p.sealed {
             Some(s) if s.recipients_fp == *current_fp => s.clone(),
             // Sealed to recipients that were replaced before the server took it: that copy may
@@ -1038,7 +1039,19 @@ impl<'a> Round<'a> {
             recovery_key_age: sealed.recovery_key_age.clone(),
         };
         // `Ok` only on the platform's 204 (the key durably stored); the pcrlock step comes after the record below.
-        if let Err(e) = client.escrow(&req).await {
+        // The first joined school's credential first; a `401` (removed from that school) goes on with the next one
+        // (protocol §4.5, the model's EscrowVia).
+        let mut sent = Err(anyhow!("no school"));
+        for client in &self.clients {
+            sent = client.escrow(&req).await;
+            if !sent
+                .as_ref()
+                .is_err_and(|e| e.downcast_ref::<crate::client::Unauthorized>().is_some())
+            {
+                break;
+            }
+        }
+        if let Err(e) = sent {
             // The platform's error code goes in as it came; should the key appear in it, blot it out.
             let msg = format!("{e:#}").replace(&p.recovery_key, "<redacted>");
             return Err(escrow_err(msg));

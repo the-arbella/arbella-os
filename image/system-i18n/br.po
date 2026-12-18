@@ -50,9 +50,6 @@ msgstr "Ho skol ne implij ket ar reizhiad-mañ c'hoazh. Goulennit digant skipail
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Ho skol n'he deus ket embannet c'hoazh arventennoù he reizhiaderioù. Goulennit digant skipailh IT ho skol."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "An urzhiataer-mañ a zo eus ur skol all. Ar skol-se a rank e lemel da gentañ."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Echu eo ho kevreadenn. Kevreit en-dro, mar plij."
 

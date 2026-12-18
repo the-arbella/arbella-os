@@ -50,9 +50,6 @@ msgstr "Vaša šola tega sistema še ne uporablja. Vprašajte IT-ekipo svoje šo
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Vaša šola še ni objavila nastavitev za svoje računalnike. Vprašajte IT-ekipo svoje šole."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Ta računalnik pripada drugi šoli. Ta šola ga mora najprej odstraniti."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Vaša prijava je potekla. Prijavite se znova."
 

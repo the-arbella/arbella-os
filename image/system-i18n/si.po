@@ -50,9 +50,6 @@ msgstr "ඔබේ පාසල තවමත් මෙම පද්ධතිය �
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "ඔබේ පාසල තවමත් එහි පරිගණක සඳහා සැකසුම් ප්‍රකාශයට පත් කර නැත. ඔබේ පාසලේ IT කණ්ඩායමෙන් විමසන්න."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "මෙම පරිගණකය වෙනත් පාසලකට අයත් වේ. එම පාසල මුලින් එය ඉවත් කළ යුතුය."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "ඔබේ පිවිසුම කල් ඉකුත් වී ඇත. කරුණාකර නැවත පිවිසෙන්න."
 

@@ -50,9 +50,6 @@ msgstr "Мактаби шумо ҳоло ин низомро истифода н
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Мактаби шумо ҳоло танзимоти компютерҳои худро нашр накардааст. Аз гурӯҳи ИТ-и мактаби худ пурсед."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Ин компютер ба мактаби дигар тааллуқ дорад. Аввал он мактаб бояд онро хориҷ кунад."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Мӯҳлати воридшавии шумо ба охир расид. Лутфан, дубора ворид шавед."
 

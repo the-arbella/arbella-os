@@ -50,9 +50,6 @@ msgstr "La vuestre scuele no dopre ancjemò chest sisteme. Domandait al grup inf
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "La vuestre scuele no à ancjemò publicadis lis impostazions dai siei computer. Domandait al grup informatic de scuele."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Chest computer al aparten a une altre scuele. Chê scuele le à di gjavâ prime."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "La vuestre session e je scjadude. Jentrait di gnûf, par plasê."
 

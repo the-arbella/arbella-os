@@ -3,9 +3,9 @@
 //! is remembered and not looked at again.
 //!
 //! A free computer has no school: it applies the free settings ([`Applier::apply_free`]) and fetches, reports and
-//! subscribes to nothing. It joins at sign-in ([`crate::join`], in pam-session, before the session opens); the wake
-//! that follows the sign-in makes this loop take the school record, the credential and the stored settings
-//! ([`Agent::take_school`]) and start fetching.
+//! subscribes to nothing. It joins at sign-in ([`crate::join`], in pam-session, before the session opens). Every
+//! wake reads the school index again ([`Agent::take_schools`]): a join, a `select` or a removal in another process
+//! changes the selected school, whose stored settings are then applied without the network.
 //!
 //! No polling (MQTT push plan, spec §6.1–6.2). Settings are fetched at startup (retried with the backoff until one
 //! fetch succeeds), on a doorbell for a version above the stored one or a (re)connect of the MQTT task
@@ -204,7 +204,7 @@ async fn run_resident(
         reapply: agent.reapply.clone(),
         fetch_error: agent.fetch_error.subscribe(),
         quiet: quiet_rx,
-        client: agent.client.subscribe(),
+        clients: agent.clients.subscribe(),
         descriptor: agent.descriptor.clone(),
     });
     let spawned = jobs::spawn_all(
@@ -408,7 +408,7 @@ struct Agent {
     applier: Arc<dyn Applier>,
     state: State,
     machine: Machine,
-    /// The school this computer joined, as stored ([`crate::school`]); `None` while it is free.
+    /// The selected school, as stored ([`crate::school`]); `None` while the computer is free.
     school: Option<School>,
     /// The settings applied now; `None` while free, or when the stored envelope did not open.
     bundle: Option<Arc<Package>>,
@@ -476,8 +476,8 @@ struct Agent {
     /// The sender of `quiet`, until `run_resident` hands it to the quiet monitor.
     quiet_tx: Option<tokio::sync::watch::Sender<Option<DateTime<Utc>>>>,
     login: Login,
-    /// The device API while joined (`JobCtx::client`); `None` while free.
-    client: tokio::sync::watch::Sender<Option<Client>>,
+    /// The device API of each joined school, in join order (`JobCtx::clients`); empty while free.
+    clients: tokio::sync::watch::Sender<Vec<Client>>,
     /// The image's platform descriptor (`JobCtx::descriptor`).
     descriptor: Option<Arc<Descriptor>>,
 }
@@ -579,7 +579,7 @@ impl Agent {
             fetch_error: tokio::sync::watch::channel(None).0,
             quiet,
             quiet_tx: Some(quiet_tx),
-            client: tokio::sync::watch::channel(None).0,
+            clients: tokio::sync::watch::channel(Vec::new()).0,
             descriptor,
             login: Login {
                 queue: cfg_root_join(&cfg_root, login_queue::QUEUE_DIR),
@@ -597,7 +597,7 @@ impl Agent {
                 results: BTreeMap::new(),
             },
         };
-        agent.take_school();
+        agent.take_schools();
         // The apply task has not started a round yet: no directory but the one `current` names is in use.
         state::gc_keep_current(&agent.cfg.state_dir, None);
         agent.save();
@@ -609,49 +609,83 @@ impl Agent {
         self.school.as_ref().map(|s| s.version)
     }
 
-    /// Takes what a join stored, when this agent does not hold a school yet: the school record, the device API with
-    /// the credential, and the stored settings (opened and unpacked). At start, and on the wake that follows a
-    /// sign-in (a join happens in pam-session, another process). True when it took a school now.
-    fn take_school(&mut self) -> bool {
-        if self.school.is_some() {
-            return false;
-        }
-        let school = match school::load(&self.cfg.state_dir) {
-            Ok(Some(s)) => s,
-            Ok(None) => return false,
+    /// Reads the school index ([`crate::school`]): the device API of each joined school, and the selected school's
+    /// stored settings (opened and unpacked). At start and on every wake: a join, a `select` or a removal happens in
+    /// another process (pam-session, the support host), which wakes this one. True when the selected school, its
+    /// version or the joined schools changed.
+    fn take_schools(&mut self) -> bool {
+        let schools = match school::load(&self.cfg.state_dir) {
+            Ok(s) => s,
             Err(e) => {
-                log::error!("reading the school record failed: {e:#}");
+                log::error!("reading the school index failed: {e:#}");
                 return false;
             }
         };
-        log::info!(
-            "joined to {} ({}), settings v{}",
-            school.school_name,
-            school.school_id,
-            school.version
-        );
-        // The device id is the credential's, which the join may have made.
-        self.machine = Machine::read(&self.cfg);
-        match (
-            crate::credential::load(&self.cfg.state_dir),
-            &self.descriptor,
-        ) {
-            (Ok(Some(cred)), Some(d)) => {
-                self.client.send_replace(Some(Client::new(&d.origin, cred)));
+        let clients: Vec<Client> = match &self.descriptor {
+            Some(d) => schools
+                .joined()
+                .iter()
+                .map(|s| {
+                    self.clients
+                        .borrow()
+                        .iter()
+                        .find(|c| *c.cred() == s.credential)
+                        .cloned()
+                        .unwrap_or_else(|| Client::new(&d.origin, s.credential.clone()))
+                })
+                .collect(),
+            None => {
+                if !schools.is_free() {
+                    log::error!("joined, but the platform descriptor is missing");
+                }
+                Vec::new()
             }
-            (Ok(Some(_)), None) => log::error!("joined, but the platform descriptor is missing"),
-            (Ok(None), _) => log::error!("joined, but no device credential is stored"),
-            (Err(e), _) => log::error!("reading the device credential failed: {e:#}"),
+        };
+        let same_clients = {
+            let old = self.clients.borrow();
+            old.len() == clients.len()
+                && old.iter().zip(&clients).all(|(a, b)| a.cred() == b.cred())
+        };
+        if !same_clients {
+            self.clients.send_replace(clients);
         }
-        self.bundle = self.descriptor.as_deref().and_then(|d| {
-            open_package(&self.cfg.state_dir, d, &school)
-                .map_err(|e| log::error!("settings v{}: {e:#}", school.version))
-                .ok()
-                .map(Arc::new)
-        });
-        self.school = Some(school);
-        self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
+        let selected = schools.selected().cloned();
+        if same_clients && selected == self.school {
+            return false;
+        }
+        if selected != self.school {
+            match &selected {
+                Some(s) => log::info!(
+                    "selected {} ({}), settings v{}",
+                    s.school_name,
+                    s.school_id,
+                    s.version
+                ),
+                None => log::info!("no school is joined"),
+            }
+            // The device id is the selected school's credential.
+            self.machine = Machine::read(&self.cfg);
+            self.bundle = match (&selected, self.descriptor.as_deref()) {
+                (Some(s), Some(d)) => open_package(&self.cfg.state_dir, d, s)
+                    .map_err(|e| log::error!("settings v{}: {e:#}", s.version))
+                    .ok()
+                    .map(Arc::new),
+                _ => None,
+            };
+            self.school = selected;
+            self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
+        }
         true
+    }
+
+    /// The device API of the selected school; `None` while free.
+    fn client(&self) -> Option<Client> {
+        let s = self.school.as_ref()?;
+        self.clients
+            .borrow()
+            .iter()
+            .find(|c| *c.cred() == s.credential)
+            .cloned()
     }
 
     /// The fetch for the joined school, owning what it needs (the loop handles events while it is out); `None` while
@@ -659,7 +693,7 @@ impl Agent {
     fn fetch_future(
         &self,
     ) -> Option<impl std::future::Future<Output = Result<Fetched>> + Send + 'static> {
-        let client = self.client.borrow().clone()?;
+        let client = self.client()?;
         let school = self.school.clone()?;
         let descriptor = self.descriptor.clone()?;
         let (dir, ident, st) = (
@@ -858,8 +892,8 @@ impl Agent {
 
     /// 被 SIGUSR1（或测试的 wake）叫醒：同步一次设置；上一轮有失败项就立即再请求一次应用；取走登录队列。
     fn woken(&mut self) {
-        if self.take_school() {
-            self.joined_now();
+        if self.take_schools() {
+            self.schools_changed();
         }
         self.sync_settings = true;
         if self.last_had_failures && !self.apply_pending() {
@@ -1046,9 +1080,10 @@ impl Agent {
         .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))])
     }
 
-    /// This agent took a school now (a sign-in joined it): apply its settings, sync the inbox, connect push.
-    fn joined_now(&mut self) {
-        // The join delivered the package: a successful fetch.
+    /// The schools changed in another process (a join, a `select`, a removal): apply the selected school's
+    /// settings, sync the inbox, connect push.
+    fn schools_changed(&mut self) {
+        // A join delivered the package: a successful fetch.
         self.state.last_fetch_ok = Some(Utc::now());
         self.save();
         self.sync_inbox = true;
@@ -1114,7 +1149,7 @@ impl Agent {
         }
         self.sync_inbox = false;
         // A free computer has no inbox: joining asks for a sync.
-        let Some(client) = self.client.borrow().clone() else {
+        let Some(client) = self.client() else {
             return;
         };
         log::debug!(
@@ -1203,7 +1238,7 @@ impl Agent {
         if self.push_task.is_some() || self.push_pending.is_some() {
             return;
         }
-        let Some(client) = self.client.borrow().clone() else {
+        let Some(client) = self.client() else {
             return;
         };
         self.push_pending = Some((client, shutdown));
@@ -1250,7 +1285,7 @@ impl Agent {
         if self.mode == Mode::Local || self.reports_held {
             return Ok(());
         }
-        let Some(client) = self.client.borrow().clone() else {
+        let Some(client) = self.client() else {
             return Ok(());
         };
         self.last_report = Instant::now();
@@ -1567,7 +1602,7 @@ fn free_placement() -> Placement {
 mod tests {
     use super::*;
     use crate::apply::{NullApplier, RecordingApplier};
-    use crate::join::tests::{Computer, Platform, SCHOOL_A};
+    use crate::join::tests::{Computer, Platform, SCHOOL_A, SCHOOL_B};
     use bundle::push::InboxPage;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -1599,13 +1634,12 @@ mod tests {
         pc
     }
 
-    /// A local-mode agent of a computer that holds a device credential and talks to `server`; no school.
+    /// A local-mode agent of a computer joined to one school whose platform is `server` (the stored package does not
+    /// open: no settings).
     async fn inbox_agent(dir: &Path, server: &MockServer) -> Agent {
         let pc = Computer::new(&server.uri(), "PF-INBOX");
         pc.install_descriptor(&server.uri());
-        let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
-        let cred = crate::credential::load_or_create(&lock).unwrap();
-        drop(lock);
+        let cred = school::test_join(&pc.state(), &pc.root(), SCHOOL_A, USER).credential;
         let mut cfg = cfg_of(&pc);
         // The computer's files live as long as the test's directory.
         let keep = dir.join("pc");
@@ -1622,9 +1656,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(agent.machine.ident.device_id, cred.device_id);
-        agent
-            .client
-            .send_replace(Some(Client::new(&server.uri(), cred)));
+        assert_eq!(agent.client().map(|c| c.cred().clone()), Some(cred));
         agent
     }
 
@@ -1683,7 +1715,7 @@ mod tests {
         let pc = Computer::new(&p.base, "PF-WAKE");
         pc.install_descriptor(&p.base);
         let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
-        assert!(agent.school.is_none() && agent.client.borrow().is_none());
+        assert!(agent.school.is_none() && agent.client().is_none());
         pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
         let school = pc.joins(USER).await;
         agent.woken();
@@ -1693,13 +1725,58 @@ mod tests {
             Some(school.version)
         );
         assert_eq!(agent.machine.ident.device_id, pc.device_id());
-        assert!(agent.client.borrow().is_some());
+        assert!(agent.client().is_some());
         assert!(agent.sync_settings && agent.sync_inbox);
         // A newer publish is fetched and taken.
         let v = p.publish(SCHOOL_A, "").await;
         agent.fetch_once().await.unwrap();
         assert_eq!(agent.version(), Some(v));
         assert_eq!(agent.bundle.as_ref().map(|b| b.version), Some(v));
+    }
+
+    /// [Select] / SessionInSelected: a second school joined in pam-session is taken on the wake; selecting the first
+    /// again (the support host, another process) applies its stored package on the next wake, without the network.
+    #[tokio::test]
+    async fn select_applies_the_cached_package_without_network() {
+        let bob = "bob@b.example";
+        let p = Platform::start().await;
+        p.publish(SCHOOL_B, "").await;
+        let pc = joined(&p, "PF-SELECT").await;
+        pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
+        pc.joins(bob).await;
+        let a_version = pc.schools().get(SCHOOL_A).unwrap().version;
+        // The platform is gone from here on.
+        pc.install_descriptor("http://127.0.0.1:9");
+        let rec = Arc::new(RecordingApplier::default());
+        let mut agent = agent_of(&pc, rec.clone()).await;
+        assert_eq!(
+            agent.school.as_ref().map(|s| s.school_id.as_str()),
+            Some(SCHOOL_B)
+        );
+        assert_eq!(
+            agent.clients.borrow().len(),
+            2,
+            "one device API per joined school"
+        );
+        {
+            let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
+            assert!(school::select(&lock, &pc.root(), SCHOOL_A, None).unwrap());
+        }
+        agent.woken();
+        assert_eq!(
+            agent.school.as_ref().map(|s| s.school_id.as_str()),
+            Some(SCHOOL_A)
+        );
+        assert_eq!(agent.bundle.as_ref().map(|b| b.version), Some(a_version));
+        assert_eq!(agent.machine.ident.device_id, pc.cred(SCHOOL_A).device_id);
+        agent.apply_direct(Phase::Full).await;
+        assert_eq!(
+            rec.calls().len(),
+            1,
+            "the selected school's settings applied"
+        );
+        // A wake with nothing changed takes nothing.
+        assert!(!agent.take_schools());
     }
 
     /// A join delivers the package, so it counts as a successful fetch: a computer that joined and never fetched

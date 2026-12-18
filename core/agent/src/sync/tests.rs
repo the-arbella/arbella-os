@@ -24,10 +24,7 @@ async fn joined(p: &Platform, serial: &str, school: &str) -> (Computer, School) 
 }
 
 fn client_of(pc: &Computer, origin: &str) -> Client {
-    Client::new(
-        origin,
-        crate::credential::load(&pc.state()).unwrap().unwrap(),
-    )
+    Client::new(origin, pc.schools().selected().unwrap().credential.clone())
 }
 
 fn ident_of(pc: &Computer) -> DeviceIdent {
@@ -53,7 +50,7 @@ impl Refused {
 }
 
 async fn fetch_now(pc: &Computer, client: &Client, refused: &Refused) -> anyhow::Result<Fetched> {
-    let school = school::load(&pc.state()).unwrap().unwrap();
+    let school = pc.schools().selected().unwrap().clone();
     let f = fetch(
         client,
         &pc.state(),
@@ -128,9 +125,9 @@ async fn version_never_decreases_across_restart() {
     assert_eq!((school.version, opened.version), (2, 2));
     // A restart: nothing in memory; the record on disk says 2.
     drop(client);
-    assert_eq!(school::load(&pc.state()).unwrap().unwrap().version, 2);
+    assert_eq!(pc.schools().selected().unwrap().version, 2);
     // A platform (or an attacker in its place) serves the old v1 envelope.
-    let old = serving(v1_env, 1, &s1.key).await;
+    let old = serving(v1_env, 1, &s1.keys[0]).await;
     let f = fetch_now(&pc, &client_of(&pc, &old.uri()), &refused)
         .await
         .unwrap();
@@ -144,7 +141,7 @@ async fn version_never_decreases_across_restart() {
         ),
         "{f:?}"
     );
-    assert_eq!(school::load(&pc.state()).unwrap().unwrap().version, 2);
+    assert_eq!(pc.schools().selected().unwrap().version, 2);
     let after = old.received_requests().await.unwrap();
     assert_eq!(
         after[0].url.query(),
@@ -153,14 +150,14 @@ async fn version_never_decreases_across_restart() {
     );
     // The same version again: nothing changes.
     let v2_env = school::envelope(&pc.state(), &school).unwrap();
-    let same = serving(v2_env, 2, &school.key).await;
+    let same = serving(v2_env, 2, &school.keys[0]).await;
     assert!(matches!(
         fetch_now(&pc, &client_of(&pc, &same.uri()), &refused)
             .await
             .unwrap(),
         Fetched::Nothing
     ));
-    assert_eq!(school::load(&pc.state()).unwrap().unwrap().version, 2);
+    assert_eq!(pc.schools().selected().unwrap().version, 2);
 }
 
 // RemovedLearnsNoNewKey (3) and EscrowsThenBinds' sibling KeyAnswer: an envelope under a key number the computer does
@@ -204,7 +201,7 @@ async fn missing_key_asked_once_then_reported() {
     assert!(matches!(f, Fetched::RefusedBefore), "{f:?}");
     assert_eq!(keys(&srv.received_requests().await.unwrap()), 1);
     // Nothing stored changed: the computer keeps key 1 and version 1.
-    let now = school::load(&pc.state()).unwrap().unwrap();
+    let now = pc.schools().selected().unwrap().clone();
     assert_eq!(now, s1);
 }
 
@@ -225,9 +222,69 @@ async fn removed_computer_keeps_settings_on_401() {
         client.key().await.is_err(),
         "no new key for a removed computer"
     );
-    assert_eq!(school::load(&pc.state()).unwrap().unwrap(), s1);
+    assert_eq!(pc.schools().selected().unwrap(), &s1);
     assert!(open_stored(&pc.state(), &pc.descriptor, &s1).is_ok());
     assert_eq!(pc.expected_org().as_deref().map(str::trim), Some(SCHOOL_A));
+}
+
+// PackageOfItsSchool and SchoolKeepsItsOwn: a computer in A and B fetches each school with that school's credential;
+// an envelope of B handed to A's fetch (the store may hand any envelope) is refused, and each school's version moves
+// on its own. Mutation: "a fetch stores the envelope for the selected school".
+#[tokio::test]
+async fn package_of_its_school() {
+    let p = Platform::start().await;
+    let (pc, a) = joined(&p, "S1", SCHOOL_A).await;
+    let bob = "bob@b.example";
+    pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
+    let b = pc.joins(bob).await;
+    assert_eq!(p.publish(SCHOOL_A, "").await, 2);
+    let refused = Refused::default();
+    let fetch_of = |s: &School| {
+        let s = s.clone();
+        let pc = &pc;
+        let refused = &refused;
+        let origin = p.base.clone();
+        async move {
+            let f = fetch(
+                &Client::new(&origin, s.credential.clone()),
+                &pc.state(),
+                &pc.descriptor,
+                &s,
+                &ident_of(pc),
+                |x| refused.knows(x),
+            )
+            .await
+            .unwrap();
+            refused.note(&f);
+            f
+        }
+    };
+    let f = fetch_of(&b).await;
+    assert!(matches!(f, Fetched::Nothing), "B has nothing new: {f:?}");
+    let f = fetch_of(&a).await;
+    let Fetched::Accepted { school, .. } = f else {
+        panic!("A v2: {f:?}")
+    };
+    assert_eq!((school.school_id.as_str(), school.version), (SCHOOL_A, 2));
+    let s = pc.schools();
+    assert_eq!(s.get(SCHOOL_B).unwrap(), &b, "B is untouched");
+    assert_eq!(s.get(SCHOOL_A).unwrap().version, 2);
+    // B's envelope (v1, B's key) served to A's fetch at version 3: A's keys do not open it, or it names B.
+    let b_env = school::envelope(&pc.state(), &b).unwrap();
+    let srv = serving(b_env, 3, &b.keys[0]).await;
+    let a_now = s.get(SCHOOL_A).unwrap().clone();
+    let f = fetch(
+        &Client::new(&srv.uri(), a_now.credential.clone()),
+        &pc.state(),
+        &pc.descriptor,
+        &a_now,
+        &ident_of(&pc),
+        |_| false,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(f, Fetched::Refused { .. }), "{f:?}");
+    assert_eq!(pc.schools().get(SCHOOL_A).unwrap().version, 2);
 }
 
 // End to end against the stand-in (MemberHasSchoolSettings, RemovedLearnsNoNewKey): A joins
@@ -245,7 +302,7 @@ async fn end_to_end_against_the_standin() {
     let Fetched::Accepted { school, .. } = fetch_now(&a, &client, &refused).await.unwrap() else {
         panic!("v2")
     };
-    assert_eq!((school.version, school.key.number), (2, 1));
+    assert_eq!((school.version, school.keys.last().unwrap().number), (2, 1));
 
     // Removing the other computer rotates the key and re-seals version 2; then version 3 is published.
     p.remove(&other.device_id()).await;
@@ -254,7 +311,7 @@ async fn end_to_end_against_the_standin() {
     else {
         panic!("v3 under the new key")
     };
-    assert_eq!((school.version, school.key.number), (3, 2));
+    assert_eq!((school.version, school.keys.last().unwrap().number), (3, 2));
     assert!(crate::apply::load_settings(&opened.contents, &ident_of(&a)).is_ok());
     // A restart opens the stored envelope with the stored key, without the network.
     assert_eq!(

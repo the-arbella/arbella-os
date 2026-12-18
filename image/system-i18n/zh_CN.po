@@ -50,9 +50,6 @@ msgstr "您的学校尚未使用此系统。请咨询学校的 IT 团队。"
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "您的学校尚未为其电脑发布设置。请咨询学校的 IT 团队。"
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "这台电脑属于另一所学校。须先由那所学校将其移除。"
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "您的登录已过期。请重新登录。"
 

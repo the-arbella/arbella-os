@@ -50,9 +50,6 @@ msgstr "La tua scuola non usa ancora questo sistema. Chiedi al team informatico 
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "La tua scuola non ha ancora pubblicato le impostazioni per i suoi computer. Chiedi al team informatico della tua scuola."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Questo computer appartiene a un'altra scuola. Quella scuola deve prima rimuoverlo."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "L'accesso è scaduto. Accedi di nuovo."
 

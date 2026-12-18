@@ -50,9 +50,6 @@ msgstr "Via lernejo ankoraŭ ne uzas ĉi tiun sistemon. Demandu la informteknolo
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Via lernejo ankoraŭ ne publikigis agordojn por siaj komputiloj. Demandu la informteknologian teamon de via lernejo."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Ĉi tiu komputilo apartenas al alia lernejo. Tiu lernejo devas unue forigi ĝin."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Via salutado eksvalidiĝis. Bonvolu saluti denove."
 

@@ -579,7 +579,7 @@ mod job {
                 reapply: Default::default(),
                 fetch_error: fetch_error_rx,
                 quiet: watch::channel(None).1,
-                client: tokio::sync::watch::channel(None).1,
+                clients: tokio::sync::watch::channel(Vec::new()).1,
                 descriptor: None,
             };
             Lab {

@@ -43,13 +43,17 @@ pub fn model_at(dmi_dir: &std::path::Path) -> Option<String> {
     dmi_field(dmi_dir, "product_name")
 }
 
-/// The serial from DMI and the device id of the credential; a computer that never joined has no credential and an
-/// empty device id (nothing reads it there: settings exist only on a joined computer).
+/// The serial from DMI and the device id of the selected school's credential (the device layer is that school's:
+/// its settings name the computer by that id); a free computer has an empty device id (nothing reads it there:
+/// settings exist only on a joined computer).
 pub fn read(cfg: &AgentConfig) -> DeviceIdent {
-    let device_id = match crate::credential::load(&cfg.state_dir) {
-        Ok(c) => c.map(|c| c.device_id).unwrap_or_default(),
+    let device_id = match crate::school::load(&cfg.state_dir) {
+        Ok(s) => s
+            .selected()
+            .map(|s| s.credential.device_id.clone())
+            .unwrap_or_default(),
         Err(e) => {
-            log::warn!("reading the device credential: {e:#}");
+            log::warn!("reading the schools: {e:#}");
             String::new()
         }
     };
@@ -107,16 +111,17 @@ mod tests {
     }
 
     #[test]
-    fn device_id_is_the_credentials() {
+    fn device_id_is_the_selected_schools_credentials() {
         let d = tempfile::tempdir().unwrap();
         let c = AgentConfig {
             state_dir: d.path().join("state"),
             ..cfg(d.path())
         };
         assert_eq!(read(&c).device_id, "", "no credential");
-        let lock = crate::school::lock(&c.state_dir, crate::school::LOCK_TIMEOUT).unwrap();
-        let cred = crate::credential::load_or_create(&lock).unwrap();
-        assert_eq!(read(&c).device_id, cred.device_id);
+        let a = crate::school::test_join(&c.state_dir, d.path(), "school-a", "alice");
+        assert_eq!(read(&c).device_id, a.credential.device_id);
+        let b = crate::school::test_join(&c.state_dir, d.path(), "school-b", "bob");
+        assert_eq!(read(&c).device_id, b.credential.device_id);
     }
 
     #[test]

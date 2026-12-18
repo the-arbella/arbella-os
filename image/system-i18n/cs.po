@@ -50,9 +50,6 @@ msgstr "Vaše škola tento systém zatím nepoužívá. Obraťte se na IT tým s
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Vaše škola zatím nezveřejnila nastavení pro své počítače. Obraťte se na IT tým své školy."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Tento počítač patří jiné škole. Ta ho musí nejprve odebrat."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Platnost vašeho přihlášení vypršela. Přihlaste se prosím znovu."
 

@@ -50,9 +50,6 @@ msgstr "مەكتىپىڭىز بۇ سىستېمىنى تېخى ئىشلەتمەي
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "مەكتىپىڭىز كومپيۇتېرلىرىنىڭ تەڭشەكلىرىنى تېخى ئېلان قىلمىدى. مەكتىپىڭىزنىڭ IT گۇرۇپپىسىدىن سوراڭ."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "بۇ كومپيۇتېر باشقا بىر مەكتەپكە تەۋە. ئاۋۋال شۇ مەكتەپ ئۇنى چىقىرىۋېتىشى كېرەك."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "كىرىشىڭىزنىڭ ۋاقتى ئاخىرلاشتى. قايتا كىرىڭ."
 

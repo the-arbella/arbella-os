@@ -50,9 +50,6 @@ msgstr "Nid yw eich ysgol yn defnyddio'r system hon eto. Gofynnwch i dîm TG eic
 msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
 msgstr "Nid yw eich ysgol wedi cyhoeddi gosodiadau ar gyfer ei chyfrifiaduron eto. Gofynnwch i dîm TG eich ysgol."
 
-msgid "This computer belongs to another school. That school has to remove it first."
-msgstr "Mae'r cyfrifiadur hwn yn perthyn i ysgol arall. Mae'n rhaid i'r ysgol honno ei dynnu yn gyntaf."
-
 msgid "Your sign-in has expired. Please sign in again."
 msgstr "Mae eich mewngofnodi wedi dod i ben. Mewngofnodwch eto, os gwelwch yn dda."
 
