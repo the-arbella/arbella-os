@@ -448,7 +448,9 @@ The school follows the person; nobody has to pick a school to sign in (my call, 
   (`org:<school id>`, §6.3.4).
 - **A person new to this computer** types their school email: the card opens without naming a school; the token's
   `org` selects that school when it is joined, and joins it otherwise (§6.3.1-2). There is no separate "Add a school"
-  button.
+  button. While that card is open the broker admits any school: the open card is marked in `/run` (gone at any start,
+  removed at the end of the sign-in), and the broker's expected-organisation file keeps naming the selected school, so
+  a crash with the card open never leaves a joined computer that admits every school (the join model's finding).
 - **Before anyone signs in**, the settings in force are the selected school's (§6.2): at start the last one used. With
   more than one school the shelf's school line is a button ("<school> ▾"); its menu lists the schools (logo and name)
   to select one, for a school's apps on the sign-in screen or a guest session under it, and "Remove..." for each
