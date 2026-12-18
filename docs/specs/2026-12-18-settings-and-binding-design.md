@@ -68,7 +68,7 @@ Each choice below was made by the owner on 2026-12-18 in conversation.
 | How a computer learns its school | (a) a seed file on the install stick (today); (b) the first person who signs in; (c) the first person with an "Add computers" permission who signs in | (c) (owner, after ChromeOS's enrolment permission). One stick for everybody; a student cannot join or leave a computer. |
 | Where sign-in goes before any binding | (a) the platform's address in the image; (b) type an email, look the school up on its own domain | (a). Sign-in is only through the platform (owner); (b) only serves self-hosting, which is out of scope. |
 | Does binding survive a reinstall | (a) kept on the computer only; (b) also kept on the platform by serial number, like Chromebook forced re-enrolment | (a). Students cannot reinstall: booting the USB stick needs the firmware password. (b) can be added later. |
-| Forced versus optional binding | a school setting "force binding" | Dropped (owner): binding is just a relationship. Anyone can erase a computer with the shortcut; the next school member to sign in binds it again. |
+| Forced versus optional binding | a school setting "force binding" | Dropped (owner): binding is just a relationship. Anyone can erase a computer with the shortcut; the next person with "Add computers" who signs in joins it again. |
 | Who signs settings | (a) the school's own key (today); (b) the platform | (b). The platform already decides who is an administrator on every computer, so a school key cannot stop a compromised platform, while it costs IT a key ceremony and a monthly re-signing. |
 | IT emergency account | (a) `itadmin` from the settings (today); (b) `root` with a password from the settings; (c) none | (c) (owner). Root stays locked as in Ubuntu. IT signs in with a platform administrator account. |
 | How defaults and groups combine | (a) merge plus `drop` lists (today); (b) a group's setting replaces the default's; (c) no defaults | (b). One rule, no removal lists; the cost is repeating a list when a group adds one item. |
@@ -185,7 +185,7 @@ home = "keep"
 
 | Key | Meaning |
 |---|---|
-| `id` | The school's id, written by the platform at publish. A computer accepts only its bound school's packages. |
+| `id` | The school's id, written by the platform at publish. A computer accepts only its joined school's packages. |
 | `name` | Shown on the sign-in screen and in the quick menu. Required. |
 | `timezone`, `locale` | The computer's time zone and default language. |
 | `logo` | A PNG under `files/`, shown on the sign-in screen. Replaces `logo_sha256`/`logo_icon_sha256`; the icon is scaled from it. |
@@ -232,7 +232,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 (it would hide every group after it). Conditions:
 
 - `guest = true|false`.
-- `admin = true|false`: the person is an administrator of the bound school (§6.3).
+- `admin = true|false`: the person is an administrator of the joined school (§6.3).
 - `user`: sign-in names.
 - `device_group`: group ids of this computer.
 - `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts the platform gives at every sign-in, as
@@ -313,21 +313,21 @@ Facts are always requested (no `mastersos_claims` switch); the claim and scope n
 
 - The platform signs each version with its key: an Ed25519 signature over `arbella-settings-v1\n` followed by the
   content digest. The computer accepts a package only if a key in the image's descriptor verifies it, its school id
-  is the bound school's, and its version is not lower than the one it has (no rollback).
+  is the joined school's, and its version is not lower than the one it has (no rollback).
 - The computer fetches the latest version with its device credential (`GET settings?after=N`, §7) at boot, on a push
   doorbell, on a wake and at each sign-in, as today. No rotation steps: platform key rotation ships in an OS release
   that carries both keys for a while.
-- The accepted package is kept on the encrypted root and applied at every boot before the sign-in screen, so a bound
+- The accepted package is kept on the encrypted root and applied at every boot before the sign-in screen, so a joined
   computer has its Wi-Fi and exam apps before anyone signs in.
 - "Settings may be out of date" is shown after 7 days without a successful fetch; no signed heartbeat.
 
 ### 6.5 Recovery key
 
-After binding, the agent enrols a recovery key, encrypts it to the escrow key in the image (age, as `escrow.rs` does
+After joining, the agent enrols a recovery key, encrypts it to the escrow key in the image (age, as `escrow.rs` does
 today with school recipients) and sends it to the platform with the device credential. Only after the platform
-answers is pcrlock bound, as today. Escrow is the agent's background task after binding and is retried until it
-succeeds; until then the computer is bound without pcrlock, and sessions are not held back. The root is
-TPM-encrypted from install on every computer (signed PCR 11), bound or not. The platform decrypts on an administrator's request, with an audit record.
+answers is pcrlock bound, as today. Escrow is the agent's background task after joining and is retried until it
+succeeds; until then the computer is joined without pcrlock, and sessions are not held back. The root is
+TPM-encrypted from install on every computer (signed PCR 11), joined or not. The platform decrypts on an administrator's request, with an audit record.
 A free computer has no recovery key, as an unmanaged one has today; it holds no school data.
 
 ### 6.6 Erase (Ctrl+Alt+Shift+R)
@@ -411,7 +411,7 @@ from `exec`; one Group with one device config becomes `[device_defaults]`; user 
 fallback) and `[[user_group]]`s with each `[[assign]]` folded into `match` (an assign that names the fallback is
 dropped); `kind = "sso"` becomes `guest = false`; trust, OIDC, domains, IT account and login methods are dropped. The
 platform's importer does this once per school. Computers on the current release are reinstalled once with the new
-stick; their people sign in and bind them.
+stick; someone with "Add computers" signs in on each.
 
 ## 11. Verification
 
@@ -420,13 +420,13 @@ stick; their people sign in and bind them.
   without verifying, accepting a lower version, binding pcrlock before escrow, a session opening before binding
   completes.
 - Unit tests for the checker (every key in §5.3, every removed key refused), the combination rule and `match`.
-- On a lab VM: install from the stick, sign in as a school member (binds, Wi-Fi and exam app appear, recovery key in
+- On a lab VM: install from the stick, sign in as a member with "Add computers" (joins, Wi-Fi and exam app appear, recovery key in
   the platform), as a member without the permission on a free computer (refused), as a non-member (refused), erase with the
   shortcut and sign in again.
 
 ## 12. Left to the builder
 
-- Exact wire format of the bind endpoint and of protocol v2, within §7.
+- Exact wire format of the join endpoint and of protocol v2, within §7.
 - Where the descriptor's keys are read and cached.
 - The sign-in screen texts (through i18n) and the erase confirmation's look.
 - The order of removal and the split into plans; the model (§11) comes before the binding code.
