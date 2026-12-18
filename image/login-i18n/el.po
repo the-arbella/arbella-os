@@ -181,3 +181,27 @@ msgstr "Διαγραφή"
 
 msgid "Couldn't erase this computer."
 msgstr "Δεν ήταν δυνατή η διαγραφή αυτού του υπολογιστή."
+
+msgid "Switching to %s…"
+msgstr "Εναλλαγή σε %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Δεν ήταν δυνατή η εναλλαγή σε %s. Δοκιμάστε ξανά."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Αυτός ο υπολογιστής δεν έχει ενταχθεί σε σχολείο. Συνδεθείτε με τον λογαριασμό του σχολείου σας για να τον εντάξετε ή χρησιμοποιήστε τον επισκέπτη."
+
+msgid "Remove %s…"
+msgstr "Κατάργηση του %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Κατάργηση του %s από αυτόν τον υπολογιστή;"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Αυτό διαγράφει τους λογαριασμούς του %s σε αυτόν τον υπολογιστή και όλα τα αρχεία τους. Δεν μπορεί να αναιρεθεί. Πληκτρολογήστε REMOVE για επιβεβαίωση."
+
+msgid "Remove"
+msgstr "Κατάργηση"
+
+msgid "Couldn't remove %s."
+msgstr "Δεν ήταν δυνατή η κατάργηση του %s."

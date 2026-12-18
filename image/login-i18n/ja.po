@@ -181,3 +181,27 @@ msgstr "消去"
 
 msgid "Couldn't erase this computer."
 msgstr "このコンピューターを消去できませんでした。"
+
+msgid "Switching to %s…"
+msgstr "%s に切り替えています…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s に切り替えられませんでした。もう一度お試しください。"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "このコンピューターは学校に参加していません。学校のアカウントでログインして参加するか、ゲストを使用してください。"
+
+msgid "Remove %s…"
+msgstr "%s を削除…"
+
+msgid "Remove %s from this computer?"
+msgstr "このコンピューターから %s を削除しますか？"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "このコンピューター上の %s のアカウントとそのすべてのファイルが削除されます。この操作は元に戻せません。確認するには REMOVE と入力してください。"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Couldn't remove %s."
+msgstr "%s を削除できませんでした。"

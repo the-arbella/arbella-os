@@ -1,6 +1,6 @@
 // The sign-in screen's erase (settings design 6.6, Ctrl+Alt+Shift+R): the shortcut, the confirmation word and the agent's
 // answers. No GNOME imports: image/tests/erase-model-test.mjs runs it under node. The agent side is
-// core/agent/src/support/host.rs (ops erase_allowed and erase on the support socket, the same channel as Get help).
+// core/agent/src/support/host.rs (op erase on the support socket, the same channel as Get help).
 //
 // Every text here is an English msgid of the os-login catalogue, marked N_ so that check-tree.sh finds it in
 // login-i18n/os-login.pot; the caller passes its gettext. The confirmation word is never translated.
@@ -32,13 +32,7 @@ export function eraseConfirmed(text) {
     return text === CONFIRM_WORD;
 }
 
-export const ALLOWED_REQUEST = {op: 'erase_allowed'};
 export const ERASE_REQUEST = {op: 'erase'};
-
-// Only a clear yes opens the dialog: no socket, a refusal or a broken reply all mean nothing happens.
-export function eraseAllowed(reply) {
-    return reply?.ok === true && reply.erase === true;
-}
 
 export function eraseStarted(reply) {
     return reply?.ok === true;

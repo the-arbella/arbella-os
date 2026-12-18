@@ -181,3 +181,27 @@ msgstr "Radera"
 
 msgid "Couldn't erase this computer."
 msgstr "Det gick inte att radera datorn."
+
+msgid "Switching to %s…"
+msgstr "Byter till %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Det gick inte att byta till %s. Försök igen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Den här datorn har inte anslutits till någon skola. Logga in med ditt skolkonto för att ansluta den, eller använd gäst."
+
+msgid "Remove %s…"
+msgstr "Ta bort %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Ta bort %s från den här datorn?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Detta raderar kontona för %s på den här datorn och alla deras filer. Det går inte att ångra. Skriv REMOVE för att bekräfta."
+
+msgid "Remove"
+msgstr "Ta bort"
+
+msgid "Couldn't remove %s."
+msgstr "Det gick inte att ta bort %s."

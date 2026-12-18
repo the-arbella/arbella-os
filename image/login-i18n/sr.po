@@ -181,3 +181,27 @@ msgstr "Обриши"
 
 msgid "Couldn't erase this computer."
 msgstr "Није могуће обрисати овај рачунар."
+
+msgid "Switching to %s…"
+msgstr "Пребацивање на %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Пребацивање на %s није успело. Покушајте поново."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Овај рачунар није придружен ниједној школи. Пријавите се школским налогом да бисте га придружили или користите госта."
+
+msgid "Remove %s…"
+msgstr "Уклони %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Уклонити %s са овог рачунара?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Овим се бришу налози школе %s на овом рачунару и све њихове датотеке. Ово се не може опозвати. Унесите REMOVE да потврдите."
+
+msgid "Remove"
+msgstr "Уклони"
+
+msgid "Couldn't remove %s."
+msgstr "Уклањање %s није успело."

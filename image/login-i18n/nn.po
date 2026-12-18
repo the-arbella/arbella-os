@@ -181,3 +181,27 @@ msgstr "Slett"
 
 msgid "Couldn't erase this computer."
 msgstr "Kunne ikkje slette denne datamaskina."
+
+msgid "Switching to %s…"
+msgstr "Byter til %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kunne ikkje byte til %s. Prøv igjen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Denne datamaskina er ikkje knytt til ein skule. Logg inn med skulekontoen din for å knyte henne til, eller bruk gjest."
+
+msgid "Remove %s…"
+msgstr "Fjern %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Fjerne %s frå denne datamaskina?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dette slettar kontoane til %s på denne datamaskina og alle filene deira. Det kan ikkje angrast. Skriv REMOVE for å stadfeste."
+
+msgid "Remove"
+msgstr "Fjern"
+
+msgid "Couldn't remove %s."
+msgstr "Kunne ikkje fjerne %s."

@@ -181,3 +181,27 @@ msgstr "Tyhjennä"
 
 msgid "Couldn't erase this computer."
 msgstr "Tietokoneen tyhjentäminen epäonnistui."
+
+msgid "Switching to %s…"
+msgstr "Vaihdetaan: %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Vaihtaminen kohteeseen %s epäonnistui. Yritä uudelleen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Tämä tietokone ei ole liittynyt kouluun. Liity kirjautumalla koulutililläsi tai käytä vierasta."
+
+msgid "Remove %s…"
+msgstr "Poista %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Poistetaanko %s tältä tietokoneelta?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tämä poistaa koulun %s tilit tältä tietokoneelta ja kaikki niiden tiedostot. Toimintoa ei voi kumota. Vahvista kirjoittamalla REMOVE."
+
+msgid "Remove"
+msgstr "Poista"
+
+msgid "Couldn't remove %s."
+msgstr "Kohteen %s poistaminen epäonnistui."

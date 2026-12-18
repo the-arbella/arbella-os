@@ -181,3 +181,27 @@ msgstr "মচক"
 
 msgid "Couldn't erase this computer."
 msgstr "এই কম্পিউটাৰ মচিব পৰা নগ'ল।"
+
+msgid "Switching to %s…"
+msgstr "%s লৈ সলনি কৰি আছে…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s লৈ সলনি কৰিব পৰা নগ’ল। আকৌ চেষ্টা কৰক।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "এই কম্পিউটাৰটো কোনো বিদ্যালয়ত যোগ দিয়া নাই। যোগ দিবলৈ আপোনাৰ বিদ্যালয়ৰ একাউণ্টেৰে ছাইন ইন কৰক, অথবা অতিথি ব্যৱহাৰ কৰক।"
+
+msgid "Remove %s…"
+msgstr "%s আঁতৰাওক…"
+
+msgid "Remove %s from this computer?"
+msgstr "এই কম্পিউটাৰৰ পৰা %s আঁতৰাব নেকি?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "এইটোৱে এই কম্পিউটাৰত %s ৰ একাউণ্টবোৰ আৰু সিহঁতৰ সকলো ফাইল মচি পেলাব। ইয়াক পূৰ্বাবস্থালৈ ঘূৰাব নোৱাৰি। নিশ্চিত কৰিবলৈ REMOVE লিখক।"
+
+msgid "Remove"
+msgstr "আঁতৰাওক"
+
+msgid "Couldn't remove %s."
+msgstr "%s আঁতৰাব পৰা নগ’ল।"

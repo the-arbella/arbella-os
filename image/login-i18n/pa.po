@@ -181,3 +181,27 @@ msgstr "ਮਿਟਾਓ"
 
 msgid "Couldn't erase this computer."
 msgstr "ਇਹ ਕੰਪਿਊਟਰ ਮਿਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ।"
+
+msgid "Switching to %s…"
+msgstr "%s ਉੱਤੇ ਬਦਲ ਰਿਹਾ ਹੈ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s ਉੱਤੇ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ਇਹ ਕੰਪਿਊਟਰ ਕਿਸੇ ਸਕੂਲ ਨਾਲ ਜੁੜਿਆ ਨਹੀਂ ਹੈ। ਜੁੜਨ ਲਈ ਆਪਣੇ ਸਕੂਲ ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ, ਜਾਂ ਮਹਿਮਾਨ ਵਰਤੋ।"
+
+msgid "Remove %s…"
+msgstr "%s ਹਟਾਓ…"
+
+msgid "Remove %s from this computer?"
+msgstr "ਕੀ ਇਸ ਕੰਪਿਊਟਰ ਤੋਂ %s ਹਟਾਉਣਾ ਹੈ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ਇਹ ਇਸ ਕੰਪਿਊਟਰ ਤੋਂ %s ਦੇ ਖਾਤੇ ਅਤੇ ਉਨ੍ਹਾਂ ਦੀਆਂ ਸਾਰੀਆਂ ਫ਼ਾਈਲਾਂ ਮਿਟਾ ਦੇਵੇਗਾ। ਇਸਨੂੰ ਵਾਪਸ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ। ਪੁਸ਼ਟੀ ਕਰਨ ਲਈ REMOVE ਲਿਖੋ।"
+
+msgid "Remove"
+msgstr "ਹਟਾਓ"
+
+msgid "Couldn't remove %s."
+msgstr "%s ਹਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ।"

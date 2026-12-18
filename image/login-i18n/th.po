@@ -181,3 +181,27 @@ msgstr "ลบ"
 
 msgid "Couldn't erase this computer."
 msgstr "ไม่สามารถลบข้อมูลในคอมพิวเตอร์เครื่องนี้ได้"
+
+msgid "Switching to %s…"
+msgstr "กำลังสลับไปยัง %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "ไม่สามารถสลับไปยัง %s ได้ โปรดลองอีกครั้ง"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "คอมพิวเตอร์เครื่องนี้ยังไม่ได้เข้าร่วมโรงเรียน ลงชื่อเข้าใช้ด้วยบัญชีโรงเรียนของคุณเพื่อเข้าร่วม หรือใช้ผู้เยี่ยมชม"
+
+msgid "Remove %s…"
+msgstr "ลบ %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "ลบ %s ออกจากคอมพิวเตอร์เครื่องนี้ไหม"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "การดำเนินการนี้จะลบบัญชีของ %s บนคอมพิวเตอร์เครื่องนี้และไฟล์ทั้งหมดของบัญชีเหล่านั้น ไม่สามารถเลิกทำได้ พิมพ์ REMOVE เพื่อยืนยัน"
+
+msgid "Remove"
+msgstr "ลบ"
+
+msgid "Couldn't remove %s."
+msgstr "ไม่สามารถลบ %s ได้"

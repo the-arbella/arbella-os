@@ -181,3 +181,27 @@ msgstr "清除"
 
 msgid "Couldn't erase this computer."
 msgstr "無法清除這台電腦。"
+
+msgid "Switching to %s…"
+msgstr "正在切換至 %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "無法切換至 %s。請再試一次。"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "這台電腦尚未加入學校。請使用學校帳號登入以加入，或使用訪客。"
+
+msgid "Remove %s…"
+msgstr "移除 %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "要從這台電腦移除 %s 嗎？"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "這會刪除這台電腦上 %s 的帳號及其所有檔案，且無法復原。請輸入 REMOVE 以確認。"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Couldn't remove %s."
+msgstr "無法移除 %s。"

@@ -182,3 +182,27 @@ msgstr "བསུབ།"
 
 msgid "Couldn't erase this computer."
 msgstr "ཀོམ་པིའུ་ཊར་འདི་བསུབ་མ་ཚུགས།"
+
+msgid "Switching to %s…"
+msgstr "%s ལུ་བསྒྱུར་དོ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s ལུ་བསྒྱུར་མ་ཚུགས། ཡང་བསྐྱར་འབད་གནང་།"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ཀོམ་པིའུ་ཊར་འདི་སློབ་གྲྭ་ཅིག་ལུ་ མ་ཞུགས་པས། ཞུགས་ནི་ལུ་ ཁྱོད་ཀྱི་སློབ་གྲྭའི་རྩིས་ཐོ་གིས་ ནང་འཛུལ་འབད། ཡང་ན་ མགྲོན་པོ་ལག་ལེན་འཐབ།"
+
+msgid "Remove %s…"
+msgstr "%s རྩ་བསྐྲད་འབད…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s འདི་ ཀོམ་པིའུ་ཊར་འདི་ལས་ རྩ་བསྐྲད་འབད་ནི་ཨིན་ན?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "འདི་གིས་ ཀོམ་པིའུ་ཊར་འདི་ནང་ %s གི་རྩིས་ཐོ་དང་ ཁོང་གི་ཡིག་སྣོད་ཆ་མཉམ་བསུབ་འོང་། འདི་ ལོག་སྤྱོད་མི་ཚུགས། ངེས་གཏན་བཟོ་ནི་ལུ་ REMOVE ཅེས་ཡིག་དཔར་རྐྱབ།"
+
+msgid "Remove"
+msgstr "རྩ་བསྐྲད་འབད།"
+
+msgid "Couldn't remove %s."
+msgstr "%s རྩ་བསྐྲད་འབད་མ་ཚུགས།"

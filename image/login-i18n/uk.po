@@ -181,3 +181,27 @@ msgstr "Стерти"
 
 msgid "Couldn't erase this computer."
 msgstr "Не вдалося стерти цей комп’ютер."
+
+msgid "Switching to %s…"
+msgstr "Перемикання на %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Не вдалося перемкнутися на %s. Спробуйте ще раз."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Цей комп’ютер не приєднано до школи. Увійдіть за допомогою шкільного облікового запису, щоб приєднати його, або скористайтеся гостьовим режимом."
+
+msgid "Remove %s…"
+msgstr "Вилучити %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Вилучити %s з цього комп’ютера?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Це видалить облікові записи школи %s на цьому комп’ютері та всі їхні файли. Цю дію не можна скасувати. Щоб підтвердити, введіть REMOVE."
+
+msgid "Remove"
+msgstr "Вилучити"
+
+msgid "Couldn't remove %s."
+msgstr "Не вдалося вилучити %s."

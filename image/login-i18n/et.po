@@ -181,3 +181,27 @@ msgstr "Kustuta"
 
 msgid "Couldn't erase this computer."
 msgstr "Selle arvuti kustutamine ebaõnnestus."
+
+msgid "Switching to %s…"
+msgstr "Üleminek kooli %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kooli %s ei õnnestunud üle minna. Proovige uuesti."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "See arvuti pole ühegi kooliga liitunud. Liitumiseks logige sisse oma kooli kontoga või kasutage külalist."
+
+msgid "Remove %s…"
+msgstr "Eemalda %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Kas eemaldada %s sellest arvutist?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "See kustutab kooli %s kontod sellest arvutist ja kõik nende failid. Seda ei saa tagasi võtta. Kinnitamiseks tippige REMOVE."
+
+msgid "Remove"
+msgstr "Eemalda"
+
+msgid "Couldn't remove %s."
+msgstr "Kooli %s eemaldamine ei õnnestunud."

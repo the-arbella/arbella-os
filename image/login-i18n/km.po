@@ -181,3 +181,27 @@ msgstr "លុប"
 
 msgid "Couldn't erase this computer."
 msgstr "មិនអាចលុបកុំព្យូទ័រនេះបានទេ។"
+
+msgid "Switching to %s…"
+msgstr "កំពុងប្តូរទៅ %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "មិនអាចប្តូរទៅ %s បានទេ។ សូមព្យាយាមម្តងទៀត។"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "កុំព្យូទ័រនេះមិនទាន់ចូលរួមជាមួយសាលាណាមួយទេ។ ចូលដោយប្រើគណនីសាលារបស់អ្នក ដើម្បីចូលរួម ឬប្រើភ្ញៀវ។"
+
+msgid "Remove %s…"
+msgstr "ដក %s ចេញ…"
+
+msgid "Remove %s from this computer?"
+msgstr "ដក %s ចេញពីកុំព្យូទ័រនេះឬ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "វានឹងលុបគណនីរបស់ %s នៅលើកុំព្យូទ័រនេះ និងឯកសារទាំងអស់របស់ពួកគេ។ មិនអាចត្រឡប់វិញបានទេ។ វាយ REMOVE ដើម្បីបញ្ជាក់។"
+
+msgid "Remove"
+msgstr "ដកចេញ"
+
+msgid "Couldn't remove %s."
+msgstr "មិនអាចដក %s ចេញបានទេ។"

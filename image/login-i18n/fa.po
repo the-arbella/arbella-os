@@ -181,3 +181,27 @@ msgstr "پاک کردن"
 
 msgid "Couldn't erase this computer."
 msgstr "پاک کردن این رایانه ممکن نشد."
+
+msgid "Switching to %s…"
+msgstr "در حال تغییر به %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "تغییر به %s ممکن نشد. دوباره تلاش کنید."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "این رایانه به هیچ مدرسه‌ای نپیوسته است. برای پیوستن، با حساب مدرسهٔ خود وارد شوید یا از مهمان استفاده کنید."
+
+msgid "Remove %s…"
+msgstr "حذف %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s از این رایانه حذف شود؟"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "این کار حساب‌های %s و همهٔ پرونده‌های آن‌ها را از این رایانه حذف می‌کند. این کار قابل بازگشت نیست. برای تأیید، REMOVE را تایپ کنید."
+
+msgid "Remove"
+msgstr "حذف"
+
+msgid "Couldn't remove %s."
+msgstr "حذف %s ممکن نشد."

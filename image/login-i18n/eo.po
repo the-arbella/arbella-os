@@ -181,3 +181,27 @@ msgstr "Forviŝi"
 
 msgid "Couldn't erase this computer."
 msgstr "Ne eblis forviŝi ĉi tiun komputilon."
+
+msgid "Switching to %s…"
+msgstr "Ŝanĝante al %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Ne eblis ŝanĝi al %s. Provu denove."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ĉi tiu komputilo ne aliĝis al lernejo. Salutu per via lerneja konto por aliĝi, aŭ uzu Gaston."
+
+msgid "Remove %s…"
+msgstr "Forigi %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Ĉu forigi %s de ĉi tiu komputilo?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ĉi tio forigas la kontojn de %s en ĉi tiu komputilo kaj ĉiujn iliajn dosierojn. Ĝi ne malfareblas. Tajpu REMOVE por konfirmi."
+
+msgid "Remove"
+msgstr "Forigi"
+
+msgid "Couldn't remove %s."
+msgstr "Ne eblis forigi %s."

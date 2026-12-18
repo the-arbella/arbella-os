@@ -181,3 +181,27 @@ msgstr "Escafar"
 
 msgid "Couldn't erase this computer."
 msgstr "Impossible d'escafar aqueste ordenador."
+
+msgid "Switching to %s…"
+msgstr "Passatge a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossible de passar a %s. Tornatz ensajar."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Aqueste ordenador a pas rejunt cap d'escòla. Connectatz-vos amb vòstre compte d'escòla per lo rejónher, o utilizatz convidat."
+
+msgid "Remove %s…"
+msgstr "Suprimir %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Suprimir %s d'aqueste ordenador ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Aquò suprimís los comptes de %s sus aqueste ordenador e totes lors fichièrs. Se pòt pas anullar. Picatz REMOVE per confirmar."
+
+msgid "Remove"
+msgstr "Suprimir"
+
+msgid "Couldn't remove %s."
+msgstr "Impossible de suprimir %s."

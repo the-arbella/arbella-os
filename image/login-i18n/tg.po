@@ -181,3 +181,27 @@ msgstr "Пок кардан"
 
 msgid "Couldn't erase this computer."
 msgstr "Ин компютерро пок кардан муяссар нашуд."
+
+msgid "Switching to %s…"
+msgstr "Гузариш ба %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Гузариш ба %s номуваффақ шуд. Бори дигар кӯшиш кунед."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ин компютер ба ягон мактаб ҳамроҳ нашудааст. Барои ҳамроҳ шудан бо ҳисоби мактабии худ ворид шавед ё Меҳмонро истифода баред."
+
+msgid "Remove %s…"
+msgstr "Хориҷ кардани %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s аз ин компютер хориҷ карда шавад?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ин ҳисобҳои %s дар ин компютер ва тамоми файлҳои онҳоро нест мекунад. Инро баргардонидан мумкин нест. Барои тасдиқ REMOVE-ро нависед."
+
+msgid "Remove"
+msgstr "Хориҷ кардан"
+
+msgid "Couldn't remove %s."
+msgstr "%s хориҷ карда нашуд."

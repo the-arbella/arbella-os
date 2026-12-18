@@ -181,3 +181,27 @@ msgstr "Xóa"
 
 msgid "Couldn't erase this computer."
 msgstr "Không thể xóa máy tính này."
+
+msgid "Switching to %s…"
+msgstr "Đang chuyển sang %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Không thể chuyển sang %s. Hãy thử lại."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Máy tính này chưa tham gia trường nào. Hãy đăng nhập bằng tài khoản trường của bạn để tham gia, hoặc dùng chế độ khách."
+
+msgid "Remove %s…"
+msgstr "Gỡ %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Gỡ %s khỏi máy tính này?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Thao tác này xóa các tài khoản của %s trên máy tính này cùng toàn bộ tệp của họ. Không thể hoàn tác. Nhập REMOVE để xác nhận."
+
+msgid "Remove"
+msgstr "Gỡ"
+
+msgid "Couldn't remove %s."
+msgstr "Không thể gỡ %s."

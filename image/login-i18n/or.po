@@ -181,3 +181,27 @@ msgstr "ଲିଭାନ୍ତୁ"
 
 msgid "Couldn't erase this computer."
 msgstr "ଏହି କମ୍ପ୍ୟୁଟରକୁ ଲିଭାଇ ହେଲା ନାହିଁ।"
+
+msgid "Switching to %s…"
+msgstr "%sକୁ ବଦଳାଯାଉଛି…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%sକୁ ବଦଳାଯାଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ଏହି କମ୍ପ୍ୟୁଟର କୌଣସି ସ୍କୁଲରେ ଯୋଗ ଦେଇନାହିଁ। ଯୋଗ ଦେବାକୁ ଆପଣଙ୍କ ସ୍କୁଲ ଆକାଉଣ୍ଟରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ, କିମ୍ବା ଅତିଥି ବ୍ୟବହାର କରନ୍ତୁ।"
+
+msgid "Remove %s…"
+msgstr "%s ହଟାନ୍ତୁ…"
+
+msgid "Remove %s from this computer?"
+msgstr "ଏହି କମ୍ପ୍ୟୁଟରରୁ %s ହଟାଇବେ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ଏହା ଏହି କମ୍ପ୍ୟୁଟରରେ %sର ଆକାଉଣ୍ଟଗୁଡ଼ିକୁ ଏବଂ ସେମାନଙ୍କର ସମସ୍ତ ଫାଇଲ୍‌କୁ ଲିଭାଇଦିଏ। ଏହାକୁ ପୂର୍ବାବସ୍ଥାକୁ ଫେରାଇହେବ ନାହିଁ। ନିଶ୍ଚିତ କରିବାକୁ REMOVE ଟାଇପ୍ କରନ୍ତୁ।"
+
+msgid "Remove"
+msgstr "ହଟାନ୍ତୁ"
+
+msgid "Couldn't remove %s."
+msgstr "%s ହଟାଯାଇପାରିଲା ନାହିଁ।"

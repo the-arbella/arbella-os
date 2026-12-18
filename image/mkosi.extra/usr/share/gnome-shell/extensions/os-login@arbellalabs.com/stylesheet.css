@@ -1,5 +1,5 @@
 /* Arbella OS login screen: shelf, notice, sign-in card, language screen, the list under the email field. */
-/* "Managed by <school>": plain text. */
+/* "Managed by <school> ▾" or "<school> ▾": the button that opens the school menu. */
 .os-login-managed {
     color: rgba(255, 255, 255, 0.72);
     font-size: 10pt;
@@ -7,6 +7,20 @@
     margin-bottom: 7px;
     border-radius: 6px;
     transition-duration: 100ms;
+}
+
+.os-login-managed:hover,
+.os-login-managed:focus {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+/* The sign-in area on a computer that has not joined a school. */
+.os-login-free {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 10pt;
+    text-align: center;
+    padding: 8px 4px 0 4px;
+    max-width: 24em;
 }
 
 .os-shelf-row {

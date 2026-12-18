@@ -1,0 +1,102 @@
+// The sign-in screen with several schools (settings design 6.10, 6.7): what /var/lib/os-public/schools.json says, which
+// school a typed person needs, the school menu, and the agent's requests. No GNOME imports: image/tests/schools-model-test.mjs
+// runs it under node. The agent side is core/agent (ops select, remove and new_person on the support socket, the same
+// channel as Get help; docs/superpowers/plans/2026-12-18-settings-v2.md, "Interface between the agent and the sign-in screen").
+//
+// Every text here is an English msgid of the os-login catalogue, marked N_ so that check-tree.sh finds it in
+// login-i18n/os-login.pot; the caller passes its gettext. The confirmation word is never translated.
+
+import {cleanText, fmt} from './text.js';
+
+const N_ = s => s;
+
+export const REMOVE_WORD = 'REMOVE';
+
+export const COPY = {
+    switching: N_('Switching to %s…'),
+    switchFailed: N_("Couldn't switch to %s. Try again."),
+    free: N_('This computer has not joined a school. Sign in with your school account to join it, or use Guest.'),
+    remove: N_('Remove %s…'),
+    removeTitle: N_('Remove %s from this computer?'),
+    removeBody: N_('This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm.'),
+    removeButton: N_('Remove'),
+    removeFailed: N_("Couldn't remove %s."),
+};
+
+// schools.json as the agent writes it: {"selected": id, "schools": [{id, name, logo}], "people": {login name: school id}}.
+// null (no file: a free computer, or a file that is not one of these) is "no school". A school without an id is dropped,
+// and so are people of a school that is not in the list; a logo is a path or nothing.
+export function readSchools(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.schools))
+        return null;
+    const schools = [];
+    for (const s of data.schools) {
+        const id = cleanText(s?.id, 64);
+        if (!id || schools.some(x => x.id === id))
+            continue;
+        const logo = typeof s.logo === 'string' && s.logo.startsWith('/') ? s.logo : null;
+        schools.push({id, name: cleanText(s.name, 100), logo});
+    }
+    if (!schools.some(s => s.id === data.selected))
+        return null;
+    const people = {};
+    for (const [name, id] of Object.entries(data.people && typeof data.people === 'object' ? data.people : {})) {
+        if (typeof id === 'string' && schools.some(s => s.id === id))
+            people[name] = id;
+    }
+    return {selected: data.selected, schools, people};
+}
+
+export function selectedSchool(schools) {
+    return schools?.schools.find(s => s.id === schools.selected) ?? null;
+}
+
+// The school a person of this computer signed in with last, or null.
+function schoolOf(schools, userName) {
+    const id = schools?.people[userName];
+    return schools?.schools.find(s => s.id === id) ?? null;
+}
+
+// Under each person's own name, with more than one school only.
+export function personSchoolName(schools, userName) {
+    return schools?.schools.length > 1 ? (schoolOf(schools, userName)?.name ?? null) : null;
+}
+
+// What to do before the sign-in of `answer` (the name chosen or typed) starts:
+//   select: a person of this computer whose school is not the selected one: select it first;
+//   new:    an address that is not a person of this computer: the card opens without naming a school;
+//   plain:  anything else (a person of the selected school, Guest, a locked app, a local account).
+export function planSignIn(answer, isLocalPerson, schools) {
+    if (isLocalPerson) {
+        const school = schoolOf(schools, answer);
+        return school && school.id !== schools.selected ? {kind: 'select', school} : {kind: 'plain'};
+    }
+    return answer.includes('@') ? {kind: 'new'} : {kind: 'plain'};
+}
+
+// The shelf's school line and its menu: null on a free computer. With several schools the line is "<school> ▾" and the
+// menu lists the schools; with one it is "Managed by <school> ▾" and the menu has only the removal.
+export function schoolMenu(schools, managedTemplate) {
+    const current = selectedSchool(schools);
+    if (!current)
+        return null;
+    const several = schools.schools.length > 1;
+    return {
+        several,
+        label: `${several ? current.name : fmt(managedTemplate, current.name)} ▾`,
+        schools: schools.schools.map(s => ({...s, selected: s.id === schools.selected})),
+    };
+}
+
+export const selectRequest = id => ({op: 'select', school: id});
+export const removeRequest = id => ({op: 'remove', school: id, confirm: REMOVE_WORD});
+export const newPersonRequest = open => ({op: 'new_person', open});
+
+export function replyOk(reply) {
+    return reply?.ok === true;
+}
+
+// Exactly the word, case-sensitive, nothing around it.
+export function removeConfirmed(text) {
+    return text === REMOVE_WORD;
+}

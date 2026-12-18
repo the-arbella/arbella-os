@@ -181,3 +181,27 @@ msgstr "Sil"
 
 msgid "Couldn't erase this computer."
 msgstr "Bu bilgisayar silinemedi."
+
+msgid "Switching to %s…"
+msgstr "%s okuluna geçiliyor…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s okuluna geçilemedi. Tekrar deneyin."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Bu bilgisayar bir okula katılmamış. Katılmak için okul hesabınızla oturum açın veya Misafir'i kullanın."
+
+msgid "Remove %s…"
+msgstr "%s okulunu kaldır…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s okulu bu bilgisayardan kaldırılsın mı?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Bu işlem, bu bilgisayardaki %s okulunun hesaplarını ve tüm dosyalarını siler. Geri alınamaz. Onaylamak için REMOVE yazın."
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Couldn't remove %s."
+msgstr "%s kaldırılamadı."

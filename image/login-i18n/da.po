@@ -181,3 +181,27 @@ msgstr "Slet"
 
 msgid "Couldn't erase this computer."
 msgstr "Computeren kunne ikke slettes."
+
+msgid "Switching to %s…"
+msgstr "Skifter til %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kunne ikke skifte til %s. Prøv igen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Denne computer er ikke tilsluttet en skole. Log ind med din skolekonto for at tilslutte den, eller brug gæst."
+
+msgid "Remove %s…"
+msgstr "Fjern %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Fjern %s fra denne computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dette sletter kontiene tilhørende %s på denne computer og alle deres filer. Det kan ikke fortrydes. Skriv REMOVE for at bekræfte."
+
+msgid "Remove"
+msgstr "Fjern"
+
+msgid "Couldn't remove %s."
+msgstr "Kunne ikke fjerne %s."

@@ -181,3 +181,27 @@ msgstr "Cancella"
 
 msgid "Couldn't erase this computer."
 msgstr "Impossibile cancellare questo computer."
+
+msgid "Switching to %s…"
+msgstr "Passaggio a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossibile passare a %s. Riprova."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Questo computer non è stato associato a una scuola. Accedi con il tuo account scolastico per associarlo, oppure usa Ospite."
+
+msgid "Remove %s…"
+msgstr "Rimuovi %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Rimuovere %s da questo computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Questa operazione elimina gli account di %s su questo computer e tutti i loro file. Non può essere annullata. Digita REMOVE per confermare."
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Couldn't remove %s."
+msgstr "Impossibile rimuovere %s."

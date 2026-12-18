@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {ALLOWED_REQUEST, COPY, ERASE_REQUEST, eraseAllowed, eraseConfirmed, eraseStarted, isEraseShortcut} =
+const {COPY, ERASE_REQUEST, eraseConfirmed, eraseStarted, isEraseShortcut} =
     await import(process.env.ARBELLA_OS_ERASE_MODEL_MJS);
 
 const SHIFT = 1, LOCK = 2, CONTROL = 4, ALT = 8, MOD2 = 16, SUPER = 64;
@@ -32,16 +32,8 @@ test('only the exact, case-sensitive word confirms', () => {
         assert.equal(eraseConfirmed(t), false, JSON.stringify(t));
 });
 
-test('the requests carry only their op', () => {
-    assert.deepEqual(ALLOWED_REQUEST, {op: 'erase_allowed'});
+test('the request carries only its op', () => {
     assert.deepEqual(ERASE_REQUEST, {op: 'erase'});
-});
-
-test('only a clear yes from the agent allows the erase', () => {
-    assert.equal(eraseAllowed({ok: true, erase: true}), true);
-    for (const reply of [null, undefined, {ok: true}, {ok: true, erase: false}, {ok: false, error: 'invalid'},
-        {ok: false, erase: true}, {ok: true, erase: 'yes'}])
-        assert.equal(eraseAllowed(reply), false, JSON.stringify(reply));
 });
 
 test('the erase has started only when the agent says ok', () => {

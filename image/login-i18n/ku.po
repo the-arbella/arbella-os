@@ -181,3 +181,27 @@ msgstr "Jê bibe"
 
 msgid "Couldn't erase this computer."
 msgstr "Ev komputer nehat jêbirin."
+
+msgid "Switching to %s…"
+msgstr "Derbasbûn bo %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Derbasbûn bo %s nebû. Dîsa biceribîne."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ev komputer tevlî dibistanekê nebûye. Bi hesabê dibistana xwe têkeve da ku tevlî bibe, an jî mêvan bi kar bîne."
+
+msgid "Remove %s…"
+msgstr "%s rake…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s ji vî komputerî were rakirin?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ev hesabên %s yên li ser vî komputerî û hemû pelên wan jê dibe. Ev nayê vegerandin. Ji bo piştrastkirinê REMOVE binivîse."
+
+msgid "Remove"
+msgstr "Rake"
+
+msgid "Couldn't remove %s."
+msgstr "%s nehat rakirin."

@@ -181,3 +181,27 @@ msgstr "Wegmaken"
 
 msgid "Couldn't erase this computer."
 msgstr "Disse Reekner leet sik nich wegmaken."
+
+msgid "Switching to %s…"
+msgstr "Wesselt na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Wesseln na %s hett nich klappt. Versöök dat noch mal."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Disse Reekner is noch bi keen School anmellt. Mell di mit dien School-Konto an, dat se dorbi is, oder bruuk Gast."
+
+msgid "Remove %s…"
+msgstr "%s wegmaken…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s vun disse Reekner wegmaken?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dat lett de Kontens vun %s op disse Reekner un all ehre Dateien weg. Dat lett sik nich torüchnehmen. Schriev REMOVE to’n Bestätigen."
+
+msgid "Remove"
+msgstr "Wegmaken"
+
+msgid "Couldn't remove %s."
+msgstr "%s wegmaken hett nich klappt."

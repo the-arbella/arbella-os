@@ -181,3 +181,27 @@ msgstr "مسح"
 
 msgid "Couldn't erase this computer."
 msgstr "تعذّر مسح هذا الكمبيوتر."
+
+msgid "Switching to %s…"
+msgstr "جارٍ التبديل إلى %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "تعذّر التبديل إلى %s. حاول مرة أخرى."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "لم ينضم هذا الكمبيوتر إلى مدرسة. سجّل الدخول بحساب مدرستك للانضمام إليها، أو استخدم وضع الضيف."
+
+msgid "Remove %s…"
+msgstr "إزالة %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "هل تريد إزالة %s من هذا الكمبيوتر؟"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "سيؤدي هذا إلى حذف حسابات %s على هذا الكمبيوتر وجميع ملفاتها. لا يمكن التراجع عن ذلك. اكتب REMOVE للتأكيد."
+
+msgid "Remove"
+msgstr "إزالة"
+
+msgid "Couldn't remove %s."
+msgstr "تعذّرت إزالة %s."

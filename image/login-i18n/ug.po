@@ -181,3 +181,27 @@ msgstr "ئۆچۈر"
 
 msgid "Couldn't erase this computer."
 msgstr "بۇ كومپيۇتېرنى ئۆچۈرگىلى بولمىدى."
+
+msgid "Switching to %s…"
+msgstr "%s غا ئالماشتۇرۇلىۋاتىدۇ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s غا ئالماشتۇرالمىدى. قايتا سىناڭ."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "بۇ كومپيۇتېر ھېچقانداق مەكتەپكە قوشۇلمىغان. قوشۇلۇش ئۈچۈن مەكتەپ ھېساباتىڭىز بىلەن كىرىڭ، ياكى مېھماننى ئىشلىتىڭ."
+
+msgid "Remove %s…"
+msgstr "%s نى چىقىرىۋەت…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s نى بۇ كومپيۇتېردىن چىقىرىۋېتەمسىز؟"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "بۇ بۇ كومپيۇتېردىكى %s نىڭ ھېساباتلىرىنى ۋە ئۇلارنىڭ بارلىق ھۆججەتلىرىنى ئۆچۈرىدۇ. بۇنى ئەسلىگە كەلتۈرگىلى بولمايدۇ. جەزملەش ئۈچۈن REMOVE نى كىرگۈزۈڭ."
+
+msgid "Remove"
+msgstr "چىقىرىۋەت"
+
+msgid "Couldn't remove %s."
+msgstr "%s نى چىقىرىۋېتەلمىدى."

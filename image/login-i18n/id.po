@@ -181,3 +181,27 @@ msgstr "Hapus"
 
 msgid "Couldn't erase this computer."
 msgstr "Tidak dapat menghapus komputer ini."
+
+msgid "Switching to %s…"
+msgstr "Beralih ke %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Tidak dapat beralih ke %s. Coba lagi."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Komputer ini belum bergabung dengan sekolah. Masuk dengan akun sekolah Anda untuk bergabung, atau gunakan Tamu."
+
+msgid "Remove %s…"
+msgstr "Hapus %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Hapus %s dari komputer ini?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tindakan ini menghapus akun %s di komputer ini beserta semua filenya. Tidak dapat dibatalkan. Ketik REMOVE untuk mengonfirmasi."
+
+msgid "Remove"
+msgstr "Hapus"
+
+msgid "Couldn't remove %s."
+msgstr "Tidak dapat menghapus %s."

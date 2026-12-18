@@ -181,3 +181,27 @@ msgstr "Eyða"
 
 msgid "Couldn't erase this computer."
 msgstr "Ekki tókst að eyða þessari tölvu."
+
+msgid "Switching to %s…"
+msgstr "Skipti yfir í %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Ekki tókst að skipta yfir í %s. Reyndu aftur."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Þessi tölva hefur ekki tengst skóla. Skráðu þig inn með skólareikningnum þínum til að tengja hana eða notaðu gest."
+
+msgid "Remove %s…"
+msgstr "Fjarlægja %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Fjarlægja %s úr þessari tölvu?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Þetta eyðir reikningum %s á þessari tölvu og öllum skrám þeirra. Ekki er hægt að afturkalla þetta. Sláðu inn REMOVE til að staðfesta."
+
+msgid "Remove"
+msgstr "Fjarlægja"
+
+msgid "Couldn't remove %s."
+msgstr "Ekki tókst að fjarlægja %s."

@@ -181,3 +181,27 @@ msgstr "Effacer"
 
 msgid "Couldn't erase this computer."
 msgstr "Impossible d'effacer cet ordinateur."
+
+msgid "Switching to %s…"
+msgstr "Passage à %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossible de passer à %s. Réessayez."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Cet ordinateur n'a pas rejoint d'école. Connectez-vous avec votre compte scolaire pour le rattacher, ou utilisez Invité."
+
+msgid "Remove %s…"
+msgstr "Retirer %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Retirer %s de cet ordinateur ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Cela supprime les comptes de %s sur cet ordinateur et tous leurs fichiers. Cette action est irréversible. Saisissez REMOVE pour confirmer."
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Couldn't remove %s."
+msgstr "Impossible de retirer %s."

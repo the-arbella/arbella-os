@@ -181,3 +181,27 @@ msgstr "মুছুন"
 
 msgid "Couldn't erase this computer."
 msgstr "এই কম্পিউটার মুছে ফেলা যায়নি।"
+
+msgid "Switching to %s…"
+msgstr "%s-এ পরিবর্তন করা হচ্ছে…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s-এ পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "এই কম্পিউটার কোনো স্কুলে যুক্ত হয়নি। যুক্ত হতে আপনার স্কুল অ্যাকাউন্ট দিয়ে সাইন ইন করুন, অথবা অতিথি ব্যবহার করুন।"
+
+msgid "Remove %s…"
+msgstr "%s সরান…"
+
+msgid "Remove %s from this computer?"
+msgstr "এই কম্পিউটার থেকে %s সরাবেন?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "এটি এই কম্পিউটারে %s-এর অ্যাকাউন্টগুলো এবং তাদের সব ফাইল মুছে দেয়। এটি পূর্বাবস্থায় ফেরানো যায় না। নিশ্চিত করতে REMOVE টাইপ করুন।"
+
+msgid "Remove"
+msgstr "সরান"
+
+msgid "Couldn't remove %s."
+msgstr "%s সরানো যায়নি।"

@@ -181,3 +181,27 @@ msgstr "מחיקה"
 
 msgid "Couldn't erase this computer."
 msgstr "לא ניתן היה למחוק את המחשב הזה."
+
+msgid "Switching to %s…"
+msgstr "עובר אל %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "לא ניתן לעבור אל %s. נסו שוב."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "המחשב הזה לא הצטרף לבית ספר. היכנסו עם חשבון בית הספר שלכם כדי להצטרף, או השתמשו באורח."
+
+msgid "Remove %s…"
+msgstr "הסרת %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "להסיר את %s מהמחשב הזה?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "פעולה זו מוחקת את החשבונות של %s במחשב הזה ואת כל הקבצים שלהם. אי אפשר לבטל אותה. הקלידו REMOVE כדי לאשר."
+
+msgid "Remove"
+msgstr "הסרה"
+
+msgid "Couldn't remove %s."
+msgstr "לא ניתן להסיר את %s."
