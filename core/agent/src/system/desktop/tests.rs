@@ -139,8 +139,6 @@ fn run_desktop(
     run(&fx.ctx_in(bundle, Phase::Full), &mut env)
 }
 
-
-
 /// The locked sessions turn on exactly the extensions of the image's session mode (design 2026-11-10): one list, in
 /// `image/mkosi.extra/usr/share/gnome-shell/modes/arbella-os.json`, read by gnome-shell; the agent locks the same list.
 #[test]
@@ -335,18 +333,17 @@ async fn oversized_or_non_image_icon_falls_back() {
     let root = root();
     let rp = root.path().to_path_buf();
     let g = grp(vec![
-            app(
-                "Big",
-                "https://big.th/",
-                Some("https://icons-bad.test/big.png"),
-            ),
-            app(
-                "Page",
-                "https://page.th/",
-                Some("https://icons-bad.test/page.png"),
-            ),
-        ],
-    );
+        app(
+            "Big",
+            "https://big.th/",
+            Some("https://icons-bad.test/big.png"),
+        ),
+        app(
+            "Page",
+            "https://page.th/",
+            Some("https://icons-bad.test/page.png"),
+        ),
+    ]);
     let (out, _) = run_blocking(rp.clone(), g, SysState::default(), Phase::Full).await;
     for (n, u, why) in [
         ("Big", "https://big.th/", "512 KiB"),
@@ -372,10 +369,9 @@ fn bundle_icon_is_copied_and_missing_one_falls_back() {
     )
     .unwrap();
     let g = grp(vec![
-            app("A", "https://a.th/", Some("files/icons/a.svg")),
-            app("B", "https://b.th/", Some("files/icons/none.png")),
-        ],
-    );
+        app("A", "https://a.th/", Some("files/icons/a.svg")),
+        app("B", "https://b.th/", Some("files/icons/none.png")),
+    ]);
     let r = MountSim::new(root.path());
     let out = run_step(
         root.path(),
@@ -400,7 +396,6 @@ fn bundle_icon_is_copied_and_missing_one_falls_back() {
         "{b:?}"
     );
 }
-
 
 /// Visible ids: `system` in /usr/share/applications, `flatpak` in the Flatpak exports.
 fn vis(system: &[&str], flatpak: &[&str]) -> VisibleApps {
@@ -520,7 +515,6 @@ fn dropped_webapp_is_removed() {
     assert!(names(&icons).is_empty(), "B's icon is gone too");
 }
 
-
 #[test]
 fn sniff_icon_png_svg_only() {
     assert_eq!(sniff_icon(PNG), Some("png"));
@@ -553,7 +547,6 @@ fn sniff_icon_png_svg_only() {
     assert_eq!(sniff_icon(b"<svg>"), Some("svg"));
     assert_eq!(sniff_icon(b""), None);
 }
-
 
 /// 复审 T13 发现 6：下载失败的图标地址记下来，网页应用清单不变就不再请求；清单变了再试。
 #[tokio::test(flavor = "multi_thread")]
@@ -588,8 +581,7 @@ async fn failed_icon_is_not_refetched_until_web_apps_change() {
     );
     assert_eq!(s.received_requests().await.unwrap().len(), 1, "不再请求");
     // 清单变了（多一个网页应用）：再试一次
-    let g = grp(vec![a, app("B", "https://b.th/", None)],
-    );
+    let g = grp(vec![a, app("B", "https://b.th/", None)]);
     let _ = run_blocking(rp.clone(), g, sys, Phase::Full).await;
     assert_eq!(s.received_requests().await.unwrap().len(), 2);
 }
@@ -612,18 +604,17 @@ async fn icon_downloads_share_one_budget() {
     }
     let root = root();
     let g = grp(vec![
-            app(
-                "One",
-                "https://one.th/",
-                Some("https://icons-slow.test/1.png"),
-            ),
-            app(
-                "Two",
-                "https://two.th/",
-                Some("https://icons-slow.test/2.png"),
-            ),
-        ],
-    );
+        app(
+            "One",
+            "https://one.th/",
+            Some("https://icons-slow.test/1.png"),
+        ),
+        app(
+            "Two",
+            "https://two.th/",
+            Some("https://icons-slow.test/2.png"),
+        ),
+    ]);
     let (out, _) = run_blocking_with(
         root.path().to_path_buf(),
         g,
@@ -660,11 +651,10 @@ async fn superseded_apply_downloads_nothing() {
         .await;
     let root = root();
     let g = grp(vec![app(
-            "A",
-            "https://a.th/",
-            Some("https://icons-sup.test/a.png"),
-        )],
-    );
+        "A",
+        "https://a.th/",
+        Some("https://icons-sup.test/a.png"),
+    )]);
     let (out, _) = run_blocking_with(
         root.path().to_path_buf(),
         g,
@@ -695,11 +685,10 @@ async fn transient_icon_failures_are_retried() {
     let root = root();
     let rp = root.path().to_path_buf();
     let g = grp(vec![app(
-            "A",
-            "https://a.th/",
-            Some("https://icons-5xx.test/busy.png"),
-        )],
-    );
+        "A",
+        "https://a.th/",
+        Some("https://icons-5xx.test/busy.png"),
+    )]);
     let (_, sys) = run_blocking(rp.clone(), g.clone(), SysState::default(), Phase::Full).await;
     let (_, sys) = run_blocking(rp.clone(), g.clone(), sys, Phase::Full).await;
     assert_eq!(
@@ -720,11 +709,10 @@ async fn transient_icon_failures_are_retried() {
         .mount(&slow)
         .await;
     let g = grp(vec![app(
-            "S",
-            "https://s.th/",
-            Some("https://icons-cut.test/s.png"),
-        )],
-    );
+        "S",
+        "https://s.th/",
+        Some("https://icons-cut.test/s.png"),
+    )]);
     let (_, sys) = run_blocking_with(
         rp.clone(),
         g.clone(),
@@ -740,35 +728,12 @@ async fn transient_icon_failures_are_retried() {
     assert_eq!(item(&out, "webapp:S"), &ok("webapp:S"));
 }
 
-
-
 /// kiosk 步骤（排在 desktop 之前）写好的启动描述：有它才说明这个应用在这台机器上建好了。
 fn kiosk_launch(root: &Path, id: &str) {
     let d = root.join("var/lib/os-public/kiosk").join(id);
     fs::create_dir_all(&d).unwrap();
     fs::write(d.join("launch.json"), "{}").unwrap();
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 fn learning_run_with_result(json: Option<&str>) -> Vec<ItemResult> {
     let root = root();
@@ -821,12 +786,6 @@ fn home_tidy_report_item() {
 // ---------------------------------------------------------------------------
 // .deb apps (deb-apps design §4.7, §4.1 legacy_browser)
 // ---------------------------------------------------------------------------
-
-
-
-
-
-
 
 /// The deb-apps round's public status with the given `(id, state)` apps, and a merged program for the ready ones.
 fn deb_public(root: &Path, apps: &[(&str, &str)]) {
@@ -890,7 +849,10 @@ fn desktop_writes_launcher_only_for_apps_on_the_desktop() {
     let icon = root.path().join("var/lib/os-public/kiosk/nwea/icon");
     fs::write(&icon, b"\x89PNG\r\n\x1a\n").unwrap();
 
-    let fx = Fixture::new(&text("[\"login_screen\", \"desktop\"]", "[\"login_screen\"]"));
+    let fx = Fixture::new(&text(
+        "[\"login_screen\", \"desktop\"]",
+        "[\"login_screen\"]",
+    ));
     let out = run_desktop(root.path(), &r, &mut sys, &fx, bundle.path());
     assert_eq!(item(&out, ITEM), &ok(ITEM));
     let apps = xdg(root.path()).join("applications");
@@ -917,7 +879,10 @@ fn desktop_writes_launcher_only_for_apps_on_the_desktop() {
     assert_eq!(kiosk_dock(&paths(root.path())), ["os-kiosk-nwea.desktop"]);
 
     // `desktop` moves from nwea to forms: nwea's launcher goes; without a cached icon the generic one is used
-    let fx = Fixture::new(&text("[\"login_screen\"]", "[\"login_screen\", \"desktop\"]"));
+    let fx = Fixture::new(&text(
+        "[\"login_screen\"]",
+        "[\"login_screen\", \"desktop\"]",
+    ));
     run_desktop(root.path(), &r, &mut sys, &fx, bundle.path());
     assert!(!apps.join("os-kiosk-nwea.desktop").exists());
     let text_ = fs::read_to_string(apps.join("os-kiosk-forms.desktop")).unwrap();
@@ -1053,7 +1018,13 @@ fn device_step_clears_leftovers_and_writes_an_empty_keyfile() {
         &mut Downloads::new(&mut SysState::default(), String::new()),
     )
     .unwrap();
-    write_overrides_in(root.path(), &xdg_fd, &["google-chrome.desktop".to_string()], &[]).unwrap();
+    write_overrides_in(
+        root.path(),
+        &xdg_fd,
+        &["google-chrome.desktop".to_string()],
+        &[],
+    )
+    .unwrap();
     write_dbus_overrides(&xdg_fd, DBUS_OVERRIDES).unwrap();
     assert!(!names(&xdg(root.path()).join("applications")).is_empty());
 

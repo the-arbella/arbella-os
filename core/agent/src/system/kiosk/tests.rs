@@ -1228,7 +1228,9 @@ fn platform_and_inject_build_the_platform_extension() {
     );
 
     // neither: no extension, no start page, nothing in the exam extension's managed storage
-    let g = grp("[device_defaults.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\n");
+    let g = grp(
+        "[device_defaults.apps.kiosk.tn]\nname = \"TN\"\nurl = \"https://home.testnav.com/\"\n",
+    );
     let r = FakeRunner::new();
     present(&r, "kiosk-tn", 1900, "TN");
     let out = run_with(&r, root.path(), &mut sys, &g, Phase::Full, bundle.path());
@@ -1263,7 +1265,12 @@ fn platform_and_inject_build_the_platform_extension() {
 
 #[test]
 fn plain_web_app_has_no_start_page() {
-    let l = launch_of("x", &grp(&web_app("x", "X")).device.settings.kiosk["x"], None).unwrap();
+    let l = launch_of(
+        "x",
+        &grp(&web_app("x", "X")).device.settings.kiosk["x"],
+        None,
+    )
+    .unwrap();
     assert_eq!(l.start, None);
 }
 
@@ -1485,7 +1492,10 @@ fn deb_kiosk_listing_follows_the_public_status() {
     let ready = ready_programs(&paths(p));
     assert_eq!(
         ready,
-        BTreeMap::from([("testnav".to_string(), "/opt/testnav/bin/testnav".to_string())])
+        BTreeMap::from([(
+            "testnav".to_string(),
+            "/opt/testnav/bin/testnav".to_string()
+        )])
     );
     let kiosk = &g.device.settings.kiosk;
     assert!(listed("testnav", &kiosk["testnav"], &ready));
@@ -1493,7 +1503,11 @@ fn deb_kiosk_listing_follows_the_public_status() {
     assert!(listed("nwea", &kiosk["nwea"], &ready));
     // the step makes accounts for the three locked apps and none for the person's `.deb` app
     let r = FakeRunner::new();
-    for (u, uid) in [("kiosk-nwea", "1900"), ("kiosk-testnav", "1901"), ("kiosk-waiting", "1902")] {
+    for (u, uid) in [
+        ("kiosk-nwea", "1900"),
+        ("kiosk-testnav", "1901"),
+        ("kiosk-waiting", "1902"),
+    ] {
         absent(&r, u);
         absent(&r, uid);
     }

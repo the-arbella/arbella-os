@@ -473,7 +473,8 @@ pub fn deb_dock_from(
 ) -> Vec<String> {
     apps.keys()
         .filter(|id| {
-            kiosk::check_id(id).is_ok() && public.get(*id).is_some_and(|p| p.state == AppState::Ready)
+            kiosk::check_id(id).is_ok()
+                && public.get(*id).is_some_and(|p| p.state == AppState::Ready)
         })
         .map(|id| format!("{DEB_PREFIX}{id}.desktop"))
         .collect()

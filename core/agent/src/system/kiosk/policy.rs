@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 
 use bundle::kiosk::{
-    self, DeviceValues, ExamExtension, PlatformExtension, ERROR_PAGE, EXAM_PLATFORM_KEY,
-    EXIT_HOST, OPTIONAL_DEFAULTS, SUPPORT_HOST,
+    self, DeviceValues, ExamExtension, PlatformExtension, ERROR_PAGE, EXAM_PLATFORM_KEY, EXIT_HOST,
+    OPTIONAL_DEFAULTS, SUPPORT_HOST,
 };
 use bundle::settings::{KioskApp, KioskDeb, ShowOn};
 use serde_json::{json, Map, Value};
@@ -17,7 +17,10 @@ use serde_json::{json, Map, Value};
 /// How an app starts: a web page or PWA in Chrome, or a local program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum How<'a> {
-    Web { url: &'a str, pwa: bool },
+    Web {
+        url: &'a str,
+        pwa: bool,
+    },
     /// A Flatpak id.
     Flatpak(&'a str),
     /// A `.deb` app: its program is known only after the deb-apps round has installed it.
@@ -28,10 +31,7 @@ pub enum How<'a> {
 /// so a caller never has to guess.
 pub fn launch(app: &KioskApp) -> Result<How<'_>, String> {
     match (&app.url, &app.flatpak, &app.deb) {
-        (Some(url), None, None) => Ok(How::Web {
-            url,
-            pwa: app.pwa,
-        }),
+        (Some(url), None, None) => Ok(How::Web { url, pwa: app.pwa }),
         (None, Some(f), None) => Ok(How::Flatpak(f)),
         (None, None, Some(d)) => Ok(How::Deb(d)),
         _ => Err("write exactly one of url, flatpak and deb".into()),
@@ -430,7 +430,10 @@ mod tests {
         let s = &p["ExtensionSettings"];
         assert_eq!(s["*"], json!({"installation_mode": "blocked"}));
         assert_eq!(s[EXAM_ID]["installation_mode"], "force_installed");
-        assert_eq!(s[EXT_ID]["update_url"], "https://vendor.example/updates.xml");
+        assert_eq!(
+            s[EXT_ID]["update_url"],
+            "https://vendor.example/updates.xml"
+        );
         assert_eq!(s.as_object().unwrap().len(), 3);
         assert_eq!(
             p["ExtensionInstallForcelist"],
@@ -560,9 +563,13 @@ mod tests {
         let mut m = Map::new();
         m.insert("server".into(), json!("https://x.example/"));
         assert_eq!(
-            managed_values(&web("managed_config = \"files/a.json\""), &values, Some(m.clone()))
-                .unwrap()
-                .unwrap(),
+            managed_values(
+                &web("managed_config = \"files/a.json\""),
+                &values,
+                Some(m.clone())
+            )
+            .unwrap()
+            .unwrap(),
             json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": false,
                 "managed": Value::Object(m)})
         );

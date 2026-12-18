@@ -1028,9 +1028,8 @@ mod tests {
 
     #[test]
     fn prepare_embeds_the_device_values_and_the_managed_configuration() {
-        let device = device(
-            "[[device]]\nserial = \"PF2ABC12\"\nasset_id = \"A-1\"\nlocation = \"Room 2\"",
-        );
+        let device =
+            device("[[device]]\nserial = \"PF2ABC12\"\nasset_id = \"A-1\"\nlocation = \"Room 2\"");
         let (_t, bundle, var, root) = prepare_dirs(
             Some(" lab-07 \nsecond\n"),
             Some(br#"{"server": "https://x.example/"}"#),
@@ -1058,7 +1057,17 @@ mod tests {
         for h in [None, Some(""), Some(" \n")] {
             let (_t, bundle, var, root) = prepare_dirs(h, None);
             let app = kiosk_app("device_attributes = true");
-            let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &device(""), &ident()).unwrap();
+            let p = prepare(
+                &bundle,
+                &var,
+                &root,
+                "testnav",
+                &app,
+                EXAM,
+                &device(""),
+                &ident(),
+            )
+            .unwrap();
             let d = prepared_data(&p).unwrap();
             assert_eq!(d["device"]["hostname"], serde_json::Value::Null, "{h:?}");
             assert_eq!(d["device"]["asset_id"], serde_json::Value::Null);
@@ -1112,7 +1121,17 @@ mod tests {
                 "name = \"TestNav\"\nurl = \"{extra_url}\"\nallow = [\"act.org\", \"cdn.example\"]\ndevice_attributes = true"
             ))
             .unwrap();
-            let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &device(""), &ident()).unwrap();
+            let p = prepare(
+                &bundle,
+                &var,
+                &root,
+                "testnav",
+                &app,
+                EXAM,
+                &device(""),
+                &ident(),
+            )
+            .unwrap();
             assert_eq!(prepared_data(&p).unwrap()["origin"], origin);
             let (_, m) = manifest_of(&p);
             let cs = m["content_scripts"].as_array().unwrap();
@@ -1127,13 +1146,32 @@ mod tests {
         let app = kiosk_app("managed_config = \"files/testnav.json\"");
         for bad in [&b"[1, 2]"[..], b"{", b"\xff"] {
             let (_t, bundle, var, root) = prepare_dirs(None, Some(bad));
-            let e = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &device(""), &ident())
-                .err()
-                .unwrap();
+            let e = prepare(
+                &bundle,
+                &var,
+                &root,
+                "testnav",
+                &app,
+                EXAM,
+                &device(""),
+                &ident(),
+            )
+            .err()
+            .unwrap();
             assert!(format!("{e:#}").contains("files/testnav.json"), "{e:#}");
         }
         let (_t, bundle, var, root) = prepare_dirs(None, None);
-        assert!(prepare(&bundle, &var, &root, "testnav", &app, EXAM, &device(""), &ident()).is_err());
+        assert!(prepare(
+            &bundle,
+            &var,
+            &root,
+            "testnav",
+            &app,
+            EXAM,
+            &device(""),
+            &ident()
+        )
+        .is_err());
     }
 
     #[test]
