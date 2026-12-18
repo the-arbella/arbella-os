@@ -10,20 +10,21 @@ import Pango from 'gi://Pango';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 import {request} from './help.js';
-import {COPY, readSchools, removeConfirmed, removeRequest, replyOk} from './schools-model.js';
+import {COPY, removeConfirmed, removeRequest, replyOk, schoolsState} from './schools-model.js';
 import {fmt} from './text.js';
 
 export const SCHOOLS_FILE = '/var/lib/os-public/schools.json';
 
-// null: no file (a free computer) or one that is not a school list.
+// {schools, free}: schools-model.js schoolsState of the file's text.
 export function loadSchools() {
     try {
         const [ok, bytes] = Gio.File.new_for_path(SCHOOLS_FILE).load_contents(null);
-        return ok ? readSchools(JSON.parse(new TextDecoder().decode(bytes))) : null;
+        return schoolsState(ok ? new TextDecoder().decode(bytes) : '');
     } catch (e) {
-        if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
-            log(`os-login: ${SCHOOLS_FILE} unreadable: ${e.message ?? e}`);
-        return null;
+        if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+            return schoolsState(null);
+        log(`os-login: ${SCHOOLS_FILE} unreadable: ${e.message ?? e}`);
+        return schoolsState('');
     }
 }
 

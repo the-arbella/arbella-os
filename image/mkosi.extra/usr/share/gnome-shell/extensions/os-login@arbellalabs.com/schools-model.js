@@ -24,7 +24,7 @@ export const COPY = {
 };
 
 // schools.json as the agent writes it: {"selected": id, "schools": [{id, name, logo}], "people": {login name: school id}}.
-// null (no file: a free computer, or a file that is not one of these) is "no school". A school without an id is dropped,
+// null (a file that is not one of these) is "no school". A school without an id is dropped,
 // and so are people of a school that is not in the list; a logo is a path or nothing.
 export function readSchools(data) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.schools))
@@ -45,6 +45,20 @@ export function readSchools(data) {
             people[name] = id;
     }
     return {selected: data.selected, schools, people};
+}
+
+// What the screen makes of schools.json's text (null: no such file). Only a missing file is a free computer; a file that is
+// there but is not a school list shows no school line and no "not joined" sentence: it says nothing it cannot know.
+export function schoolsState(text) {
+    if (text === null)
+        return {schools: null, free: true};
+    let data = null;
+    try {
+        data = JSON.parse(text);
+    } catch (e) {
+        data = null;
+    }
+    return {schools: readSchools(data), free: false};
 }
 
 export function selectedSchool(schools) {

@@ -152,7 +152,7 @@ export default class OsLoginExtension extends Extension {
         this._eraseDialog = null;
         this._removeDialog = null;
         this._collectingId = 0;
-        this._schools = loadSchools();
+        ({schools: this._schools, free: this._free} = loadSchools());
         this._switching = false;
         this._newPerson = false;
         this._freeNote = null;
@@ -205,7 +205,7 @@ export default class OsLoginExtension extends Extension {
 
     // schools.json (the schools, the selected one, each person's school) sits in the public directory itself.
     _schoolsChanged() {
-        this._schools = loadSchools();
+        ({schools: this._schools, free: this._free} = loadSchools());
         this._shelf?.setSchools(schoolMenu(this._schools, this._text.managed));
         this._syncFreeNote();
         if (this._matchBox?.visible)
@@ -266,7 +266,7 @@ export default class OsLoginExtension extends Extension {
         if (ok)
             this._shelf?.hideNotice();
         else
-            this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switchFailed), school.name), () => this._switchTo(school));
+            this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switchFailed), school.name), null);
         return ok;
     }
 
@@ -295,7 +295,7 @@ export default class OsLoginExtension extends Extension {
     // On a free computer the sign-in area says what signing in does.
     _syncFreeNote() {
         const prompt = this._dialog?._authPrompt;
-        const show = !this._schools && !!prompt && !!this._atUsernameStep(prompt._entry);
+        const show = this._free && !!prompt && !!this._atUsernameStep(prompt._entry);
         if (show && !this._freeNote) {
             this._freeNote = new St.Label({text: tr(SCHOOL_COPY.free), style_class: 'os-login-free'});
             this._freeNote.clutter_text.line_wrap = true;

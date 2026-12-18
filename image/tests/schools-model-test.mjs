@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {COPY, REMOVE_WORD, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
+const {COPY, REMOVE_WORD, schoolsState, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
     replyOk, schoolMenu, selectRequest, selectedSchool} = await import(process.env.ARBELLA_OS_SCHOOLS_MODEL_MJS);
 
 const A = '0193abcd-ef01-7000-8000-00000000a001';
@@ -104,4 +104,14 @@ test('only the exact, case-sensitive word confirms a removal', () => {
     for (const t of ['remove', 'Remove', 'REMOVE ', ' REMOVE', 'REMOV', 'ERASE', '', null, undefined])
         assert.equal(removeConfirmed(t), false, JSON.stringify(t));
     assert.ok(COPY.removeBody.includes('REMOVE'));
+});
+
+test('no file is a free computer; a file that is not a school list shows nothing, never "free"', () => {
+    assert.deepEqual(schoolsState(null), {schools: null, free: true});
+    const good = schoolsState(JSON.stringify(two()));
+    assert.equal(good.free, false);
+    assert.equal(good.schools.selected, A);
+    for (const text of ['', '{', 'null', '[]', '{}', JSON.stringify({selected: B, schools: one().schools}),
+        JSON.stringify({selected: A, schools: []})])
+        assert.deepEqual(schoolsState(text), {schools: null, free: false}, text);
 });
