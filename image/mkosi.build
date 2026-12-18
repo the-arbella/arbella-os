@@ -75,7 +75,7 @@ export GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
 cd "$src"
 go mod download
 go mod verify
-# The patches carry their own tests (TestMastersOS*): run them, so a patch that still applies after a tag bump but no longer
+# The patches carry their own tests (TestArbella*): run them, so a patch that still applies after a tag bump but no longer
 # does what it says fails the build here and not on a laptop. Only those: this runs as root in the chroot, and some
 # upstream tests (read-only data dir cases in TestIsAuthenticated) only pass as an ordinary user.
 # They listen on fixed loopback ports (31391-31397, 48123-48130; the second range lies inside the kernel's ephemeral port
@@ -94,17 +94,17 @@ if [ "$patches" != none ]; then
 		netns=()
 		test_netns=no
 	fi
-	TMPDIR=$work/tmp "${netns[@]}" go test -count=1 -v -run '^TestMastersOS' ./internal/broker/ >"$work/patch-tests.log" || {
+	TMPDIR=$work/tmp "${netns[@]}" go test -count=1 -v -run '^TestArbella' ./internal/broker/ >"$work/patch-tests.log" || {
 		cat "$work/patch-tests.log" >&2
 		echo "authd-oidc patch tests failed" >&2
 		exit 1
 	}
-	# A pattern that matches nothing still exits 0: require every TestMastersOS function in the patched tree to have passed
-	want=$(grep -rhoE '^func TestMastersOS[A-Za-z0-9_]*' internal/broker/ | sort -u | wc -l)
-	got=$(grep -cE '^--- PASS: TestMastersOS[A-Za-z0-9_]* ' "$work/patch-tests.log" || true)
+	# A pattern that matches nothing still exits 0: require every TestArbella function in the patched tree to have passed
+	want=$(grep -rhoE '^func TestArbella[A-Za-z0-9_]*' internal/broker/ | sort -u | wc -l)
+	got=$(grep -cE '^--- PASS: TestArbella[A-Za-z0-9_]* ' "$work/patch-tests.log" || true)
 	if [ "$want" -eq 0 ] || [ "$got" -ne "$want" ]; then
 		cat "$work/patch-tests.log" >&2
-		echo "authd-oidc patch tests: expected $want top-level TestMastersOS passes, got $got" >&2
+		echo "authd-oidc patch tests: expected $want top-level TestArbella passes, got $got" >&2
 		exit 1
 	fi
 	version_suffix=+arbella-os

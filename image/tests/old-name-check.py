@@ -23,7 +23,6 @@ PROTOCOL = [
     r"mastersos-wifi:",  # what the UUID of a Wi-Fi connection is derived from
     r"(?i:x-mastersos-(?:device-secret|device|fetch-token|version))",  # headers
     r"(?i:mastersos_claims)",  # settings key, its lint codes and its feature flag
-    r"mastersos\.facts",  # OIDC scope
     r"(?i:mastersoskit)",  # a wrong prefix in the school key file's tests (the right one is masterskit)
     r"client_id(?:\\?\")?\s*[=:]\s*\\?\"mastersos(?:/[^\"\\]*)?\\?\"|client_id=mastersos\b",  # sign-in client, push client
     r"\"mastersos/s(?:[/.][^\"]*)?\"",  # push topics
@@ -43,8 +42,8 @@ OUTSIDE = [
 # Read by, or defined in, the carried broker patches (their contents are fixed)
 PATCHES = [
     r"MASTERSOS_AUTH_CODE",
+    # Until the agent switch-over (plan Task 6) rewrites the agent's broker-patch writer and its tests:
     r"# mastersos: (?:allowed domains|issuer profile) required \(patch 000[67]\)",
-    r"TestMastersOS[A-Za-z0-9_/]*",
     r"mastersos(?:DomainsFile|FactsFile|RequiredMarker|WriteFactsFile)",
 ]
 # Only in some files
