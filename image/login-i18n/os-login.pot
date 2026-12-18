@@ -113,31 +113,19 @@ msgstr ""
 msgid "Keep typing to narrow down"
 msgstr ""
 
-msgid "Get help"
-msgstr ""
-
-msgid "Get help from IT"
-msgstr ""
-
-msgid "Wi-Fi"
-msgstr ""
-
-msgid "Can't sign in"
-msgstr ""
-
-msgid "An app"
-msgstr ""
-
-msgid "Screen, keys or sound"
-msgstr ""
-
-msgid "Battery"
-msgstr ""
-
-msgid "Other"
+msgid "Feedback"
 msgstr ""
 
 msgid "What happened? Please don't include passwords or personal details."
+msgstr ""
+
+msgid "Send feedback"
+msgstr ""
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr ""
+
+msgid "This email address doesn't look right."
 msgstr ""
 
 msgid "Attach a screenshot"
@@ -152,13 +140,10 @@ msgstr ""
 msgid "Sending…"
 msgstr ""
 
-msgid "Sent. Ticket #%s. IT has been told."
+msgid "Sent. Ticket #%s. Support has been told."
 msgstr ""
 
 msgid "Saved. It will be sent when this computer is online."
-msgstr ""
-
-msgid "Help requests are turned off at this school."
 msgstr ""
 
 msgid "You've sent 3 requests this hour. Please try again later."

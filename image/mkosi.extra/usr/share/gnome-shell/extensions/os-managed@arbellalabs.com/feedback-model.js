@@ -1,11 +1,12 @@
-// The Get help dialog's pure logic (plan 2026-11-05 Ruling P3): the request it sends to the agent's support socket, what it
-// accepts, and what it says afterwards. No GNOME imports: image/tests/help-model-test.mjs runs it under node. The same file
+// The Feedback dialog's pure logic (plan 2026-11-05 Ruling P3, renamed by design 2026-12-18 §6.11): the request it sends to the agent's support socket, what it
+// accepts, and what it says afterwards. No GNOME imports: image/tests/feedback-model-test.mjs runs it under node. The same file
 // is in os-login@arbellalabs.com and os-managed@arbellalabs.com (check-tree.sh asserts they are identical).
 //
 // Socket protocol (agent side: core/agent/src/support/): one JSON line in, one JSON line out.
-//   {"op":"submit","category":…,"text":…,"session":"login|desktop","screenshot_png_b64":null|"…"}
-//     → {"ok":true,"client_id":"…","state":"queued"} | {"ok":false,"error":"rate_limited|invalid|disabled"}
-//   {"op":"status","client_id":"…"} → {"ok":true,"state":"queued|sent|failed|disabled","ticket":"1042"?}
+//   {"op":"submit","text":…,"session":"login|desktop","reply_email":null|"…","screenshot_png_b64":null|"…"}
+//     → {"ok":true,"client_id":"…","state":"queued"} | {"ok":false,"error":"rate_limited|invalid"}
+//   {"op":"status","client_id":"…"} → {"ok":true,"state":"queued|sent|failed","ticket":"1042"?}
+// reply_email is the sign-in screen's optional answer address; every other session sends null.
 // Who is asking comes from the socket's peer credentials, never from the request.
 //
 // Every text here is an English msgid of the os-login catalogue, marked N_ so that check-tree.sh finds it in
@@ -14,34 +15,26 @@
 const N_ = s => s;
 
 export const COPY = {
-    entry: N_('Get help'),
-    title: N_('Get help from IT'),
+    entry: N_('Feedback'),
+    title: N_('Send feedback'),
     placeholder: N_("What happened? Please don't include passwords or personal details."),
+    replyEmail: N_('Your email address, if you want an answer (optional)'),
+    replyEmailInvalid: N_("This email address doesn't look right."),
     attach: N_('Attach a screenshot'),
     cancel: N_('Cancel'),
     send: N_('Send'),
     close: N_('Close'),
     sending: N_('Sending…'),
-    sent: N_('Sent. Ticket #%s. IT has been told.'),
+    sent: N_('Sent. Ticket #%s. Support has been told.'),
     queued: N_('Saved. It will be sent when this computer is online.'),
-    disabled: N_('Help requests are turned off at this school.'),
     rateLimited: N_("You've sent 3 requests this hour. Please try again later."),
     error: N_("Couldn't send. Please tell a teacher."),
     collecting: N_('IT is collecting diagnostic info from this computer.'),
 };
 
-// Wire ids are SupportRequest's categories (bundle::diag); the order is the order on screen.
-export const CATEGORIES = [
-    {id: 'wifi', label: N_('Wi-Fi')},
-    {id: 'sign_in', label: N_("Can't sign in")},
-    {id: 'app', label: N_('An app')},
-    {id: 'hardware', label: N_('Screen, keys or sound')},
-    {id: 'battery', label: N_('Battery')},
-    {id: 'other', label: N_('Other')},
-];
-
 export const SESSIONS = ['login', 'desktop'];
 export const MAX_TEXT = 1000;
+export const MAX_EMAIL_BYTES = 254;
 // The counter appears from here on.
 export const COUNTER_FROM = 900;
 export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
@@ -68,28 +61,45 @@ export function b64Bytes(b64) {
     return Math.floor(s.length / 4) * 3 - pad;
 }
 
-function validCategory(category) {
-    return CATEGORIES.some(c => c.id === category);
+// The answer address, as the agent checks it: exactly one @ with something on each side, no whitespace or control
+// characters (Unicode White_Space, Cc), at most 254 bytes. Not an address parser: the platform has the last word.
+export function validReplyEmail(email) {
+    if (typeof email !== 'string' || /[\s\p{Cc}]/u.test(email))
+        return false;
+    const parts = email.split('@');
+    return parts.length === 2 && parts[0] !== '' && parts[1] !== '' &&
+        new TextEncoder().encode(email).length <= MAX_EMAIL_BYTES;
 }
 
-export function canSend({category, text}) {
-    return validCategory(category) && textLength(text) <= MAX_TEXT;
+// What goes on the wire: the trimmed address, null for an empty field.
+function replyEmailOrNull(replyEmail) {
+    const email = (replyEmail ?? '').trim();
+    return email === '' ? null : email;
+}
+
+// The Send button: some text, not too long, and an answer address that is empty or valid.
+export function canSend({text, replyEmail}) {
+    const email = replyEmailOrNull(replyEmail);
+    return (text ?? '').trim() !== '' && textLength(text) <= MAX_TEXT && (email === null || validReplyEmail(email));
 }
 
 // The submit request, keys in the order of the protocol and no others (the agent refuses unknown fields). Throws when the
-// form cannot be sent; the dialog never lets that happen.
-export function buildSubmit({category, text, session, screenshot, attach}) {
-    if (!validCategory(category))
-        throw new Error(`help: no such category: ${category}`);
+// form cannot be sent; the dialog never lets that happen. Only the sign-in screen sends an answer address.
+export function buildSubmit({text, session, replyEmail, screenshot, attach}) {
     const body = (text ?? '').trim();
+    if (body === '')
+        throw new Error('feedback: the text is empty');
     if (textLength(body) > MAX_TEXT)
-        throw new Error(`help: the description is over ${MAX_TEXT} characters`);
+        throw new Error(`feedback: the text is over ${MAX_TEXT} characters`);
     if (!SESSIONS.includes(session))
-        throw new Error(`help: no such session: ${session}`);
+        throw new Error(`feedback: no such session: ${session}`);
+    const email = session === 'login' ? replyEmailOrNull(replyEmail) : null;
+    if (email !== null && !validReplyEmail(email))
+        throw new Error('feedback: the answer email address is not valid');
     const png = attach && screenshot ? screenshot : null;
     if (png !== null && b64Bytes(png) > MAX_SCREENSHOT_BYTES)
-        throw new Error('help: the screenshot is over 5 MiB');
-    return {op: 'submit', category, text: body, session, screenshot_png_b64: png};
+        throw new Error('feedback: the screenshot is over 5 MiB');
+    return {op: 'submit', text: body, session, reply_email: email, screenshot_png_b64: png};
 }
 
 export function statusRequest(clientId) {
@@ -113,20 +123,18 @@ export function parseReply(line) {
 export function afterSubmit(reply) {
     if (reply?.ok === true && typeof reply.client_id === 'string' && reply.client_id)
         return {state: 'queued', clientId: reply.client_id};
-    if (reply?.ok === false && (reply.error === 'rate_limited' || reply.error === 'disabled'))
-        return {state: reply.error};
+    if (reply?.ok === false && reply.error === 'rate_limited')
+        return {state: 'rate_limited'};
     return {state: 'error'};
 }
 
-// After a submit the request is in the agent's queue: anything short of a ticket, a refusal or a failure is asked again every
+// After a submit the request is in the agent's queue: anything short of a ticket or a failure is asked again every
 // POLL_MS, and after POLL_LIMIT_MS the student is told it is saved.
 export function afterStatus(reply, elapsedMs) {
     if (reply?.ok === true) {
         const ticket = typeof reply.ticket === 'number' ? String(reply.ticket) : reply.ticket;
         if (reply.state === 'sent' && typeof ticket === 'string' && TICKET.test(ticket))
             return {state: 'sent', ticket};
-        if (reply.state === 'disabled')
-            return {state: 'disabled'};
         if (reply.state === 'failed')
             return {state: 'error'};
     }
@@ -137,7 +145,6 @@ const MESSAGES = {
     sending: COPY.sending,
     sent: COPY.sent,
     queued: COPY.queued,
-    disabled: COPY.disabled,
     rate_limited: COPY.rateLimited,
     error: COPY.error,
 };
@@ -145,11 +152,6 @@ const MESSAGES = {
 export function message(outcome, gettext = s => s) {
     const text = gettext(MESSAGES[outcome.state] ?? COPY.error);
     return outcome.state === 'sent' ? text.split('%s').join(outcome.ticket) : text;
-}
-
-// support.json in the public directory, {"enabled": bool}. Missing or unreadable: no entry.
-export function supportEnabled(json) {
-    return json?.enabled === true;
 }
 
 // status.json's diag_collecting_until (RFC 3339): how many ms the notice stays up from now, 0 for none.

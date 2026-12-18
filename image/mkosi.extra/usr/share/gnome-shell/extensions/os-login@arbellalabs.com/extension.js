@@ -1,6 +1,6 @@
 // Arbella OS login-screen extension. Runs only in the GDM greeter session mode (os-gdm).
 //   - one entry, no user list: typing finds the people of this computer below it, a new school email signs someone new in
-//   - bottom shelf: Shut down, Browse as Guest, Apps, Get help (shelf.js, help.js), and "Managed by <school_name>"; above it a
+//   - bottom shelf: Shut down, Browse as Guest, Apps, Feedback (shelf.js, feedback.js), and "Managed by <school_name>"; above it a
 //     line while IT collects diagnostics (status.json diag_collecting_until)
 //   - sign-in card: the school's page in a locked-down Chrome instead of the login code dialog (card.js)
 //   - a school account has no password on this computer: its only way in is that card, online
@@ -35,8 +35,8 @@ import {addBrandMark} from './brand.js';
 import {LoginCard} from './card.js';
 import {EraseDialog, askAllowed} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
-import {HelpDialog, readSupportEnabled} from './help.js';
-import {collectingFor} from './help-model.js';
+import {FeedbackDialog} from './feedback.js';
+import {collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
@@ -146,7 +146,7 @@ export default class OsLoginExtension extends Extension {
         this._language = null;
         this._firstRun = false;
         this._firstRunTicks = 0;
-        this._helpDialog = null;
+        this._feedbackDialog = null;
         this._eraseDialog = null;
         this._eraseAsking = false;
         this._collectingId = 0;
@@ -176,7 +176,7 @@ export default class OsLoginExtension extends Extension {
         });
         // The agent may apply new settings while this screen is up (a new settings version on a computer left at login).
         this._watch = new Watch([BRANDING_DIR, KIOSK_DIR], () => this._settingsChanged());
-        // support.json (Get help on or off) and status.json (IT collecting) sit in the public directory itself.
+        // status.json (IT collecting) sits in the public directory itself.
         this._publicWatch = new Watch([PUBLIC_DIR], () => this._publicChanged());
         // The login dialog and the username entry appear later: poll until they do.
         this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
@@ -204,7 +204,7 @@ export default class OsLoginExtension extends Extension {
         this._shelf?.refreshApps();
     }
 
-    // Get help shows when the school allows it; the collecting line shows until diag_collecting_until, then goes by itself.
+    // The collecting line shows until diag_collecting_until, then goes by itself.
     _publicChanged() {
         if (this._collectingId) {
             GLib.source_remove(this._collectingId);
@@ -212,7 +212,6 @@ export default class OsLoginExtension extends Extension {
         }
         if (!this._shelf)
             return;
-        this._shelf.setHelpAvailable(readSupportEnabled());
         const ms = collectingFor(readJson(STATUS), Date.now());
         this._shelf.setCollecting(ms > 0);
         if (ms > 0) {
@@ -240,14 +239,14 @@ export default class OsLoginExtension extends Extension {
         this._eraseDialog.open();
     }
 
-    _openHelp() {
-        if (this._helpDialog)
+    _openFeedback() {
+        if (this._feedbackDialog)
             return;
-        this._helpDialog = new HelpDialog({session: 'login', gettext: tr});
-        this._helpDialog.connect('destroy', () => {
-            this._helpDialog = null;
+        this._feedbackDialog = new FeedbackDialog({session: 'login', gettext: tr});
+        this._feedbackDialog.connect('destroy', () => {
+            this._feedbackDialog = null;
         });
-        this._helpDialog.open();
+        this._feedbackDialog.open();
     }
 
     _tick() {
@@ -562,7 +561,7 @@ export default class OsLoginExtension extends Extension {
             shutDown: () => SystemActions.getDefault().activatePowerOff(),
             guest: () => this._signInAs(GUEST),
             openApp: app => this._openApp(app),
-            help: () => this._openHelp(),
+            feedback: () => this._openFeedback(),
         });
         this._publicChanged();
 
@@ -909,8 +908,8 @@ export default class OsLoginExtension extends Extension {
             GLib.source_remove(this._collectingId);
             this._collectingId = 0;
         }
-        this._helpDialog?.destroy();
-        this._helpDialog = null;
+        this._feedbackDialog?.destroy();
+        this._feedbackDialog = null;
         this._eraseDialog?.destroy();
         this._eraseDialog = null;
         if (this._eraseKeyId) {

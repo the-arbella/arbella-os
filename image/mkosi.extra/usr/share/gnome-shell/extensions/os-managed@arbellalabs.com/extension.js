@@ -3,9 +3,9 @@
 // "This device is managed by <school>" (with the school's quick menu icon when there is one) to the quick
 // settings menu. Reads /var/lib/os-public/branding/branding.json; missing, broken or
 // empty school_name adds nothing and never throws. Also runs while locked, for session.js.
-// A "Get help" row under it opens the Get help dialog (help.js, the same file as the login screen's), when the school allows it
-// (support.json) and the screen is not locked. Its text comes from the login extension's catalogues (gettext domain
-// os-login, one translation of every Get help text for both screens); the managed line keeps its own two languages.
+// A "Feedback" row under it opens the Feedback dialog (feedback.js, the same file as the login screen's) when the screen is
+// not locked. Its text comes from the login extension's catalogues (gettext domain
+// os-login, one translation of every Feedback text for both screens); the managed line keeps its own two languages.
 // In a school account's session it also holds the session to a signed-in kiosk window while one is open (window-lock.js).
 
 import Gettext from 'gettext';
@@ -19,8 +19,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {LockToGreeter, isSchoolAccount, syncKeyboard} from './session.js';
-import {HelpDialog, readSupportEnabled} from './help.js';
-import {COPY} from './help-model.js';
+import {FeedbackDialog} from './feedback.js';
+import {COPY} from './feedback-model.js';
 import {WindowLock} from './window-lock.js';
 
 const BRANDING = '/var/lib/os-public/branding/branding.json';
@@ -92,9 +92,9 @@ function loginGettext() {
 export default class OsManagedExtension extends Extension {
     enable() {
         this._item = null;
-        this._help = null;
-        this._helpMenuId = 0;
-        this._helpDialog = null;
+        this._feedback = null;
+        this._feedbackMenuId = 0;
+        this._feedbackDialog = null;
         this._brand = null;
         this._modeId = 0;
         try {
@@ -114,9 +114,9 @@ export default class OsManagedExtension extends Extension {
         // Every account keeps this extension while locked: the lock screen shows the Arbella OS mark (_syncLook)
         this._stayWhileLocked();
         try {
-            this._addHelp();
+            this._addFeedback();
         } catch (e) {
-            log(`os-managed: Get help: ${e.message ?? e}`);
+            log(`os-managed: Feedback: ${e.message ?? e}`);
         }
         try {
             const b = readBranding();
@@ -154,13 +154,13 @@ export default class OsManagedExtension extends Extension {
     }
 
     // A row at the top of the quick settings menu (under the managed line, which enable() inserts above it), shown each time
-    // the menu opens if the school allows help requests and the screen is not locked.
-    _addHelp() {
+    // the menu opens if the screen is not locked.
+    _addFeedback() {
         const qs = Main.panel?.statusArea?.quickSettings;
         if (!qs?.menu?.box)
             return;
         const _ = loginGettext();
-        const box = new St.BoxLayout({style_class: 'os-help-row-content', x_expand: true});
+        const box = new St.BoxLayout({style_class: 'os-feedback-row-content', x_expand: true});
         box.add_child(new St.Icon({
             icon_name: 'help-browser-symbolic',
             fallback_icon_name: 'dialog-question-symbolic',
@@ -168,35 +168,35 @@ export default class OsManagedExtension extends Extension {
             y_align: Clutter.ActorAlign.CENTER,
         }));
         box.add_child(new St.Label({text: _(COPY.entry), y_align: Clutter.ActorAlign.CENTER}));
-        this._help = new St.Button({
-            style_class: 'os-help-row',
+        this._feedback = new St.Button({
+            style_class: 'os-feedback-row',
             child: box,
             x_expand: true,
             can_focus: true,
             reactive: true,
             accessible_name: _(COPY.entry),
         });
-        this._help.connect('clicked', () => {
+        this._feedback.connect('clicked', () => {
             // Closed at once, without the animation: the screenshot taken next is of the screen the student was looking at.
             qs.menu.close(BoxPointer.PopupAnimation.NONE);
-            if (this._helpDialog)
+            if (this._feedbackDialog)
                 return;
-            this._helpDialog = new HelpDialog({session: 'desktop', gettext: _});
-            this._helpDialog.connect('destroy', () => {
-                this._helpDialog = null;
+            this._feedbackDialog = new FeedbackDialog({session: 'desktop', gettext: _});
+            this._feedbackDialog.connect('destroy', () => {
+                this._feedbackDialog = null;
             });
-            this._helpDialog.open();
+            this._feedbackDialog.open();
         });
         const sync = () => {
-            if (this._help)
-                this._help.visible = !Main.sessionMode.isLocked && readSupportEnabled();
+            if (this._feedback)
+                this._feedback.visible = !Main.sessionMode.isLocked;
         };
         sync();
-        this._helpMenuId = qs.menu.connect('open-state-changed', (menu, open) => {
+        this._feedbackMenuId = qs.menu.connect('open-state-changed', (menu, open) => {
             if (open)
                 sync();
         });
-        qs.menu.box.insert_child_at_index(this._help, 0);
+        qs.menu.box.insert_child_at_index(this._feedback, 0);
     }
 
     // This extension is enabled through arbella-os.json, and the lock screen's session mode has no such list of its own: session-modes
@@ -251,14 +251,14 @@ export default class OsManagedExtension extends Extension {
         this._lock = null;
         this._windowLock?.disable();
         this._windowLock = null;
-        if (this._helpMenuId) {
-            Main.panel?.statusArea?.quickSettings?.menu?.disconnect(this._helpMenuId);
-            this._helpMenuId = 0;
+        if (this._feedbackMenuId) {
+            Main.panel?.statusArea?.quickSettings?.menu?.disconnect(this._feedbackMenuId);
+            this._feedbackMenuId = 0;
         }
-        this._helpDialog?.destroy();
-        this._helpDialog = null;
-        this._help?.destroy();
-        this._help = null;
+        this._feedbackDialog?.destroy();
+        this._feedbackDialog = null;
+        this._feedback?.destroy();
+        this._feedback = null;
         if (this._item) {
             this._item.destroy();
             this._item = null;

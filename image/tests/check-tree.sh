@@ -2139,7 +2139,7 @@ fi
 #     the agent's redirect filter equals the patch's redirect, and build.sh pins gnome-shell (the extension patches its private code).
 r=0
 le=$gs/extensions/os-login@arbellalabs.com
-for f in area.js brand.js card.js help-model.js help.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
+for f in area.js brand.js card.js feedback-model.js feedback.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
 	[ -f "$le/$f" ] || {
 		bad 49 "$le/$f is missing"
 		r=1
@@ -2842,14 +2842,14 @@ grep -qxF 'R /var/lib/os-diag' "$rel/mkosi.extra/usr/lib/tmpfiles.d/os-diag-clea
 }
 [ "$r" = 0 ] && ok 65 "the USB diagnostics are gone, and the old switch folder is removed on boot"
 
-# 66. Get help (plan 2026-11-05 Task 6): the dialog (help.js) and its logic (help-model.js, unit-tested by help-model-test.sh,
+# 66. Feedback (plan 2026-11-05 Task 6, design 2026-12-18 §6.11): the dialog (feedback.js) and its logic (feedback-model.js, unit-tested by feedback-model-test.sh,
 #     which CI runs) are the same bytes in the login and the desktop extension, and so is their block of styles. Every text the
-#     model marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue). help.js takes the gettext
-#     it is given; the desktop extension reads the login extension's catalogues. Both entries hide unless support.json says
-#     enabled, each says which session it is, and the login screen shows the collecting notice from status.json.
+#     model marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue). feedback.js takes the gettext
+#     it is given; the desktop extension reads the login extension's catalogues. Both entries are always shown (nothing reads
+#     support.json), each says which session it is, and the login screen shows the collecting notice from status.json.
 r=0
 md=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-managed@arbellalabs.com
-for f in help-model.js help.js; do
+for f in feedback-model.js feedback.js; do
 	if [ ! -f "$ld/$f" ] || [ ! -f "$md/$f" ]; then
 		bad 66 "$f should be in both $ld and $md"
 		r=1
@@ -2858,54 +2858,61 @@ for f in help-model.js help.js; do
 		r=1
 	fi
 done
-if ! why=$(python3 -I - "$ld" "$md" "$rel/login-i18n/os-login.pot" 2>&1 <<'HELP'
+if ! why=$(python3 -I - "$ld" "$md" "$rel/login-i18n/os-login.pot" 2>&1 <<'FEEDBACK'
 import re, sys
 ld, md, pot = sys.argv[1:]
 errs = []
 def block(path):
-    m = re.search(r"/\* Get help dialog \(help\.js\).*?/\* End of the Get help dialog\. \*/", open(path, encoding="utf-8").read(), re.S)
+    m = re.search(r"/\* Feedback dialog \(feedback\.js\).*?/\* End of the Feedback dialog\. \*/", open(path, encoding="utf-8").read(), re.S)
     return m.group(0) if m else None
 a, b = block(f"{ld}/stylesheet.css"), block(f"{md}/stylesheet.css")
 if not a or a != b:
-    errs.append("the Get help styles are missing from a stylesheet.css or differ between the two extensions")
-model = open(f"{ld}/help-model.js", encoding="utf-8").read()
+    errs.append("the Feedback styles are missing from a stylesheet.css or differ between the two extensions")
+model = open(f"{ld}/feedback-model.js", encoding="utf-8").read()
 ids = re.findall(r"""N_\((?:'([^'\\]*)'|"([^"\\]*)")\)""", model)
 ids = [x or y for x, y in ids]
-if len(ids) < 20:
-    errs.append(f"help-model.js marks only {len(ids)} texts with N_")
+if len(ids) < 15:
+    errs.append(f"feedback-model.js marks only {len(ids)} texts with N_")
 text = open(pot, encoding="utf-8").read()
 missing = [i for i in ids if f'msgid "{i}"' not in text]
 if missing:
     errs.append(f"not in os-login.pot: {missing}")
 if errs:
     sys.exit("; ".join(errs))
-HELP
+FEEDBACK
 ); then
-	bad 66 "help: $why"
+	bad 66 "feedback: $why"
 	r=1
 fi
-hj=$ld/help.js
+hj=$ld/feedback.js
 if grep -qF "from 'resource:///org/gnome/shell/extensions/extension.js'" "$hj" 2>/dev/null ||
 	! grep -qF '_init({session, gettext})' "$hj" 2>/dev/null; then
-	bad 66 "help.js should take session and gettext from its caller, not the extension's own gettext"
+	bad 66 "feedback.js should take session and gettext from its caller, not the extension's own gettext"
 	r=1
 fi
 grep -qF "bindtextdomain('os-login', LOGIN_LOCALE)" "$md/extension.js" || {
-	bad 66 "os-managed should translate Get help through the login extension's catalogues (os-login)"
+	bad 66 "os-managed should translate Feedback through the login extension's catalogues (os-login)"
 	r=1
 }
-for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:setHelpAvailable(readSupportEnabled())" \
-	"$md/extension.js:readSupportEnabled()" "$lx:collectingFor(" "$ld/shelf.js:setCollecting(on)" "$ld/shelf.js:actions.help()"; do
+for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:new FeedbackDialog(" \
+	"$md/extension.js:new FeedbackDialog(" "$lx:collectingFor(" "$ld/shelf.js:setCollecting(on)" "$ld/shelf.js:actions.feedback()"; do
 	grep -qF "${want#*:}" "${want%%:*}" || {
 		bad 66 "${want%%:*} has no ${want#*:}"
 		r=1
 	}
 done
-grep -qxF '      - run: bash image/tests/help-model-test.sh' .github/workflows/ci.yml || {
-	bad 66 "CI (ci.yml image-lint) does not run image/tests/help-model-test.sh"
+# The switches of the old Get help are gone: nothing reads support.json, no entry hides, nobody asks for a category.
+for f in "$ld/extension.js" "$ld/shelf.js" "$ld/feedback.js" "$ld/feedback-model.js" "$md/extension.js"; do
+	if grep -qE 'readSupportEnabled|supportEnabled|setHelpAvailable|HELP_AVAILABLE|CATEGORIES|support\.json' "$f"; then
+		bad 66 "$f still has a trace of the old Get help switches (support.json, categories)"
+		r=1
+	fi
+done
+grep -qxF '      - run: bash image/tests/feedback-model-test.sh' .github/workflows/ci.yml || {
+	bad 66 "CI (ci.yml image-lint) does not run image/tests/feedback-model-test.sh"
 	r=1
 }
-[ "$r" = 0 ] && ok 66 "Get help: one dialog and model in both extensions, every text in the catalogues, hidden unless enabled, collecting notice on the login screen"
+[ "$r" = 0 ] && ok 66 "Feedback: one dialog and model in both extensions, every text in the catalogues, always shown, collecting notice on the login screen"
 
 # 67. The sign-in handoff (design 2026-11-05 browser sign-in handoff): the card unit stops Chrome with SIGINT (it writes its
 #     cookies then) and runs the agent's begin and stash steps as root outside the sandbox; the names the agent uses are the
@@ -3024,7 +3031,7 @@ if ! grep -qF 'pub const QUEUE_DIR: &str = "upload-queue";' "$core/agent/src/upl
 fi
 [ "$r" = 0 ] && ok 68 "upload queue: oneshot drain with resource limits, 30-minute timer, NetworkManager kick, names agree with the agent"
 
-# 69. Get help, the machine side (plan 2026-11-05 Task 5): os-support.socket (0666, Accept=no) is enabled through a
+# 69. Feedback, the machine side (plan 2026-11-05 Task 5): os-support.socket (0666, Accept=no) is enabled through a
 #     sockets.target.wants link and starts os-support.service, which runs the agent's `support host` with the socket
 #     as stdin and its output in the journal; the socket path, the queue directory and support.json are the agent's and
 #     the dialogs' names, and the socket is in its own 0755 directory, never in the 0700 /run/arbella-os; main.rs dispatches
@@ -3071,10 +3078,9 @@ for want in 'pub const SOCKET_PATH: &str = "/run/os-support/support.sock";' \
 	}
 done
 for e in os-login@arbellalabs.com os-managed@arbellalabs.com; do
-	h=$ex/usr/share/gnome-shell/extensions/$e/help.js
-	if ! grep -qxF "export const SOCKET = '/run/os-support/support.sock';" "$h" ||
-		! grep -qxF "export const SUPPORT_JSON = '/var/lib/os-public/support.json';" "$h"; then
-		bad 69 "$h should use /run/os-support/support.sock and /var/lib/os-public/support.json (the agent's names)"
+	h=$ex/usr/share/gnome-shell/extensions/$e/feedback.js
+	if ! grep -qxF "export const SOCKET = '/run/os-support/support.sock';" "$h"; then
+		bad 69 "$h should use /run/os-support/support.sock (the agent's name)"
 		r=1
 	fi
 done
@@ -3087,9 +3093,9 @@ if ! python3 -I -c 'import json, sys; a, b = (json.load(open(p)) for p in sys.ar
 	bad 69 "$rel/kiosk-ext/com.arbellalabs.os.support.json.in should be com.arbellalabs.os.support with the exit host's allowed_origins"
 	r=1
 fi
-[ "$r" = 0 ] && ok 69 "Get help: support socket (0666, Accept=no, enabled) starts support host with the socket as stdin; names match the agent and the dialogs; kiosk host manifest"
+[ "$r" = 0 ] && ok 69 "Feedback: support socket (0666, Accept=no, enabled) starts support host with the socket as stdin; names match the agent and the dialogs; kiosk host manifest"
 
-# 70. Get help, sending (plan 2026-11-05 Task 5b): the support host queues each request for os-upload.service as a
+# 70. Feedback, sending (plan 2026-11-05 Task 5b): the support host queues each request for os-upload.service as a
 #     `support` item in /var/lib/arbella-os/upload-queue, so its sandbox (ProtectSystem=strict) must make that folder
 #     writable too; without it every submit fails on a read-only file system.
 r=0
@@ -3101,7 +3107,7 @@ grep -qF '.enqueue_support(' "$core/agent/src/support/host.rs" || {
 	bad 70 "support/host.rs should queue a support item for the sender (enqueue_support)"
 	r=1
 }
-[ "$r" = 0 ] && ok 70 "Get help: the support host may write the upload queue, and queues each request there"
+[ "$r" = 0 ] && ok 70 "Feedback: the support host may write the upload queue, and queues each request there"
 
 # 72. Pending record (2026-11-06, settings design 6.9): update-run writes /run/os-update-pending after a successful round; the
 #     agent reads the same path (report.rs UPDATE_PENDING_REL) for StatusReport.os_pending_version (the platform shows it);
