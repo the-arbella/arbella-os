@@ -181,3 +181,27 @@ msgstr "Vymazať"
 
 msgid "Couldn't erase this computer."
 msgstr "Tento počítač sa nepodarilo vymazať."
+
+msgid "Switching to %s…"
+msgstr "Prepína sa na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Prepnutie na %s sa nepodarilo. Skúste to znova."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Tento počítač sa nepripojil k žiadnej škole. Prihláste sa školským účtom, aby sa pripojil, alebo použite hosťa."
+
+msgid "Remove %s…"
+msgstr "Odstrániť %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Odstrániť %s z tohto počítača?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tým sa na tomto počítači odstránia účty školy %s a všetky ich súbory. Nedá sa to vrátiť späť. Potvrďte napísaním REMOVE."
+
+msgid "Remove"
+msgstr "Odstrániť"
+
+msgid "Couldn't remove %s."
+msgstr "%s sa nepodarilo odstrániť."

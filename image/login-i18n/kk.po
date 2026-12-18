@@ -181,3 +181,27 @@ msgstr "Тазалау"
 
 msgid "Couldn't erase this computer."
 msgstr "Бұл компьютерді тазалау мүмкін болмады."
+
+msgid "Switching to %s…"
+msgstr "%s мектебіне ауысуда…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s мектебіне ауысу мүмкін болмады. Қайталап көріңіз."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Бұл компьютер мектепке қосылмаған. Қосылу үшін мектеп тіркелгісімен кіріңіз немесе Қонақ режимін пайдаланыңыз."
+
+msgid "Remove %s…"
+msgstr "%s жою…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s осы компьютерден жойылсын ба?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Бұл осы компьютердегі %s тіркелгілерін және олардың барлық файлдарын жояды. Мұны қайтару мүмкін емес. Растау үшін REMOVE деп теріңіз."
+
+msgid "Remove"
+msgstr "Жою"
+
+msgid "Couldn't remove %s."
+msgstr "%s жою мүмкін болмады."

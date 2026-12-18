@@ -181,3 +181,27 @@ msgstr "ဖျက်ရန်"
 
 msgid "Couldn't erase this computer."
 msgstr "ဤကွန်ပျူတာကို ဖျက်၍ မရခဲ့ပါ။"
+
+msgid "Switching to %s…"
+msgstr "%s သို့ ပြောင်းနေသည်…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s သို့ မပြောင်းနိုင်ပါ။ ထပ်ကြိုးစားပါ။"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ဤကွန်ပျူတာသည် ကျောင်းတစ်ခုနှင့် မချိတ်ဆက်ရသေးပါ။ ချိတ်ဆက်ရန် သင့်ကျောင်းအကောင့်ဖြင့် လက်မှတ်ထိုးဝင်ပါ၊ သို့မဟုတ် ဧည့်သည်ကို အသုံးပြုပါ။"
+
+msgid "Remove %s…"
+msgstr "%s ကို ဖယ်ရှားရန်…"
+
+msgid "Remove %s from this computer?"
+msgstr "ဤကွန်ပျူတာမှ %s ကို ဖယ်ရှားမလား။"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "၎င်းသည် ဤကွန်ပျူတာပေါ်ရှိ %s ၏ အကောင့်များနှင့် ၎င်းတို့၏ ဖိုင်အားလုံးကို ဖျက်ပစ်မည်ဖြစ်သည်။ ပြန်ပြင်၍ မရပါ။ အတည်ပြုရန် REMOVE ဟု ရိုက်ထည့်ပါ။"
+
+msgid "Remove"
+msgstr "ဖယ်ရှားမည်"
+
+msgid "Couldn't remove %s."
+msgstr "%s ကို ဖယ်ရှား၍ မရပါ။"

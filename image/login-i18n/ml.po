@@ -181,3 +181,27 @@ msgstr "മായ്ക്കുക"
 
 msgid "Couldn't erase this computer."
 msgstr "ഈ കമ്പ്യൂട്ടർ മായ്ക്കാൻ കഴിഞ്ഞില്ല."
+
+msgid "Switching to %s…"
+msgstr "%s ലേക്ക് മാറുന്നു…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s ലേക്ക് മാറാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ഈ കമ്പ്യൂട്ടർ ഒരു സ്കൂളിലും ചേർന്നിട്ടില്ല. ചേരാൻ നിങ്ങളുടെ സ്കൂൾ അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക, അല്ലെങ്കിൽ അതിഥിയെ ഉപയോഗിക്കുക."
+
+msgid "Remove %s…"
+msgstr "%s നീക്കം ചെയ്യുക…"
+
+msgid "Remove %s from this computer?"
+msgstr "ഈ കമ്പ്യൂട്ടറിൽ നിന്ന് %s നീക്കം ചെയ്യണോ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ഇത് ഈ കമ്പ്യൂട്ടറിലെ %s ന്റെ അക്കൗണ്ടുകളും അവയുടെ എല്ലാ ഫയലുകളും ഇല്ലാതാക്കുന്നു. ഇത് പഴയപടിയാക്കാൻ കഴിയില്ല. സ്ഥിരീകരിക്കാൻ REMOVE എന്ന് ടൈപ്പ് ചെയ്യുക."
+
+msgid "Remove"
+msgstr "നീക്കം ചെയ്യുക"
+
+msgid "Couldn't remove %s."
+msgstr "%s നീക്കം ചെയ്യാൻ കഴിഞ്ഞില്ല."

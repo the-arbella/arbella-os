@@ -181,3 +181,27 @@ msgstr "मिटाएँ"
 
 msgid "Couldn't erase this computer."
 msgstr "इस कंप्यूटर को मिटाया नहीं जा सका।"
+
+msgid "Switching to %s…"
+msgstr "%s पर स्विच किया जा रहा है…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s पर स्विच नहीं हो सका। फिर से कोशिश करें।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "यह कंप्यूटर किसी स्कूल से नहीं जुड़ा है। जुड़ने के लिए अपने स्कूल खाते से साइन इन करें, या अतिथि का उपयोग करें।"
+
+msgid "Remove %s…"
+msgstr "%s हटाएँ…"
+
+msgid "Remove %s from this computer?"
+msgstr "इस कंप्यूटर से %s को हटाएँ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "इससे इस कंप्यूटर पर %s के खाते और उनकी सभी फ़ाइलें हट जाएँगी। इसे पूर्ववत नहीं किया जा सकता। पुष्टि के लिए REMOVE टाइप करें।"
+
+msgid "Remove"
+msgstr "हटाएँ"
+
+msgid "Couldn't remove %s."
+msgstr "%s को हटाया नहीं जा सका।"

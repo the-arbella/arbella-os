@@ -181,3 +181,27 @@ msgstr "ભૂંસી નાખો"
 
 msgid "Couldn't erase this computer."
 msgstr "આ કમ્પ્યુટર ભૂંસી શકાયું નથી."
+
+msgid "Switching to %s…"
+msgstr "%s પર સ્વિચ કરી રહ્યાં છીએ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s પર સ્વિચ કરી શકાયું નથી. ફરી પ્રયાસ કરો."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "આ કમ્પ્યુટર કોઈ શાળામાં જોડાયેલું નથી. જોડાવા માટે તમારા શાળાના ખાતાથી સાઇન ઇન કરો, અથવા મહેમાનનો ઉપયોગ કરો."
+
+msgid "Remove %s…"
+msgstr "%s દૂર કરો…"
+
+msgid "Remove %s from this computer?"
+msgstr "આ કમ્પ્યુટર પરથી %s દૂર કરવું છે?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "આ કમ્પ્યુટર પરથી %s ના ખાતાં અને તેમની બધી ફાઇલો ડિલીટ થઈ જશે. આ પાછું લાવી શકાશે નહીં. પુષ્ટિ કરવા REMOVE ટાઇપ કરો."
+
+msgid "Remove"
+msgstr "દૂર કરો"
+
+msgid "Couldn't remove %s."
+msgstr "%s દૂર કરી શકાયું નથી."

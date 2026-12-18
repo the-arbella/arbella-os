@@ -181,3 +181,27 @@ msgstr "წაშლა"
 
 msgid "Couldn't erase this computer."
 msgstr "ამ კომპიუტერის წაშლა ვერ მოხერხდა."
+
+msgid "Switching to %s…"
+msgstr "გადართვა: %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s-ზე გადართვა ვერ მოხერხდა. სცადეთ ხელახლა."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ეს კომპიუტერი არც ერთ სკოლას არ შეერთებია. შესაერთებლად შედით თქვენი სკოლის ანგარიშით ან გამოიყენეთ სტუმარი."
+
+msgid "Remove %s…"
+msgstr "%s-ის ამოშლა…"
+
+msgid "Remove %s from this computer?"
+msgstr "ამოვშალოთ %s ამ კომპიუტერიდან?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ეს წაშლის %s-ის ანგარიშებს ამ კომპიუტერზე და მათ ყველა ფაილს. მოქმედების გაუქმება შეუძლებელია. დასადასტურებლად აკრიფეთ REMOVE."
+
+msgid "Remove"
+msgstr "ამოშლა"
+
+msgid "Couldn't remove %s."
+msgstr "%s-ის ამოშლა ვერ მოხერხდა."

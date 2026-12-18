@@ -1,6 +1,5 @@
-// The erase confirmation (settings design 6.6): Ctrl+Alt+Shift+R on the sign-in screen asks the agent whether this computer
-// may be erased, then opens this dialog; the Erase button works only while the entry says
-// ERASE. The request goes over the Get help socket (help.js request); the logic is erase-model.js.
+// The erase confirmation (settings design 6.6): Ctrl+Alt+Shift+R on the sign-in screen opens this dialog (every computer
+// may be erased); the Erase button works only while the entry says ERASE. The request goes over the Get help socket (help.js request); the logic is erase-model.js.
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -10,17 +9,7 @@ import Pango from 'gi://Pango';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 import {request} from './help.js';
-import {ALLOWED_REQUEST, COPY, ERASE_REQUEST, eraseAllowed, eraseConfirmed, eraseStarted} from './erase-model.js';
-
-// null (no socket, refused, broken reply) is "no".
-export async function askAllowed() {
-    try {
-        return eraseAllowed(await request(ALLOWED_REQUEST, null));
-    } catch (e) {
-        log(`os-erase: asking the agent failed: ${e.message ?? e}`);
-        return false;
-    }
-}
+import {COPY, ERASE_REQUEST, eraseConfirmed, eraseStarted} from './erase-model.js';
 
 export const EraseDialog = GObject.registerClass(
 class EraseDialog extends ModalDialog.ModalDialog {

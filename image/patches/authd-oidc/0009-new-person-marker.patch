@@ -1,0 +1,209 @@
+diff --git a/authd-oidc-brokers/internal/broker/arbella_newperson_export_test.go b/authd-oidc-brokers/internal/broker/arbella_newperson_export_test.go
+new file mode 100644
+index 0000000..200af86
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_newperson_export_test.go
+@@ -0,0 +1,13 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0009-new-person-marker.patch): the helper its tests reach.
++
++import "testing"
++
++// SetArbellaNewPersonFile points the new-person marker at path. The previous value comes back when the test ends.
++func SetArbellaNewPersonFile(t testing.TB, path string) {
++	t.Helper()
++	old := arbellaNewPersonFile
++	t.Cleanup(func() { arbellaNewPersonFile = old })
++	arbellaNewPersonFile = path
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_newperson_internal_test.go b/authd-oidc-brokers/internal/broker/arbella_newperson_internal_test.go
+new file mode 100644
+index 0000000..1ca7569
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_newperson_internal_test.go
+@@ -0,0 +1,81 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0009-new-person-marker.patch): the computer's state at the start of an
++// authentication with and without the new-person marker.
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++)
++
++const newPersonOrg = "0193abcd-ef01-7000-8000-00000000b001"
++
++// newPersonDirs points the marker at <dir>/new-person and returns the marker's and the expected-org file's paths.
++func newPersonDirs(t *testing.T) (marker, orgFile string) {
++	t.Helper()
++	dir := t.TempDir()
++	marker = filepath.Join(dir, "new-person")
++	SetArbellaNewPersonFile(t, marker)
++	return marker, filepath.Join(dir, arbellaExpectedOrgFile)
++}
++
++func TestArbellaNewPersonMarkerGivesNoExpectedOrg(t *testing.T) {
++	marker, orgFile := newPersonDirs(t)
++	require.NoError(t, os.WriteFile(orgFile, []byte(newPersonOrg+"\n"), 0o644))
++
++	require.Equal(t, arbellaProfile{active: true, joined: true, org: newPersonOrg}, arbellaStartProfile(orgFile), "no marker: the file decides")
++
++	require.NoError(t, os.WriteFile(marker, nil, 0o644))
++	require.Equal(t, arbellaProfile{active: true}, arbellaStartProfile(orgFile), "marker: no expected school, whatever the file says")
++	require.Equal(t, []string{"arbella.facts"}, arbellaScopes(arbellaStartProfile(orgFile)), "no org: scope is asked for: any school's member may sign in")
++
++	require.NoError(t, os.Remove(marker))
++	require.Equal(t, arbellaProfile{active: true, joined: true, org: newPersonOrg}, arbellaStartProfile(orgFile), "marker gone: the file again, at the next authentication")
++}
++
++// The marker also frees an unusable file; and a free computer stays free with or without it.
++func TestArbellaNewPersonMarkerAndOtherFileStates(t *testing.T) {
++	marker, orgFile := newPersonDirs(t)
++
++	require.Equal(t, arbellaProfile{active: true}, arbellaStartProfile(orgFile), "no marker, no file: free")
++	require.NoError(t, os.WriteFile(marker, nil, 0o644))
++	require.Equal(t, arbellaProfile{active: true}, arbellaStartProfile(orgFile), "marker, no file: free")
++
++	require.NoError(t, os.WriteFile(orgFile, []byte("not a uuid\n"), 0o644))
++	require.Equal(t, arbellaProfile{active: true}, arbellaStartProfile(orgFile), "marker, unusable file: the new person's school is admitted")
++	require.NoError(t, os.Remove(marker))
++	require.Equal(t, arbellaProfile{active: true, joined: true}, arbellaStartProfile(orgFile), "no marker, unusable file: every login is denied")
++}
++
++// The file vanishing between two authentications is the free computer of today; so is the marker's.
++func TestArbellaNewPersonFilesVanishBetweenReads(t *testing.T) {
++	marker, orgFile := newPersonDirs(t)
++	require.NoError(t, os.WriteFile(orgFile, []byte(newPersonOrg+"\n"), 0o644))
++	require.Equal(t, newPersonOrg, arbellaStartProfile(orgFile).org)
++	require.NoError(t, os.Remove(orgFile))
++	require.Equal(t, arbellaProfile{active: true}, arbellaStartProfile(orgFile), "expected-org file vanished: free, as before this patch")
++
++	require.NoError(t, os.WriteFile(orgFile, []byte(newPersonOrg+"\n"), 0o644))
++	require.NoError(t, os.WriteFile(marker, nil, 0o644))
++	require.Equal(t, arbellaProfile{active: true}, arbellaStartProfile(orgFile))
++	require.NoError(t, os.Remove(marker))
++	require.Equal(t, newPersonOrg, arbellaStartProfile(orgFile).org, "marker vanished: back to the expected school")
++}
++
++// A marker that cannot be looked at is no marker: the stricter state wins.
++func TestArbellaNewPersonUnreadableMarkerIsNoMarker(t *testing.T) {
++	_, orgFile := newPersonDirs(t)
++	require.NoError(t, os.WriteFile(orgFile, []byte(newPersonOrg+"\n"), 0o644))
++	// A path below a regular file cannot be looked at (ENOTDIR).
++	SetArbellaNewPersonFile(t, filepath.Join(orgFile, "new-person"))
++	require.Equal(t, newPersonOrg, arbellaStartProfile(orgFile).org)
++}
++
++func TestArbellaNewPersonProfileOffStaysOff(t *testing.T) {
++	marker, _ := newPersonDirs(t)
++	require.NoError(t, os.WriteFile(marker, nil, 0o644))
++	require.Equal(t, arbellaProfile{}, arbellaStartProfile(""), "no expected-org path (test harness only): upstream behaviour")
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_newperson_test.go b/authd-oidc-brokers/internal/broker/arbella_newperson_test.go
+new file mode 100644
+index 0000000..ddce704
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_newperson_test.go
+@@ -0,0 +1,53 @@
++package broker_test
++
++// Arbella carried patch (image/patches/authd-oidc/0009-new-person-marker.patch): a computer joined to one school admits a
++// member of another school while the new-person marker exists, and only then.
++// Not parallel: these tests set the process environment and share the card's fixed ports.
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker"
++	"github.com/stretchr/testify/require"
++)
++
++func TestArbellaNewPersonMarkerAdmitsAnotherSchoolsMember(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	marker := filepath.Join(t.TempDir(), "new-person")
++	claims := schoolClaims("alice@school.example")
++	claims["org"] = arbellaOtherOrg // joined to arbellaOrg below
++
++	t.Run("no marker: denied", func(t *testing.T) {
++		broker.SetArbellaNewPersonFile(t, marker)
++		b := profileBroker(t, withEmail(claims), withProfile(t, arbellaOrg))
++		sessionID, _ := newSessionForTests(t, b, "alice@school.example", "")
++		access, data := finishOnCard(t, b, sessionID, cardURL(t, b, sessionID))
++		requireDeniedBeforeGrant(t, b, sessionID, access, data)
++		require.Contains(t, data, "not a member of this school")
++	})
++
++	t.Run("marker: granted, and the request does not name a school", func(t *testing.T) {
++		broker.SetArbellaNewPersonFile(t, marker)
++		require.NoError(t, os.WriteFile(marker, nil, 0o644))
++		b := profileBroker(t, claims, withProfile(t, arbellaOrg))
++		sessionID, _ := newSessionForTests(t, b, "alice@school.example", "")
++		u := cardURL(t, b, sessionID)
++		require.Equal(t, []string{"arbella.facts"}, scopesOf(u)[len(scopesOf(u))-1:], "no org: scope")
++		for _, s := range scopesOf(u) {
++			require.NotContains(t, s, "org:")
++		}
++		access, data := finishOnCard(t, b, sessionID, u)
++		require.Equal(t, broker.AuthGranted, access, "data: %s", data)
++	})
++
++	t.Run("marker removed again: denied again", func(t *testing.T) {
++		broker.SetArbellaNewPersonFile(t, marker)
++		require.NoError(t, os.Remove(marker))
++		b := profileBroker(t, withEmail(claims), withProfile(t, arbellaOrg))
++		sessionID, _ := newSessionForTests(t, b, "alice@school.example", "")
++		access, data := finishOnCard(t, b, sessionID, cardURL(t, b, sessionID))
++		requireDeniedBeforeGrant(t, b, sessionID, access, data)
++	})
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_profile.go b/authd-oidc-brokers/internal/broker/arbella_profile.go
+index da70b53..9ee8b4a 100644
+--- a/authd-oidc-brokers/internal/broker/arbella_profile.go
++++ b/authd-oidc-brokers/internal/broker/arbella_profile.go
+@@ -111,6 +111,26 @@ func arbellaReadProfile(path string) arbellaProfile {
+ 	return arbellaProfile{active: true, joined: true, org: ids[0]}
+ }
+ 
++// arbellaNewPersonFile is the volatile marker the agent leaves in /run while a new person's card is open on the sign-in
++// screen (image/patches/authd-oidc/0009-new-person-marker.patch). A package variable so that tests can point it at their
++// own directory.
++var arbellaNewPersonFile = "/run/arbella-os/new-person"
++
++// arbellaStartProfile is the state of the computer for an authentication that starts now. While the new-person marker
++// exists the computer has no expected school: any school's member is admitted (the agent then selects the school or joins
++// it), as on a free computer. Otherwise the expected-org file decides (arbellaReadProfile). Both files are read at every
++// call, never cached. The marker can only widen what the expected-org file allows and it is root's own, so a marker that
++// cannot be read at all (any error but "it is not there") is no marker. "" (no expected-org path) leaves the profile off.
++func arbellaStartProfile(orgPath string) arbellaProfile {
++	if orgPath == "" {
++		return arbellaProfile{}
++	}
++	if _, err := os.Lstat(arbellaNewPersonFile); err == nil {
++		return arbellaProfile{active: true}
++	}
++	return arbellaReadProfile(orgPath)
++}
++
+ // arbellaScopes are the scopes the profile adds to the authorization request: the facts always, and the joined school's
+ // organisation when the computer is joined. None when the profile is off, or when the file is unusable (every login is
+ // then denied after the page, with the broker's own message).
+diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
+index 7d910a6..330f193 100644
+--- a/authd-oidc-brokers/internal/broker/broker.go
++++ b/authd-oidc-brokers/internal/broker/broker.go
+@@ -794,7 +794,7 @@ func (b *Broker) NewSession(username, lang, mode, providerID string) (sessionID,
+ 		attemptsPerMode: make(map[string]int),
+ 
+ 		// Arbella (0007): the computer's state, read again for every authentication (arbella_profile.go).
+-		arbellaProfile: arbellaReadProfile(b.cfg.arbellaOrgFile),
++		arbellaProfile: arbellaStartProfile(b.cfg.arbellaOrgFile),
+ 	}
+ 
+ 	pubASN1, err := x509.MarshalPKIXPublicKey(&b.privateKey.PublicKey)

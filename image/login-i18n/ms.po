@@ -181,3 +181,27 @@ msgstr "Padam"
 
 msgid "Couldn't erase this computer."
 msgstr "Tidak dapat memadam komputer ini."
+
+msgid "Switching to %s…"
+msgstr "Bertukar kepada %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Tidak dapat bertukar kepada %s. Cuba lagi."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Komputer ini belum menyertai sekolah. Log masuk dengan akaun sekolah anda untuk menyertainya, atau gunakan Tetamu."
+
+msgid "Remove %s…"
+msgstr "Alih keluar %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Alih keluar %s daripada komputer ini?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ini memadam akaun %s pada komputer ini beserta semua fail mereka. Tindakan ini tidak boleh dibuat asal. Taip REMOVE untuk mengesahkan."
+
+msgid "Remove"
+msgstr "Alih keluar"
+
+msgid "Couldn't remove %s."
+msgstr "Tidak dapat mengalih keluar %s."

@@ -182,3 +182,27 @@ msgstr "Wymaż"
 
 msgid "Couldn't erase this computer."
 msgstr "Niy szło wymazać tego kōmputera."
+
+msgid "Switching to %s…"
+msgstr "Przełōnczanie na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Niy szło przełōnczyć na %s. Sprōbuj jeszcze roz."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Tyn kōmputer niy dołōnczył do żodnyj szkoły. Zaloguj sie kontym szkolnym, coby dołōnczyć, abo użyj Gościa."
+
+msgid "Remove %s…"
+msgstr "Wychrōń %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Wychrōnić %s z tego kōmputra?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "To wymazuje kōnta %s na tym kōmputrze i wszystkie ich zbiory. Tego niy idzie cofnōńć. Wpisz REMOVE, coby potwierdzić."
+
+msgid "Remove"
+msgstr "Wychrōń"
+
+msgid "Couldn't remove %s."
+msgstr "Niy szło wychrōnić %s."

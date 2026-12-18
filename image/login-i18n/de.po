@@ -181,3 +181,27 @@ msgstr "Löschen"
 
 msgid "Couldn't erase this computer."
 msgstr "Dieser Computer konnte nicht gelöscht werden."
+
+msgid "Switching to %s…"
+msgstr "Wechsel zu %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Wechsel zu %s fehlgeschlagen. Versuchen Sie es erneut."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Dieser Computer ist keiner Schule beigetreten. Melden Sie sich mit Ihrem Schulkonto an, um beizutreten, oder nutzen Sie den Gast-Modus."
+
+msgid "Remove %s…"
+msgstr "%s entfernen…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s von diesem Computer entfernen?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dadurch werden die Konten von %s auf diesem Computer und alle zugehörigen Dateien gelöscht. Dies kann nicht rückgängig gemacht werden. Geben Sie zur Bestätigung REMOVE ein."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Couldn't remove %s."
+msgstr "%s konnte nicht entfernt werden."

@@ -181,3 +181,27 @@ msgstr "Dileu"
 
 msgid "Couldn't erase this computer."
 msgstr "Methwyd dileu'r cyfrifiadur hwn."
+
+msgid "Switching to %s…"
+msgstr "Newid i %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Methwyd newid i %s. Rhowch gynnig arall arni."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Nid yw'r cyfrifiadur hwn wedi ymuno ag ysgol. Mewngofnodwch gyda chyfrif eich ysgol i ymuno, neu defnyddiwch Gwestai."
+
+msgid "Remove %s…"
+msgstr "Dileu %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Dileu %s o'r cyfrifiadur hwn?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Bydd hyn yn dileu cyfrifon %s ar y cyfrifiadur hwn a'u holl ffeiliau. Ni ellir dadwneud hyn. Teipiwch REMOVE i gadarnhau."
+
+msgid "Remove"
+msgstr "Dileu"
+
+msgid "Couldn't remove %s."
+msgstr "Methwyd dileu %s."

@@ -181,3 +181,27 @@ msgstr "지우기"
 
 msgid "Couldn't erase this computer."
 msgstr "이 컴퓨터를 지우지 못했습니다."
+
+msgid "Switching to %s…"
+msgstr "%s(으)로 전환하는 중…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s(으)로 전환하지 못했습니다. 다시 시도하세요."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "이 컴퓨터는 학교에 가입되어 있지 않습니다. 학교 계정으로 로그인하여 가입하거나 게스트를 사용하세요."
+
+msgid "Remove %s…"
+msgstr "%s 제거…"
+
+msgid "Remove %s from this computer?"
+msgstr "이 컴퓨터에서 %s을(를) 제거할까요?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "이 컴퓨터에 있는 %s의 계정과 모든 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다. 확인하려면 REMOVE를 입력하세요."
+
+msgid "Remove"
+msgstr "제거"
+
+msgid "Couldn't remove %s."
+msgstr "%s을(를) 제거하지 못했습니다."

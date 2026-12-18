@@ -181,3 +181,27 @@ msgstr "Desaniciar"
 
 msgid "Couldn't erase this computer."
 msgstr "Nun se pudo desaniciar esti ordenador."
+
+msgid "Switching to %s…"
+msgstr "Cambiando a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Nun se pudo cambiar a %s. Volvi intentalo."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Esti ordenador nun se xunió a nenguna escuela. Anicia sesión cola to cuenta d'escuela pa xunite, o usa'l modu invitáu."
+
+msgid "Remove %s…"
+msgstr "Quitar %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "¿Quitar %s d'esti ordenador?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Esto desanicia les cuentes de %s nesti ordenador y tolos sos ficheros. Nun se pue desfacer. Escribi REMOVE pa confirmar."
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Couldn't remove %s."
+msgstr "Nun se pudo quitar %s."

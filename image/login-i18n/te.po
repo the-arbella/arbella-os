@@ -181,3 +181,27 @@ msgstr "తొలగించు"
 
 msgid "Couldn't erase this computer."
 msgstr "ఈ కంప్యూటర్‌ను తొలగించడం సాధ్యం కాలేదు."
+
+msgid "Switching to %s…"
+msgstr "%sకి మారుతోంది…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%sకి మారడం సాధ్యం కాలేదు. మళ్లీ ప్రయత్నించండి."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ఈ కంప్యూటర్ ఏ పాఠశాలలోనూ చేరలేదు. చేరడానికి మీ పాఠశాల ఖాతాతో సైన్ ఇన్ చేయండి, లేదా అతిథిని ఉపయోగించండి."
+
+msgid "Remove %s…"
+msgstr "%s‌ను తీసివేయండి…"
+
+msgid "Remove %s from this computer?"
+msgstr "ఈ కంప్యూటర్ నుండి %s‌ను తీసివేయాలా?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ఇది ఈ కంప్యూటర్‌లోని %s ఖాతాలను మరియు వాటి ఫైళ్లన్నింటినీ తొలగిస్తుంది. దీనిని రద్దు చేయలేరు. నిర్ధారించడానికి REMOVE అని టైప్ చేయండి."
+
+msgid "Remove"
+msgstr "తీసివేయండి"
+
+msgid "Couldn't remove %s."
+msgstr "%s‌ను తీసివేయడం సాధ్యం కాలేదు."

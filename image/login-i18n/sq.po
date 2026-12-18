@@ -181,3 +181,27 @@ msgstr "Fshi"
 
 msgid "Couldn't erase this computer."
 msgstr "Ky kompjuter nuk u fshi dot."
+
+msgid "Switching to %s…"
+msgstr "Po kalohet te %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Nuk u kalua dot te %s. Provoni përsëri."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ky kompjuter nuk i është bashkuar asnjë shkolle. Hyni me llogarinë e shkollës për t'u bashkuar, ose përdorni Vizitor."
+
+msgid "Remove %s…"
+msgstr "Hiq %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Të hiqet %s nga ky kompjuter?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Kjo fshin llogaritë e %s në këtë kompjuter dhe të gjitha skedarët e tyre. Nuk mund të zhbëhet. Shkruani REMOVE për të konfirmuar."
+
+msgid "Remove"
+msgstr "Hiq"
+
+msgid "Couldn't remove %s."
+msgstr "Nuk u hoq dot %s."

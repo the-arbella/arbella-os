@@ -181,3 +181,27 @@ msgstr "Esborra"
 
 msgid "Couldn't erase this computer."
 msgstr "No s'ha pogut esborrar aquest ordinador."
+
+msgid "Switching to %s…"
+msgstr "S'està canviant a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "No s'ha pogut canviar a %s. Torneu-ho a provar."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Aquest ordinador no s'ha unit a cap escola. Inicieu la sessió amb el compte de l'escola per unir-vos-hi, o feu servir Convidat."
+
+msgid "Remove %s…"
+msgstr "Elimina %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Voleu eliminar %s d'aquest ordinador?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Això suprimeix els comptes de %s en aquest ordinador i tots els seus fitxers. No es pot desfer. Escriviu REMOVE per confirmar."
+
+msgid "Remove"
+msgstr "Elimina"
+
+msgid "Couldn't remove %s."
+msgstr "No s'ha pogut eliminar %s."

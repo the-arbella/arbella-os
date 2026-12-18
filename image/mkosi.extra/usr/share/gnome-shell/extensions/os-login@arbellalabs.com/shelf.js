@@ -1,5 +1,5 @@
 // The row of pill buttons at the bottom left of the login screen: Shut down, Browse as Guest, Apps, Get help, under the
-// "Managed by <school>" line. The notice
+// school line (a button whose menu selects a school and removes one, design 6.10). The notice
 // (why a sign-in did not go through, with Retry when trying again can help) sits beside it, outside the login area.
 // Apps lists the locked apps the school shows on the login screen, read from /var/lib/os-public/kiosk/<id>/.
 // Get help (help.js) shows only when the school allows it. Above everything, while IT collects diagnostics, one line says so.
@@ -13,7 +13,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {setShelfHeight} from './area.js';
-import {cleanText} from './strings.js';
+import {cleanText, fmt} from './strings.js';
 
 export const KIOSK_DIR = '/var/lib/os-public/kiosk';
 const APP_ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
@@ -79,8 +79,9 @@ function pill(iconName, label, onClick) {
 }
 
 export class Shelf {
-    // actions: {shutDown(), guest(), openApp(app), help()}
-    constructor(text, managedLine, actions) {
+    // actions: {shutDown(), guest(), openApp(app), help(), selectSchool(id), removeSchool(school)}
+    // schoolMenu: schools-model.js schoolMenu(), null on a free computer.
+    constructor(text, schoolMenu, actions) {
         this._actions = actions;
         this._text = text;
         this._apps = [];
@@ -93,12 +94,15 @@ export class Shelf {
         collecting.add_child(new St.Label({text: text.collecting, y_align: Clutter.ActorAlign.CENTER}));
         this._collecting = collecting;
         this.actor.add_child(collecting);
-        this._managed = new St.Label({
+        this._managed = new St.Button({
             style_class: 'os-login-managed',
             x_align: Clutter.ActorAlign.START,
             y_align: Clutter.ActorAlign.CENTER,
+            can_focus: true,
+            reactive: true,
             visible: false,
         });
+        this._managed.connect('clicked', () => this._toggleSchools());
         this.actor.add_child(this._managed);
         this._row = new St.BoxLayout({style_class: 'os-shelf-row'});
         this.actor.add_child(this._row);
@@ -139,14 +143,18 @@ export class Shelf {
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
         this._allocId = this.actor.connect('notify::height', () => this._reposition());
         this.actor.connect('notify::width', () => this._reposition());
-        this.setManaged(managedLine);
+        this.setSchools(schoolMenu);
         this.refreshApps();
     }
 
-    // "Managed by <school>", or nothing when there is no school name.
-    setManaged(line) {
-        this._managed.text = line ?? '';
-        this._managed.visible = !!line;
+    // The school line and what its menu lists, or nothing on a free computer. An open menu closes: it is out of date.
+    setSchools(menu) {
+        if (this._menu && JSON.stringify(menu) !== JSON.stringify(this._schoolMenu))
+            this._scheduleClose();
+        this._schoolMenu = menu;
+        this._managed.label = menu?.label ?? '';
+        this._managed.accessible_name = menu?.label ?? '';
+        this._managed.visible = !!menu;
         this._reposition();
     }
 
@@ -220,34 +228,70 @@ export class Shelf {
     }
 
     _toggleApps() {
+        this._toggleMenu(this._appsButton, menu => {
+            for (const app of this._apps) {
+                const icon = new St.Icon({style_class: 'os-app-icon'});
+                if (app.icon)
+                    icon.gicon = new Gio.FileIcon({file: Gio.File.new_for_path(app.icon)});
+                else
+                    icon.icon_name = 'application-x-executable-symbolic';
+                this._addItem(menu, icon, app.name, () => this._actions.openApp(app));
+            }
+        });
+    }
+
+    // With several schools: the schools (a tick on the selected one), then a removal for each. With one: its removal.
+    _toggleSchools() {
+        const menu = this._schoolMenu;
+        if (!menu)
+            return;
+        this._toggleMenu(this._managed, popup => {
+            if (menu.several) {
+                for (const school of menu.schools) {
+                    const icon = new St.Icon({style_class: 'os-app-icon'});
+                    if (school.logo)
+                        icon.gicon = new Gio.FileIcon({file: Gio.File.new_for_path(school.logo)});
+                    else
+                        icon.icon_name = 'system-users-symbolic';
+                    this._addItem(popup, icon, school.selected ? `${school.name} ✓` : school.name,
+                        () => this._actions.selectSchool(school.id));
+                }
+                popup.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            }
+            for (const school of menu.schools) {
+                this._addItem(popup, new St.Icon({icon_name: 'user-trash-symbolic', style_class: 'os-app-icon'}),
+                    fmt(this._text.removeSchool, school.name), () => this._actions.removeSchool(school));
+            }
+        });
+    }
+
+    _addItem(menu, icon, text, onActivate) {
+        const item = new PopupMenu.PopupBaseMenuItem();
+        item.add_child(icon);
+        const label = new St.Label({text, y_align: Clutter.ActorAlign.CENTER});
+        item.add_child(label);
+        item.label_actor = label;
+        item.connect('activate', () => {
+            this._scheduleClose();
+            onActivate();
+        });
+        menu.addMenuItem(item);
+    }
+
+    // One menu at a time, under `source`: fill(menu) adds the items.
+    _toggleMenu(source, fill) {
         if (this._menu) {
             this._closeMenu();
             return;
         }
-        const menu = new PopupMenu.PopupMenu(this._appsButton, 0.0, St.Side.BOTTOM);
+        const menu = new PopupMenu.PopupMenu(source, 0.0, St.Side.BOTTOM);
         // The box pointer aims at the middle of its source by default: line the menu up with the button instead.
         menu.setSourceAlignment(0.0);
-        for (const app of this._apps) {
-            const item = new PopupMenu.PopupBaseMenuItem();
-            const icon = new St.Icon({style_class: 'os-app-icon'});
-            if (app.icon)
-                icon.gicon = new Gio.FileIcon({file: Gio.File.new_for_path(app.icon)});
-            else
-                icon.icon_name = 'application-x-executable-symbolic';
-            item.add_child(icon);
-            const label = new St.Label({text: app.name, y_align: Clutter.ActorAlign.CENTER});
-            item.add_child(label);
-            item.label_actor = label;
-            item.connect('activate', () => {
-                this._scheduleClose();
-                this._actions.openApp(app);
-            });
-            menu.addMenuItem(item);
-        }
+        fill(menu);
         Main.uiGroup.add_child(menu.actor);
         menu.actor.hide();
         this._menu = menu;
-        this._menuManager = new PopupMenu.PopupMenuManager(this._appsButton);
+        this._menuManager = new PopupMenu.PopupMenuManager(source);
         this._menuManager.addMenu(menu);
         menu.connect('open-state-changed', (m, open) => {
             if (!open)

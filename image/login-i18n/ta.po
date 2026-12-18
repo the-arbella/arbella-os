@@ -181,3 +181,27 @@ msgstr "அழி"
 
 msgid "Couldn't erase this computer."
 msgstr "இந்தக் கணினியை அழிக்க முடியவில்லை."
+
+msgid "Switching to %s…"
+msgstr "%s க்கு மாறுகிறது…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s க்கு மாற முடியவில்லை. மீண்டும் முயலவும்."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "இந்தக் கணினி எந்தப் பள்ளியிலும் சேரவில்லை. சேர உங்கள் பள்ளிக் கணக்கில் உள்நுழையவும் அல்லது விருந்தினராகப் பயன்படுத்தவும்."
+
+msgid "Remove %s…"
+msgstr "%s ஐ அகற்று…"
+
+msgid "Remove %s from this computer?"
+msgstr "இந்தக் கணினியிலிருந்து %s ஐ அகற்றவா?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "இது இந்தக் கணினியில் %s இன் கணக்குகளையும் அவற்றின் அனைத்து கோப்புகளையும் நீக்கும். இதைச் செயல்தவிர்க்க முடியாது. உறுதிப்படுத்த REMOVE என தட்டச்சு செய்யவும்."
+
+msgid "Remove"
+msgstr "அகற்று"
+
+msgid "Couldn't remove %s."
+msgstr "%s ஐ அகற்ற முடியவில்லை."

@@ -181,3 +181,27 @@ msgstr "Izbriši"
 
 msgid "Couldn't erase this computer."
 msgstr "Tega računalnika ni bilo mogoče izbrisati."
+
+msgid "Switching to %s…"
+msgstr "Preklapljanje na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Preklop na %s ni uspel. Poskusite znova."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ta računalnik ni včlanjen v nobeno šolo. Za včlanitev se prijavite s šolskim računom ali uporabite gosta."
+
+msgid "Remove %s…"
+msgstr "Odstrani %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Želite odstraniti %s s tega računalnika?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "S tem boste izbrisali račune šole %s na tem računalniku in vse njihove datoteke. Tega ni mogoče razveljaviti. Za potrditev vnesite REMOVE."
+
+msgid "Remove"
+msgstr "Odstrani"
+
+msgid "Couldn't remove %s."
+msgstr "Odstranitev %s ni uspela."

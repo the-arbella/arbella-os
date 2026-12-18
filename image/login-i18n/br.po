@@ -181,3 +181,27 @@ msgstr "Skarzhañ"
 
 msgid "Couldn't erase this computer."
 msgstr "N’eus ket bet gallet skarzhañ an urzhiataer-mañ."
+
+msgid "Switching to %s…"
+msgstr "O cheñch da %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Ne c’heller ket cheñch da %s. Klaskit en-dro."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "N’eo ket stag an urzhiataer-mañ ouzh ur skol. Kevreit gant kont ho skol evit stagañ outi, pe implijit ar mod den pedet."
+
+msgid "Remove %s…"
+msgstr "Dilemel %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Dilemel %s eus an urzhiataer-mañ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dilemel a ra kontoù %s war an urzhiataer-mañ hag o holl restroù. Ne c’haller ket dizober. Skrivit REMOVE evit kadarnaat."
+
+msgid "Remove"
+msgstr "Dilemel"
+
+msgid "Couldn't remove %s."
+msgstr "Ne c’heller ket dilemel %s."

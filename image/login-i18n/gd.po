@@ -181,3 +181,27 @@ msgstr "Sguab às"
 
 msgid "Couldn't erase this computer."
 msgstr "Cha b’ urrainn dhuinn an coimpiutair seo a sguabadh às."
+
+msgid "Switching to %s…"
+msgstr "A’ gluasad gu %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Cha b’ urrainn dhuinn gluasad gu %s. Feuch a-rithist."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Chan eil an coimpiutair seo air ceangal ri sgoil. Clàraich a-steach le cunntas na sgoile agad airson ceangal ris, no cleachd aoigh."
+
+msgid "Remove %s…"
+msgstr "Thoir air falbh %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "A bheil thu airson %s a thoirt air falbh on choimpiutair seo?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Bheir seo air falbh cunntasan %s air a’ choimpiutair seo agus na faidhlichean aca uile. Chan urrainn dhut seo a neo-dhèanamh. Sgrìobh REMOVE gus a dhearbhadh."
+
+msgid "Remove"
+msgstr "Thoir air falbh"
+
+msgid "Couldn't remove %s."
+msgstr "Cha b’ urrainn dhuinn %s a thoirt air falbh."

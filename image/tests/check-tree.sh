@@ -2139,7 +2139,7 @@ fi
 #     the agent's redirect filter equals the patch's redirect, and build.sh pins gnome-shell (the extension patches its private code).
 r=0
 le=$gs/extensions/os-login@arbellalabs.com
-for f in area.js brand.js card.js help-model.js help.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
+for f in area.js brand.js card.js help-model.js help.js people.js schools-model.js schools.js setup-focus.js setup.js shelf.js strings.js text.js watch.js; do
 	[ -f "$le/$f" ] || {
 		bad 49 "$le/$f is missing"
 		r=1
@@ -2775,8 +2775,8 @@ fi
 #     branding.json and a new locked app under kiosk/<id>/, and the greeter kept the old ones until it restarted, because the
 #     extension read them only in enable(). watch.js watches the branding directory (branding.json is replaced by rename) and
 #     the kiosk directory with each app's own directory (its files are written one level down, after the directory appears),
-#     waits until the writes settle, and the extension then applies "Managed by" and Apps; monitors and the timeout
-#     go in disable().
+#     waits until the writes settle, and the extension then applies the Apps (the school line and its menu come from schools.json,
+#     watched with the public directory: _publicChanged -> _schoolsChanged); monitors and the timeout go in disable().
 r=0
 lx=$ld/extension.js
 lw=$ld/watch.js
@@ -2794,19 +2794,25 @@ grep -qE "new Watch\(\[[^]]*BRANDING_DIR[^]]*KIOSK_DIR|new Watch\(\[[^]]*KIOSK_D
 	r=1
 }
 changed=$(awk '/^    _settingsChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
-for want in 'this._shelf?.setManaged(' 'this._shelf?.refreshApps()'; do
-	grep -qF "$want" <<<"$changed" || {
-		bad 63 "extension.js _settingsChanged does not apply $want"
-		r=1
-	}
-done
+grep -qF 'this._shelf?.refreshApps()' <<<"$changed" || {
+	bad 63 "extension.js _settingsChanged does not apply this._shelf?.refreshApps()"
+	r=1
+}
+grep -qF 'this._schoolsChanged()' <(awk '/^    _publicChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
+	bad 63 "extension.js _publicChanged does not apply this._schoolsChanged()"
+	r=1
+}
+grep -qF 'this._shelf?.setSchools(' <(awk '/^    _schoolsChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
+	bad 63 "extension.js _schoolsChanged does not apply this._shelf?.setSchools("
+	r=1
+}
 off=$(awk '/^    disable\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
 grep -qF 'this._watch?.destroy()' <<<"$off" || {
 	bad 63 "extension.js disable() does not stop the settings watch"
 	r=1
 }
-grep -qE '^    setManaged\(' "$ld/shelf.js" || {
-	bad 63 "shelf.js has no setManaged"
+grep -qE '^    setSchools\(' "$ld/shelf.js" || {
+	bad 63 "shelf.js has no setSchools"
 	r=1
 }
 [ "$r" = 0 ] && ok 63 "login: new branding and locked apps are applied while the login screen is up"
@@ -3706,5 +3712,41 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap' "$ss" 2>/dev/nu
 	r=1
 fi
 [ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges; os-sysext-first-install.service moves in first installs; the build units write only the staging directory"
+
+# 90. The sign-in screen with several schools (settings design 6.10, plan Task 10): the extension reads schools.json, selects the
+#     person's school and marks a new person's card through the agent's ops, and the school menu and removal exist; every text
+#     schools-model.js marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue); its test is wired.
+r=0
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+if ! grep -qF "'/var/lib/os-public/schools.json'" "$ld/schools.js" || ! grep -qF "planSignIn" "$ld/extension.js" ||
+	! grep -qF "newPersonRequest" "$ld/extension.js" || ! grep -qF "RemoveDialog" "$ld/extension.js" ||
+	! grep -qF "selectSchool" "$ld/shelf.js"; then
+	bad 90 "the login extension should read schools.json, plan the sign-in by the person's school (planSignIn), mark a new person's card (newPersonRequest), and offer the school menu and RemoveDialog"
+	r=1
+fi
+if ! why=$(python3 -I - "$ld/schools-model.js" "$rel/login-i18n/os-login.pot" 2>&1 <<'SCHOOLSI18N'
+import re, sys
+model = open(sys.argv[1], encoding="utf-8").read()
+ids = [x or y for x, y in re.findall(r"""N_\((?:'([^'\\]*)'|"([^"\\]*)")\)""", model)]
+if len(ids) != 8:
+    sys.exit(f"schools-model.js marks {len(ids)} texts with N_, want 8")
+pot = open(sys.argv[2], encoding="utf-8").read()
+missing = [i for i in ids if f'msgid "{i}"' not in pot]
+if missing:
+    sys.exit(f"not in os-login.pot: {missing}")
+SCHOOLSI18N
+); then
+	bad 90 "schools: $why"
+	r=1
+fi
+if grep -rqF 'erase_allowed' "$ld"; then
+	bad 90 "the erase dialog opens at once: nothing in the extension may ask erase_allowed"
+	r=1
+fi
+if ! grep -qF 'schools-model-test' .labtest.yml || ! grep -qF 'bash image/tests/schools-model-test.sh' .github/workflows/ci.yml; then
+	bad 90 "schools-model-test should run in .labtest.yml (image-tests) and in CI's image-lint"
+	r=1
+fi
+[ "$r" = 0 ] && ok 90 "several schools on the sign-in screen: schools.json read, person's school selected, new person marked, school menu and removal, texts in the template, test wired"
 
 exit $fail

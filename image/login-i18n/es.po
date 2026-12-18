@@ -181,3 +181,27 @@ msgstr "Borrar"
 
 msgid "Couldn't erase this computer."
 msgstr "No se pudo borrar este equipo."
+
+msgid "Switching to %s…"
+msgstr "Cambiando a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "No se pudo cambiar a %s. Inténtalo de nuevo."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Este equipo no se ha unido a ninguna escuela. Inicia sesión con tu cuenta de la escuela para unirlo, o usa Invitado."
+
+msgid "Remove %s…"
+msgstr "Quitar %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "¿Quitar %s de este equipo?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Esto elimina las cuentas de %s en este equipo y todos sus archivos. No se puede deshacer. Escribe REMOVE para confirmar."
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Couldn't remove %s."
+msgstr "No se pudo quitar %s."

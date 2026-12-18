@@ -181,3 +181,27 @@ msgstr "Cancele"
 
 msgid "Couldn't erase this computer."
 msgstr "Impussibil cancelâ chest computer."
+
+msgid "Switching to %s…"
+msgstr "O passi a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossibil passâ a %s. Prove di gnûf."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Chest computer nol è stât zontât a nissune scuele. Jentre cul to account di scuele par zontâlu, o dopre Ospit."
+
+msgid "Remove %s…"
+msgstr "Gjave %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Gjavâ %s di chest computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Chest al elimine i accounts di %s su chest computer e ducj i lôr file. No si pues disfâ. Scrîf REMOVE par confermâ."
+
+msgid "Remove"
+msgstr "Gjave"
+
+msgid "Couldn't remove %s."
+msgstr "Impossibil gjavâ %s."

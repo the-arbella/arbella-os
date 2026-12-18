@@ -181,3 +181,27 @@ msgstr "पुसा"
 
 msgid "Couldn't erase this computer."
 msgstr "हा संगणक पुसता आला नाही."
+
+msgid "Switching to %s…"
+msgstr "%s वर स्विच करत आहे…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s वर स्विच करता आले नाही. पुन्हा प्रयत्न करा."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "हा संगणक कोणत्याही शाळेत सामील झालेला नाही. सामील होण्यासाठी तुमच्या शाळेच्या खात्याने साइन इन करा, किंवा पाहुणा वापरा."
+
+msgid "Remove %s…"
+msgstr "%s काढा…"
+
+msgid "Remove %s from this computer?"
+msgstr "या संगणकावरून %s काढायचे?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "यामुळे या संगणकावरील %s ची खाती आणि त्यांच्या सर्व फाइल्स हटवल्या जातात. हे पूर्ववत करता येत नाही. खात्री करण्यासाठी REMOVE टाइप करा."
+
+msgid "Remove"
+msgstr "काढा"
+
+msgid "Couldn't remove %s."
+msgstr "%s काढता आले नाही."

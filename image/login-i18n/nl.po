@@ -181,3 +181,27 @@ msgstr "Wissen"
 
 msgid "Couldn't erase this computer."
 msgstr "Kan deze computer niet wissen."
+
+msgid "Switching to %s…"
+msgstr "Overschakelen naar %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kan niet overschakelen naar %s. Probeer het opnieuw."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Deze computer is niet aangesloten bij een school. Meld je aan met je schoolaccount om je aan te sluiten, of gebruik Gast."
+
+msgid "Remove %s…"
+msgstr "%s verwijderen…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s van deze computer verwijderen?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Hiermee worden de accounts van %s op deze computer en al hun bestanden verwijderd. Dit kan niet ongedaan worden gemaakt. Typ REMOVE om te bevestigen."
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Couldn't remove %s."
+msgstr "Kan %s niet verwijderen."
