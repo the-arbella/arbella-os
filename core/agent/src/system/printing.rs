@@ -882,11 +882,7 @@ mod tests {
         // 写进 airscan.d（0644）；列表空了删掉文件。
         let root = tmp_root();
         let mut sys = SysState::default();
-        let out = apply_scanners(
-            root.path(),
-            &mut sys,
-            &[dev("S", "http://10.0.0.6/eSCL")],
-        );
+        let out = apply_scanners(root.path(), &mut sys, &[dev("S", "http://10.0.0.6/eSCL")]);
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(out.contains(&ok("scanner:S")));
         let f = root.path().join(AIRSCAN_DIR).join(AIRSCAN_FILE);
