@@ -100,7 +100,7 @@ pub fn v2_settings_text(school: &str, version: u64, logo: bool) -> String {
     };
     format!(
         "format = 1\nversion = {version}\nissued_at = \"2027-01-05T08:00:00Z\"\n\n[school]\n\
-         id = \"{school}\"\nname = \"Test School A\"\nadmins = [\"admin@a.example\"]\n{logo}"
+         id = \"{school}\"\nname = \"Test School A\"\n{logo}"
     )
 }
 

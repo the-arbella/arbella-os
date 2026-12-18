@@ -60,3 +60,22 @@ fn escrow_v2_vectors_decrypt() {
         1
     );
 }
+
+/// Every settings text in `testdata/protocol-v2-vectors.json` passes the one checker (protocol v2 §1.4): the platform
+/// copies these packages into its tests, so a text the checker refuses would teach it settings no computer accepts.
+#[test]
+fn protocol_v2_vector_settings_pass_the_checker() {
+    let v: serde_json::Value = serde_json::from_str(&testdata("protocol-v2-vectors.json")).unwrap();
+    let packages = v["packages"].as_array().unwrap();
+    assert!(!packages.is_empty());
+    for p in packages {
+        let names: std::collections::BTreeSet<String> = p["files"]
+            .as_object()
+            .map(|f| f.keys().cloned().collect())
+            .unwrap_or_default();
+        let text = p["manifest_text"].as_str().unwrap();
+        if let Err(e) = bundle::settings::parse(text, &names) {
+            panic!("{}: {e}", p["name"]);
+        }
+    }
+}
