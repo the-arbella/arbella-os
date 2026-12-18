@@ -355,7 +355,7 @@ VM 166；或被人手工改过）agent 只回报 `luks:tpm` 失败「数据分�
 恢复出厂有两条路：面板远程发起，或本机登录界面的快捷键 Ctrl+Alt+Shift+R（见下面「Local (sign-in screen)」；锁定的电脑不响应）。
 两条路都在 TPM 用不了时不清数据——repart 会在删掉旧分区之后建不出新的，机器就开不了机了。
 恢复出厂删掉并重建加密的根分区（`/etc`、`/var`、`/home`、本机账号都没了，新的 LUKS UUID，TPM 槽绑签名 PCR 11）；
-种子分区（种子、缓存的设置包、`identity.json`、`inbox-reset-seq`）保留，所以回来之后分组与设置按学校的回来、面板上还是同一台。
+没有种子分区：恢复出厂之后电脑是自由的，成员再登录一次就重新加入学校。
 
 ### Remote (from the server)
 
@@ -375,26 +375,16 @@ Order, per message (`core/agent/src/inbox.rs`, `reset.rs`):
 
 1. The machine's clock must be sane (not before 2026-01-01) and the message not expired by the machine's clock; otherwise
    the message is acked `failed` and nothing runs.
-2. `reset::precheck`: the seed partition is mounted and writable (the command's `seq` must be recorded there), and
-   `tpm::probe` is usable (without a usable TPM repart cannot create the new data partition after deleting the old one).
-   Not met: acked `failed` with the reason, no data is touched.
+2. `reset::precheck`: `tpm::probe` is usable (without a usable TPM repart cannot create the new data partition after
+   deleting the old one). Not met: acked `failed` with the reason, no data is touched.
 3. Ack `running` and make sure the server recorded it. After `running` the server stops handing the message out, which is
    what keeps the reset from running twice. Not acked (network error, 5xx): run nothing and retry the sync later. Refused
    with 409 (already final there, e.g. expired by the server's clock): the message is skipped, nothing runs, and the `seq` is passed.
-4. Write the `seq` to the seed partition file `inbox-reset-seq` (the reset wipes `state.json`; the seed partition stays), so the
-   new system acks `done` for it.
-5. `/usr/lib/systemd/systemd-factory-reset request` (sets the `FactoryResetRequest` EFI variable), then `systemctl reboot`.
+4. `/usr/lib/systemd/systemd-factory-reset request` (sets the `FactoryResetRequest` EFI variable), then `systemctl reboot`.
    A reset started by the EFI variable asks nothing in the initrd (the boot-menu confirmation is gone),
    and repart rebuilds at once. A failing step is acked `failed` naming it. Once the reset started, later messages wait.
 
-`apply-local` does not run it (nothing destructive before GDM). The seed partition (seed, cached settings bundle,
-`identity.json`, `inbox-reset-seq`) survives, so the machine comes back in the school's Group with the school's settings.
-The cached bundle is the last version the machine accepted, kept with the keys that verified it
-(`cache/verified-by.json`): after the reset the machine accepts it with those keys and goes on from that version and that
-trust, also when the school replaced its keys after the install; without that record, or when it does not fit the cached
-bundle, the bundle is checked against the seed's keys. On the first boot after the reset `apply-local` applies the cached
-settings, then asks the server once within its 45-second budget and applies a newer version before the login screen
-(`docs/specs/2026-11-25-reset-keeps-settings-design.md`).
+`apply-local` does not run it (nothing destructive before GDM). The reset wipes the encrypted root, so the computer comes back free.
 
 ### Local (sign-in screen)
 
@@ -408,7 +398,7 @@ deliberate request from user space. The encrypted root is rebuilt and the comput
 There is no boot-menu entry for a factory reset any more (the UKI profile and the initrd confirmation are gone). A computer that no longer
 reaches the sign-in screen is reinstalled from the USB stick.
 
-边界（Ruling 18，物理攻击不在防护范围）：知道恢复密钥的人本来就能解开数据；拆盘、改种子分区让机器「看起来未受管」的人
+边界（Ruling 18，物理攻击不在防护范围）：知道恢复密钥的人本来就能解开数据；拆盘让机器「看起来未受管」的人
 本来就能擦盘。这里挡的是坐在机器前、没有恢复密钥的学生。
 
 ## 照抄的 systemd 原文（systemd 259.5-0ubuntu3.4）
