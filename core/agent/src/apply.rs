@@ -260,7 +260,9 @@ pub async fn place(
             // `settings::parse` refuses an entry with neither a `src` nor a `url` and a `sha256`.
             results.push(result(
                 format!("file:{}", f.dest),
-                Err(anyhow!("the entry has neither a src nor a url with a sha256")),
+                Err(anyhow!(
+                    "the entry has neither a src nor a url with a sha256"
+                )),
             ));
             continue;
         };
