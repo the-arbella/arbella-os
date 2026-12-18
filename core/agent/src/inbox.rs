@@ -11,7 +11,10 @@
 //! before its `running` ack: the precheck can take over 30 s); an unknown `kind` is acked `failed` ([`DETAIL_UNSUPPORTED`],
 //! not skipped, not retried).
 //!
-//! `factory-reset`:
+//! `factory-reset` (orchestrator's call, 2026-12-19, design §6.6, §6.7): decided under the school lock. When other
+//! schools are joined it removes this school alone ([`crate::removal`]): it waits, unacked, while a person is signed
+//! in; then `running`, the removal, `done` (or `failed`), and the sync of this inbox ends. When this is the only
+//! school, the computer is erased:
 //! 1. [`reset::precheck`] (TPM usable); not met → `failed` with the reason.
 //! 2. Ack `running` and make sure the server recorded it: after `running` the server stops handing
 //!    the message out, which is what keeps the reset from running twice. Not acked (network error,
@@ -26,7 +29,8 @@
 //! ack, and nothing needs it: the platform stops handing a command out once it was acked
 //! `running`.
 //!
-//! `collect-diagnostics` (remote diagnostics design 4, Ruling P6): a payload that does not
+//! `collect-diagnostics` (remote diagnostics design 4, Ruling P6): from a school that is not the selected one it is
+//! acked `failed` ([`DETAIL_DIAG_NOT_SELECTED`]; the logs are the whole computer's). A payload that does not
 //! validate is acked `failed` `bad payload: …`. Otherwise ack `running` (recorded, as for the
 //! factory reset: a refused `running` runs nothing), queue a `collect` item
 //! ([`crate::upload::queue`]) and start `os-upload.service`; the sync goes straight on
@@ -37,7 +41,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use bundle::diag::{CollectDiagnostics, KIND_COLLECT_DIAGNOSTICS};
 use bundle::push::{
     InboxMessage, InboxResult, InboxResultState, INBOX_DETAIL_MAX_CHARS, KIND_FACTORY_RESET,
@@ -45,8 +49,11 @@ use bundle::push::{
 use chrono::{DateTime, Utc};
 
 use crate::client::{Client, ResultAck};
+use crate::removal;
 use crate::reset::{self, ResetCtx};
 use crate::runner::Runner;
+use crate::school;
+use crate::system::sessions;
 
 /// `2026-01-01T00:00:00Z`: a machine clock earlier than this is wrong.
 pub const CLOCK_FLOOR_SECS: i64 = 1_767_225_600;
@@ -55,6 +62,12 @@ pub const DETAIL_CLOCK: &str = "the machine clock is wrong";
 pub const DETAIL_UNSUPPORTED: &str = "unsupported: needs a newer system";
 pub const DETAIL_RUNNING: &str = "factory resetting";
 pub const DETAIL_COLLECTING: &str = "collecting diagnostics";
+/// The ack details of a remote reset from a school that is not the computer's only one.
+pub const DETAIL_REMOVING: &str = "removing this school from the computer";
+pub const DETAIL_REMOVED: &str = "removed this school from the computer; the other schools stay";
+/// The ack detail of a `collect-diagnostics` from a school that is not the selected one.
+pub const DETAIL_DIAG_NOT_SELECTED: &str =
+    "diagnostics only for the selected school of a computer with several schools";
 /// The ack detail (for IT, not end-user text) when this release offers no diagnostics.
 pub const DETAIL_DIAG_UNAVAILABLE: &str = "diagnostics are not available in this release";
 
@@ -79,6 +92,12 @@ pub struct InboxCtx<'a> {
     pub upload_queue: crate::upload::queue::Queue,
     /// This release offers help requests and diagnostics ([`crate::support::HELP_AVAILABLE`]).
     pub help_available: bool,
+    /// The joined school whose inbox this is, and whether it is the selected school.
+    pub school_id: String,
+    pub selected: bool,
+    /// The agent's state directory (the school index) and the system root.
+    pub state_dir: PathBuf,
+    pub root: PathBuf,
 }
 
 #[derive(Debug)]
@@ -87,6 +106,8 @@ pub struct SyncOutcome {
     pub inbox_after: u64,
     /// A factory reset has started: the reboot is under way.
     pub resetting: bool,
+    /// A remote reset removed this school from the computer (the other schools stay): reload the schools.
+    pub removed: bool,
     /// The sync stopped early (fetch or ack failed): retry with the backoff. `None`: complete.
     pub error: Option<anyhow::Error>,
 }
@@ -97,6 +118,8 @@ enum Step {
     Acked,
     /// Acked `running` and the reset started: advance, stop.
     Resetting,
+    /// Acked `running` and this school was removed from the computer: advance, stop (its inbox is gone).
+    Removed,
     /// Not acked (`past`: an earlier ack of it succeeded, advance anyway): stop.
     Stopped { past: bool, error: anyhow::Error },
 }
@@ -106,6 +129,7 @@ pub async fn sync(cx: &InboxCtx<'_>, after: u64) -> SyncOutcome {
     let mut out = SyncOutcome {
         inbox_after: after,
         resetting: false,
+        removed: false,
         error: None,
     };
     let page = match cx.client.inbox(after).await {
@@ -125,6 +149,10 @@ pub async fn sync(cx: &InboxCtx<'_>, after: u64) -> SyncOutcome {
             Step::Acked => (true, false),
             Step::Resetting => {
                 out.resetting = true;
+                (true, true)
+            }
+            Step::Removed => {
+                out.removed = true;
                 (true, true)
             }
             Step::Stopped { past, error } => {
@@ -195,6 +223,89 @@ async fn send(
 }
 
 async fn factory_reset(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
+    // Orchestrator's call, 2026-12-19 (design §6.6, §6.7): on a computer that holds other schools, a school's remote
+    // reset removes that school alone. Decided under the school lock, held to the end: no join lands in between.
+    let dir = cx.state_dir.clone();
+    let lock =
+        match tokio::task::spawn_blocking(move || school::lock(&dir, school::LOCK_TIMEOUT)).await {
+            Ok(Ok(l)) => l,
+            Ok(Err(error)) => return Step::Stopped { past: false, error },
+            Err(e) => {
+                return Step::Stopped {
+                    past: false,
+                    error: anyhow!(e),
+                }
+            }
+        };
+    let others = match school::load(lock.state_dir()) {
+        Ok(s) => s.joined().iter().any(|x| x.school_id != cx.school_id),
+        Err(error) => return Step::Stopped { past: false, error },
+    };
+    if others {
+        return remove_school(cx, m, lock).await;
+    }
+    let step = erase(cx, m).await;
+    drop(lock);
+    step
+}
+
+/// A remote reset from a school that is not the computer's only one ([`crate::removal`]). RemoveFirst happens at the
+/// sign-in screen (Join.tla `Screen`): while a person is signed in it waits, unacked.
+async fn remove_school(cx: &InboxCtx<'_>, m: &InboxMessage, lock: school::Lock) -> Step {
+    let seq = m.seq;
+    let r = cx.runner.clone();
+    let people = tokio::task::spawn_blocking(move || {
+        sessions::list_users(r.as_ref()).and_then(|o| sessions::person_uids(&o))
+    })
+    .await
+    .map_err(|e| anyhow!(e))
+    .and_then(|p| p);
+    match people {
+        Ok(p) if p.is_empty() => {}
+        Ok(_) => {
+            return Step::Stopped {
+                past: false,
+                error: anyhow!(
+                "inbox seq {seq}: the remote reset of this school waits until nobody is signed in"
+            ),
+            }
+        }
+        Err(error) => return Step::Stopped { past: false, error },
+    }
+    match send(cx, seq, InboxResultState::Running, DETAIL_REMOVING).await {
+        Ok(ResultAck::Recorded) => {}
+        Ok(ResultAck::Refused) => {
+            log::warn!("inbox: remote reset (seq {seq}) refused by the server (409), not run");
+            return Step::Acked;
+        }
+        Err(error) => return Step::Stopped { past: false, error },
+    }
+    (cx.persist)(seq);
+    log::warn!("inbox: remote reset (seq {seq}): removing this school; the other schools stay");
+    let (root, id) = (cx.root.clone(), cx.school_id.clone());
+    let done = tokio::task::spawn_blocking(move || removal::remove_locally(&lock, &root, &id))
+        .await
+        .map_err(|e| anyhow!(e))
+        .and_then(|r| r);
+    let (state, detail) = match done {
+        Ok(_) => (InboxResultState::Done, DETAIL_REMOVED.to_string()),
+        Err(e) => {
+            log::error!("inbox: remote reset (seq {seq}): removing the school failed: {e:#}");
+            (InboxResultState::Failed, format!("removing: {e:#}"))
+        }
+    };
+    // The platform still knows this credential (a local removal does not tell it): the ack goes with it.
+    match send(cx, seq, state, &detail).await {
+        Ok(_) => Step::Removed,
+        Err(error) => {
+            log::warn!("inbox: remote reset (seq {seq}): {error:#}");
+            Step::Removed
+        }
+    }
+}
+
+/// The remote reset of the computer: the factory reset (the module docs).
+async fn erase(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
     let seq = m.seq;
     let rcx = ResetCtx {
         runner: cx.runner.clone(),
@@ -258,6 +369,11 @@ async fn collect_diagnostics(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
     if !cx.help_available {
         log::info!("inbox: collect-diagnostics (seq {seq}) refused: not available in this release");
         return ack(cx, seq, InboxResultState::Failed, DETAIL_DIAG_UNAVAILABLE).await;
+    }
+    // Orchestrator's call, 2026-12-19: the logs are the whole computer's, so only the selected school's IT gets them.
+    if !cx.selected {
+        log::info!("inbox: collect-diagnostics (seq {seq}) refused: not the selected school");
+        return ack(cx, seq, InboxResultState::Failed, DETAIL_DIAG_NOT_SELECTED).await;
     }
     let request = serde_json::from_value::<CollectDiagnostics>(m.payload.clone())
         .map_err(|e| e.to_string())
@@ -351,6 +467,22 @@ mod tests {
         /// The upload queue of this machine (its state directory is the temporary root).
         fn queue(&self) -> crate::upload::queue::Queue {
             crate::upload::queue::Queue::new(self._tmp.path())
+        }
+
+        fn state(&self) -> &std::path::Path {
+            self._tmp.path()
+        }
+
+        fn root(&self) -> PathBuf {
+            self._tmp.path().join("root")
+        }
+
+        /// `login`'s home folder, with a file in it.
+        fn home(&self, login: &str) -> PathBuf {
+            let h = self.root().join("home").join(login);
+            fs::create_dir_all(&h).unwrap();
+            fs::write(h.join("work.txt"), "mine").unwrap();
+            h
         }
     }
 
@@ -514,6 +646,19 @@ mod tests {
         after: u64,
         help: bool,
     ) -> (SyncOutcome, Vec<u64>) {
+        run_as(m, runner, s, clock, after, help, ("s-1", true)).await
+    }
+
+    /// Like `run_help`, as the inbox of `school` (its id, and whether it is the selected one).
+    async fn run_as(
+        m: &Box_,
+        runner: Arc<dyn Runner>,
+        s: &Srv,
+        clock: &(dyn Fn() -> DateTime<Utc> + Send + Sync),
+        after: u64,
+        help: bool,
+        school: (&str, bool),
+    ) -> (SyncOutcome, Vec<u64>) {
         let saved = Mutex::new(vec![]);
         let persist = |n: u64| saved.lock().unwrap().push(n);
         let c = Client::new(&s.srv.uri(), cred());
@@ -527,6 +672,10 @@ mod tests {
                 persist: &persist,
                 upload_queue: m.queue(),
                 help_available: help,
+                school_id: school.0.into(),
+                selected: school.1,
+                state_dir: m.state().to_path_buf(),
+                root: m.root(),
             },
             after,
         )
@@ -1002,6 +1151,133 @@ mod tests {
                 5,
                 InboxResultState::Failed,
                 "diagnostics are not available in this release".to_string()
+            )]
+        );
+        assert!(cmds(&s.events).is_empty());
+        assert!(m.queue().list().unwrap().is_empty());
+    }
+
+    /// Two schools on the computer: A (selected) and B, each with a person's home folder.
+    const SCHOOL_A: &str = "00000000-0000-4000-8000-00000000000a";
+    const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
+    const ALICE: &str = "alice@a.example";
+    const BOB: &str = "bob@b.example";
+
+    fn two_schools(m: &Box_) {
+        fs::create_dir_all(m.root()).unwrap();
+        crate::school::test_join(m.state(), &m.root(), SCHOOL_A, ALICE);
+        crate::school::test_join(m.state(), &m.root(), SCHOOL_B, BOB);
+        let lock = crate::school::lock(m.state(), crate::school::LOCK_TIMEOUT).unwrap();
+        assert!(crate::school::select(&lock, &m.root(), SCHOOL_A, None).unwrap());
+        m.home(ALICE);
+        m.home(BOB);
+    }
+
+    fn expected_org(m: &Box_) -> Option<String> {
+        fs::read_to_string(
+            m.root()
+                .join(crate::system::login::ORG_DIR)
+                .join(crate::system::login::EXPECTED_ORG_FILE),
+        )
+        .ok()
+    }
+
+    /// Orchestrator's call, 2026-12-19 (design §6.7): a school's remote reset on a computer that holds other schools
+    /// removes that school alone, as the sign-in screen's Remove does: its record, credential, keys and package, and
+    /// its people's home folders; the broker's file names the school selected next. Nothing of the other school
+    /// changes and nothing is erased.
+    #[tokio::test]
+    async fn a_remote_reset_removes_only_its_school() {
+        let m = machine(true);
+        two_schools(&m);
+        let s = server(vec![reset_msg(3)], 204).await;
+        let r = spy(true, &s.events);
+        let clock = now;
+        let (out, saved) = run_as(&m, r, &s, &clock, 2, true, (SCHOOL_A, true)).await;
+        assert!(out.error.is_none(), "{:?}", out.error);
+        assert!(out.removed && !out.resetting);
+        assert_eq!(out.inbox_after, 3);
+        assert_eq!(saved.last(), Some(&3));
+        assert_eq!(
+            acks(&s),
+            [
+                (3, InboxResultState::Running, DETAIL_REMOVING.to_string()),
+                (3, InboxResultState::Done, DETAIL_REMOVED.to_string()),
+            ]
+        );
+        assert!(
+            !cmds(&s.events)
+                .iter()
+                .any(|c| c.contains("factory-reset") || c.contains("reboot")),
+            "{:?}",
+            cmds(&s.events)
+        );
+        let left = crate::school::load(m.state()).unwrap();
+        let ids: Vec<&str> = left.joined().iter().map(|x| x.school_id.as_str()).collect();
+        assert_eq!(ids, [SCHOOL_B]);
+        assert_eq!(
+            left.selected().map(|x| x.school_id.as_str()),
+            Some(SCHOOL_B)
+        );
+        assert!(expected_org(&m).is_some_and(|f| f.contains(SCHOOL_B)));
+        assert!(!m.root().join("home").join(ALICE).exists());
+        assert!(m.root().join("home").join(BOB).join("work.txt").exists());
+    }
+
+    /// RemoveFirst happens at the sign-in screen (Join.tla: `Screen`): while a person is signed in, the removal waits
+    /// (no ack, the seq not passed: the server hands the message out again).
+    #[tokio::test]
+    async fn a_remote_reset_waits_while_a_person_is_signed_in() {
+        let m = machine(true);
+        two_schools(&m);
+        let s = server(vec![reset_msg(3)], 204).await;
+        let f = FakeRunner::new();
+        f.respond(
+            "loginctl list-users",
+            Output::ok(r#"[{"uid":60001,"user":"alice@a.example"}]"#),
+        );
+        let clock = now;
+        let (out, saved) = run_as(&m, Arc::new(f), &s, &clock, 2, true, (SCHOOL_A, true)).await;
+        assert!(out.error.is_some());
+        assert!(!out.removed && !out.resetting);
+        assert_eq!(out.inbox_after, 2);
+        assert!(saved.is_empty());
+        assert!(acks(&s).is_empty());
+        assert_eq!(crate::school::load(m.state()).unwrap().joined().len(), 2);
+        assert!(m.root().join("home").join(ALICE).exists());
+    }
+
+    /// The only school on the computer: its remote reset erases the computer, as before.
+    #[tokio::test]
+    async fn a_remote_reset_of_the_only_school_erases_the_computer() {
+        let m = machine(true);
+        fs::create_dir_all(m.root()).unwrap();
+        crate::school::test_join(m.state(), &m.root(), SCHOOL_A, ALICE);
+        let s = server(vec![reset_msg(3)], 204).await;
+        let r = spy(true, &s.events);
+        let clock = now;
+        let (out, _) = run_as(&m, r, &s, &clock, 2, true, (SCHOOL_A, true)).await;
+        assert!(out.resetting && !out.removed, "{:?}", out.error);
+        assert!(cmds(&s.events).iter().any(|c| c.contains(REQUEST)));
+    }
+
+    /// Orchestrator's call, 2026-12-19: system logs are the whole computer's, so only the selected school's IT
+    /// gets diagnostics; another school's request is acked `failed`, nothing queued.
+    #[tokio::test]
+    async fn diagnostics_only_for_the_selected_school() {
+        let m = machine(true);
+        two_schools(&m);
+        let s = server(vec![collect_msg(5, serde_json::json!({"boots": 2}))], 204).await;
+        let r = spy(true, &s.events);
+        let clock = now;
+        let (out, _) = run_as(&m, r, &s, &clock, 4, true, (SCHOOL_B, false)).await;
+        assert!(out.error.is_none(), "{:?}", out.error);
+        assert_eq!(
+            acks(&s),
+            [(
+                5,
+                InboxResultState::Failed,
+                DETAIL_DIAG_NOT_SELECTED.to_string()
             )]
         );
         assert!(cmds(&s.events).is_empty());

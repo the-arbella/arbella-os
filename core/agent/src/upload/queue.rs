@@ -516,14 +516,16 @@ impl Queue {
             .map(|t| t.to_utc())
     }
 
-    /// Removes archive items, oldest first, until the queue fits in `max` bytes; returns the
-    /// removed items (the caller acks their commands). Other items are never removed.
+    /// Removes archive items, oldest first whatever their scope (the size is the whole queue's), until the queue fits in
+    /// `max` bytes; returns the removed items (the caller acks their commands, each with its own school's credential).
+    /// Other items are never removed.
     pub fn trim_to(&self, max: u64) -> Result<Vec<Item>> {
         let mut dropped = vec![];
         if self.total_bytes() <= max {
             return Ok(dropped);
         }
-        for item in self.list()? {
+        // Oldest first across every school's items: one school's items never evict another's out of age order.
+        for item in self.list_all()? {
             if !matches!(item.job, Job::Archive { .. }) {
                 continue;
             }

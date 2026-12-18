@@ -386,7 +386,10 @@ root is rebuilt, and the computer is free, every school gone. The boot-menu fact
 prompt are removed. A computer whose system no longer reaches the sign-in screen is reinstalled from the USB stick.
 The platform keeps the old device records; the next joining registers a new credential, and the platform shows the
 serial number so IT sees it is the same machine. Setting the EFI variable some other way gains nothing the shortcut
-does not already give anyone.
+does not already give anyone. A school's remote reset (the inbox's `factory-reset`) erases the computer only when that
+school is the only one on it; with other schools it removes that school alone (§6.7), and a `collect-diagnostics`
+from a school that is not the selected one is refused, because the logs are the whole computer's (orchestrator's
+call, 2026-12-19).
 
 ### 6.7 Removing one school
 
@@ -397,7 +400,8 @@ school on this computer (an account's school is the school of its last sign-in, 
 schools are untouched. If
 it was the selected school, the earliest joined school left is selected; if none is left, the computer is free. The
 platform is not told, as with the erase: it keeps the device record until an administrator removes it. Anyone can do
-this at the sign-in screen (§8.10). The erase (§6.6) stays the reset of the whole computer.
+this at the sign-in screen (§8.10). The erase (§6.6) stays the reset of the whole computer. A school's remote reset on
+a computer that holds other schools runs the same removal once nobody is signed in (orchestrator's call, 2026-12-19).
 
 ### 6.8 Wi-Fi as an aid
 

@@ -1356,6 +1356,12 @@ impl Agent {
                 (Some(e), Some(_)) => log::warn!("inbox sync failed: {e:#}"),
                 (None, _) => {}
             }
+            if out.removed {
+                // This school is gone from the computer: the others stay, a new selection applies.
+                if self.take_schools() {
+                    self.schools_changed();
+                }
+            }
             if out.resetting {
                 self.resetting = true;
                 // The jobs see None and install nothing more during the reset.
@@ -1403,6 +1409,20 @@ impl Agent {
         client: &'a crate::client::Client,
         persist: &'a (dyn Fn(u64) + Send + Sync),
     ) -> inbox::InboxCtx<'a> {
+        let selected = self
+            .school
+            .as_ref()
+            .filter(|s| s.credential == *client.cred());
+        let school_id = selected
+            .or_else(|| {
+                self.others
+                    .values()
+                    .map(|o| &o.school)
+                    .find(|s| s.credential == *client.cred())
+            })
+            .map(|s| s.school_id.clone())
+            .unwrap_or_default();
+        let selected = selected.is_some();
         inbox::InboxCtx {
             client,
             runner: self.runner.clone(),
@@ -1417,6 +1437,10 @@ impl Agent {
                 false,
             ),
             help_available: crate::support::HELP_AVAILABLE,
+            school_id,
+            selected,
+            state_dir: self.cfg.state_dir.clone(),
+            root: self.cfg.root.clone(),
         }
     }
 

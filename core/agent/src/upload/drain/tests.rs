@@ -620,6 +620,74 @@ async fn queue_over_cap_drops_oldest_archive() {
     assert!(m.queue.has(&archive_name(&Target::Inbox { seq: 2 })));
 }
 
+/// Over the queue's size the oldest archive of any school goes, whichever school's pass trims: one school's items
+/// never evict the other's out of age order. The dropped command's `failed` goes with its own school's credential:
+/// queued for that school's pass, never sent with this pass's.
+#[tokio::test]
+async fn queue_over_cap_drops_the_oldest_of_any_school() {
+    let m = Machine::new();
+    m.queue.ensure().unwrap();
+    let archive_of = |device: &str, seq: u64, at: &str| {
+        let target = Target::Inbox { seq };
+        let mut item = Item::new(
+            Job::Archive {
+                target: target.clone(),
+                file: String::new(),
+                bytes: 4096,
+                sha256: "a".repeat(64),
+                expires_at: Some(t(EXPIRES)),
+                last_error: None,
+            },
+            t(at),
+        );
+        item.device = Some(device.into());
+        let name = inbox_scoped(Some(device), &item.job, archive_file(&target));
+        if let Job::Archive { file, .. } = &mut item.job {
+            *file = name.clone();
+        }
+        std::fs::write(m.queue.path(&name), vec![1u8; 4096]).unwrap();
+        item.retry.failed(t(T0), None, 0.5);
+        m.queue.put(&item).unwrap();
+    };
+    archive_of("dev-b", 1, "2026-11-05T07:00:00Z");
+    archive_of("dev-1", 2, "2026-11-05T07:30:00Z");
+    let a = Queue::for_device(m.tmp.path(), "dev-1", true);
+    let c = cloud(None, 200, 204).await;
+    let client = Client::new(&c.srv.uri(), cred());
+    let clock = || t(T0);
+    let cx = DrainCtx {
+        queue: &a,
+        client: &client,
+        runner: spy(&m),
+        paths: m.paths(),
+        clock: &clock,
+        jitter: Jitter::fixed(0.5),
+        max_queue_bytes: 6000,
+    };
+    drain_once(&cx).await;
+    assert!(acks(&c).is_empty(), "{:?}", acks(&c));
+    assert!(
+        a.list()
+            .unwrap()
+            .iter()
+            .any(|i| matches!(i.job, Job::Archive { .. })),
+        "A's newer archive stays"
+    );
+    let b = Queue::for_device(m.tmp.path(), "dev-b", false);
+    let left: Vec<Job> = b.list().unwrap().into_iter().map(|i| i.job).collect();
+    assert!(
+        matches!(
+            left.as_slice(),
+            [Job::Ack {
+                seq: 1,
+                state: InboxResultState::Failed,
+                ..
+            }]
+        ),
+        "{left:?}"
+    );
+}
+
 /// The agent queues a command while a drain is mid-pass (its `systemctl start` is a no-op then):
 /// the same drain run picks it up before exiting.
 #[tokio::test]

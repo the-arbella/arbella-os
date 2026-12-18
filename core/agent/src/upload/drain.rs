@@ -517,7 +517,8 @@ async fn ack_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>) {
 }
 
 /// Keeps the queue within its size: the oldest archives go, their commands acked `failed` (a
-/// ticket's attachment is marked done).
+/// ticket's attachment is marked done). A dropped command of another credential than this pass's is not sent here:
+/// its `failed` is queued for its own school's pass.
 pub(crate) async fn trim(cx: &DrainCtx<'_>) {
     let dropped = match cx.queue.trim_to(cx.max_queue_bytes) {
         Ok(d) => d,
@@ -536,8 +537,23 @@ pub(crate) async fn trim(cx: &DrainCtx<'_>) {
             Job::Archive {
                 target: Target::Inbox { seq },
                 ..
-            } => {
+            } if item.device.as_deref() == cx.queue.device() => {
                 final_ack(cx, *seq, InboxResultState::Failed, DETAIL_QUEUE_FULL).await;
+            }
+            Job::Archive {
+                target: Target::Inbox { seq },
+                ..
+            } => {
+                let mut ack = Item::new(
+                    Job::Ack {
+                        seq: *seq,
+                        state: InboxResultState::Failed,
+                        detail: DETAIL_QUEUE_FULL.into(),
+                    },
+                    (cx.clock)(),
+                );
+                ack.device = item.device.clone();
+                put(cx, &ack);
             }
             Job::Archive {
                 target: Target::Ticket { client_id },

@@ -27,6 +27,7 @@ pub mod luks;
 pub mod protocol_check;
 pub mod push;
 pub mod quiet;
+pub mod removal;
 pub mod report;
 pub mod reset;
 pub mod run;
