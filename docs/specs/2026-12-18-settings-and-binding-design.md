@@ -1,4 +1,4 @@
-# Settings, binding and distribution
+# Settings, joining and distribution
 
 Status: draft for the owner's approval, 2026-12-18. Supersedes, once approved: the seed (`docs/protocol.md` §3.8,
 §4.9), school keys (`docs/specs/2026-11-04-school-key-cli-design.md`), the signed heartbeat, the CLI publish flow
@@ -23,7 +23,7 @@ After this change:
 - **The platform signs the settings and encrypts them with the school's content key.** No school signing key, no IT
   ceremony, no monthly heartbeat. A package file is unreadable wherever it is stored or copied.
 - **One settings format**, with a short list of keys (§5). A group's setting replaces the default's whole setting.
-- **Ctrl+Alt+Shift+R on the sign-in screen erases the computer**, binding included. It is the only factory reset.
+- **Ctrl+Alt+Shift+R on the sign-in screen erases the computer**, its school included. It is the only factory reset.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -57,7 +57,7 @@ Anti-goals (a failure even if it works):
 - `image/patches/authd-oidc/*.patch` are checked byte for byte; changing what the broker does means a new revision of
   a patch, made on purpose, with its checksum updated (§9.3).
 - Protocol v1 (`docs/protocol.md`) is unfrozen by this design; it is replaced by protocol v2 (§7).
-- Binding, reset, settings acceptance and recovery-key escrow are a state machine with an outside party (the platform)
+- Joining, reset, settings acceptance and recovery-key escrow are a state machine with an outside party (the platform)
   and are covered by a formal model before they are built (§11).
 
 ## 4. Approaches
@@ -67,9 +67,9 @@ Each choice below was made by the owner on 2026-12-18 in conversation.
 | Question | Considered | Chosen and why |
 |---|---|---|
 | How a computer learns its school | (a) a seed file on the install stick (today); (b) the first person who signs in; (c) only people with an enrolment permission, as ChromeOS | (b), any member (owner: simpler than a permission). One stick for everybody. |
-| Where sign-in goes before any binding | (a) the platform's address in the image; (b) type an email, look the school up on its own domain | (a). Sign-in is only through the platform (owner); (b) only serves self-hosting, which is out of scope. |
-| Does binding survive a reinstall | (a) kept on the computer only; (b) also kept on the platform by serial number, like Chromebook forced re-enrolment | (a). Students cannot reinstall: booting the USB stick needs the firmware password. (b) can be added later. |
-| Forced versus optional binding | a school setting "force binding" | Dropped (owner): binding is just a relationship. Anyone can erase a computer with the shortcut; the next member who signs in joins it again. |
+| Where sign-in goes before joining | (a) the platform's address in the image; (b) type an email, look the school up on its own domain | (a). Sign-in is only through the platform (owner); (b) only serves self-hosting, which is out of scope. |
+| Does joining survive a reinstall | (a) kept on the computer only; (b) also kept on the platform by serial number, like Chromebook forced re-enrolment | (a) (owner). The erase shortcut removes it anyway, and the next member who signs in joins again. |
+| Forced versus optional joining | a school setting "force joining" | Dropped (owner): joining is just a relationship. Anyone can erase a computer with the shortcut; the next member who signs in joins it again. |
 | Who signs settings | (a) the school's own key (today); (b) the platform | (b). The platform already decides who is an administrator on every computer, so a school key cannot stop a compromised platform, while it costs IT a key ceremony and a monthly re-signing. |
 | Is the package encrypted | (a) no: TLS and the platform's storage encryption only; (b) yes, with one content key per school | (b) (owner). Settings also hold free-form content (scripts, files, exam vendors' managed configurations, printer addresses) and personal data (sign-in names in `match`); only whole-file encryption covers them, and it lets packages be served from plain storage or a CDN. |
 | IT emergency account | (a) `itadmin` from the settings (today); (b) `root` with a password from the settings; (c) none | (c) (owner). Root stays locked as in Ubuntu. IT signs in with a platform administrator account. |
@@ -188,6 +188,7 @@ home = "keep"
 | Key | Meaning |
 |---|---|
 | `id` | The school's id, written by the platform at publish. A computer accepts only its joined school's packages. |
+| `admins` | Sign-in names of the school's administrators, written by the platform at publish from its roles (republished when a role changes). Written into sudoers and polkit as today (`system/admins.rs`), so an administrator stays one offline. |
 | `name` | Shown on the sign-in screen and in the quick menu. Required. |
 | `timezone`, `locale` | The computer's time zone and default language. |
 | `logo` | A PNG under `files/`, shown on the sign-in screen. Replaces `logo_sha256`/`logo_icon_sha256`; the icon is scaled from it. |
@@ -234,7 +235,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 (it would hide every group after it). Conditions:
 
 - `guest = true|false`.
-- `admin = true|false`: the person is an administrator of the joined school (§6.3).
+- `admin = true|false`: the person is in `[school] admins`.
 - `user`: sign-in names.
 - `device_group`: group ids of this computer.
 - `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts the platform gives at every sign-in, as
@@ -247,7 +248,8 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 | Formats 1-3 and their names (`[defaults]`, `[[config]]`, `[[group]] config`, `interface`, `legacy_browser`, `[[school.wifi]]`, feature gates of past keys) | No computer needs them. One format. |
 | `[[trust]]`, `escrow_recipients`, `webauthn-es256`, `rp_id` | The platform signs (§6.4); escrow goes to the platform's key in the image. |
 | `school.oidc.*` (`issuer`, `client_id`, `client_secret`, `card_hosts`, `card_navigation`, `idp_hint`, `mastersos_claims`) | Sign-in is only through the platform; its details are in the image; facts are always on. |
-| `allowed_domains`, `admin_users` | Replaced by school membership and the platform's administrator role (§6.3). |
+| `allowed_domains` | Replaced by school membership (§6.3). |
+| `admin_users` written by IT | Replaced by `[school] admins`, written by the platform from its roles. |
 | `login_methods`, `local_users_admin`, `it_account` | Only platform sign-in and guest exist; guest is always on (owner); no IT account (owner). |
 | Wi-Fi `open`, `wpa3_only`, `eap`, `identity`, `password` (EAP), `phase2`, `anonymous_identity`, `server_domain`, `ca_cert`, `check_server`, `client_cert`, `client_key`, `client_key_password`, `psk` (renamed `password`) | Personal Wi-Fi only (owner). |
 | `support.enabled` | The help button is off in the code (`HELP_AVAILABLE = false`) whatever it says; help belongs to the platform's services. |
@@ -265,7 +267,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 | `secret:` references and `secrets.toml` | Settings are edited on the platform, which keeps secrets out of view; no local publish. |
 | `format`/`version`/`issued_at`/`school.id` written by IT | The platform writes them at publish. |
 
-## 6. Binding and distribution
+## 6. Joining and distribution
 
 ### 6.1 What the image carries
 
@@ -301,7 +303,8 @@ and is removed from the layout (my call: with the shortcut as the only reset, no
 4. On a joined computer only members of that school (the `org` claim equals the joined school) and guests may sign
    in. This replaces `allowed_domains` (patch 0006) with the check patch 0007 already has (the expected organisation;
    it already takes `org` from the verified ID token and requires userinfo's `org` to match). Administrators are the
-   people whose facts say `org_role` is `owner` or `admin`; this replaces `admin_users`.
+   names in `[school] admins`, which the platform fills from its owner role; facts alone would not do, since an
+   offline sign-in has none.
 
 User-visible names (my call, through i18n, English first): the act is "join a school"; the states are "not joined to
 a school" and "joined to <school name>" (shown in the quick menu).
@@ -341,12 +344,14 @@ A free computer has no recovery key, as an unmanaged one has today; it holds no 
 
 ### 6.6 Erase (Ctrl+Alt+Shift+R)
 
-On the sign-in screen, anyone can press Ctrl+Alt+Shift+R (the Chromebook shortcut). A confirmation asks to type
+On the sign-in screen, anyone can press Ctrl+Alt+Shift+R, except on a computer the school's settings lock
+(`[[device]] locked`): there the shortcut does nothing, so a lost computer stays locked (my call). Otherwise anyone
+can press it (the Chromebook shortcut). A confirmation asks to type
 `ERASE`; then the agent runs `systemd-factory-reset request` (the `FactoryResetRequest` EFI variable, as the
 remote reset does today, `image/docs/keys.md`) and restarts, the encrypted root is rebuilt, and the computer is
 free. The boot-menu factory reset entry and its recovery-key prompt are removed. A computer whose system no longer
 reaches the sign-in screen is reinstalled from the USB stick. The platform keeps the old device record; the next
-binding registers a new credential, and the platform shows the serial number so IT sees it is the same machine.
+joining registers a new credential, and the platform shows the serial number so IT sees it is the same machine.
 Setting the EFI variable some other way gains nothing the shortcut does not already give anyone.
 
 ## 7. What the platform must provide (protocol v2)
@@ -364,10 +369,12 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
    `version`, `issued_at` and `[school] id`. Packages may be served from plain storage or a CDN.
 4. **Device API** with the device credential: `GET settings?after=N`, `GET key`, `POST status`, `POST escrow`, plus the existing
    add-ons (push, inbox and remote actions, diagnostics, help).
-5. **Keys**: keep the signing and escrow private keys; publish their public halves to the release build; rotate by
+5. **Remove a computer**: an administrator removes a computer from the school; its credential stops working and the
+   content key is rotated (§6.4).
+6. **Keys**: keep the signing and escrow private keys; publish their public halves to the release build; rotate by
    overlapping two keys across an OS release. One content key per school, stored encrypted (e.g. in a KMS), rotated
    when a computer is removed; old keys kept so old versions stay readable to the platform.
-6. **Removed from the platform**: fetch tokens, seeds, the CLI publish API (pending, commit, frame, feature gate as
+7. **Removed from the platform**: fetch tokens, seeds, the CLI publish API (pending, commit, frame, feature gate as
    CLI step), heartbeats, school key and recipient registration.
 
 ## 8. Hardening found by the review
@@ -378,8 +385,8 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
 3. **No secrets at rest outside the encrypted root**: no seed partition, no IT password hash, settings cached on the
    encrypted root.
 4. **No rollback**: a lower version than the current one is refused, also after a reboot.
-5. **A school member never gets a session without the school's settings** (§6.3.2): binding fails closed.
-6. **Firmware password stays the defence against reinstall** (`image/docs/install.md` §8): binding is not anti-theft;
+5. **A school member never gets a session without the school's settings** (§6.3.2): joining fails closed.
+6. **Firmware password stays the defence against reinstall** (`image/docs/install.md` §8): joining is not anti-theft;
    documentation for IT says so plainly.
 7. **Strict keys stay**: an unknown key is an error; the checker is the same code on the platform and the computer.
 8. **Settings are encrypted end to end** (§6.4): Wi-Fi passwords, scripts, files, managed configurations and
@@ -410,8 +417,8 @@ platform).
 
 ### 9.3 Added
 
-The platform descriptor and its build step; binding in the sign-in path; the erase shortcut on the sign-in screen; a
-revision of patch 0007 (org always taken from the token, expected organisation from the binding, `arbella` claim
+The platform descriptor and its build step; joining in the sign-in path; the erase shortcut on the sign-in screen; a
+revision of patch 0007 (org always taken from the token, expected organisation from the joined school, `arbella` claim
 names) and the removal of patch 0006; protocol v2.
 
 ## 10. Existing settings
@@ -426,9 +433,9 @@ stick; a member signs in on each.
 
 ## 11. Verification
 
-- TLA+ model of binding, erase, settings acceptance and escrow-before-pcrlock, with the platform as an outside party
-  whose behaviour is measured against the real platform before the model is trusted; mutations include binding
-  without verifying, decrypting with a key the platform no longer hands out to a removed computer, accepting a lower version, binding pcrlock before escrow, a session opening before binding
+- TLA+ model of joining, erase, settings acceptance and escrow-before-pcrlock, with the platform as an outside party
+  whose behaviour is measured against the real platform before the model is trusted; mutations include joining
+  without verifying, decrypting with a key the platform no longer hands out to a removed computer, accepting a lower version, binding pcrlock before escrow, a session opening before joining
   completes.
 - Unit tests for the checker (every key in §5.3, every removed key refused), the combination rule and `match`.
 - On a lab VM: install from the stick, sign in as a school member (joins, Wi-Fi and exam app appear, recovery key in
@@ -440,7 +447,7 @@ stick; a member signs in on each.
 - Exact wire format of the join endpoint and of protocol v2, within §7.
 - Where the descriptor's keys are read and cached.
 - The sign-in screen texts (through i18n) and the erase confirmation's look.
-- The order of removal and the split into plans; the model (§11) comes before the binding code.
+- The order of removal and the split into plans; the model (§11) comes before the joining code.
 - A stand-in platform in this repository that implements protocol v2 for unit and lab tests (my call). The real
   platform's conformance is a later gate; the model's assumptions about the platform are measured against it then.
 - Whether the platform enforces one live credential per serial number (the platform's call).
