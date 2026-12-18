@@ -96,7 +96,7 @@ pub fn refresh(paths: &SysPaths, runner: &dyn Runner, lock_message: Option<&str>
     Ok(changed)
 }
 
-/// Composes and syncs (as [`update`]) with the lock text read from the login policy on disk ([`login::effective_policy`], as `pam-check`
+/// Composes and syncs (as [`update`]) with the lock text read from the login policy on disk ([`login::policy_at`], as `pam-check`
 /// reads it) while holding the banner lock: the lock step writes the policy before its banner update, so reading it
 /// under the lock cannot put the status line over a lock message the lock step is about to write. Used by the
 /// status job and `apply-local`. Runs `dconf update` when the file changed.
@@ -296,18 +296,8 @@ mod tests {
     #[test]
     fn lock_text_falls_back_when_empty() {
         let mut p = crate::system::login::LoginPolicy {
-            methods: vec![],
-            allowed_domains: vec![],
-            admin_users: vec![],
-            locked: false,
             lock_message: Some("Return to IT".into()),
-            from_bundle: true,
-            kiosk_users: vec![],
-            it_account: false,
-            it_account_uid: None,
-            local_users_admin: false,
-            user_layer: false,
-            mastersos_claims: false,
+            ..crate::system::login::free_policy()
         };
         assert_eq!(lock_text(&p), None, "not locked");
         p.locked = true;

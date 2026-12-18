@@ -890,18 +890,10 @@ mod job {
         let lab = Lab::new();
         let msg = "Return this computer to the IT office";
         let policy = LoginPolicy {
-            methods: vec!["sso".into()],
-            allowed_domains: vec![],
-            admin_users: vec![],
             locked: true,
             lock_message: Some(msg.into()),
             from_bundle: true,
-            kiosk_users: vec![],
-            it_account: false,
-            it_account_uid: None,
-            local_users_admin: false,
-            user_layer: false,
-            mastersos_claims: false,
+            ..login::free_policy()
         };
         login::write_policy(&lab.paths, &policy).unwrap();
         // What the lock step wrote (it runs its own batched `dconf update`).
