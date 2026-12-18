@@ -6,7 +6,6 @@ use crate::system::tests::{paths, tmp_root};
 use crate::system::SysState;
 use crate::testutil::Fixture;
 use crate::user_layer::{read_active, ActiveState, ACTIVE_FILE, RUN_DIR};
-use bundle::ALL_CAPS;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

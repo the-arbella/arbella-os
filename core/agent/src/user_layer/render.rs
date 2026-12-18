@@ -718,7 +718,7 @@ fn render_one(
             i.detail.unwrap_or_default()
         ));
     }
-    let locks = desktop::session_locks(&caps);
+    let locks = desktop::session_locks(c.preset, &c.allow);
     let session = SessionDconf {
         locks: &locks,
         dock_files: lifted(Capability::FileManager),
