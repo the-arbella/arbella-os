@@ -15,10 +15,10 @@ const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
 const ADMIN: &str = "admin-token-for-tests";
 const RECIPIENT: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
 
-const STEPS: [&str; 14] = [
+const STEPS: [&str; 13] = [
     "join",
     "retried_join",
-    "serial_held",
+    "second_school_same_serial",
     "no_school",
     "second_computer",
     "settings",
@@ -29,7 +29,6 @@ const STEPS: [&str; 14] = [
     "removal",
     "removed_credential_refused",
     "key_rotated",
-    "serial_rejoins_as_b",
 ];
 
 struct Lab {
@@ -161,7 +160,7 @@ async fn the_report_holds_no_token_secret_or_key() {
     let record = std::fs::read_to_string(lab.dir.path().join("run/state/last-run.json")).unwrap();
     let v: serde_json::Value = serde_json::from_str(&record).unwrap();
     assert!(v["serial"].as_str().unwrap().starts_with("protocol-check-"));
-    assert_eq!(v["device_ids"].as_array().unwrap().len(), 5);
+    assert_eq!(v["device_ids"].as_array().unwrap().len(), 4);
     let devices: serde_json::Value = reqwest::Client::new()
         .get(format!("{}/standin/devices", lab.base))
         .bearer_auth(ADMIN)

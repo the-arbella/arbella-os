@@ -133,20 +133,7 @@ pub(crate) async fn join(State(app): State<App>, req: Request) -> Result<Respons
                 "The school has no settings yet.",
             ));
         }
-        // 5. The serial lock: another school's computer, not removed, holds it.
-        if let Some(serial) = &req.serial {
-            let held = s.devices.values().any(|d| {
-                !d.removed && d.serial.as_ref() == Some(serial) && d.school_id != school.id
-            });
-            if held {
-                return Err(refuse(
-                    StatusCode::FORBIDDEN,
-                    code::SERIAL_HELD,
-                    "This computer belongs to another school.",
-                ));
-            }
-        }
-        // 6. A retried join.
+        // 5. A retried join.
         if let Some(d) = s.devices.get(id) {
             if d.removed || d.school_id != school.id || !secret_matches(s, d, secret) {
                 return Err(refuse(
@@ -157,7 +144,7 @@ pub(crate) async fn join(State(app): State<App>, req: Request) -> Result<Respons
             }
             return Ok(answer(school));
         }
-        // 7. Register.
+        // 6. Register.
         let out = answer(school);
         let school_id = school.id.clone();
         let device = Device {

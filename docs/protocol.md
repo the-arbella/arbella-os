@@ -17,8 +17,9 @@ byte into its tests; where this text and a vector disagree, report it: both are 
    and encrypts it with the school's content key. It never sees a recovery key in clear.
 2. **The computer trusts only what its image carries** (§2): the platform's origin, issuer, client id, settings
    public keys and escrow recipient. Nothing on the wire changes them.
-3. **A computer joins exactly one school, by a member's sign-in** (§4.1). The platform holds a serial number for its
-   school until the school removes the computer.
+3. **A computer joins a school by a member's sign-in, and may join several** (§4.1). Each joined school is its own
+   space with its own credential (§3.1); joining or removing one school never changes another. The platform keeps no
+   serial lock: the same serial may be registered under several schools at once.
 4. **One checker.** The platform checks settings with this repository's checker (`bundle::settings`, run as
    `arbella-os check`), so what it publishes is what computers accept.
 5. **Byte formats are language-independent and pinned by vectors**: content digest, signed message, signature,
@@ -48,7 +49,8 @@ escrow_recipient = "age1..."                 # age X25519 recipient for recovery
 ## 3. Common rules
 
 - TLS only, except as in §2 for lab images.
-- Device API prefix: `<origin>/api/device/v2/`. The school is identified by the credential, never by the path.
+- Device API prefix: `<origin>/api/device/v2/`. The school is identified by the credential, never by the path; a
+  computer makes each call about one school with that school's credential.
 - Every response carries `Cache-Control: no-store`. Error bodies are JSON
   `{"error":{"code":"<code>","message":"<text>"}}`; clients act on `code` only. `429` carries `Retry-After` (seconds).
   Codes common to every call: `400 invalid` (malformed request), `401 unauthorized` (§3.1), `413 too_large`,
@@ -64,21 +66,25 @@ escrow_recipient = "age1..."                 # age X25519 recipient for recovery
 
 ### 3.1 Device credential
 
-- Created once by the computer at first boot, on its encrypted root: `device_id` (a UUID v4 text) and a secret of 32
-  random bytes, b64url (43 characters).
+- Created by the computer on its encrypted root for each school it joins, before that school's first join call:
+  `device_id` (a UUID v4 text) and a secret of 32 random bytes, b64url (43 characters). One credential per joined
+  school; a `device_id` is never used for two schools (the platform keeps `device_id` unique across schools). A free
+  computer holds none.
 - Sent as headers `X-Arbella-Device: <device_id>` and `X-Arbella-Device-Secret: <secret>` on every device call.
 - Registered only by `join` (§4.1). The platform stores `HMAC-SHA256(server key, secret)`, never the secret.
 - `401 unauthorized` when a header is missing, the device is not registered, the secret does not match, or the
   computer was removed from its school. The computer cannot tell these apart and does not need to. On `join` a
   missing or malformed credential header is `400 invalid` instead (there `401` is about the access token).
-- An erase (design §6.6) wipes the credential with the root; the next join registers a new one.
+- An erase (design §6.6) wipes every credential with the root; removing one school on the computer (design §6.7)
+  wipes that school's. The next join registers a new one.
 
 ## 4. Device API
 
 ### 4.1 `POST join`
 
-The only call that registers a credential. Made by the agent while a person signs in on a free computer, before
-the session opens.
+The only call that registers a credential. Made by the agent while a person signs in to a school the computer has not
+joined (on a free computer, or through "Add a school"), before the session opens, with a new credential for that
+school.
 
 Request:
 - Headers: `Authorization: Bearer <access token>` (the person's access token, issued by `issuer` to `client_id` at
@@ -91,14 +97,14 @@ Rules, in order (first failure wins):
 2. The person belongs to exactly the school the token's `org` names → else `403 no_school`.
 3. That school uses Arbella OS → else `403 school_not_enabled`.
 4. The school has a published settings version → else `409 no_settings`.
-5. When `serial` is not null: no computer record with that serial, not removed, belongs to another school → else
-   `403 serial_held`. The answer does not name the other school.
-6. `device_id` already registered: with the same secret and school, not removed → the same answer again (a retried
-   join); otherwise `403 secret_mismatch`. A removed computer keeps what it had until it is erased; the erase gives it
-   a new credential. A computer that is free on its side (for example its join timed out after the
-   platform registered it, and the school then removed it) and gets `secret_mismatch` makes a new credential and
-   joins once more; a free computer holds no school data, so this gives nothing the erase does not.
-7. Register the credential under the school with the serial, model, the person's id and the time.
+5. `device_id` already registered: with the same secret and school, not removed → the same answer again (a retried
+   join); otherwise `403 secret_mismatch`. A removed computer keeps what it had of that school until it is erased or
+   the school is removed on the computer; either gives it a new credential. A computer that has not joined this
+   school on its side (for example its join timed out after the platform registered it, and the school then removed
+   it) and gets `secret_mismatch` makes a new credential for this school and joins once more; it holds none of this
+   school's data, so this gives nothing a new join does not.
+6. Register the credential under the school with the serial, model, the person's id and the time. The serial is
+   recorded, never checked: other schools' records of the same serial are neither refused nor changed.
 
 Answer `200`:
 
@@ -113,13 +119,14 @@ Answer `200`:
 ```
 
 `package` is the latest version, sealed with `content_key`. The computer opens it (§5.3) with `current = none`; any
-failure leaves the computer free and refuses the sign-in.
+failure leaves the computer's schools as they were and refuses the sign-in.
 
 ### 4.2 `GET settings?after=N`
 
 - `after`: the version the computer has (u64; absent means 0). `204` when the latest version is ≤ `after`.
 - `200 application/octet-stream`: the envelope of the **latest** version (§5.2), header `X-Arbella-Version: <v>`.
-- The computer asks at boot, on a push doorbell, on a wake and at each sign-in.
+- The computer asks for each joined school, with its credential, at boot, on a push doorbell, on a wake and at each
+  sign-in.
 
 ### 4.3 `GET key`
 
@@ -134,16 +141,20 @@ Body (JSON; unknown fields ignored by the platform; `≤ 64 KiB`):
 
 ```json
 {
-  "device_id": "…", "serial": "…"|null, "model": "…"|null, "os_version": "…"|null, "agent_version": "…",
-  "settings_version": 12|null, "device_group": "grade-3"|null, "locked": false,
+  "device_id": "…", "serial": "…"|null, "model": "…"|null, "os_version": "…"|null, "chrome_version": "…"|null,
+  "agent_version": "…",
+  "settings_version": 12|null, "device_group": "grade-3"|null,
   "last_fetch_ok": "<RFC 3339>"|null, "stale": false, "os_pending_version": "…"|null,
   "quiet_since": "<RFC 3339>"|null, "user_group": "teachers"|null,
   "results": [{"item": "wifi", "ok": true, "detail": null}]
 }
 ```
 
-`X-Arbella-Device` must equal `device_id` (`400 invalid`). `results` beyond 200 entries are dropped. `stale` is true
-after 7 days without a successful fetch. Settings the computer refused are reported as a result with `item =
+The computer reports to each joined school with that school's credential; the fields describe that school's
+settings on the computer (`user_group` only while it is the selected school). `X-Arbella-Device` must equal
+`device_id` (`400 invalid`). `results` beyond 200 entries are dropped. `stale` is true
+after 7 days without a successful fetch. `chrome_version` is the Chrome version in use (null without Chrome); the
+platform shows it with `os_version` in its list of computers. Settings the computer refused are reported as a result with `item =
 "settings"`, `ok = false` and the code of §5.4 as `detail`. Answer `204`.
 
 ### 4.5 `POST escrow`
@@ -154,13 +165,14 @@ Body: `{"luks_uuid": "<lowercase UUID>", "recipient": "age1…", "recovery_key_a
   stanza, for that recipient. A plaintext recovery key is refused `400 invalid`. Body ≤ 4 KiB.
 - The same (device, `luks_uuid`, sha256 of `recovery_key_age`) again → `204` (idempotent). At most 20 stored per
   device in 30 days → `429 too_many`.
-- Answer `204` only once the key is durably stored. The computer binds pcrlock only after a `204` (design §6.5) and
-  retries escrow until it gets one.
+- The computer's one recovery key is escrowed to every joined school, each with its own credential (design §6.5).
+- Answer `204` only once the key is durably stored. The computer binds pcrlock only after its first `204` (design
+  §6.5) and retries escrow until every joined school has answered one.
 
 ### 4.6 Add-ons
 
-These keep the bodies they have today (types in `bundle::push` and `bundle::diag`), under the v2 prefix and with the
-v2 credential headers:
+These keep the bodies they have today (types in `bundle::push` and `bundle::diag`), under the v2 prefix and, for each
+joined school, with that school's credential headers:
 
 | Call | Body types |
 |---|---|
@@ -213,14 +225,15 @@ ciphertext   n + 16    ChaCha20-Poly1305 (RFC 8439) of the signed archive, tag a
 
 ### 5.3 How a computer opens an envelope
 
-Given the envelope, the content keys it holds, the descriptor's settings keys, its joined school id (from the join
-answer) and its current version (none at join):
+Given the envelope, the content keys it holds for the school whose credential fetched it, the descriptor's settings
+keys, that school's id (from the join answer) and its current version of that school (none at join):
 
 1. Read `key_number`; no such key held → `GET key` once (§4.3).
 2. Decrypt.
 3. Read the archive (limits of §5.1).
 4. Parse `signature`; its `key_id` must be one of the descriptor's key ids and `alg = "ed25519"`; verify.
-5. Read `format = 1`, `version` and `[school] id` from the settings text; the school must be the joined school.
+5. Read `format = 1`, `version` and `[school] id` from the settings text; the school must be the school whose
+   credential fetched it.
 6. `version` ≥ current version. Equal is accepted and changes nothing; lower is refused.
 7. Run the checker on the whole text and files.
 8. Store the envelope and record the version on the encrypted root before applying.
@@ -243,23 +256,25 @@ Reported in `status` (§4.4) and pinned by vectors:
 ## 6. Sign-in (OIDC)
 
 - The broker signs in at `issuer` with `client_id` (authorization code with PKCE in the sign-in card).
-- Scopes: `openid`, `profile`, `email`, `arbella.facts`, and on a joined computer `org:<school id>` (the platform then
-  signs the person in to that school, or refuses). On a free computer no `org:` scope: a person in several schools
-  picks one on the platform's page.
+- Scopes: `openid`, `profile`, `email`, `arbella.facts`, and, when signing in to the selected school of a joined
+  computer, `org:<selected school id>` (the platform then signs the person in to that school, or refuses). On a free
+  computer and through "Add a school" no `org:` scope: a person in several schools picks one on the platform's page.
 - ID token claims used: `sub`, `org` (the school id, lowercase UUID; absent when the person has no school),
   `login_name` (`^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,253}$`, the local user name).
 - Userinfo (with the access token) gives the facts of the user-layer design
   (`docs/specs/2026-11-19-user-layer-design.md` §5): `sub`, `org`, `org_role` (`owner`, `teacher` or `student`, as
   the platform stores it), `org_nodes`, `classes`, `age_band`; `sub` and `org` must equal the ID token's.
-- A joined computer admits only ID tokens whose `org` is the joined school, and guests.
+- Signing in to the selected school admits only ID tokens whose `org` is that school, and guests. Without an `org:`
+  scope any `org` is admitted: a school already joined becomes the selected school, any other is joined (§4.1).
 
 ## 7. Platform operations (no wire format; behaviour the computer relies on)
 
 1. Enabling a school for Arbella OS creates content key 1. Its first publish is version 1; until then `join` answers
    `409 no_settings`.
 2. Publish: check with the checker, stamp the header (§5.1), sign, seal with the current key, store.
-3. Remove a computer: its credential stops working at once (`401`), its serial is released, the content key rotates
-   and the latest version is sealed again (§5.2).
+3. Remove a computer from a school: its credential for that school stops working at once (`401`), the school's
+   content key rotates and the latest version is sealed again (§5.2). The computer's records in other schools are
+   untouched.
 4. Recovery keys are decrypted only on an administrator's request, with an audit record.
 
 ## 8. Verification
@@ -271,8 +286,8 @@ Reported in `status` (§4.4) and pinned by vectors:
     status and escrow bodies; every error envelope of §4.
   - `escrow-v2-vectors.json`: a test-only age identity and a recovery key sealed to it (random, regenerated only by
     `ARBELLA_OS_REGEN_ESCROW=1`).
-- **Conformance run**: `agent protocol-check` drives a platform through join, the serial lock, fetch, removal with
-  key rotation, and escrow, and prints one JSON report. The stand-in platform (`core/standin`) passes it in this
+- **Conformance run**: `agent protocol-check` drives a platform through join, a second school joined with the same
+  serial (the first unaffected), fetch, removal with key rotation, and escrow, and prints one JSON report. The stand-in platform (`core/standin`) passes it in this
   repository's tests; the real platform passes it before any computer uses it.
 - **Model**: `core/agent/src/join/spec/Join.tla` models the computer and the platform as this text states it.
 - **Lab**: the design's §11 runs.

@@ -34,7 +34,6 @@ pub mod code {
     pub const NO_SCHOOL: &str = "no_school";
     pub const SCHOOL_NOT_ENABLED: &str = "school_not_enabled";
     pub const NO_SETTINGS: &str = "no_settings";
-    pub const SERIAL_HELD: &str = "serial_held";
     pub const SECRET_MISMATCH: &str = "secret_mismatch";
     pub const NOT_AVAILABLE: &str = "not_available";
 }
@@ -122,10 +121,11 @@ pub struct Status {
     pub serial: Option<String>,
     pub model: Option<String>,
     pub os_version: Option<String>,
+    /// The installed Chrome version; null when Chrome is not installed.
+    pub chrome_version: Option<String>,
     pub agent_version: String,
     pub settings_version: Option<u64>,
     pub device_group: Option<String>,
-    pub locked: bool,
     pub last_fetch_ok: Option<String>,
     pub stale: bool,
     pub os_pending_version: Option<String>,

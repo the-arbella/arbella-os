@@ -199,10 +199,10 @@
     "serial": "PF2ABC12",
     "model": "Latitude 3140",
     "os_version": "2027.1.0",
+    "chrome_version": "143.0.7499.40",
     "agent_version": "0.2.0",
     "settings_version": 2,
     "device_group": "grade-3",
-    "locked": false,
     "last_fetch_ok": "2027-01-05T08:05:00+07:00",
     "stale": false,
     "os_pending_version": null,
@@ -259,16 +259,6 @@
         "error": {
           "code": "no_settings",
           "message": "This school has not published settings."
-        }
-      }
-    },
-    {
-      "call": "POST join",
-      "status": 403,
-      "body": {
-        "error": {
-          "code": "serial_held",
-          "message": "This computer belongs to another school."
         }
       }
     },

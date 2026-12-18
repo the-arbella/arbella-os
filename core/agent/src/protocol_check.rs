@@ -1,5 +1,5 @@
 //! `protocol-check`: the conformance run of protocol v2 (`docs/protocol.md` §8). It drives a
-//! platform through join, the serial lock, fetch, status, escrow, and the removal of a computer
+//! platform through join, a second school with the same serial, fetch, status, escrow, and the removal of a computer
 //! with its key rotation, and reports each step as JSON ([`CheckReport`]).
 //!
 //! The platform is not ours to administer, so two operator commands do what only the platform's
@@ -398,10 +398,8 @@ impl Run {
         let (cb, cn) = (Cred::fresh(), Cred::fresh());
         self.track(&cb);
         self.track(&cn);
-        let r = self
-            .join_refused("member-b", &cb, Some(&serial), 403, wire::code::SERIAL_HELD)
-            .await;
-        self.record("serial_held", r);
+        let r = self.second_school_same_serial(&cb).await;
+        self.record("second_school_same_serial", r);
         let r = self
             .join_refused("no-school", &cn, None, 403, wire::code::NO_SCHOOL)
             .await;
@@ -444,8 +442,6 @@ impl Run {
                 Err("skipped: the second computer did not join".into()),
             ),
         }
-        let r = self.rejoin_as_b().await;
-        self.record("serial_rejoins_as_b", r);
     }
 
     fn a(&self) -> Result<&Joined, String> {
@@ -555,10 +551,10 @@ impl Run {
             serial: Some(self.serial.clone()),
             model: Some("protocol-check".into()),
             os_version: Some("protocol-check".into()),
+            chrome_version: None,
             agent_version: env!("CARGO_PKG_VERSION").into(),
             settings_version: Some(version),
             device_group: None,
-            locked: false,
             last_fetch_ok: None,
             stale: false,
             os_pending_version: None,
@@ -672,17 +668,15 @@ impl Run {
         ))
     }
 
-    /// The serial is free again: a member of school B joins it with a fresh credential, and gets
-    /// B's package, not A's.
-    async fn rejoin_as_b(&mut self) -> Result<String, String> {
-        let (school_a, old) = {
+    /// A member of school B joins with a new credential and the serial school A's computer
+    /// already used: B gets its own package, and A's credential still works.
+    async fn second_school_same_serial(&mut self, c: &Cred) -> Result<String, String> {
+        let (school_a, old, cred_a) = {
             let a = self.a()?;
-            (a.school_id.clone(), a.key.clone())
+            (a.school_id.clone(), a.key.clone(), a.cred.clone())
         };
-        let c = Cred::fresh();
-        self.track(&c);
         let serial = self.serial.clone();
-        let b = self.join("member-b", &c, Some(&serial)).await?;
+        let b = self.join("member-b", c, Some(&serial)).await?;
         if b.school_id == school_a {
             return Err("member-b and member-a belong to the same school".into());
         }
@@ -695,6 +689,11 @@ impl Run {
         if self.open(&env, &a_keys, &b.school_id).is_ok() {
             return Err("school B's package opens with school A's key".into());
         }
+        let r = self
+            .call(Method::GET, "settings?after=0", Auth::Device(&cred_a), None)
+            .await?;
+        r.expect(200)
+            .map_err(|e| format!("school A's credential after B joined: {e}"))?;
         Ok(format!(
             "school {} version {} key {}",
             b.school_id, b.version, b.content_key.number

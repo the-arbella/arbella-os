@@ -259,45 +259,32 @@ async fn publish_refuses_bad_input() {
 }
 
 #[tokio::test]
-async fn serial_held_by_another_school() {
+async fn one_serial_joins_two_schools_with_separate_credentials() {
     let e = start().await;
     e.ready(SCHOOL_A).await;
     e.ready(SCHOOL_B).await;
-    e.joined(SCHOOL_A, &cred(), Some("SER1")).await;
-    let t = e.token("bo@b.example", Some(SCHOOL_B)).await;
-    let r = e.join(&t, &cred(), Some("SER1")).await;
-    let (s, c) = error_code(r).await;
-    assert_eq!((s.as_u16(), c.as_str()), (403, code::SERIAL_HELD));
-    // The same school may register the serial again (a reinstall).
-    e.joined(SCHOOL_A, &cred(), Some("SER1")).await;
-}
-
-#[tokio::test]
-async fn serial_answer_does_not_name_the_other_school() {
-    let e = start().await;
-    e.ready(SCHOOL_A).await;
-    e.ready(SCHOOL_B).await;
-    e.joined(SCHOOL_A, &cred(), Some("SER1")).await;
-    let t = e.token("bo@b.example", Some(SCHOOL_B)).await;
-    let text = e
-        .join(&t, &cred(), Some("SER1"))
-        .await
-        .text()
-        .await
-        .unwrap();
-    assert!(!text.contains(SCHOOL_A) && !text.contains("Test School"));
-}
-
-#[tokio::test]
-async fn removal_releases_the_serial() {
-    let e = start().await;
-    e.ready(SCHOOL_A).await;
-    e.ready(SCHOOL_B).await;
-    let a = cred();
+    let (a, b) = (cred(), cred());
     e.joined(SCHOOL_A, &a, Some("SER1")).await;
+    // The same serial joins another school with its own credential.
+    let jb = e.joined(SCHOOL_B, &b, Some("SER1")).await;
+    assert_eq!(jb.school_id, SCHOOL_B);
+    for c in [&a, &b] {
+        assert_eq!(
+            e.get("settings?after=0", c).send().await.unwrap().status(),
+            200
+        );
+    }
+    // School A removes its computer: only A's credential stops working.
     e.remove(&a).await;
-    let b = e.joined(SCHOOL_B, &cred(), Some("SER1")).await;
-    assert_eq!(b.school_id, SCHOOL_B);
+    assert_eq!(
+        e.get("settings?after=0", &a).send().await.unwrap().status(),
+        401
+    );
+    assert_eq!(
+        e.get("settings?after=0", &b).send().await.unwrap().status(),
+        200
+    );
+    assert_eq!(e.get("key", &b).send().await.unwrap().status(), 200);
 }
 
 #[tokio::test]
@@ -306,7 +293,6 @@ async fn null_serial_joins_without_lock() {
     e.ready(SCHOOL_A).await;
     e.ready(SCHOOL_B).await;
     e.joined(SCHOOL_A, &cred(), None).await;
-    // A second computer without a serial, of another school, is not held by the first.
     e.joined(SCHOOL_B, &cred(), None).await;
     e.joined(SCHOOL_A, &cred(), None).await;
 }
@@ -386,23 +372,6 @@ async fn join_rule_order_first_failure_wins() {
     assert_eq!(
         error_code(e.join(&t, &cred(), None).await).await.1,
         code::SCHOOL_NOT_ENABLED
-    );
-    // Serial held comes before secret mismatch (rule 5 before 6).
-    e.ready(SCHOOL_B).await;
-    let held = cred();
-    let tb = e.token("bo@b.example", Some(SCHOOL_B)).await;
-    assert_eq!(e.join(&tb, &held, Some("S9")).await.status(), 200);
-    e.ready("00000000-0000-4000-8000-0000000000c1").await;
-    let tc = e
-        .token("c@c.example", Some("00000000-0000-4000-8000-0000000000c1"))
-        .await;
-    let bad = Cred {
-        id: held.id.clone(),
-        secret: cred().secret,
-    };
-    assert_eq!(
-        error_code(e.join(&tc, &bad, Some("S9")).await).await.1,
-        code::SERIAL_HELD
     );
 }
 
@@ -616,7 +585,8 @@ async fn removed_and_unknown_credentials_get_401() {
     e.ready(SCHOOL_A).await;
     let c = cred();
     e.joined(SCHOOL_A, &c, Some("S1")).await;
-    let status_body = json!({"device_id": c.id, "agent_version": "0.2.0", "locked": false, "stale": false, "results": []});
+    let status_body =
+        json!({"device_id": c.id, "agent_version": "0.2.0", "stale": false, "results": []});
     let escrow_body = json!({"luks_uuid": LUKS, "recipient": RECIPIENT, "recovery_key_age": "x"});
     // Before removal the credential works.
     assert_eq!(e.get("key", &c).send().await.unwrap().status(), 200);
@@ -797,8 +767,8 @@ async fn escrow_caps_at_20_per_30_days() {
 
 fn status_body(device_id: &str) -> Value {
     json!({
-        "device_id": device_id, "serial": null, "model": null, "os_version": "2027.1.0",
-        "agent_version": "0.2.0", "settings_version": 1, "device_group": null, "locked": false,
+        "device_id": device_id, "serial": null, "model": null, "os_version": "2027.1.0", "chrome_version": "143.0.7499.40",
+        "agent_version": "0.2.0", "settings_version": 1, "device_group": null,
         "last_fetch_ok": null, "stale": false, "os_pending_version": null, "quiet_since": null,
         "user_group": null,
         "results": [{"item": "wifi", "ok": true, "detail": null}]
