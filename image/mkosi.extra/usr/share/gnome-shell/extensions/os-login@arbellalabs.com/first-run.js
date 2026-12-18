@@ -11,8 +11,12 @@ export function shouldAskLanguage(branding, status) {
 }
 
 // What the first-run check does now: 'restart' the greeter in the language that is set, 'show' or 'close' the language
-// screen, or null.
+// screen, or null. Nothing while a sign-in is under way (the card, or GDM opening the session): the language screen resets
+// the prompt, which cancels the authentication, and a restart ends the greeter; the next check after it comes back to the
+// email step does it.
 export function firstRunStep({chosen, ask, shown, signingIn}) {
+    if (signingIn)
+        return null;
     if (chosen)
         return 'restart';
     if (ask)
