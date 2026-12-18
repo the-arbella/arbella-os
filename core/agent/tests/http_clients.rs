@@ -99,6 +99,14 @@ fn only_fetch_rs_builds_http_clients() {
             "ClientBuilder",
             "reqwest::get(",
         ] {
+            // `Client::new(` in a file that does not import reqwest's client is the platform's device client
+            // ([`agent::client::Client`]), which builds its HTTP clients through `fetch.rs`.
+            if needle == "Client::new("
+                && !prod.contains("reqwest::Client")
+                && !prod.contains("reqwest::{")
+            {
+                continue;
+            }
             for (at, _) in prod.match_indices(needle) {
                 // Part of a longer name (rumqttc's `AsyncClient::new`, the MQTT client): not reqwest.
                 if prod[..at]

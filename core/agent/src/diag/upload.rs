@@ -1,5 +1,5 @@
-//! The three-step diagnostics upload (spec「接口: 上传」): `POST /api/device/v1/diagnostics` →
-//! presigned `PUT` to S3 → `POST /api/device/v1/diagnostics/{id}/complete`.
+//! The three-step diagnostics upload (spec「接口: 上传」): `POST /api/device/v2/diagnostics` →
+//! presigned `PUT` to S3 → `POST /api/device/v2/diagnostics/{id}/complete`.
 //!
 //! A round starts at step 1 and every round gets a new URL. A round starts again when the
 //! complete call says `upload_mismatch`, when the URL's `expires_in` has passed on the
@@ -13,28 +13,26 @@ use std::time::{Duration, Instant};
 
 use bundle::diag::{DiagUploadRequest, ErrorAction};
 
-pub use crate::fetch::{CompleteOutcome, DiagUploadError};
-use crate::fetch::{DeviceCred, Fetcher};
+use crate::client::Client;
+pub use crate::client::{CompleteOutcome, DiagUploadError};
 
 /// Rounds (each from step 1) before an upload gives up for now.
 pub const MAX_ROUNDS: u32 = 3;
 
 /// Uploads `file`, described by `req`, and returns the upload id (for `diag:<id>`). An upload
-/// the cloud already has complete returns its id without sending anything. `lab` lets the
-/// device secret and the archive go over http (lab images only).
+/// the cloud already has complete returns its id without sending anything. The client carries the
+/// device credential; the archive goes over http only when the platform itself does (lab images).
 pub async fn upload(
-    f: &Fetcher,
-    cred: &DeviceCred,
+    client: &Client,
     req: DiagUploadRequest,
     file: &Path,
-    lab: bool,
 ) -> Result<String, DiagUploadError> {
     let mut last = String::new();
     for round in 1..=MAX_ROUNDS {
         // The URL's lifetime is counted from before the request went out: at most a little
         // early, never late, and never by the wall clock (which may be wrong).
         let asked = Instant::now();
-        let answer = match f.diag_upload_url(cred, &req, lab).await {
+        let answer = match client.diag_upload_url(&req).await {
             Ok(a) => a,
             Err(e) if e.action == ErrorAction::Restart => {
                 last = e.detail;
@@ -49,7 +47,7 @@ pub async fn upload(
             // diag_upload_url only returns answers with complete or upload.
             return Err(DiagUploadError::new(
                 ErrorAction::Backoff,
-                "POST /api/device/v1/diagnostics: the answer has no upload",
+                "POST diagnostics: the answer has no upload",
             ));
         };
         if asked.elapsed() >= Duration::from_secs(u.expires_in) {
@@ -57,7 +55,7 @@ pub async fn upload(
             last = "PUT: the presigned URL expired before it was used".into();
             continue;
         }
-        match f.diag_put(&u, file, lab).await {
+        match client.diag_put(&u, file).await {
             Ok(_) => {}
             Err(e) if e.action == ErrorAction::Restart => {
                 log::info!("diagnostics {e} (round {round}); asking for a new URL");
@@ -66,7 +64,7 @@ pub async fn upload(
             }
             Err(e) => return Err(e),
         }
-        match f.diag_complete(cred, &answer.id, lab).await? {
+        match client.diag_complete(&answer.id).await? {
             CompleteOutcome::Done => return Ok(answer.id),
             CompleteOutcome::Rejected => {
                 last = "complete: the server answered upload_mismatch".into();
