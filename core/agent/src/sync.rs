@@ -43,9 +43,11 @@ pub enum Fetched {
 }
 
 /// One fetch for `school` with `client`, built from `school`'s credential (see the module docs). `refused_before` tells
-/// an envelope this agent build refused before. A school removed from the computer meanwhile stores nothing.
+/// an envelope this agent build refused before. A school removed from the computer meanwhile stores nothing. An
+/// accepted version's logo goes to the public view under `root` ([`school::publish_logo`]) while the lock is held.
 pub async fn fetch(
     client: &Client,
+    root: &Path,
     state_dir: &Path,
     descriptor: &Descriptor,
     school: &School,
@@ -93,10 +95,13 @@ pub async fn fetch(
     if opened.version == school.version {
         return Ok(Fetched::Nothing);
     }
-    if let Err(e) = crate::apply::load_settings(&opened.contents, ident) {
-        log::warn!("settings v{} are refused: {e}", opened.version);
-        return Ok(refused(PackageError::SettingsInvalid(e.to_string())));
-    }
+    let settings = match crate::apply::load_settings(&opened.contents, ident) {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("settings v{} are refused: {e}", opened.version);
+            return Ok(refused(PackageError::SettingsInvalid(e.to_string())));
+        }
+    };
     let lock = school::lock(state_dir, school::LOCK_TIMEOUT)?;
     let Some(stored) =
         school::store_version(&lock, &school.school_id, &key, opened.version, &env.bytes)?
@@ -107,6 +112,12 @@ pub async fn fetch(
         );
         return Ok(Fetched::Nothing);
     };
+    let logo = school::logo_of(&opened.contents, &settings.settings);
+    if let Err(e) = school::publish_logo(root, &stored.school_id, logo.as_deref()) {
+        log::warn!("settings v{}: the school's logo: {e:#}", opened.version);
+    }
+    school::publish(root, &school::load(state_dir)?);
+    drop(lock);
     Ok(Fetched::Accepted {
         school: stored,
         opened,

@@ -144,6 +144,16 @@ impl Platform {
         r.json().await.unwrap()
     }
 
+    pub(crate) async fn escrows(&self) -> Vec<serde_json::Value> {
+        let r = reqwest::Client::new()
+            .get(format!("{}/standin/escrows", self.base))
+            .bearer_auth(ADMIN)
+            .send()
+            .await
+            .unwrap();
+        r.json().await.unwrap()
+    }
+
     pub(crate) async fn remove(&self, device_id: &str) {
         self.admin("remove", json!({"device_id": device_id})).await;
     }

@@ -529,6 +529,19 @@ impl Agent {
             );
         }
         let state = state::load(&cfg.state_dir)?;
+        // The sign-in screen's view of the schools, written again at every start (contract 1).
+        let (root, dir) = (cfg.root.clone(), cfg.state_dir.clone());
+        let published = tokio::task::spawn_blocking(move || -> Result<()> {
+            let _lock = school::lock(&dir, school::LOCK_TIMEOUT)?;
+            school::publish(&root, &school::load(&dir)?);
+            Ok(())
+        })
+        .await;
+        match published {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => log::error!("publishing the schools at start: {e:#}"),
+            Err(e) => log::error!("publishing the schools at start panicked: {e}"),
+        }
         let machine = Machine::read(&cfg);
         let descriptor = match crate::apply::load_descriptor(&cfg.root) {
             Ok(d) => Some(Arc::new(d)),
@@ -817,20 +830,21 @@ impl Agent {
                 ))
             })
             .collect();
-        let (dir, ident, st) = (
+        let (root, dir, ident, st) = (
+            self.cfg.root.clone(),
             self.cfg.state_dir.clone(),
             self.machine.ident.clone(),
             self.state.clone(),
         );
         Some(async move {
-            let main = sync::fetch(&client, &dir, &descriptor, &school, &ident, |s| {
+            let main = sync::fetch(&client, &root, &dir, &descriptor, &school, &ident, |s| {
                 st.refused_before(s)
             })
             .await;
             let mut rest = Vec::new();
             for (c, s, ident) in others {
                 // Another school's refusal is not remembered across fetches: it is looked at again.
-                let r = sync::fetch(&c, &dir, &descriptor, &s, &ident, |_| false).await;
+                let r = sync::fetch(&c, &root, &dir, &descriptor, &s, &ident, |_| false).await;
                 rest.push((s.school_id, r));
             }
             (main, rest)
@@ -2090,6 +2104,84 @@ mod tests {
         });
         let f = pc.root().join(crate::school_cmd::APPLIED_FILE);
         assert_eq!(std::fs::read_to_string(f).unwrap(), SCHOOL_B);
+    }
+
+    /// Contract 1 of the interface with the sign-in screen: every start writes the public view of the schools again
+    /// (a write that failed before, or a view lost with /var/lib/os-public, comes back).
+    #[tokio::test]
+    async fn every_start_publishes_the_schools() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-PUBLIC").await;
+        let f = pc.root().join(crate::school::PUBLIC_FILE);
+        std::fs::remove_file(&f).unwrap();
+        let _agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        let view: crate::school::PublicSchools =
+            serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+        assert_eq!(view.selected, SCHOOL_B);
+        assert_eq!(view.schools.len(), 2);
+    }
+
+    /// End to end against the stand-in with two schools (Join.tla Select, RemoveFirst, SessionInSelected): the
+    /// computer joins A, then B (selected); the sign-in screen's `select` of A returns once the agent has applied
+    /// A, and the agent then speaks for A first; the local removal of A leaves B selected, the broker's file naming
+    /// B, A's person's home gone, and the agent with B's credential only, which fetches B's settings.
+    #[tokio::test]
+    async fn two_schools_end_to_end_select_then_remove_locally() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-E2E2").await;
+        let paths = sys_paths(&cfg_of(&pc));
+        for who in [USER, BOB] {
+            std::fs::create_dir_all(pc.root().join("home").join(who)).unwrap();
+        }
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        assert_eq!(agent.school.as_ref().unwrap().school_id, SCHOOL_B);
+        let key_a = school::school_key(SCHOOL_A);
+        let (sel_paths, sel_key) = (paths.clone(), key_a.clone());
+        let select = std::thread::spawn(move || {
+            crate::school_cmd::select(
+                &sel_paths,
+                &sel_key,
+                &crate::runner::FakeRunner::new(),
+                Duration::from_secs(20),
+            )
+        });
+        // The agent's wake (USR1): it takes the selection and applies it.
+        while pc.selected().as_deref() != Some(SCHOOL_A) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        agent.woken();
+        agent.merge(ApplyOutcome {
+            results: vec![],
+            managed_paths: BTreeMap::new(),
+            script_hashes: BTreeMap::new(),
+            had_failures: false,
+        });
+        assert!(select.join().unwrap().unwrap(), "select answered ok");
+        assert_eq!(agent.school.as_ref().unwrap().school_id, SCHOOL_A);
+        assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_A));
+        // Remove A on the computer.
+        let runner = crate::runner::FakeRunner::new();
+        assert!(crate::school_cmd::remove(&paths, &key_a, &runner).unwrap());
+        agent.woken();
+        assert_eq!(pc.selected().as_deref(), Some(SCHOOL_B));
+        assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_B));
+        assert!(!pc.root().join("home").join(USER).exists());
+        assert!(pc.root().join("home").join(BOB).exists());
+        let view: school::PublicSchools =
+            serde_json::from_slice(&std::fs::read(pc.root().join(school::PUBLIC_FILE)).unwrap())
+                .unwrap();
+        let ids: Vec<&str> = view.schools.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!((view.selected.as_str(), ids), (SCHOOL_B, vec![SCHOOL_B]));
+        let creds: Vec<String> = agent
+            .clients
+            .borrow()
+            .iter()
+            .map(|c| c.cred().device_id.clone())
+            .collect();
+        assert_eq!(creds, [pc.cred(SCHOOL_B).device_id]);
+        let vb = p.publish(SCHOOL_B, "").await;
+        agent.fetch_once().await.unwrap();
+        assert_eq!(agent.school.as_ref().unwrap().version, vb);
     }
 
     const BOB: &str = "bob@b.example";

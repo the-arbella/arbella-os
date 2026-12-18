@@ -53,6 +53,7 @@ async fn fetch_now(pc: &Computer, client: &Client, refused: &Refused) -> anyhow:
     let school = pc.schools().selected().unwrap().clone();
     let f = fetch(
         client,
+        &pc.root(),
         &pc.state(),
         &pc.descriptor,
         &school,
@@ -160,6 +161,36 @@ async fn version_never_decreases_across_restart() {
     assert_eq!(pc.schools().selected().unwrap().version, 2);
 }
 
+// Contract 1 of the interface with the sign-in screen: an accepted version's logo reaches the public view at once.
+#[tokio::test]
+async fn an_accepted_version_publishes_its_logo() {
+    use base64::Engine;
+    let p = Platform::start().await;
+    let (pc, _) = joined(&p, "S1", SCHOOL_A).await;
+    let png = b"\x89PNG new logo".to_vec();
+    p.admin(
+        "publish",
+        serde_json::json!({"school_id": SCHOOL_A,
+            "settings_text": "[school]\nname = \"x\"\nlogo = \"files/logo.png\"\n",
+            "files": {"files/logo.png": base64::engine::general_purpose::STANDARD.encode(&png)}}),
+    )
+    .await;
+    let f = fetch_now(&pc, &client_of(&pc, &p.base), &Refused::default())
+        .await
+        .unwrap();
+    assert!(matches!(f, Fetched::Accepted { .. }), "{f:?}");
+    let file = format!("{}.png", school::school_key(SCHOOL_A));
+    let logo = pc.root().join(school::PUBLIC_LOGOS).join(&file);
+    assert_eq!(std::fs::read(logo).unwrap(), png);
+    let view: school::PublicSchools =
+        serde_json::from_slice(&std::fs::read(pc.root().join(school::PUBLIC_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(
+        view.schools[0].logo.as_deref(),
+        Some(format!("/{}/{file}", school::PUBLIC_LOGOS).as_str())
+    );
+}
+
 // RemovedLearnsNoNewKey (3) and EscrowsThenBinds' sibling KeyAnswer: an envelope under a key number the computer does
 // not hold makes it ask `GET key` once; when the answer is not that number the envelope is dropped, reported
 // key_unavailable, and the same envelope is not asked about again. Mutation: "KeyAnswer" (the agent loops on GET key
@@ -247,6 +278,7 @@ async fn package_of_its_school() {
         async move {
             let f = fetch(
                 &Client::new(&origin, s.credential.clone()),
+                &pc.root(),
                 &pc.state(),
                 &pc.descriptor,
                 &s,
@@ -275,6 +307,7 @@ async fn package_of_its_school() {
     let a_now = s.get(SCHOOL_A).unwrap().clone();
     let f = fetch(
         &Client::new(&srv.uri(), a_now.credential.clone()),
+        &pc.root(),
         &pc.state(),
         &pc.descriptor,
         &a_now,

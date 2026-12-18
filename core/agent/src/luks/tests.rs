@@ -899,6 +899,56 @@ async fn escrow_falls_back_to_the_next_school_on_401() {
     }
 }
 
+/// End to end against the stand-in platform (Join.tla EscrowVia, EscrowBeforePcrlock): the computer joins school A,
+/// then school B; the platform removes it from A before the escrow's `204`; the escrow goes with A's credential, is
+/// refused, and the same key goes with B's: the platform holds it for B's device id, and pcrlock is bound after.
+#[tokio::test]
+async fn escrow_moves_to_the_next_school_when_the_platform_removed_the_first() {
+    use crate::join::tests::{Computer, Platform, RECIPIENT, SCHOOL_A, SCHOOL_B};
+    let p = Platform::start().await;
+    let pc = Computer::new(&p.base, "PF-ESCROW2");
+    for (who, school) in [("alice@a.example", SCHOOL_A), ("bob@b.example", SCHOOL_B)] {
+        pc.hand_over(who, school, &p.token(who, Some(school)).await);
+        pc.joins(who).await;
+    }
+    let joined = pc.schools();
+    let (a, b) = (
+        joined.get(SCHOOL_A).unwrap().credential.clone(),
+        joined.get(SCHOOL_B).unwrap().credential.clone(),
+    );
+    p.remove(&a.device_id).await;
+    let mut l = lab().await;
+    l.cx.descriptor = descriptor_for(RECIPIENT.into());
+    // The agent's clients, in the order the schools were joined (`run::Agent::take_schools`).
+    l.set_clients(
+        joined
+            .joined()
+            .iter()
+            .map(|s| Client::new(&p.base, s.credential.clone()))
+            .collect(),
+    );
+    l.bootstrap();
+    l.policy_exists();
+    let first = add_stray(FIRST_BOOT, "7");
+    let rec = add_stray(RECOVERY, "7");
+    let sealed_stray = add_stray(SEALED, "7");
+    l.dumps(UUID, &[&first, &rec, &rec, &sealed_stray, SEALED]);
+    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
+    let r = l.round().await;
+    for i in ["luks:escrow", "luks:pcrlock"] {
+        assert!(item(&r, i).ok, "{r:?}");
+    }
+    let held = p.escrows().await;
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert_eq!(held[0]["device_id"], b.device_id.as_str());
+    assert_eq!(held[0]["luks_uuid"], UUID);
+    assert_eq!(l.calls_with("--recovery-key").len(), 1, "one recovery key");
+    let calls = l.fake.calls();
+    let bound = calls.iter().position(|c| c.contains("--tpm2-pcrlock"));
+    assert!(bound.is_some(), "{calls:?}");
+    assert!(!l.pending_path().exists());
+}
+
 /// EscrowBeforePcrlock: every joined school's credential answered `401`: nothing is escrowed, pcrlock is not bound,
 /// and the key waits for the next round.
 #[tokio::test]
