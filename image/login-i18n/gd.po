@@ -178,3 +178,15 @@ msgstr "Cha b’ urrainn dhuinn a chur. Innis do thidsear."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Tha IT a’ cruinneachadh fiosrachadh breithneachaidh on choimpiutair seo."
+
+msgid "Erase this computer?"
+msgstr "A bheil thu airson an coimpiutair seo a sguabadh às?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Sguabaidh seo às a h-uile dad air a’ choimpiutair seo: a h-uile cunntas, faidhle agus roghainn. Chan urrainn dhut seo a neo-dhèanamh. Taidhp ERASE gus dearbhadh."
+
+msgid "Erase"
+msgstr "Sguab às"
+
+msgid "Couldn't erase this computer."
+msgstr "Cha b’ urrainn dhuinn an coimpiutair seo a sguabadh às."

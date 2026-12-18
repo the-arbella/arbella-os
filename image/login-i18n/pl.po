@@ -178,3 +178,15 @@ msgstr "Nie udało się wysłać. Powiedz nauczycielowi."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Dział IT zbiera dane diagnostyczne z tego komputera."
+
+msgid "Erase this computer?"
+msgstr "Wymazać ten komputer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Spowoduje to usunięcie wszystkiego z tego komputera: wszystkich kont, plików i ustawień. Tej operacji nie można cofnąć. Wpisz ERASE, aby potwierdzić."
+
+msgid "Erase"
+msgstr "Wymaż"
+
+msgid "Couldn't erase this computer."
+msgstr "Nie udało się wymazać tego komputera."

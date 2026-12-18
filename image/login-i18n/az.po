@@ -178,3 +178,15 @@ msgstr "Göndərmək mümkün olmadı. Lütfən, müəllimə deyin."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "İT bu kompüterdən diaqnostika məlumatı toplayır."
+
+msgid "Erase this computer?"
+msgstr "Bu kompüter silinsin?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Bu, kompüterdəki hər şeyi siləcək: bütün hesabları, faylları və ayarları. Geri qaytarmaq mümkün deyil. Təsdiq etmək üçün ERASE yazın."
+
+msgid "Erase"
+msgstr "Sil"
+
+msgid "Couldn't erase this computer."
+msgstr "Bu kompüteri silmək mümkün olmadı."

@@ -178,3 +178,15 @@ msgstr "Gönderilemedi. Lütfen bir öğretmene söyleyin."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "BT bu bilgisayardan tanılama bilgisi topluyor."
+
+msgid "Erase this computer?"
+msgstr "Bu bilgisayar silinsin mi?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Bu işlem bu bilgisayardaki her şeyi siler: tüm hesapları, dosyaları ve ayarları. Geri alınamaz. Onaylamak için ERASE yazın."
+
+msgid "Erase"
+msgstr "Sil"
+
+msgid "Couldn't erase this computer."
+msgstr "Bu bilgisayar silinemedi."

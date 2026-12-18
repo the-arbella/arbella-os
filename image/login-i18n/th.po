@@ -178,3 +178,15 @@ msgstr "ส่งไม่ได้ โปรดแจ้งครู"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ฝ่าย IT กำลังเก็บข้อมูลการวินิจฉัยจากคอมพิวเตอร์เครื่องนี้"
+
+msgid "Erase this computer?"
+msgstr "ลบข้อมูลในคอมพิวเตอร์เครื่องนี้ไหม"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "การดำเนินการนี้จะลบทุกอย่างในคอมพิวเตอร์เครื่องนี้ ทั้งบัญชี ไฟล์ และการตั้งค่า และไม่สามารถยกเลิกได้ พิมพ์ ERASE เพื่อยืนยัน"
+
+msgid "Erase"
+msgstr "ลบ"
+
+msgid "Couldn't erase this computer."
+msgstr "ไม่สามารถลบข้อมูลในคอมพิวเตอร์เครื่องนี้ได้"

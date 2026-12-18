@@ -178,3 +178,15 @@ msgstr "Nuk u dërgua dot. Tregoji një mësuesi."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT-ja po mbledh të dhëna diagnostikuese nga ky kompjuter."
+
+msgid "Erase this computer?"
+msgstr "Të fshihet ky kompjuter?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Kjo fshin gjithçka në këtë kompjuter: të gjitha llogaritë, skedarët dhe cilësimet. Nuk mund të zhbëhet. Shkruani ERASE për të konfirmuar."
+
+msgid "Erase"
+msgstr "Fshi"
+
+msgid "Couldn't erase this computer."
+msgstr "Ky kompjuter nuk u fshi dot."

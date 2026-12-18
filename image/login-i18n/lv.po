@@ -178,3 +178,15 @@ msgstr "Neizdevās nosūtīt. Lūdzu, pasakiet skolotājam."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT speciālisti vāc diagnostikas informāciju no šī datora."
+
+msgid "Erase this computer?"
+msgstr "Vai dzēst visu šajā datorā?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Tiks dzēsts viss šajā datorā: visi konti, faili un iestatījumi. To nevar atsaukt. Lai apstiprinātu, ievadiet ERASE."
+
+msgid "Erase"
+msgstr "Dzēst"
+
+msgid "Couldn't erase this computer."
+msgstr "Neizdevās dzēst šo datoru."

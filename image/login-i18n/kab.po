@@ -179,3 +179,15 @@ msgstr "Ur yettwazen ara. Ma ulac aɣilif, ini-as i uselmad."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT la yesseggra talɣut n usenqed seg uselkim-agi."
+
+msgid "Erase this computer?"
+msgstr "Sfeḍ aselkim-a?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ayagi ad isfeḍ kullec deg uselkim-a: akk imiḍanen, ifuyla d yiɣewwaren. Ur izmir ara ad yettwasefsex. Aru ERASE i usentem."
+
+msgid "Erase"
+msgstr "Sfeḍ"
+
+msgid "Couldn't erase this computer."
+msgstr "Ur izmir ara ad yettwasfeḍ uselkim-a."

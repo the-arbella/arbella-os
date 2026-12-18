@@ -178,3 +178,15 @@ msgstr "పంపడం సాధ్యం కాలేదు. దయచేస�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ఈ కంప్యూటర్ నుండి డయాగ్నస్టిక్ సమాచారాన్ని సేకరిస్తోంది."
+
+msgid "Erase this computer?"
+msgstr "ఈ కంప్యూటర్‌ను తొలగించాలా?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ఇది ఈ కంప్యూటర్‌లోని అన్నింటినీ తొలగిస్తుంది: అన్ని ఖాతాలు, ఫైళ్లు మరియు సెట్టింగ్‌లు. దీన్ని రద్దు చేయలేరు. నిర్ధారించడానికి ERASE అని టైప్ చేయండి."
+
+msgid "Erase"
+msgstr "తొలగించు"
+
+msgid "Couldn't erase this computer."
+msgstr "ఈ కంప్యూటర్‌ను తొలగించడం సాధ్యం కాలేదు."

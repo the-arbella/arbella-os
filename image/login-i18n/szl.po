@@ -179,3 +179,15 @@ msgstr "Niy szło posłać. Pedz ô tym rechtorowi."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT zbiyro diagnostyczne informacyje z tego kōmputra."
+
+msgid "Erase this computer?"
+msgstr "Wymazać tyn kōmputer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "To skasuje wszysko na tym kōmputerze: wszyjske kōnta, zbiory i sztelōnki. Tego niy idzie cofnōńć. Wpisz ERASE, żeby potwierdzić."
+
+msgid "Erase"
+msgstr "Wymaż"
+
+msgid "Couldn't erase this computer."
+msgstr "Niy szło wymazać tego kōmputera."

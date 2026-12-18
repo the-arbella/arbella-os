@@ -178,3 +178,15 @@ msgstr "Nehat şandin. Ji kerema xwe ji mamosteyekî re bêje."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ji vî komputerî agahiyên teşhîsê berhev dike."
+
+msgid "Erase this computer?"
+msgstr "Ev komputer were jêbirin?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ev ê her tiştê li ser vê komputerê jê bibe: hemû hesab, pel û mîheng. Ev nayê vegerandin. Ji bo pejirandinê ERASE binivîse."
+
+msgid "Erase"
+msgstr "Jê bibe"
+
+msgid "Couldn't erase this computer."
+msgstr "Ev komputer nehat jêbirin."

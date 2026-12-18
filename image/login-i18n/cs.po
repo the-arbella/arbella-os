@@ -178,3 +178,15 @@ msgstr "Odeslání se nezdařilo. Řekněte to prosím učiteli."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT shromažďuje diagnostické informace z tohoto počítače."
+
+msgid "Erase this computer?"
+msgstr "Vymazat tento počítač?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Tím se smaže vše v tomto počítači: všechny účty, soubory i nastavení. Nelze to vzít zpět. Potvrďte zadáním ERASE."
+
+msgid "Erase"
+msgstr "Vymazat"
+
+msgid "Couldn't erase this computer."
+msgstr "Tento počítač se nepodařilo vymazat."

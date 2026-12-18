@@ -178,3 +178,15 @@ msgstr "Không gửi được. Vui lòng báo cho thầy cô."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Bộ phận IT đang thu thập thông tin chẩn đoán từ máy tính này."
+
+msgid "Erase this computer?"
+msgstr "Xóa máy tính này?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Thao tác này xóa mọi thứ trên máy tính này: tất cả tài khoản, tệp và cài đặt. Không thể hoàn tác. Nhập ERASE để xác nhận."
+
+msgid "Erase"
+msgstr "Xóa"
+
+msgid "Couldn't erase this computer."
+msgstr "Không thể xóa máy tính này."

@@ -178,3 +178,15 @@ msgstr "Фиристодан муяссар нашуд. Лутфан ба муа
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Шӯъбаи IT аз ин компютер маълумоти ташхисӣ ҷамъ меорад."
+
+msgid "Erase this computer?"
+msgstr "Ин компютер пок карда шавад?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ин ҳама чизро дар ин компютер нест мекунад: ҳамаи ҳисобҳо, файлҳо ва танзимот. Инро бозгардонида намешавад. Барои тасдиқ ERASE-ро нависед."
+
+msgid "Erase"
+msgstr "Пок кардан"
+
+msgid "Couldn't erase this computer."
+msgstr "Ин компютерро пок кардан муяссар нашуд."

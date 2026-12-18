@@ -179,3 +179,15 @@ msgstr "Akukwazekanga ukuthumela. Nceda uxelele utitshala."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "I-IT iqokelela ulwazi lokuxilonga kule khompyutha."
+
+msgid "Erase this computer?"
+msgstr "Cima le khompyuter?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Oku kuza kucima yonke into kule khompyuter: onke ama-akhawunti, iifayile neesetingi. Akunakuphindwa. Chwetheza ERASE ukuze uqinisekise."
+
+msgid "Erase"
+msgstr "Cima"
+
+msgid "Couldn't erase this computer."
+msgstr "Ayikwazanga ukucima le khompyuter."

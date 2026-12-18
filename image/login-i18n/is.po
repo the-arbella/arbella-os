@@ -178,3 +178,15 @@ msgstr "Ekki tókst að senda. Láttu kennara vita."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Tæknideild er að safna greiningarupplýsingum úr þessari tölvu."
+
+msgid "Erase this computer?"
+msgstr "Eyða öllu af þessari tölvu?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Þetta eyðir öllu á þessari tölvu: öllum reikningum, skrám og stillingum. Ekki er hægt að afturkalla þetta. Sláðu inn ERASE til að staðfesta."
+
+msgid "Erase"
+msgstr "Eyða"
+
+msgid "Couldn't erase this computer."
+msgstr "Ekki tókst að eyða þessari tölvu."

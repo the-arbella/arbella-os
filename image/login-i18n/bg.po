@@ -178,3 +178,15 @@ msgstr "Изпращането не беше успешно. Моля, каже�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ИТ отделът събира диагностична информация от този компютър."
+
+msgid "Erase this computer?"
+msgstr "Да се изтрие ли този компютър?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Това ще изтрие всичко на този компютър: всички акаунти, файлове и настройки. Действието е необратимо. Въведете ERASE, за да потвърдите."
+
+msgid "Erase"
+msgstr "Изтриване"
+
+msgid "Couldn't erase this computer."
+msgstr "Компютърът не можа да бъде изтрит."

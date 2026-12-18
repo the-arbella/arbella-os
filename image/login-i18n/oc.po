@@ -178,3 +178,15 @@ msgstr "Mandadís impossible. Avisatz un ensenhaire."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Lo servici informatic recampa d'informacions de diagnostic d'aqueste ordenador."
+
+msgid "Erase this computer?"
+msgstr "Escafar aqueste ordenador?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Aquò escafa tot çò qu'es sus aqueste ordenador: totes los comptes, fichièrs e paramètres. Se pòt pas anullar. Picatz ERASE per confirmar."
+
+msgid "Erase"
+msgstr "Escafar"
+
+msgid "Couldn't erase this computer."
+msgstr "Impossible d'escafar aqueste ordenador."

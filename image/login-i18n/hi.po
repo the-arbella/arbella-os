@@ -178,3 +178,15 @@ msgstr "भेजा नहीं जा सका। कृपया किस�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT इस कंप्यूटर से निदान जानकारी इकट्ठा कर रहा है।"
+
+msgid "Erase this computer?"
+msgstr "इस कंप्यूटर को मिटाएँ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "इससे इस कंप्यूटर पर सब कुछ मिट जाएगा: सभी खाते, फ़ाइलें और सेटिंग। इसे वापस नहीं किया जा सकता। पुष्टि करने के लिए ERASE टाइप करें।"
+
+msgid "Erase"
+msgstr "मिटाएँ"
+
+msgid "Couldn't erase this computer."
+msgstr "इस कंप्यूटर को मिटाया नहीं जा सका।"

@@ -178,3 +178,15 @@ msgstr "Saatmine ebaõnnestus. Palun öelge õpetajale."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT-osakond kogub sellest arvutist diagnostikateavet."
+
+msgid "Erase this computer?"
+msgstr "Kas kustutada see arvuti?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "See kustutab kõik selles arvutis: kõik kontod, failid ja seaded. Seda ei saa tagasi võtta. Kinnitamiseks sisestage ERASE."
+
+msgid "Erase"
+msgstr "Kustuta"
+
+msgid "Couldn't erase this computer."
+msgstr "Selle arvuti kustutamine ebaõnnestus."

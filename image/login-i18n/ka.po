@@ -178,3 +178,15 @@ msgstr "გაგზავნა ვერ მოხერხდა. გთხ�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT განყოფილება ამ კომპიუტერიდან დიაგნოსტიკურ ინფორმაციას აგროვებს."
+
+msgid "Erase this computer?"
+msgstr "გსურთ ამ კომპიუტერის წაშლა?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ეს წაშლის ყველაფერს ამ კომპიუტერზე: ყველა ანგარიშს, ფაილს და პარამეტრს. ამის გაუქმება შეუძლებელია. დასადასტურებლად აკრიფეთ ERASE."
+
+msgid "Erase"
+msgstr "წაშლა"
+
+msgid "Couldn't erase this computer."
+msgstr "ამ კომპიუტერის წაშლა ვერ მოხერხდა."

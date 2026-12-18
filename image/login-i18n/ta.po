@@ -178,3 +178,15 @@ msgstr "அனுப்ப முடியவில்லை. ஓர் ஆச�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT இந்தக் கணினியிலிருந்து கண்டறிதல் தகவல்களைச் சேகரிக்கிறது."
+
+msgid "Erase this computer?"
+msgstr "இந்தக் கணினியை அழிக்கவா?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "இது இந்தக் கணினியில் உள்ள அனைத்தையும் அழிக்கும்: அனைத்துக் கணக்குகள், கோப்புகள் மற்றும் அமைப்புகள். இதைத் திரும்பப் பெற முடியாது. உறுதிப்படுத்த ERASE என்று தட்டச்சு செய்யவும்."
+
+msgid "Erase"
+msgstr "அழி"
+
+msgid "Couldn't erase this computer."
+msgstr "இந்தக் கணினியை அழிக்க முடியவில்லை."

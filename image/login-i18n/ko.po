@@ -178,3 +178,15 @@ msgstr "보낼 수 없습니다. 선생님께 말씀드리세요."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT에서 이 컴퓨터의 진단 정보를 수집하고 있습니다."
+
+msgid "Erase this computer?"
+msgstr "이 컴퓨터를 초기화할까요?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "이 컴퓨터의 모든 계정, 파일, 설정이 삭제됩니다. 되돌릴 수 없습니다. 확인하려면 ERASE를 입력하세요."
+
+msgid "Erase"
+msgstr "지우기"
+
+msgid "Couldn't erase this computer."
+msgstr "이 컴퓨터를 지우지 못했습니다."

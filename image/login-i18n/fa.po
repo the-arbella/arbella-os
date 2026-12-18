@@ -178,3 +178,15 @@ msgstr "ارسال نشد. لطفاً به یک معلم بگویید."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "فناوری اطلاعات در حال جمع‌آوری اطلاعات عیب‌یابی از این رایانه است."
+
+msgid "Erase this computer?"
+msgstr "این رایانه پاک شود؟"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "این کار همه چیز را روی این رایانه پاک می‌کند: همه حساب‌ها، پرونده‌ها و تنظیمات. این کار قابل بازگشت نیست. برای تأیید، ERASE را تایپ کنید."
+
+msgid "Erase"
+msgstr "پاک کردن"
+
+msgid "Couldn't erase this computer."
+msgstr "پاک کردن این رایانه ممکن نشد."

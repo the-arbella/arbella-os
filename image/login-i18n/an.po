@@ -178,3 +178,15 @@ msgstr "No s'ha puesto ninviar. Dí-lo a un profesor."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "TI ye replegando información de diagnostico d'este ordenador."
+
+msgid "Erase this computer?"
+msgstr "¿Esborrar este ordinador?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Isto esborrará tot en este ordinador: totas las cuentas, fichers y achustes. No se puede desfer. Escribe ERASE pa confirmar."
+
+msgid "Erase"
+msgstr "Esborrar"
+
+msgid "Couldn't erase this computer."
+msgstr "No s'ha puesto esborrar este ordinador."

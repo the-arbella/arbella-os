@@ -61,7 +61,7 @@ export function readSupportEnabled(path = SUPPORT_JSON) {
 }
 
 // One request line, one reply line. Throws when the socket is missing or refuses; null for a reply that is not JSON.
-async function request(req, cancellable) {
+export async function request(req, cancellable) {
     const client = new Gio.SocketClient({timeout: IO_TIMEOUT_S});
     const conn = await client.connect_async(new Gio.UnixSocketAddress({path: SOCKET}), cancellable);
     try {

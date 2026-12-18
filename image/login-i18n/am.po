@@ -178,3 +178,15 @@ msgstr "መላክ አልተቻለም። እባክዎ ለመምህር ይንገ�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "አይቲ ከዚህ ኮምፒውተር የምርመራ መረጃ እየሰበሰበ ነው።"
+
+msgid "Erase this computer?"
+msgstr "ይህን ኮምፒውተር ይደምሰስ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ይህ በዚህ ኮምፒውተር ላይ ያለውን ሁሉ ይሰርዛል፦ ሁሉንም መለያዎች፣ ፋይሎች እና ቅንብሮች። ይህን መመለስ አይቻልም። ለማረጋገጥ ERASE ብለው ይተይቡ።"
+
+msgid "Erase"
+msgstr "ደምስስ"
+
+msgid "Couldn't erase this computer."
+msgstr "ይህን ኮምፒውተር መደምሰስ አልተቻለም።"

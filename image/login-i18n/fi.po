@@ -178,3 +178,15 @@ msgstr "Lähetys epäonnistui. Kerro opettajalle."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT-tuki kerää diagnostiikkatietoja tästä tietokoneesta."
+
+msgid "Erase this computer?"
+msgstr "Tyhjennetäänkö tämä tietokone?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Tämä poistaa kaiken tältä tietokoneelta: kaikki tilit, tiedostot ja asetukset. Toimintoa ei voi kumota. Vahvista kirjoittamalla ERASE."
+
+msgid "Erase"
+msgstr "Tyhjennä"
+
+msgid "Couldn't erase this computer."
+msgstr "Tietokoneen tyhjentäminen epäonnistui."

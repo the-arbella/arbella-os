@@ -178,3 +178,15 @@ msgstr "Kunne ikkje senda. Sei frå til ein lærar."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT samlar inn diagnoseinformasjon frå denne datamaskina."
+
+msgid "Erase this computer?"
+msgstr "Slette denne datamaskina?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Dette slettar alt på denne datamaskina: alle kontoar, filer og innstillingar. Det kan ikkje angrast. Skriv ERASE for å stadfeste."
+
+msgid "Erase"
+msgstr "Slett"
+
+msgid "Couldn't erase this computer."
+msgstr "Kunne ikkje slette denne datamaskina."

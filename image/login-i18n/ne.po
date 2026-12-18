@@ -178,3 +178,15 @@ msgstr "पठाउन सकिएन। कृपया शिक्षकल
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ले यो कम्प्युटरबाट निदान जानकारी सङ्कलन गर्दैछ।"
+
+msgid "Erase this computer?"
+msgstr "यो कम्प्युटर मेटाउने?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "यसले यो कम्प्युटरमा भएका सबै कुरा मेटाउँछ: सबै खाता, फाइल र सेटिङ। यसलाई फर्काउन सकिँदैन। पुष्टि गर्न ERASE टाइप गर्नुहोस्।"
+
+msgid "Erase"
+msgstr "मेटाउनुहोस्"
+
+msgid "Couldn't erase this computer."
+msgstr "यो कम्प्युटर मेटाउन सकिएन।"

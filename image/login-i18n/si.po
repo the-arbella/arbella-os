@@ -178,3 +178,15 @@ msgstr "යැවිය නොහැකි විය. කරුණාකර ග�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT මෙම පරිගණකයෙන් දෝෂ නිර්ණ තොරතුරු රැස් කරමින් සිටී."
+
+msgid "Erase this computer?"
+msgstr "මෙම පරිගණකය මකා දමන්නද?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "මෙය මෙම පරිගණකයේ ඇති සියල්ල මකා දමයි: සියලු ගිණුම්, ගොනු සහ සැකසුම්. මෙය පසුගමනය කළ නොහැක. තහවුරු කිරීමට ERASE ටයිප් කරන්න."
+
+msgid "Erase"
+msgstr "මකන්න"
+
+msgid "Couldn't erase this computer."
+msgstr "මෙම පරිගණකය මකා දැමීමට නොහැකි විය."

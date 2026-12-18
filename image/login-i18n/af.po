@@ -178,3 +178,15 @@ msgstr "Kon nie stuur nie. Sê asseblief vir 'n onderwyser."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT versamel diagnostiese inligting van hierdie rekenaar af."
+
+msgid "Erase this computer?"
+msgstr "Vee hierdie rekenaar uit?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Dit vee alles op hierdie rekenaar uit: alle rekeninge, lêers en instellings. Dit kan nie ongedaan gemaak word nie. Tik ERASE om te bevestig."
+
+msgid "Erase"
+msgstr "Vee uit"
+
+msgid "Couldn't erase this computer."
+msgstr "Kon nie hierdie rekenaar uitvee nie."

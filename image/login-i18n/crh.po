@@ -178,3 +178,15 @@ msgstr "Yollanamadı. Lütfen, bir ocağa aytıñız."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT bu kompyuterden diagnostika malümatı toplay."
+
+msgid "Erase this computer?"
+msgstr "Bu kompyuter silinsin mi?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Bu, kompyuterdeki er şeyni silecek: bütün hesaplarnı, dosyalarnı ve ayarlarnı. Bu areketni keri qaytarmaq mümkün degil. Tasdiqlamaq içün ERASE yazıñız."
+
+msgid "Erase"
+msgstr "Sil"
+
+msgid "Couldn't erase this computer."
+msgstr "Bu kompyuterni silmek mümkün olmadı."

@@ -178,3 +178,15 @@ msgstr "ପଠାଯାଇପାରିଲା ନାହିଁ। ଦୟାକର�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ଏହି କମ୍ପ୍ୟୁଟରରୁ ନିଦାନ ସୂଚନା ସଂଗ୍ରହ କରୁଛି।"
+
+msgid "Erase this computer?"
+msgstr "ଏହି କମ୍ପ୍ୟୁଟରକୁ ଲିଭାଇବେ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ଏହା ଏହି କମ୍ପ୍ୟୁଟରର ସବୁକିଛି ଲିଭାଇଦେବ: ସମସ୍ତ ଆକାଉଣ୍ଟ, ଫାଇଲ୍ ଓ ସେଟିଂସ୍। ଏହାକୁ ପୂର୍ବ ଅବସ୍ଥାକୁ ଫେରାଇ ହେବ ନାହିଁ। ନିଶ୍ଚିତ କରିବାକୁ ERASE ଟାଇପ୍ କରନ୍ତୁ।"
+
+msgid "Erase"
+msgstr "ଲିଭାନ୍ତୁ"
+
+msgid "Couldn't erase this computer."
+msgstr "ଏହି କମ୍ପ୍ୟୁଟରକୁ ଲିଭାଇ ହେଲା ନାହିଁ।"

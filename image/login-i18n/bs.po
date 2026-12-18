@@ -178,3 +178,15 @@ msgstr "Slanje nije uspjelo. Recite nastavniku."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT služba prikuplja dijagnostičke podatke s ovog računara."
+
+msgid "Erase this computer?"
+msgstr "Izbrisati ovaj računar?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ovo briše sve na ovom računaru: sve račune, datoteke i postavke. Ovo se ne može poništiti. Upišite ERASE za potvrdu."
+
+msgid "Erase"
+msgstr "Izbriši"
+
+msgid "Couldn't erase this computer."
+msgstr "Nije moguće izbrisati ovaj računar."

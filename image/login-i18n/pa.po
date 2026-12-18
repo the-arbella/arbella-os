@@ -178,3 +178,15 @@ msgstr "ਭੇਜਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਕਿਰਪਾ ਕ�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ਇਸ ਕੰਪਿਊਟਰ ਤੋਂ ਨਿਦਾਨ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰ ਰਿਹਾ ਹੈ।"
+
+msgid "Erase this computer?"
+msgstr "ਕੀ ਇਹ ਕੰਪਿਊਟਰ ਮਿਟਾਉਣਾ ਹੈ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ਇਸ ਨਾਲ ਇਸ ਕੰਪਿਊਟਰ ਦਾ ਸਭ ਕੁਝ ਮਿਟ ਜਾਵੇਗਾ: ਸਾਰੇ ਖਾਤੇ, ਫ਼ਾਈਲਾਂ ਅਤੇ ਸੈਟਿੰਗਾਂ। ਇਸਨੂੰ ਵਾਪਸ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ। ਪੁਸ਼ਟੀ ਕਰਨ ਲਈ ERASE ਟਾਈਪ ਕਰੋ।"
+
+msgid "Erase"
+msgstr "ਮਿਟਾਓ"
+
+msgid "Couldn't erase this computer."
+msgstr "ਇਹ ਕੰਪਿਊਟਰ ਮਿਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ।"
