@@ -522,16 +522,14 @@ fn decode_ssid(v: &str) -> String {
 fn round(
     paths: &SysPaths,
     runner: &dyn Runner,
-    joined: bool,
-    has_bundle: bool,
-    fetch_error: Option<&str>,
+    settings: (Settings, Option<String>),
     chrome: (Browser, Option<String>),
     dconf_pending: &AtomicBool,
     grace: impl FnOnce(Net, Option<String>) -> (Net, Option<String>),
 ) -> Result<()> {
     let (network, network_detail) = classify_network(runner, &known_ssids(&paths.root));
     let (network, network_detail) = grace(network, network_detail);
-    let (settings, settings_detail) = settings_status(joined, has_bundle, fetch_error);
+    let (settings, settings_detail) = settings;
     let (chrome, chrome_detail) = chrome;
     let mut status = Status::new(
         network,
@@ -592,9 +590,7 @@ pub fn refresh_once_at(
     if let Err(e) = round(
         paths,
         runner,
-        joined,
-        has_bundle,
-        fetch_error,
+        settings_status(joined, has_bundle, fetch_error),
         chrome_status(bin.exists(), chrome.last_result().as_ref()),
         &AtomicBool::new(false),
         |net, detail| {
@@ -700,9 +696,7 @@ impl Job for StatusJob {
                 round(
                     &paths,
                     runner.as_ref(),
-                    joined,
-                    has_bundle,
-                    fetch_error.as_deref(),
+                    settings_status(joined, has_bundle, fetch_error.as_deref()),
                     chrome_status(bin.exists(), chrome_last.as_ref()),
                     &pending,
                     |net, detail| {
