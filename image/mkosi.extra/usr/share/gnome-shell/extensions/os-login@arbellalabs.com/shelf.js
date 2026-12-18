@@ -13,14 +13,13 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {setShelfHeight} from './area.js';
+import {CORNER_RESERVE} from './feedback-model.js';
 import {cleanText, fmt} from './strings.js';
 
 export const KIOSK_DIR = '/var/lib/os-public/kiosk';
 const APP_ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const SHELF_MARGIN = 24;
 const NOTICE_GAP = 16;
-// Room for the accessibility button in the far corner.
-const NOTICE_END = 88;
 
 // One entry per app the login screen should show. An app the school keeps off the login screen has
 // SystemAccount=true in its AccountsService record (kiosk.rs render_accounts); a signed_in app has no record at all
@@ -206,7 +205,7 @@ export class Shelf {
         // The parent is a bin layout, which in RTL pushes a child to the far edge whatever its x: put it back.
         this.actor.translation_x = rtl ? -SHELF_MARGIN : 0;
 
-        const width = Math.max(mon.width - natW - 2 * SHELF_MARGIN - NOTICE_GAP - NOTICE_END, 0);
+        const width = Math.max(mon.width - natW - 2 * SHELF_MARGIN - NOTICE_GAP - CORNER_RESERVE, 0);
         this._noticeBox.width = width;
         // A horizontal box asks its children for their height without a width, which is one line however long the text is.
         const [, retryW] = this._retry.visible ? this._retry.get_preferred_width(-1) : [0, 0];
@@ -214,8 +213,8 @@ export class Shelf {
             this._notice.get_preferred_height(width - retryW - NOTICE_GAP)[1]);
         this._noticeBox.height = noticeH;
         this._noticeBox.set_position(
-            rtl ? mon.x + NOTICE_END : mon.x + SHELF_MARGIN + natW + NOTICE_GAP, bottom - noticeH);
-        this._noticeBox.translation_x = rtl ? NOTICE_END - (mon.width - width) : 0;
+            rtl ? mon.x + CORNER_RESERVE : mon.x + SHELF_MARGIN + natW + NOTICE_GAP, bottom - noticeH);
+        this._noticeBox.translation_x = rtl ? CORNER_RESERVE - (mon.width - width) : 0;
     }
 
     _toggleApps() {

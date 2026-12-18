@@ -377,9 +377,13 @@ fn boot_grace_from_uptime() {
 
 #[test]
 fn settings_waiting_vs_unreachable() {
-    assert_eq!(settings_status(true, None), (Settings::Ok, None));
-    assert_eq!(settings_status(false, None), (Settings::Waiting, None));
+    assert_eq!(settings_status(true, true, None), (Settings::Ok, None));
+    assert_eq!(
+        settings_status(true, false, None),
+        (Settings::Waiting, None)
+    );
     let (s, d) = settings_status(
+        true,
         false,
         Some("error sending request for url (https://x/api/device/v1/bundle?after=3): connection refused"),
     );
@@ -387,6 +391,16 @@ fn settings_waiting_vs_unreachable() {
     let d = d.unwrap();
     assert!(!d.contains("?after"), "{d}");
     assert!(d.contains("connection refused"), "{d}");
+}
+
+/// A free computer has no school and so no settings to wait for or to fetch: nothing to say on its sign-in screen.
+#[test]
+fn free_computer_has_no_settings_problem() {
+    assert_eq!(settings_status(false, false, None), (Settings::Ok, None));
+    assert_eq!(
+        settings_status(false, false, Some("boom")),
+        (Settings::Ok, None)
+    );
 }
 
 #[test]
@@ -536,6 +550,7 @@ mod job {
         job: StatusJob,
         current: watch::Sender<Option<Arc<CurrentGroup>>>,
         fetch_error: watch::Sender<Option<String>>,
+        clients: watch::Sender<Vec<crate::client::Client>>,
         cx: JobCtx,
         now: Arc<Mutex<Instant>>,
     }
@@ -568,6 +583,7 @@ mod job {
             );
             let (current, current_rx) = watch::channel(None);
             let (fetch_error, fetch_error_rx) = watch::channel(None);
+            let (clients, clients_rx) = watch::channel(Vec::new());
             let cx = JobCtx {
                 ident: DeviceIdent {
                     serial: None,
@@ -579,7 +595,7 @@ mod job {
                 reapply: Default::default(),
                 fetch_error: fetch_error_rx,
                 quiet: watch::channel(None).1,
-                clients: tokio::sync::watch::channel(Vec::new()).1,
+                clients: clients_rx,
                 descriptor: None,
             };
             Lab {
@@ -589,6 +605,7 @@ mod job {
                 job,
                 current,
                 fetch_error,
+                clients,
                 cx,
                 now,
             }
@@ -614,6 +631,16 @@ mod job {
 
         fn online(&self) {
             self.runner.respond(GENERAL, Output::ok("connected:full\n"));
+        }
+
+        /// The computer has joined a school.
+        fn join(&self) {
+            let cred = crate::credential::DeviceCred {
+                device_id: "dev-1".into(),
+                secret: "s".into(),
+            };
+            self.clients
+                .send_replace(vec![crate::client::Client::new("https://p.example", cred)]);
         }
 
         fn have_bundle(&self) {
@@ -721,6 +748,7 @@ mod job {
             &lab.paths,
             lab.runner.as_ref(),
             true,
+            true,
             None,
             Some(Duration::from_secs(12)),
         );
@@ -730,6 +758,7 @@ mod job {
         refresh_once_at(
             &lab.paths,
             lab.runner.as_ref(),
+            true,
             true,
             None,
             Some(Duration::from_secs(60)),
@@ -741,6 +770,7 @@ mod job {
     #[tokio::test]
     async fn job_writes_status_and_banner_when_offline() {
         let lab = Lab::new();
+        lab.join();
         lab.offline();
         lab.round().await;
         let s = read_status(&lab.paths).unwrap();
@@ -789,7 +819,7 @@ mod job {
         failing.respond(DEVICES, Output::ok("wifi:disconnected:wlan0\n"));
         failing.respond(REASON, Output::ok("GENERAL.REASON:0\n"));
         failing.respond("dconf update", Output::fail(1, "boom"));
-        refresh_once(&lab.paths, &failing, false, None);
+        refresh_once(&lab.paths, &failing, true, false, None);
         let before = lab.banner().expect("apply-local wrote the banner");
         lab.round().await;
         assert_eq!(lab.banner().unwrap(), before, "the banner is unchanged");
@@ -820,8 +850,21 @@ mod job {
     }
 
     #[tokio::test]
+    async fn free_computer_shows_no_settings_banner() {
+        let lab = Lab::new();
+        lab.online();
+        lab.have_chrome();
+        lab.round().await;
+        let s = read_status(&lab.paths).unwrap();
+        assert_eq!((s.settings, s.settings_detail), (Settings::Ok, None));
+        assert!(s.message.is_none(), "{:?}", s.message);
+        assert!(lab.banner().is_none_or(|b| !b.contains("school settings")));
+    }
+
+    #[tokio::test]
     async fn fetch_error_reaches_status() {
         let lab = Lab::new();
+        lab.join();
         lab.online();
         lab.have_chrome();
         lab.fetch_error.send_replace(Some(
@@ -891,7 +934,7 @@ mod job {
     fn refresh_once_writes_status() {
         let lab = Lab::new();
         lab.offline();
-        refresh_once(&lab.paths, lab.runner.as_ref(), false, Some("boom"));
+        refresh_once(&lab.paths, lab.runner.as_ref(), true, false, Some("boom"));
         let s = read_status(&lab.paths).unwrap();
         assert_eq!(s.network, Net::Disconnected);
         assert_eq!(s.settings, Settings::Unreachable);

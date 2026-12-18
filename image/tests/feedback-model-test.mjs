@@ -10,7 +10,7 @@ const M = await import(process.env.ARBELLA_OS_FEEDBACK_MODEL_MJS);
 const {
     COPY, MAX_TEXT, MAX_SCREENSHOT_BYTES, POLL_MS, POLL_LIMIT_MS,
     afterStatus, afterSubmit, b64Bytes, buildSubmit, canSend, collectingFor, counterText, encode, message, parseReply,
-    statusRequest, textLength, validReplyEmail,
+    statusRequest, textLength, validReplyEmail, fabPosition, CORNER_RESERVE, FAB_MARGIN,
 } = M;
 
 const form = (over = {}) => ({text: 'It keeps dropping', session: 'login', replyEmail: '', screenshot: null, attach: false,
@@ -200,4 +200,30 @@ test('collectingFor: how long the collecting notice stays up', () => {
     assert.equal(collectingFor(null, now), 0);
     // A clock far off (or a bad file) never pins the notice for days.
     assert.equal(collectingFor({diag_collecting_until: '2026-11-09T10:00:00Z'}, now), 24 * 3600 * 1000);
+});
+
+// The sign-in screen's accessibility button sits in the far bottom corner (a circle of about 49 px, 31 px from both edges,
+// measured on the lab VM 2026-12-19 at 1280x800; the corner is mirrored in a right-to-left language). The Feedback button
+// must not cover it: on the login screen it stands CORNER_RESERVE above the bottom edge. The desktop has nothing there.
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const a11yCorner = (mon, rtl) => ({
+    x: rtl ? mon.x + 31 : mon.x + mon.width - 31 - 49, y: mon.y + mon.height - 31 - 49, w: 49, h: 49,
+});
+
+for (const mon of [{x: 0, y: 0, width: 1280, height: 800}, {x: 1920, y: 100, width: 3840, height: 2160}]) {
+    for (const rtl of [false, true]) {
+        test(`fabPosition on the login screen clears the accessibility button (${mon.width}x${mon.height}, rtl ${rtl})`, () => {
+            const size = {w: 40, h: 40};
+            const at = fabPosition(mon, size, rtl, CORNER_RESERVE);
+            assert.equal(overlaps({...at, ...size}, a11yCorner(mon, rtl)), false, JSON.stringify(at));
+            assert.ok(at.x >= mon.x && at.x + size.w <= mon.x + mon.width, 'inside the monitor');
+            assert.ok(at.y >= mon.y && at.y + size.h <= mon.y + mon.height, 'inside the monitor');
+            assert.equal(at.x, rtl ? mon.x + FAB_MARGIN : mon.x + mon.width - FAB_MARGIN - size.w, 'same side as before');
+        });
+    }
+}
+
+test('fabPosition on the desktop keeps the plain corner margin', () => {
+    const mon = {x: 0, y: 0, width: 1280, height: 800};
+    assert.deepEqual(fabPosition(mon, {w: 40, h: 40}, false), {x: 1216, y: 736});
 });

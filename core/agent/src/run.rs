@@ -330,13 +330,20 @@ pub async fn apply_local_with(
     // After the boot apply rendered neutral, before GDM: the files the last session switched in survived the reboot.
     agent.boot_neutral().await;
     // Before GDM starts: the login screen says why there is no network, no settings or no browser yet.
-    let (paths, has_bundle, fetch_error) = (
+    let (paths, joined, has_bundle, fetch_error) = (
         sys_paths(&agent.cfg),
+        !agent.clients.borrow().is_empty(),
         agent.bundle.is_some(),
         agent.fetch_error.borrow().clone(),
     );
     if let Err(e) = tokio::task::spawn_blocking(move || {
-        crate::status::refresh_once(&paths, runner.as_ref(), has_bundle, fetch_error.as_deref())
+        crate::status::refresh_once(
+            &paths,
+            runner.as_ref(),
+            joined,
+            has_bundle,
+            fetch_error.as_deref(),
+        )
     })
     .await
     {
