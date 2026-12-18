@@ -70,7 +70,8 @@ escrow_recipient = "age1..."                 # age X25519 recipient for recovery
   `device_id` (a UUID v4 text) and a secret of 32 random bytes, b64url (43 characters). One credential per joined
   school; a `device_id` is never used for two schools (the platform keeps `device_id` unique across schools). A free
   computer holds none.
-- Sent as headers `X-Arbella-Device: <device_id>` and `X-Arbella-Device-Secret: <secret>` on every device call.
+- Sent as headers `X-Arbella-Device: <device_id>` and `X-Arbella-Device-Secret: <secret>` on every device call (a
+  free computer sends `POST support`, §4.7, without them).
 - Registered only by `join` (§4.1). The platform stores `HMAC-SHA256(server key, secret)`, never the secret.
 - `401 unauthorized` when a header is missing, the device is not registered, the secret does not match, or the
   computer was removed from its school. The computer cannot tell these apart and does not need to. On `join` a
@@ -182,18 +183,66 @@ joined school, with that school's credential headers:
 | `GET inbox?after=N` | → `InboxPage` |
 | `POST inbox/{seq}/result` | `InboxResult` |
 | `POST diagnostics`, `POST diagnostics/{id}/complete` | `DiagUploadRequest` → `DiagUploadResponse` |
-| `POST support` | `SupportRequest` → `SupportResponse` |
 
-`POST support` carries the feedback of design §6.11. Every ticket is handled by the platform's support. It belongs to
-the school whose credential sends it (the session's school, or the selected school on the sign-in screen) and to the
-person the computer names as signed in (none on the sign-in screen or in a guest session); that school sees the
-ticket but never its logs (`POST diagnostics`), which only the platform's support reads. A free computer sends its
-ticket without credential headers, with no school, under the platform's abuse limits. The fields for an answer email
-and the limits of a ticket without a credential are settled with the platform and pinned by vectors (plan Task 12).
+`POST diagnostics` serves only the inbox's `collect-diagnostics`; a ticket's logs go with `POST support` (§4.7).
 
 A platform that does not offer one answers `404` with code `not_available`; the agent retries after 6 h (± 20 %
 jitter) without a user-visible error. The logo is part of the settings package (`[school] logo`); there is no logo
 call.
+
+### 4.7 `POST support` (feedback)
+
+A person's feedback from the button of design §6.11, with the computer's logs. Types `wire::SupportRequest` and
+`wire::SupportAnswer`.
+
+Headers: the credential of the session's school, or of the selected school on the sign-in screen; a free computer
+sends none. Body (JSON, ≤ 16 KiB):
+
+```json
+{
+  "client_id": "<lowercase UUID>",
+  "created_at": "<RFC 3339>",
+  "place": "login" | "desktop" | "kiosk:<app id>",
+  "text": "<what happened>",
+  "login_name": "<the signed-in person's login name>",
+  "reply_email": "<an address the person typed>",
+  "serial": "…"|null, "model": "…"|null, "os_version": "…"|null,
+  "logs": {"bytes": 123456, "sha256": "<64 lowercase hex>"}
+}
+```
+
+- `client_id` is made by the computer for this ticket; sending it again gives the same ticket.
+- `created_at` is when the person sent it (a ticket waits on the computer while it is offline).
+- `text`: 0–4000 bytes of UTF-8 (a ticket with logs only is allowed).
+- `login_name`: the person signed in, as the computer knows them (never typed into the form); absent on the sign-in
+  screen, in a guest session and without credential headers.
+- `reply_email`: optional, only when `login_name` is absent; ≤ 254 bytes, one `@`, no spaces or control characters.
+- `logs`: the archive of the 2026-11-05 diagnostics design (`bundle::diag`), with its optional screenshot; `bytes`
+  1 to 5 MiB.
+
+Rules, in order (first failure wins):
+1. Credential headers present and not valid → `401 unauthorized`. The computer then sends the same ticket again
+   without credential headers; it has no school.
+2. Body malformed, a limit above broken, `login_name` and `reply_email` both present, or `login_name` without
+   credential headers → `400 invalid`.
+3. Without credential headers: more than 3 new tickets in an hour from the same source address → `429 too_many`.
+4. The same `client_id` again (with the same credential, or again without one) → the stored ticket's answer, `200`.
+5. Store the ticket: its school is the credential's (none without one); its person is the member of that school with
+   `login_name`, or none when there is no such member (no error). Answer `201`.
+
+Answer (`201`, or `200` for rule 4):
+
+```json
+{"ticket": "<the platform's ticket id>", "upload": <PresignedUpload> | null}
+```
+
+`upload` is where the computer `PUT`s the logs archive (the `PresignedUpload` of `bundle::diag`, for exactly
+`logs.bytes` and `logs.sha256`), or `null` when the platform already holds them. A URL that expired is replaced by
+sending the ticket again (rule 4 answers with a fresh one). There is no completion call: the platform takes the
+object once it is there.
+
+Who sees a ticket: the platform's support handles every ticket and alone reads its logs; the ticket's school sees the
+ticket (text, place, person, computer, state) but never the logs; the person sees their own tickets and the answers.
 
 ## 5. Settings packages
 
@@ -293,7 +342,7 @@ Reported in `status` (§4.4) and pinned by vectors:
   - `digest-vectors.json`: `content_digest`.
   - `protocol-v2-vectors.json`: test-only platform keys and content keys; packages with their digest, signed
     message, signature and envelope (fixed nonce); one envelope per refusal of §5.4; the descriptor; join, key,
-    status and escrow bodies; every error envelope of §4.
+    status, escrow and support bodies; every error envelope of §4.
   - `escrow-v2-vectors.json`: a test-only age identity and a recovery key sealed to it (random, regenerated only by
     `ARBELLA_OS_REGEN_ESCROW=1`).
 - **Conformance run**: `agent protocol-check` drives a platform through join, a second school joined with the same

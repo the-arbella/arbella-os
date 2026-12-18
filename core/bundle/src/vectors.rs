@@ -156,6 +156,25 @@ pub struct V2Error {
     pub body: ErrorBody,
 }
 
+/// A `POST support` body (§4.7) and how it is sent.
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+pub struct V2SupportRequest {
+    pub name: String,
+    /// Whether the call carries the credential headers of a school.
+    pub credential: bool,
+    /// Whether the body passes `SupportRequest::validate`.
+    pub valid: bool,
+    pub request: wire::SupportRequest,
+}
+
+/// A `POST support` answer (§4.7) with its status.
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+pub struct V2SupportAnswer {
+    pub name: String,
+    pub status: u16,
+    pub answer: wire::SupportAnswer,
+}
+
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct ProtocolV2Vectors {
     pub about: String,
@@ -170,6 +189,8 @@ pub struct ProtocolV2Vectors {
     pub join_answer: JoinAnswer,
     pub key_answer: ContentKey,
     pub status: wire::Status,
+    pub support_requests: Vec<V2SupportRequest>,
+    pub support_answers: Vec<V2SupportAnswer>,
     pub errors: Vec<V2Error>,
 }
 
@@ -403,11 +424,111 @@ pub fn protocol_v2_vectors() -> ProtocolV2Vectors {
         ),
         err(
             "POST support",
+            400,
+            INVALID,
+            "login_name and reply_email must not both be present.",
+        ),
+        err(
+            "POST support",
+            401,
+            UNAUTHORIZED,
+            "Unknown device credential.",
+        ),
+        err(
+            "POST support",
+            429,
+            TOO_MANY,
+            "Too many help requests from this address.",
+        ),
+        err(
+            "POST support",
             404,
             NOT_AVAILABLE,
             "Help requests are not offered.",
         ),
         err("GET inbox", 503, UNAVAILABLE, "Try again later."),
+    ];
+    let support_body =
+        |login: Option<&str>, email: Option<&str>, serial: Option<&str>| wire::SupportRequest {
+            client_id: "0193a0c2-0000-7000-8000-000000000002".into(),
+            created_at: "2027-01-05T08:05:00+07:00".into(),
+            place: "desktop".into(),
+            text: "The screen flickers when I open the browser.".into(),
+            login_name: login.map(Into::into),
+            reply_email: email.map(Into::into),
+            serial: serial.map(Into::into),
+            model: Some("Latitude 3140".into()),
+            os_version: Some("2027.1.0".into()),
+            logs: wire::SupportLogs {
+                bytes: 123456,
+                sha256: hex(&[0x5a; 32]),
+            },
+        };
+    let support_requests = vec![
+        V2SupportRequest {
+            name: "signed-in-person".into(),
+            credential: true,
+            valid: true,
+            request: support_body(Some("lek.s"), None, Some("PF2ABC12")),
+        },
+        V2SupportRequest {
+            name: "sign-in-screen-with-reply-email".into(),
+            credential: true,
+            valid: true,
+            request: wire::SupportRequest {
+                place: "login".into(),
+                ..support_body(None, Some("parent@example.com"), Some("PF2ABC12"))
+            },
+        },
+        V2SupportRequest {
+            name: "free-computer".into(),
+            credential: false,
+            valid: true,
+            request: support_body(None, None, None),
+        },
+        V2SupportRequest {
+            name: "login-name-and-reply-email-both".into(),
+            credential: true,
+            valid: false,
+            request: support_body(Some("lek.s"), Some("parent@example.com"), Some("PF2ABC12")),
+        },
+    ];
+    let upload = crate::diag::PresignedUpload {
+        method: "PUT".into(),
+        url: "https://uploads.example/support/0193a0c2/logs.tar.gz?X-Amz-Signature=0000".into(),
+        headers: BTreeMap::from([
+            ("Content-Length".to_string(), "123456".to_string()),
+            (
+                "x-amz-checksum-sha256".to_string(),
+                STANDARD.encode([0x5a; 32]),
+            ),
+            (
+                "x-amz-sdk-checksum-algorithm".to_string(),
+                "SHA256".to_string(),
+            ),
+        ]),
+        expires_at: chrono::DateTime::parse_from_rfc3339("2027-01-05T01:20:00Z")
+            .expect("time")
+            .into(),
+        expires_in: 900,
+    };
+    let support_answers = vec![
+        V2SupportAnswer {
+            name: "created-with-upload".into(),
+            status: 201,
+            answer: wire::SupportAnswer {
+                ticket: "T-1001".into(),
+                upload: Some(upload),
+            },
+        },
+        V2SupportAnswer {
+            name: "known-logs-held".into(),
+            status: 200,
+            answer: wire::SupportAnswer {
+                ticket: "T-1001".into(),
+                upload: None,
+            },
+        },
     ];
     ProtocolV2Vectors {
         about: "Protocol v2 vectors (docs/protocol.md §8), generated by bundle::vectors::protocol_v2_vectors. \
@@ -465,6 +586,8 @@ pub fn protocol_v2_vectors() -> ProtocolV2Vectors {
                 },
             ],
         },
+        support_requests,
+        support_answers,
         errors,
     }
 }
@@ -527,6 +650,40 @@ pub fn check_protocol_v2_vectors(text: &str) {
         assert_eq!(got.code(), r.code, "{}", r.name);
     }
     assert!(v.join_request.validate().is_ok());
+    for r in &v.support_requests {
+        assert_eq!(r.request.validate().is_ok(), r.valid, "{}", r.name);
+        let json = serde_json::to_string(&r.request).unwrap();
+        assert_eq!(
+            serde_json::from_str::<wire::SupportRequest>(&json).unwrap(),
+            r.request,
+            "{}",
+            r.name
+        );
+        assert!(json.len() <= 16 * 1024, "{}", r.name);
+    }
+    assert_eq!(
+        v.support_requests
+            .iter()
+            .filter(|r| r.valid)
+            .map(|r| (
+                r.request.login_name.is_some(),
+                r.request.reply_email.is_some()
+            ))
+            .collect::<Vec<_>>(),
+        [(true, false), (false, true), (false, false)]
+    );
+    assert_eq!(v.support_requests[2].request.serial, None);
+    assert!(!v.support_requests[2].credential);
+    for a in &v.support_answers {
+        let json = serde_json::to_string(&a.answer).unwrap();
+        assert_eq!(
+            serde_json::from_str::<wire::SupportAnswer>(&json).unwrap(),
+            a.answer,
+            "{}",
+            a.name
+        );
+        assert_eq!(a.answer.upload.is_some(), a.status == 201, "{}", a.name);
+    }
     assert_eq!(
         v.join_answer.package_bytes().unwrap(),
         STANDARD.decode(&v.packages[1].envelope_b64).unwrap()

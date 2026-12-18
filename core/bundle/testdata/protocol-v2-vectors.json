@@ -221,6 +221,116 @@
       }
     ]
   },
+  "support_requests": [
+    {
+      "name": "signed-in-person",
+      "credential": true,
+      "valid": true,
+      "request": {
+        "client_id": "0193a0c2-0000-7000-8000-000000000002",
+        "created_at": "2027-01-05T08:05:00+07:00",
+        "place": "desktop",
+        "text": "The screen flickers when I open the browser.",
+        "login_name": "lek.s",
+        "reply_email": null,
+        "serial": "PF2ABC12",
+        "model": "Latitude 3140",
+        "os_version": "2027.1.0",
+        "logs": {
+          "bytes": 123456,
+          "sha256": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+        }
+      }
+    },
+    {
+      "name": "sign-in-screen-with-reply-email",
+      "credential": true,
+      "valid": true,
+      "request": {
+        "client_id": "0193a0c2-0000-7000-8000-000000000002",
+        "created_at": "2027-01-05T08:05:00+07:00",
+        "place": "login",
+        "text": "The screen flickers when I open the browser.",
+        "login_name": null,
+        "reply_email": "parent@example.com",
+        "serial": "PF2ABC12",
+        "model": "Latitude 3140",
+        "os_version": "2027.1.0",
+        "logs": {
+          "bytes": 123456,
+          "sha256": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+        }
+      }
+    },
+    {
+      "name": "free-computer",
+      "credential": false,
+      "valid": true,
+      "request": {
+        "client_id": "0193a0c2-0000-7000-8000-000000000002",
+        "created_at": "2027-01-05T08:05:00+07:00",
+        "place": "desktop",
+        "text": "The screen flickers when I open the browser.",
+        "login_name": null,
+        "reply_email": null,
+        "serial": null,
+        "model": "Latitude 3140",
+        "os_version": "2027.1.0",
+        "logs": {
+          "bytes": 123456,
+          "sha256": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+        }
+      }
+    },
+    {
+      "name": "login-name-and-reply-email-both",
+      "credential": true,
+      "valid": false,
+      "request": {
+        "client_id": "0193a0c2-0000-7000-8000-000000000002",
+        "created_at": "2027-01-05T08:05:00+07:00",
+        "place": "desktop",
+        "text": "The screen flickers when I open the browser.",
+        "login_name": "lek.s",
+        "reply_email": "parent@example.com",
+        "serial": "PF2ABC12",
+        "model": "Latitude 3140",
+        "os_version": "2027.1.0",
+        "logs": {
+          "bytes": 123456,
+          "sha256": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+        }
+      }
+    }
+  ],
+  "support_answers": [
+    {
+      "name": "created-with-upload",
+      "status": 201,
+      "answer": {
+        "ticket": "T-1001",
+        "upload": {
+          "method": "PUT",
+          "url": "https://uploads.example/support/0193a0c2/logs.tar.gz?X-Amz-Signature=0000",
+          "headers": {
+            "Content-Length": "123456",
+            "x-amz-checksum-sha256": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+            "x-amz-sdk-checksum-algorithm": "SHA256"
+          },
+          "expires_at": "2027-01-05T01:20:00Z",
+          "expires_in": 900
+        }
+      }
+    },
+    {
+      "name": "known-logs-held",
+      "status": 200,
+      "answer": {
+        "ticket": "T-1001",
+        "upload": null
+      }
+    }
+  ],
   "errors": [
     {
       "call": "POST join",
@@ -329,6 +439,36 @@
         "error": {
           "code": "too_many",
           "message": "Too many recovery keys for this device."
+        }
+      }
+    },
+    {
+      "call": "POST support",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "invalid",
+          "message": "login_name and reply_email must not both be present."
+        }
+      }
+    },
+    {
+      "call": "POST support",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "unauthorized",
+          "message": "Unknown device credential."
+        }
+      }
+    },
+    {
+      "call": "POST support",
+      "status": 429,
+      "body": {
+        "error": {
+          "code": "too_many",
+          "message": "Too many help requests from this address."
         }
       }
     },
