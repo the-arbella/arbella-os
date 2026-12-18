@@ -663,7 +663,14 @@ fn run_free(descriptor: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
     match crate::school::load(lock.state_dir()) {
         Ok(None) => apply(env, &free_policy(), descriptor, None, Some(&[])),
         // The broker must never see a joined computer as free: its school's id stays in os-expected-org.
-        Ok(Some(_)) => vec![ok(ITEM)],
+        Ok(Some(s)) => match write_expected_org(&env.paths.root, &s.school_id) {
+            Ok(_) => vec![ItemResult {
+                item: ITEM.into(),
+                ok: true,
+                detail: Some("the computer joined a school; its settings come next".into()),
+            }],
+            Err(e) => vec![failed(ITEM, format!("broker expected-org file: {e:#}"))],
+        },
         Err(e) => vec![failed(ITEM, format!("reading the school record: {e:#}"))],
     }
 }

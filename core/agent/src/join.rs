@@ -249,7 +249,15 @@ fn joined_before(
     now: DateTime<Utc>,
     s: &School,
 ) -> Result<Joined, Refusal> {
-    let _ = (cx, user, now, s, crate::user_layer::facts::peek_facts);
+    use crate::user_layer::facts::{peek_facts, FactsOutcome};
+    if let FactsOutcome::Facts(f) = peek_facts(cx.root, user, now.into()) {
+        if f.org != s.school_id {
+            log::warn!("join: the person's facts name another school than this computer's");
+            return Err(Refusal::OtherSchool);
+        }
+    }
+    crate::system::login::write_expected_org(cx.root, &s.school_id)
+        .map_err(|e| failed("writing the expected school", e))?;
     Ok(Joined::Before)
 }
 

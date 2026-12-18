@@ -154,6 +154,8 @@ impl Computer {
             descriptor: descriptor_for(origin, 1),
         };
         std::fs::create_dir_all(c.dmi()).unwrap();
+        // The image has /var/lib; the agent makes its own state directory below it.
+        std::fs::create_dir_all(c.state().parent().unwrap()).unwrap();
         std::fs::write(c.dmi().join("product_serial"), format!("{serial}\n")).unwrap();
         std::fs::write(c.dmi().join("product_name"), "Test Laptop 14\n").unwrap();
         let join = c.root().join(JOIN_DIR);
