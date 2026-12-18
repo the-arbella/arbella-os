@@ -394,7 +394,7 @@ pub(crate) fn wait_group(child: &mut Child, timeout: Duration) -> std::io::Resul
     let now = Instant::now();
     let deadline = now
         .checked_add(timeout)
-        .unwrap_or_else(|| now + Duration::from_secs(bundle::MAX_SCRIPT_TIMEOUT_SECS));
+        .unwrap_or_else(|| now + Duration::from_secs(bundle::settings::MAX_SCRIPT_TIMEOUT_SECS));
     loop {
         match leader(child)? {
             Leader::Running => {}

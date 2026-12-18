@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use bundle::package::{self, ContentKey};
+use bundle::settings::DeviceIdent;
 use bundle::vectors::{v2_platform_signer, v2_settings_text};
-use bundle::{Contents, DeviceIdent};
+use bundle::Contents;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 

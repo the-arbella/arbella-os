@@ -16,9 +16,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::user_layer::Caps;
 use anyhow::{anyhow, Context, Result};
 use bundle::settings::HomeMode;
-use bundle::{Caps, ItemResult};
+use bundle::ItemResult;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 

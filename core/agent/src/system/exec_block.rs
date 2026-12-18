@@ -26,8 +26,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::user_layer::{Capability, Caps, ALL_CAPS};
 use anyhow::{bail, Context, Result};
-use bundle::{Capability, Caps, ALL_CAPS};
 
 use super::SysPaths;
 use crate::runner::{run_ok, Cmd, RealRunner, Runner};

@@ -3,7 +3,7 @@ use crate::client::{Client, DeviceCred};
 use crate::runner::FakeRunner;
 use crate::system::tests::{paths, tmp_root};
 use crate::system::SysPaths;
-use bundle::DeviceIdent;
+use bundle::settings::DeviceIdent;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use wiremock::matchers::{header, method, path};
@@ -356,9 +356,30 @@ struct Lab {
     client_tx: tokio::sync::watch::Sender<Option<Client>>,
 }
 
-/// An age X25519 escrow recipient of a test kit.
+/// The age X25519 test identities 1 to 3 (secret bytes all `n`) and their recipients. Public test values.
+const TEST_IDENTITIES: [(&str, &str); 3] = [
+    (
+        "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZ9K4CN",
+        "age15nsf9y4k28p83wth93tf7hafhvfajp45d2mge80ems45gz0c5gys3me64l",
+    ),
+    (
+        "AGE-SECRET-KEY-1QGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQ0N3JDM",
+        "age1e6xn45wvkce7c7msc9upffw8dmxs9959q5xng369hgzcwrjc04vszex59m",
+    ),
+    (
+        "AGE-SECRET-KEY-1QVPSXQCRQVPSXQCRQVPSXQCRQVPSXQCRQVPSXQCRQVPSXQCRQVPS2PGGME",
+        "age1thld6wmt63lklg5wu9wed82mkr49xa6dfz9a47wlr3hqzf9nau3qqx6458",
+    ),
+];
+
+/// An age X25519 escrow recipient of test identity `b` (1 to 3).
 fn recipient(b: u8) -> String {
-    bundle::kit::Kit::from_master(&[b; 32]).escrow_recipient()
+    TEST_IDENTITIES[usize::from(b) - 1].1.to_string()
+}
+
+/// The age identity of [`recipient`]`(b)`.
+fn identity(b: u8) -> age::x25519::Identity {
+    TEST_IDENTITIES[usize::from(b) - 1].0.parse().unwrap()
 }
 
 /// The escrow recipient of the descriptor a [`lab`] starts with.
@@ -1703,10 +1724,9 @@ async fn escrow_request_is_sealed_to_the_descriptor_recipient() {
     assert_eq!(req.recipient, lab_recipient());
     assert_eq!(req.luks_uuid, UUID);
     assert_eq!(bundle::x25519_stanza_count(&req.recovery_key_age), Some(1));
-    let kit = |b: u8| bundle::kit::Kit::from_master(&[b; 32]);
-    let opened = age::decrypt(&kit(1).escrow_identity(), req.recovery_key_age.as_bytes()).unwrap();
+    let opened = age::decrypt(&identity(1), req.recovery_key_age.as_bytes()).unwrap();
     assert_eq!(opened, KEY.as_bytes());
-    assert!(age::decrypt(&kit(2).escrow_identity(), req.recovery_key_age.as_bytes()).is_err());
+    assert!(age::decrypt(&identity(2), req.recovery_key_age.as_bytes()).is_err());
     let done: serde_json::Value =
         serde_json::from_slice(&std::fs::read(l.done_path()).unwrap()).unwrap();
     assert_eq!(
