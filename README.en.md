@@ -30,18 +30,17 @@ paths that are not in this repository.
   signatures are still verified, never made), the monthly check-in (heartbeat), pre-publish lint. Shared by the
   agent and `arbella-os`.
 - `agent`: runs on each device. It fetches, verifies and applies settings.
-- `cli`: the `arbella-os` command line, the only one. People edit a local settings folder and publish it with a
-  school key; the same program makes and registers school keys, verifies published versions, renews the monthly check-in
-  and reads a computer's disk recovery code. An AI assistant can read, check and diff, but cannot publish.
+- `cli`: the `arbella-os` command line. It has one command, `check`, which validates a settings package against the
+  settings format; settings are edited and published on the platform.
 - `installer`: USB installer and first-boot user setup for unmanaged devices.
 
 ## Trust model in brief
 
 A device applies only a bundle approved with one of the school's trusted keys. The **school key** (a small file plus
-a printed copy) is the one key type: IT approves with it from any computer that has the file
-(`arbella-os publish --key-file <file>`). The trusted keys come only from school key files
-IT holds (`arbella-os init`, `arbella-os key add|remove`), never from the server. The cloud stores and delivers
-bundles but cannot forge one, and an AI assistant can prepare a change but a person has to approve it.
+a printed copy) is the one key type: IT approves with it. The trusted keys come only from school key files
+IT holds, never from the server. The cloud stores and delivers bundles but cannot forge one, and an AI assistant can
+prepare a change but a person has to approve it. (The command line no longer signs or publishes; settings v2 changes this
+model, see `docs/specs/2026-12-18-settings-and-binding-design.md`.)
 
 ## Build and test
 

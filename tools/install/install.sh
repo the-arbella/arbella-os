@@ -185,4 +185,4 @@ case ":${PATH:-}:" in
     ;;
 esac
 say ""
-say "Next: sign in with arbella, or run: arbella-os login --server <your school's server address>"
+say "Next: run arbella-os check <settings folder> to check a settings package"

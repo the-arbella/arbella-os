@@ -170,7 +170,7 @@ function Install-ArbellaOS([string]$Version) {
         $env:Path = "$env:Path;$dir"
     }
     Write-Output ''
-    Write-Output "Next: sign in with arbella, or run: arbella-os login --server <your school's server address>"
+    Write-Output "Next: run arbella-os check <settings folder> to check a settings package"
 }
 
 try {
