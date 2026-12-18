@@ -18,12 +18,9 @@ use tokio_util::sync::CancellationToken;
     version = bundle::source::version(env!("CARGO_PKG_VERSION"))
 )]
 struct Cli {
-    /// 状态目录（种子的副本、state.json、当前设置包都在这里；加密的根分区上）。
+    /// The state directory on the encrypted root (credential, school record, settings, state.json).
     #[arg(long, global = true, default_value = "/var/lib/arbella-os")]
     state_dir: PathBuf,
-    /// 种子分区的挂载点：只在状态目录里没有状态时读。
-    #[arg(long, global = true, default_value = agent::seedpart::SEED_PART_DIR)]
-    seed_dir: PathBuf,
     /// DMI 信息目录（序列号、型号）。
     #[arg(long, global = true, default_value = "/sys/class/dmi/id")]
     dmi_dir: PathBuf,
@@ -124,11 +121,11 @@ fn diag_collect(
     use agent::diag::{collect, CollectOpts};
     use anyhow::Context;
     use bundle::diag::{DiagKind, DIAG_INBOX_MAX_BYTES};
-    // only the device id, from state.json (never the seed)
-    let device_id = std::fs::read(state_dir.join("state.json"))
+    // only the device id of the credential, never its secret
+    let device_id = agent::credential::load(state_dir)
         .ok()
-        .and_then(|b| serde_json::from_slice::<agent::State>(&b).ok())
-        .and_then(|s| s.device_id)
+        .flatten()
+        .map(|c| c.device_id)
         .unwrap_or_else(|| "unknown".into());
     let dir = match out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
@@ -288,7 +285,6 @@ async fn agent_main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let cfg = AgentConfig {
         state_dir: cli.state_dir,
-        seed_dir: cli.seed_dir,
         dmi_dir: cli.dmi_dir,
         os_release: cli.os_release,
         ..AgentConfig::default()

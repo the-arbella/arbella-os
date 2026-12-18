@@ -43,3 +43,24 @@ msgstr "ဤစက်ထဲတွင် တစ်စုံတစ်ဦး ဆက�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ဤစက်သည် သင်၏ ဆက်ရှင်ကို ပြင်ဆင်၍ မရပါ။ ခဏနေမှ ထပ်စမ်းကြည့်ပါ သို့မဟုတ် စက်ကို ပြန်စတင်ပါ။"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "ဤအကောင့်သည် ကျောင်းတစ်ခုနှင့် မသက်ဆိုင်ပါ။ သင့်ကျောင်းအကောင့်ဖြင့် ဝင်ရောက်ပါ။"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "သင့်ကျောင်းသည် ဤစနစ်ကို မသုံးသေးပါ။ သင့်ကျောင်း၏ IT အဖွဲ့ကို မေးပါ။"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "သင့်ကျောင်းသည် ကွန်ပျူတာများအတွက် ဆက်တင်များကို မထုတ်ပြန်သေးပါ။ သင့်ကျောင်း၏ IT အဖွဲ့ကို မေးပါ။"
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "ဤကွန်ပျူတာသည် အခြားကျောင်းတစ်ခုနှင့် သက်ဆိုင်သည်။ ထိုကျောင်းက ဦးစွာ ဖယ်ရှားရမည်။"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "သင်၏ ဝင်ရောက်မှု သက်တမ်းကုန်သွားပါပြီ။ ကျေးဇူးပြု၍ ထပ်မံဝင်ရောက်ပါ။"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "ဤကွန်ပျူတာသည် သင့်ကျောင်းသို့ မရောက်နိုင်ပါ။ ကွန်ရက်ကို စစ်ဆေး၍ ထပ်စမ်းကြည့်ပါ။"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "ဤကွန်ပျူတာသည် သင့်ကျောင်းသို့ မဝင်ရောက်နိုင်ပါ။ ထပ်စမ်းကြည့်ပါ သို့မဟုတ် သင့်ကျောင်း၏ IT အဖွဲ့ကို မေးပါ။"

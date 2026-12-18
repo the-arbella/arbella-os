@@ -43,3 +43,24 @@ msgstr "Kajsik je jeszcze zalogowany na tym gerŏcie. Musi sie nojprzōd wylogow
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Tyn gerŏt niy poradziōł rychtnōńć twojij sesyje. Sprōbuj jeszcze roz za chwila abo uruchōm gerŏt jeszcze roz."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "To kōnto niy należy do żodnyj szkoły. Zalogujcie sie kōntym swojij szkoły."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Wasza szkoła ejszcze niy używo tego systymu. Spytejcie zespołu IT swojij szkoły."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Wasza szkoła ejszcze niy ôpublikowała sztelōnkōw do swojich kōmputrōw. Spytejcie zespołu IT swojij szkoły."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Tyn kōmputer należy do inkszyj szkoły. Ta szkoła musi go nojprzōd skasować."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Wasze logowanie wygasło. Zalogujcie sie jeszcze roz."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Tyn kōmputer niy mōg sie społōnczyć ze waszōm szkołōm. Sprawdźcie sieć i sprōbujcie jeszcze roz."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Tyn kōmputer niy mōg downczyć do waszyj szkoły. Sprōbujcie jeszcze roz abo spytejcie zespołu IT swojij szkoły."

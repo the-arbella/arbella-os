@@ -43,3 +43,24 @@ msgstr "V to napravo je še vedno nekdo prijavljen. Najprej se mora odjaviti ali
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ta naprava ni mogla pripraviti vaše seje. Poskusite znova čez trenutek ali znova zaženite napravo."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Ta račun ne pripada šoli. Prijavite se z računom svoje šole."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Vaša šola tega sistema še ne uporablja. Vprašajte IT-ekipo svoje šole."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Vaša šola še ni objavila nastavitev za svoje računalnike. Vprašajte IT-ekipo svoje šole."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Ta računalnik pripada drugi šoli. Ta šola ga mora najprej odstraniti."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Vaša prijava je potekla. Prijavite se znova."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Ta računalnik ni mogel vzpostaviti povezave z vašo šolo. Preverite omrežje in poskusite znova."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Ta računalnik se ni mogel pridružiti vaši šoli. Poskusite znova ali vprašajte IT-ekipo svoje šole."

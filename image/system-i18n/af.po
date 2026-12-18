@@ -43,3 +43,24 @@ msgstr "Iemand is nog op hierdie toestel aangemeld. Hulle moet eers afteken, of 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Hierdie toestel kon nie jou sessie gereed kry nie. Probeer weer oor 'n oomblik, of herbegin die toestel."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Hierdie rekening behoort nie aan 'n skool nie. Meld aan met jou skoolrekening."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Jou skool gebruik hierdie stelsel nog nie. Vra jou skool se IT-span."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Jou skool het nog nie instellings vir sy rekenaars gepubliseer nie. Vra jou skool se IT-span."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Hierdie rekenaar behoort aan 'n ander skool. Daardie skool moet dit eers verwyder."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Jou aanmelding het verval. Meld asseblief weer aan."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Hierdie rekenaar kon nie jou skool bereik nie. Kontroleer die netwerk en probeer weer."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Hierdie rekenaar kon nie by jou skool aansluit nie. Probeer weer, of vra jou skool se IT-span."

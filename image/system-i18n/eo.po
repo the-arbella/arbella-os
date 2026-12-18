@@ -43,3 +43,24 @@ msgstr "Iu ankoraŭ estas ensalutinta en ĉi tiu aparato. Tiu devas unue elsalut
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ĉi tiu aparato ne povis pretigi vian seancon. Reprovu post momento, aŭ restartigu la aparaton."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Ĉi tiu konto ne apartenas al lernejo. Salutu per la konto de via lernejo."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Via lernejo ankoraŭ ne uzas ĉi tiun sistemon. Demandu la informteknologian teamon de via lernejo."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Via lernejo ankoraŭ ne publikigis agordojn por siaj komputiloj. Demandu la informteknologian teamon de via lernejo."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Ĉi tiu komputilo apartenas al alia lernejo. Tiu lernejo devas unue forigi ĝin."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Via salutado eksvalidiĝis. Bonvolu saluti denove."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Ĉi tiu komputilo ne povis atingi vian lernejon. Kontrolu la reton kaj reprovu."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Ĉi tiu komputilo ne povis aliĝi al via lernejo. Reprovu, aŭ demandu la informteknologian teamon de via lernejo."

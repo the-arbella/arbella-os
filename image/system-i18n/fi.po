@@ -43,3 +43,24 @@ msgstr "Joku on yhä kirjautuneena tälle laitteelle. Hänen on ensin kirjaudutt
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Tämä laite ei saanut istuntoasi valmiiksi. Yritä hetken kuluttua uudelleen, tai käynnistä laite uudelleen."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Tämä tili ei kuulu koululle. Kirjaudu sisään koulusi tilillä."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Koulusi ei vielä käytä tätä järjestelmää. Kysy koulusi IT-tiimiltä."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Koulusi ei ole vielä julkaissut asetuksia tietokoneilleen. Kysy koulusi IT-tiimiltä."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Tämä tietokone kuuluu toiselle koululle. Sen koulun on poistettava se ensin."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Kirjautumisesi on vanhentunut. Kirjaudu sisään uudelleen."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Tämä tietokone ei tavoittanut kouluasi. Tarkista verkko ja yritä uudelleen."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Tämä tietokone ei voinut liittyä kouluusi. Yritä uudelleen tai kysy koulusi IT-tiimiltä."

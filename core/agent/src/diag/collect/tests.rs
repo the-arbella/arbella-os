@@ -57,6 +57,18 @@ fn tree() -> tempfile::TempDir {
     put(r, "var/lib/arbella-os/fetch-token", b"DECOY-FETCH-TOKEN");
     put(
         r,
+        "var/lib/arbella-os/credential.json",
+        br#"{"device_id":"dev-1","secret":"DECOY-DEVICE-SECRET"}"#,
+    );
+    put(r, "var/lib/arbella-os/school.json", b"DECOY-SCHOOL-KEY");
+    put(r, "var/lib/arbella-os/school.lock", b"DECOY-SCHOOL-LOCK");
+    put(
+        r,
+        "var/lib/arbella-os/packages/v1-0123456789abcdef.envelope",
+        b"DECOY-ENVELOPE",
+    );
+    put(
+        r,
         "etc/NetworkManager/system-connections/School.nmconnection",
         b"[wifi-security]\nDECOY-NM-PSK\n",
     );
@@ -416,6 +428,10 @@ fn never_reads_seed_or_system_connections() {
         "identity.json",
         "seed.toml",
         "fetch-token",
+        "credential.json",
+        "school.json",
+        "school.lock",
+        "packages",
         "/home",
         "ssh",
         "--show-secrets",

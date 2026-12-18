@@ -506,7 +506,7 @@ pub mod source {
     pub const BOOTCTL: &str = "bootctl";
     /// The agent's `state.json`, with secrets removed.
     pub const AGENT_STATE: &str = "agent-state";
-    /// The latest status report.
+    /// The latest status report (protocol v2 §4.4).
     pub const STATUS_REPORT: &str = "status-report";
     /// The screenshot the student chose to attach.
     pub const SCREENSHOT: &str = "screenshot";
@@ -674,9 +674,9 @@ pub struct SupportSnapshot {
     pub on_ac: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_free_bytes: Option<u64>,
-    /// The latest status report.
+    /// The latest status report (protocol v2 §4.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<crate::StatusReport>,
+    pub status: Option<crate::wire::Status>,
 }
 
 /// `POST /api/device/v1/support`: a student's or staff member's "Get help" request.

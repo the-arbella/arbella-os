@@ -43,3 +43,24 @@ msgstr "На этом устройстве всё ещё выполнен вхо
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Этому устройству не удалось подготовить ваш сеанс. Попробуйте ещё раз чуть позже или перезагрузите устройство."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Эта учётная запись не относится к школе. Войдите с учётной записью своей школы."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Ваша школа ещё не использует эту систему. Обратитесь в ИТ-службу школы."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Ваша школа ещё не опубликовала настройки для своих компьютеров. Обратитесь в ИТ-службу школы."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Этот компьютер принадлежит другой школе. Сначала эта школа должна удалить его."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Срок действия входа истёк. Войдите снова."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Этому компьютеру не удалось связаться с вашей школой. Проверьте сеть и повторите попытку."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Этому компьютеру не удалось присоединиться к вашей школе. Повторите попытку или обратитесь в ИТ-службу школы."

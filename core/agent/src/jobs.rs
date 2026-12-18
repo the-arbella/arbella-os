@@ -24,9 +24,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{sleep_until, Instant};
 use tokio_util::sync::CancellationToken;
 
-use crate::fetch::Fetcher;
 use crate::runner::Runner;
-use crate::seedpart::Identity;
 use crate::system::SysPaths;
 
 /// 叫醒离上一轮开始不到这么久就等到满这么久再跑（网络抖动时不反复托管、反复跑 cryptenroll）。
@@ -43,28 +41,22 @@ pub struct CurrentGroup {
     pub settings: Settings,
     /// What this computer gets (its group, the computer settings, the lock).
     pub device: DeviceView,
-    /// The recipient the LUKS job seals the recovery key to: the descriptor's `escrow_recipient`.
-    pub escrow_recipients: Vec<String>,
 }
 
 impl CurrentGroup {
-    pub fn new(loaded: &crate::apply::Loaded, descriptor: &bundle::Descriptor) -> CurrentGroup {
+    pub fn new(loaded: &crate::apply::Loaded) -> CurrentGroup {
         CurrentGroup {
             version: loaded.settings.version,
             settings: loaded.settings.clone(),
             device: loaded.device.clone(),
-            escrow_recipients: vec![descriptor.escrow_recipient.clone()],
         }
     }
 }
 
 pub struct JobCtx {
-    pub fetcher: Fetcher,
     pub ident: DeviceIdent,
     pub paths: SysPaths,
     pub runner: Arc<dyn Runner>,
-    /// 种子分区的 `identity.json`（托管凭据）；种子分区没挂上、读不出时为 None。
-    pub identity: Option<Identity>,
     /// 主循环每次接受新包（或启动时载入本地包）后发布这台机器选中的分组；还没有包时为 None。
     pub current: watch::Receiver<Option<Arc<CurrentGroup>>>,
     /// 后台任务改了应用步骤要读的状态（例如 Flatpak 装好了、Dock 要加上它）时 `notify_one`：主循环交一份应用请求。
@@ -74,6 +66,10 @@ pub struct JobCtx {
     pub fetch_error: watch::Receiver<Option<String>>,
     /// Since when the exam quiet is on (`None` when it is not); jobs that could disturb a kiosk session wait on it.
     pub quiet: crate::quiet::QuietRx,
+    /// The device API with this computer's credential while it is joined to a school; `None` while it is free.
+    pub client: watch::Receiver<Option<crate::client::Client>>,
+    /// The image's platform descriptor (`bundle::DESCRIPTOR_PATH`); `None` when it cannot be read.
+    pub descriptor: Option<Arc<bundle::Descriptor>>,
 }
 
 pub trait Job: Send + Sync {
@@ -245,7 +241,6 @@ async fn bundle_changed(
 mod tests {
     use super::*;
     use crate::system::SysPaths;
-    use bundle::Seed;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Counting {
@@ -282,29 +277,18 @@ mod tests {
 
     fn cx() -> Arc<JobCtx> {
         Arc::new(JobCtx {
-            fetcher: Fetcher::from_seed(&Seed {
-                server_url: "http://127.0.0.1:9".into(),
-                trust: vec![],
-                fetch_token: None,
-                group: None,
-                oidc: None,
-                min_version: None,
-                school_id: None,
-                wifi: vec![],
-                school_name: None,
-                it_account: None,
-            }),
             ident: DeviceIdent {
                 serial: None,
                 device_id: "d".into(),
             },
             paths: SysPaths::default(),
             runner: Arc::new(crate::runner::FakeRunner::new()),
-            identity: None,
             current: watch::channel(None).1,
             reapply: Default::default(),
             fetch_error: watch::channel(None).1,
             quiet: watch::channel(None).1,
+            client: watch::channel(None).1,
+            descriptor: None,
         })
     }
 

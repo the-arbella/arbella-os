@@ -444,7 +444,7 @@ pub fn write_expected_org(root: &Path, school_id: &str) -> Result<bool> {
 }
 
 /// Removes [`EXPECTED_ORG_FILE`] (a free computer). Returns whether it was there.
-fn remove_expected_org(root: &Path) -> Result<bool> {
+pub(crate) fn remove_expected_org(root: &Path) -> Result<bool> {
     let dir = match safefs::open_dir(root, Path::new(ORG_DIR), false) {
         Ok(d) => d,
         Err(e) if is_not_found(&e) => return Ok(false),
@@ -652,8 +652,27 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     )
 }
 
+/// The free computer's login step, under the school lock ([`crate::school::lock`]): pam-session may have joined a
+/// school since this round started, and its os-expected-org must not be removed nor its school's policy replaced by
+/// the free one. Then this round does nothing here; the agent applies the school's settings next.
 fn run_free(descriptor: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
-    apply(env, &free_policy(), descriptor, None, Some(&[]))
+    let lock = match crate::school::lock(&env.paths.state_dir, crate::school::LOCK_TIMEOUT) {
+        Ok(l) => l,
+        Err(e) => return vec![failed(ITEM, format!("the school lock: {e:#}"))],
+    };
+    match crate::school::load(lock.state_dir()) {
+        Ok(None) => apply(env, &free_policy(), descriptor, None, Some(&[])),
+        // The broker must never see a joined computer as free: its school's id stays in os-expected-org.
+        Ok(Some(s)) => match write_expected_org(&env.paths.root, &s.school_id) {
+            Ok(_) => vec![ItemResult {
+                item: ITEM.into(),
+                ok: true,
+                detail: Some("the computer joined a school; its settings come next".into()),
+            }],
+            Err(e) => vec![failed(ITEM, format!("broker expected-org file: {e:#}"))],
+        },
+        Err(e) => vec![failed(ITEM, format!("reading the school record: {e:#}"))],
+    }
 }
 
 /// Writes the policy, the broker's expected-org file (`school_id`; none on a free computer), its drop-in and
@@ -1759,6 +1778,77 @@ mod tests {
         // Unchanged: no second restart.
         run_free_at(root.path(), &descriptor(), &r, &mut sys);
         assert_eq!(r.calls(), vec![RESTART]);
+    }
+
+    /// MemberHasSchoolSettings, the broker's side: a free round on a joined computer whose os-expected-org went
+    /// missing writes it again with the school's id; it never reports ok while the broker would see a free computer.
+    #[test]
+    fn free_round_restores_the_expected_org_of_a_joined_computer() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let p = paths(root.path());
+        let lock = crate::school::lock(&p.state_dir, crate::school::LOCK_TIMEOUT).unwrap();
+        crate::school::store(
+            &lock,
+            SCHOOL_ID,
+            "School",
+            &bundle::vectors::v2_content_key(1),
+            1,
+            b"envelope",
+        )
+        .unwrap();
+        drop(lock);
+        let out = run_free_at(root.path(), &descriptor(), &r, &mut sys);
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        assert_eq!(
+            fs::read_to_string(expected_org(root.path()))
+                .unwrap()
+                .lines()
+                .last(),
+            Some(SCHOOL_ID)
+        );
+        // It cannot be written: the round fails.
+        fs::remove_file(expected_org(root.path())).unwrap();
+        fs::remove_dir_all(expected_org(root.path()).parent().unwrap()).unwrap();
+        fs::write(expected_org(root.path()).parent().unwrap(), "x").unwrap();
+        let out = run_free_at(root.path(), &descriptor(), &r, &mut sys);
+        assert!(out.iter().any(|i| !i.ok), "{out:?}");
+    }
+
+    /// Model: MemberHasSchoolSettings under the race of pam-session's join with a free round of the apply worker. The
+    /// round started while the computer was free; the join stored the school and wrote os-expected-org in between: the
+    /// round's free login step must not remove it (it re-checks the school under the school lock) nor write the free
+    /// policy over the school's.
+    #[test]
+    fn free_apply_does_not_undo_join() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let p = paths(root.path());
+        let lock = crate::school::lock(&p.state_dir, crate::school::LOCK_TIMEOUT).unwrap();
+        crate::school::store(
+            &lock,
+            SCHOOL_ID,
+            "School",
+            &bundle::vectors::v2_content_key(1),
+            1,
+            b"envelope",
+        )
+        .unwrap();
+        drop(lock);
+        write_expected_org(root.path(), SCHOOL_ID).unwrap();
+        let out = run_free_at(root.path(), &descriptor(), &r, &mut sys);
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        assert!(
+            expected_org(root.path()).exists(),
+            "the join's expected org stays"
+        );
+        assert!(
+            !policy_file(root.path()).exists(),
+            "no free policy over a joined computer"
+        );
+        assert_eq!(r.calls(), Vec::<String>::new(), "nothing restarted");
     }
 
     /// A joined computer: the same drop-in, and the school's id in the expected-org file; nothing about domains.

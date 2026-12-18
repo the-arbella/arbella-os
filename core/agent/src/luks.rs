@@ -1,27 +1,30 @@
-//! 数据分区（根分区的 LUKS2）：登记恢复密钥 → 托管到服务端并得到确认 → 才把 TPM 槽换成
-//! 「签名的 PCR 11 + pcrlock（只锁 PCR 7）」（Ruling 7；`image/docs/keys.md`）。
+//! The data partition (the LUKS2 root): enroll a recovery key, escrow it with the platform and wait for its
+//! answer, and only then replace the TPM slot with "signed PCR 11 + pcrlock (PCR 7 only)" (ruling 7;
+//! `image/docs/keys.md`).
 //!
-//! 后台任务 [`LuksJob`] 每小时（以及网络连上时）按 [`next_step`] 一步步把分区推到期望的状态：
+//! The background job [`LuksJob`] runs every hour (and when the network comes up) and moves the partition
+//! step by step to the wanted state, as [`next_step`] decides:
 //!
-//! 1. **登记恢复密钥**：`systemd-cryptenroll --recovery-key`。密钥只出现在命令的 stdout 里（经管道
-//!    读进内存，不落 /tmp），先用 `cryptsetup open --test-passphrase` 经 stdin 核对它真能解开分区，
-//!    **再**写进加密根分区上 0600 的 `escrow-pending.json`，然后才去托管：服务器暂时连不上时下一轮
-//!    （或 agent 重启后）拿同一把重试，不会再登记一把新的、把服务端没收到的留在盘上。
-//! 2. **托管**：`POST /api/device/v1/escrow`。成功（204）才在 `luks-state.json` 记下这个分区已托管，删掉待托管文件。
-//!    Sealed only (plan 6 design §6.2, rulings 26, 27): nothing is enrolled or sent before the
-//!    first accepted bundle names `[school].escrow_recipients` ([`escrow_mode`]); the key is
-//!    sealed with age to every recipient once, the armor kept in `escrow-pending.json`
-//!    ([`Pending::sealed`]) and resent unchanged until the server takes it. The plaintext key
-//!    never leaves the machine. `escrow-done.json` ([`EscrowDone`]) records the recipients'
-//!    fingerprint and the partition, not the server address: a new address of the same cloud
-//!    does not escrow again. When the bundle's recipients change ([`redo`]) a new recovery key
-//!    is enrolled (unlocking with the held one), escrowed sealed to the new recipients, and only
-//!    then the old slot is wiped and the new key held ([`Need::Rotate`]). A 4b lab machine
-//!    escrowed without a held key cannot rotate (`luks:recovery` reports the missing local key
-//!    every round, ahead of pcrlock): it needs a factory reset.
-//!    403（凭据不符）、429（超上限）与连不上一样：回报 `luks:escrow` 失败（带状态码与服务端的说明），
-//!    不往下走，下一轮再试。种子的 `server_url` 不是 `https://` 时（lab 镜像与本机回环除外）恢复密钥与托管凭据
-//!    一个字节也不发：连第 1 步都不做，已有的待托管密钥留着，同样回报 `luks:escrow` 失败（「托管被拒（本机）」）。
+//! 1. **Enroll the recovery key**: `systemd-cryptenroll --recovery-key`. The key appears only on the command's
+//!    stdout (read into memory through a pipe, never written to /tmp); `cryptsetup open --test-passphrase` through
+//!    stdin first checks that it really opens the partition, **then** it is written to the 0600
+//!    `escrow-pending.json` on the encrypted root, and only then is it escrowed: when the platform cannot be
+//!    reached the next round (or the next start of the agent) retries with the same key instead of enrolling
+//!    another and leaving on the disk one the platform never received.
+//! 2. **Escrow** (protocol v2, `docs/protocol.md` §4.5; design §6.5): `POST escrow` through the device API
+//!    client. Only a computer joined to a school has one, and only an image with a readable platform descriptor
+//!    names the recipient ([`escrow_mode`]): a free computer, or an image without a descriptor, waits, and
+//!    nothing is enrolled or sent. The key is sealed with age to exactly the descriptor's `escrow_recipient`
+//!    once, the armor kept in `escrow-pending.json` ([`Pending::sealed`]) and resent unchanged until the
+//!    platform answers `204`. The plaintext key never leaves the machine. Only the `204` is recorded in
+//!    `luks-state.json` (this partition is escrowed) and the pending file removed. `escrow-done.json`
+//!    ([`EscrowDone`]) records the recipient's fingerprint and the partition, not the platform's address: a new
+//!    address of the same platform does not escrow again. When the image's recipient changes ([`redo`]) a new
+//!    recovery key is enrolled (unlocking with the held one), escrowed sealed to the new recipient, and only then
+//!    the old slot is wiped and the new key held ([`Need::Rotate`]). A 4b lab machine escrowed without a held
+//!    key cannot rotate (`luks:recovery` reports the missing local key every round, ahead of pcrlock): it needs
+//!    a factory reset. Any refusal (401, 403, 429, ...) or no answer is reported as a `luks:escrow` failure with
+//!    the status and the platform's error code, and retried next round.
 //! 3. **补 pcrlock**：只有托管确认之后。用 agent 自己的 PIN（`/var/lib/arbella-os/pcrlock-pin`，0600）
 //!    重建 pcrlock 策略（`remove-policy` → 经凭据目录 `make-policy --pcr=7 --recovery-pin=query`），
 //!    再 `systemd-cryptenroll` 换成两者同时满足的 TPM 槽、去掉首次开机只绑 PCR 11 的槽。
@@ -52,13 +55,14 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
-use bundle::{is_luks_uuid, is_recovery_key, EscrowRequest, ItemResult};
+use bundle::wire::EscrowRequest;
+use bundle::{is_luks_uuid, is_recovery_key, ItemResult};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::fetch::escrow_transport_ok;
-use crate::jobs::{CurrentGroup, Job, JobCtx};
+use crate::client::Client;
+use crate::jobs::{Job, JobCtx};
 use crate::runner::{run_ok, run_ok_redacted, Cmd, Output, Runner};
 use crate::safefs;
 
@@ -88,14 +92,10 @@ pub const LUKS_STATE_FILE: &str = "luks-state.json";
 /// `var_dir` 里最近一次托管成功的记录（0600，[`EscrowDone`]）。
 pub const ESCROW_DONE_FILE: &str = "escrow-done.json";
 
-/// [`EscrowMode::Wait`] before any bundle was accepted (ruling 27).
-pub const WAIT_FIRST_BUNDLE: &str = "waiting for the first bundle";
-/// [`EscrowMode::Wait`] while the accepted bundle names no `escrow_recipients`.
-pub const WAIT_RECIPIENTS: &str = "waiting for escrow recipients";
-/// [`EscrowMode::Wait`] when the accepted bundle's recipients do not hold up on this side.
-pub const WAIT_BAD_RECIPIENTS: &str =
-    "the bundle's escrow recipients are invalid (not 1 to 8 distinct age X25519 recipients); \
-waiting for escrow recipients";
+/// [`EscrowMode::Wait`] while the computer is not joined to a school (free): it has no device credential.
+pub const WAIT_NOT_JOINED: &str = "waiting for the computer to join a school";
+/// [`EscrowMode::Wait`] when the image's platform descriptor cannot be read: no recipient to seal to.
+pub const WAIT_NO_DESCRIPTOR: &str = "waiting for a readable platform descriptor in the image";
 /// `var_dir` 里首次开机 / 恢复出厂时 initrd 放下的临时钥匙（32 字节，0600）。agent 用它（不靠 TPM）
 /// 登记恢复密钥、换 TPM 槽，托管与 pcrlock 都好了之后去掉这个钥匙槽与这个文件（4b Task 4）。
 pub const BOOTSTRAP_KEY_FILE: &str = "luks-bootstrap-key";
@@ -288,58 +288,27 @@ fn slot_list(v: Option<&Value>) -> Result<Vec<u32>> {
         .collect()
 }
 
-/// How the recovery key may be escrowed now (plan 6 design §6.2, ruling 27).
+/// How the recovery key may be escrowed now (design §6.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EscrowMode {
     /// Nothing is enrolled or sent; `luks:escrow` reports this text.
     Wait(&'static str),
-    /// Seal with age to every one of `recipients`; `fp` is their [`bundle::recipients_fp`].
-    Sealed { recipients: Vec<String>, fp: String },
+    /// Seal with age to exactly `recipient`; `fp` is its [`bundle::recipients_fp`].
+    Sealed { recipient: String, fp: String },
 }
 
-/// The escrow mode for `current` (what the main loop published from the accepted bundle). The
-/// recipients are checked again here (each an age X25519 recipient in canonical form, none twice,
-/// 1 to 8): a bundle that slipped past the server's checks never gets a key sealed to garbage.
-pub fn escrow_mode(current: Option<&CurrentGroup>) -> EscrowMode {
-    let Some(c) = current else {
-        return EscrowMode::Wait(WAIT_FIRST_BUNDLE);
+/// The escrow mode of a computer: `joined` is whether it has a device API client, `descriptor` is the image's
+/// platform descriptor, whose parser already checked `escrow_recipient` (one age X25519 recipient).
+pub fn escrow_mode(joined: bool, descriptor: Option<&bundle::Descriptor>) -> EscrowMode {
+    if !joined {
+        return EscrowMode::Wait(WAIT_NOT_JOINED);
+    }
+    let Some(d) = descriptor else {
+        return EscrowMode::Wait(WAIT_NO_DESCRIPTOR);
     };
-    if c.escrow_recipients.is_empty() {
-        return EscrowMode::Wait(WAIT_RECIPIENTS);
-    }
-    if let Some(e) = recipients_problem(Some(c)) {
-        log::error!("bundle v{}: {e}; not escrowing", c.version);
-        return EscrowMode::Wait(WAIT_BAD_RECIPIENTS);
-    }
     EscrowMode::Sealed {
-        recipients: c.escrow_recipients.clone(),
-        fp: bundle::recipients_fp(&c.escrow_recipients),
-    }
-}
-
-/// What is wrong with `current`'s escrow recipients (a non-empty list that fails
-/// `checks::escrow_recipients`); None when there is nothing to report. The text names the
-/// recipient, which is public.
-fn recipients_problem(current: Option<&CurrentGroup>) -> Option<String> {
-    let c = current?;
-    if c.escrow_recipients.is_empty() {
-        return None;
-    }
-    bundle::checks::escrow_recipients(&c.escrow_recipients).err()
-}
-
-/// What `luks:escrow` says while waiting in `mode`: the wait text, and for invalid recipients
-/// also what is wrong with them.
-fn wait_detail(mode: &EscrowMode, current: Option<&CurrentGroup>) -> Option<String> {
-    match mode {
-        EscrowMode::Sealed { .. } => None,
-        EscrowMode::Wait(w) if *w == WAIT_BAD_RECIPIENTS => {
-            Some(match recipients_problem(current) {
-                Some(e) => format!("{w}: {e}"),
-                None => (*w).to_owned(),
-            })
-        }
-        EscrowMode::Wait(w) => Some((*w).to_owned()),
+        recipient: d.escrow_recipient.clone(),
+        fp: bundle::recipients_fp(std::slice::from_ref(&d.escrow_recipient)),
     }
 }
 
@@ -355,12 +324,12 @@ pub struct EscrowDone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Redo {
     None,
-    /// The recipients changed since (or the escrow predates sealing): enroll a new recovery key,
+    /// The recipient changed since (or the escrow predates sealing): enroll a new recovery key,
     /// escrow it sealed, then wipe the old slot (ruling 26).
     Rotate,
 }
 
-/// [`Redo::Rotate`] when the current recipients' fingerprint or the partition differ from the
+/// [`Redo::Rotate`] when the current recipient's fingerprint or the partition differ from the
 /// last escrow, or there is no record of one; never while waiting (nothing to seal to).
 pub fn redo(done: Option<&EscrowDone>, mode: &EscrowMode, luks_uuid: &str) -> Redo {
     match (mode, done) {
@@ -403,7 +372,7 @@ pub enum Need {
     /// 去掉不属于任何 token 的 keyslot（`LuksInfo::stray_slots`）；只在恢复密钥已托管、
     /// pcrlock 的 TPM 槽已在之后。
     WipeStray,
-    /// The escrow recipients changed ([`Redo::Rotate`]): enroll a new recovery key; the escrow
+    /// The escrow recipient changed ([`Redo::Rotate`]): enroll a new recovery key; the escrow
     /// step then sends it sealed and wipes the old slot.
     Rotate,
 }
@@ -438,27 +407,6 @@ impl SealedKey {
             recipients_fp: bundle::recipients_fp(recipients),
         })
     }
-}
-
-/// The escrow request body for a sealed key, validated: the one shape the LUKS job and
-/// `protocol-check` send. Errors name the field, never its value.
-pub fn escrow_request(
-    device_id: &str,
-    serial: Option<String>,
-    luks_uuid: &str,
-    sealed: &SealedKey,
-    escrow_secret: &str,
-) -> Result<EscrowRequest, bundle::BundleError> {
-    let req = EscrowRequest {
-        device_id: device_id.to_string(),
-        serial,
-        luks_uuid: luks_uuid.to_string(),
-        recovery_key_age: sealed.recovery_key_age.clone(),
-        recipients_fp: sealed.recipients_fp.clone(),
-        escrow_secret: escrow_secret.to_string(),
-    };
-    req.validate()?;
-    Ok(req)
 }
 
 /// Only the length of the armor.
@@ -677,20 +625,16 @@ struct Round<'a> {
     bootstrap_slot_verified: bool,
     /// What the shim-update follow-up found this round (plan 5 Task 8).
     shim: Option<crate::shim_predict::Followup>,
-    /// From the bundle published when the round started ([`escrow_mode`]).
+    /// From the client and the descriptor at the start of the round ([`escrow_mode`]).
     mode: EscrowMode,
-    /// `luks:escrow`'s detail while `mode` waits ([`wait_detail`]).
-    wait_detail: Option<String>,
+    /// The device API client of this round; `None` while the computer is free.
+    client: Option<Client>,
 }
 
 impl<'a> Round<'a> {
     fn new(runner: Arc<dyn Runner>, cx: &'a JobCtx) -> Self {
-        let (mode, wait_detail) = {
-            let cur = cx.current.borrow();
-            let mode = escrow_mode(cur.as_deref());
-            let detail = wait_detail(&mode, cur.as_deref());
-            (mode, detail)
-        };
+        let client = cx.client.borrow().clone();
+        let mode = escrow_mode(client.is_some(), cx.descriptor.as_deref());
         Round {
             runner,
             cx,
@@ -700,7 +644,7 @@ impl<'a> Round<'a> {
             bootstrap_slot_verified: false,
             shim: None,
             mode,
-            wait_detail,
+            client,
         }
     }
 
@@ -792,22 +736,12 @@ impl<'a> Round<'a> {
                 redo(done.as_ref(), &self.mode, &cur.uuid),
             );
             if matches!(need, Need::EnrollRecovery | Need::Escrow | Need::Rotate) {
-                // 托管只走 https（终审 I4）：送不出去就连恢复密钥也不登记，已有的待托管密钥留着不发。
-                let lab = image_is_lab(&self.cx.paths.root);
-                if let Err(why) = escrow_transport_ok(self.cx.fetcher.base(), lab) {
+                // A free computer or an image without a descriptor: nothing is enrolled or sent.
+                if let EscrowMode::Wait(why) = &self.mode {
                     info = Some(cur);
                     err = Some(StepError {
                         item: "luks:escrow",
-                        detail: format!("escrow refused (locally): {why}"),
-                    });
-                    break;
-                }
-                // Ruling 27: no key is enrolled or sent before the first bundle names recipients.
-                if let Some(why) = &self.wait_detail {
-                    info = Some(cur);
-                    err = Some(StepError {
-                        item: "luks:escrow",
-                        detail: why.clone(),
+                        detail: (*why).into(),
                     });
                     break;
                 }
@@ -1038,18 +972,19 @@ impl<'a> Round<'a> {
         sealed.map(|_| ())
     }
 
-    /// Seal `key` to this round's recipients. Errors never carry the key.
+    /// Seal `key` to this round's recipient. Errors never carry the key.
     fn seal(&self, key: &str) -> std::result::Result<SealedKey, StepError> {
-        let EscrowMode::Sealed { recipients, fp } = &self.mode else {
+        let EscrowMode::Sealed { recipient, fp } = &self.mode else {
             return Err(StepError {
                 item: "luks:escrow",
-                detail: WAIT_RECIPIENTS.into(),
+                detail: WAIT_NOT_JOINED.into(),
             });
         };
-        let sealed = SealedKey::seal(key, recipients).map_err(|e| StepError {
-            item: "luks:escrow",
-            detail: format!("sealing the recovery key failed: {e}"),
-        })?;
+        let sealed =
+            SealedKey::seal(key, std::slice::from_ref(recipient)).map_err(|e| StepError {
+                item: "luks:escrow",
+                detail: format!("sealing the recovery key failed: {e}"),
+            })?;
         debug_assert_eq!(sealed.recipients_fp, *fp);
         Ok(sealed)
     }
@@ -1059,19 +994,17 @@ impl<'a> Round<'a> {
             item: "luks:escrow",
             detail,
         };
-        let Some(id) = &self.cx.identity else {
-            return Err(escrow_err(
-                "the seed partition has no identity.json (escrow credentials), so escrow is not possible; the recovery key waits on this device".into(),
-            ));
-        };
         if !is_recovery_key(&p.recovery_key) {
             return Err(escrow_err(
                 "invalid escrow request: malformed recovery key".into(),
             ));
         }
-        let current_fp = match &self.mode {
-            EscrowMode::Sealed { fp, .. } => fp,
+        let (recipient, current_fp) = match &self.mode {
+            EscrowMode::Sealed { recipient, fp } => (recipient, fp),
             EscrowMode::Wait(why) => return Err(escrow_err((*why).into())),
+        };
+        let Some(client) = &self.client else {
+            return Err(escrow_err(WAIT_NOT_JOINED.into()));
         };
         let sealed = match &p.sealed {
             Some(s) if s.recipients_fp == *current_fp => s.clone(),
@@ -1099,24 +1032,14 @@ impl<'a> Round<'a> {
                 s
             }
         };
-        // The bundle's errors name the field, never its value.
-        let req = match escrow_request(
-            &self.cx.ident.device_id,
-            self.cx.ident.serial.clone(),
-            &info.uuid,
-            &sealed,
-            &id.escrow_secret,
-        ) {
-            Ok(r) => r,
-            Err(e) => return Err(escrow_err(format!("invalid escrow request: {e}"))),
+        let req = EscrowRequest {
+            luks_uuid: info.uuid.clone(),
+            recipient: recipient.clone(),
+            recovery_key_age: sealed.recovery_key_age.clone(),
         };
-        if let Err(e) = self
-            .cx
-            .fetcher
-            .escrow(&req, image_is_lab(&self.cx.paths.root))
-            .await
-        {
-            // 服务端的说明原样带上；万一里面出现了密钥，抹掉。
+        // `Ok` only on the platform's 204 (the key durably stored); the pcrlock step comes after the record below.
+        if let Err(e) = client.escrow(&req).await {
+            // The platform's error code goes in as it came; should the key appear in it, blot it out.
             let msg = format!("{e:#}").replace(&p.recovery_key, "<redacted>");
             return Err(escrow_err(msg));
         }
@@ -1192,7 +1115,7 @@ impl<'a> Round<'a> {
             )
         })?;
         log::info!(
-            "the recovery key of data partition {} is escrowed (sealed to recipients {})",
+            "the recovery key of data partition {} is escrowed (sealed to recipient {})",
             info.uuid,
             sealed.recipients_fp
         );
@@ -1484,13 +1407,6 @@ impl<'a> Round<'a> {
                 };
                 let escrow = if no_tpm {
                     fail("luks:escrow", NO_TPM_SLOT_SHORT)
-                } else if is_escrowed
-                    && info.has_recovery
-                    && self.mode == EscrowMode::Wait(WAIT_BAD_RECIPIENTS)
-                {
-                    // Escrowed earlier, but the accepted bundle's recipients are invalid: a kit
-                    // change cannot be followed until they are fixed — say so, not ok.
-                    fail("luks:escrow", self.wait_detail.clone().unwrap_or_default())
                 } else if is_escrowed && info.has_recovery {
                     // 这项修正之前托管的机器没有 HeldKey（复审 M8）：托管本身是好的，但本机没有不靠 TPM 的钥匙，
                     // 下次换 PCR 签名钥匙时换不了槽——在 detail 里说清楚，不当成普通的「好」。

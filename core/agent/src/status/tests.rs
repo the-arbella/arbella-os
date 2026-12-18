@@ -516,13 +516,12 @@ mod job {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use bundle::{DeviceIdent, Seed};
+    use bundle::DeviceIdent;
     use tokio::sync::watch;
 
     use super::super::*;
     use super::{DEVICES, GENERAL, REASON};
     use crate::chrome_sysext::ChromeStatus;
-    use crate::fetch::Fetcher;
     use crate::jobs::{CurrentGroup, Job, JobCtx};
     use crate::runner::{FakeRunner, Output};
     use crate::system::banner::{self, BANNER_FILE, GDM_DCONF_DIR};
@@ -571,29 +570,18 @@ mod job {
             let (current, current_rx) = watch::channel(None);
             let (fetch_error, fetch_error_rx) = watch::channel(None);
             let cx = JobCtx {
-                fetcher: Fetcher::from_seed(&Seed {
-                    server_url: "http://127.0.0.1:9".into(),
-                    trust: vec![],
-                    fetch_token: None,
-                    group: None,
-                    oidc: None,
-                    min_version: None,
-                    school_id: None,
-                    wifi: vec![],
-                    school_name: None,
-                    it_account: None,
-                }),
                 ident: DeviceIdent {
                     serial: None,
                     device_id: "d".into(),
                 },
                 paths: paths.clone(),
                 runner: runner.clone(),
-                identity: None,
                 current: current_rx,
                 reapply: Default::default(),
                 fetch_error: fetch_error_rx,
                 quiet: watch::channel(None).1,
+                client: tokio::sync::watch::channel(None).1,
+                descriptor: None,
             };
             Lab {
                 d,

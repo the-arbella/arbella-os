@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use bundle::{DeviceIdent, GroupSource, Seed};
+use bundle::DeviceIdent;
 use chrono::TimeDelta;
 use serde_json::{json, Value};
 use wiremock::matchers::{method, path};
@@ -13,7 +13,7 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 use super::*;
 use crate::backoff::Jitter;
-use crate::fetch::{DeviceCred, Fetcher};
+use crate::client::{Client, DeviceCred};
 use crate::runner::{FakeRunner, Output, Runner};
 use crate::support::host::Host;
 use crate::support::identity::{Account, Peer, Who};
@@ -164,7 +164,7 @@ impl Respond for Record {
     }
 }
 
-/// `POST /api/device/v1/diagnostics`: a presigned URL on the same server.
+/// `POST /api/device/v2/diagnostics`: a presigned URL on the same server.
 struct Presign {
     base: String,
     asked: Bodies,
@@ -215,7 +215,7 @@ fn error(status: u16, code: &str) -> ResponseTemplate {
     ResponseTemplate::new(status).set_body_json(json!({"error": {"code": code, "message": "no"}}))
 }
 
-/// The cloud: `POST /api/device/v1/support` answers `support`, `POST /api/device/v1/diagnostics`
+/// The cloud: `POST /api/device/v2/support` answers `support`, `POST /api/device/v2/diagnostics`
 /// answers `step1` (None: a presigned URL), the PUT `put`.
 async fn cloud(support: ResponseTemplate, step1: Option<ResponseTemplate>, put: u16) -> Cloud {
     let srv = MockServer::start().await;
@@ -226,14 +226,14 @@ async fn cloud(support: ResponseTemplate, step1: Option<ResponseTemplate>, put: 
         srv,
     };
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/support"))
+        .and(path("/api/device/v2/support"))
         .respond_with(Record {
             bodies: c.support.clone(),
             answer: support,
         })
         .mount(&c.srv)
         .await;
-    let m = Mock::given(method("POST")).and(path("/api/device/v1/diagnostics"));
+    let m = Mock::given(method("POST")).and(path("/api/device/v2/diagnostics"));
     match step1 {
         Some(r) => {
             m.respond_with(Record {
@@ -261,26 +261,11 @@ async fn cloud(support: ResponseTemplate, step1: Option<ResponseTemplate>, put: 
         .mount(&c.srv)
         .await;
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/diagnostics/att1/complete"))
+        .and(path("/api/device/v2/diagnostics/att1/complete"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&c.srv)
         .await;
     c
-}
-
-fn fetcher(base: &str) -> Fetcher {
-    Fetcher::from_seed(&Seed {
-        server_url: base.into(),
-        trust: vec![],
-        fetch_token: Some("ft".into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    })
 }
 
 /// NetworkManager as the sender sees it.
@@ -301,20 +286,19 @@ fn runner() -> Arc<FakeRunner> {
 
 /// One drain pass (a fresh process each time).
 async fn pass(m: &Machine, c: &Cloud, runner: Arc<dyn Runner>, now: DateTime<Utc>) -> Pass {
-    let f = fetcher(&c.srv.uri());
-    let cred = DeviceCred {
-        device_id: "dev-1".into(),
-        secret: "s3cret-device".into(),
-    };
+    let client = Client::new(
+        &c.srv.uri(),
+        DeviceCred {
+            device_id: "dev-1".into(),
+            secret: "s3cret-device".into(),
+        },
+    );
     let clock = move || now;
     let cx = DrainCtx {
         queue: &m.queue,
-        fetcher: &f,
-        cred: &cred,
+        client: &client,
         runner,
         paths: m.paths(),
-        device_id: "dev-1",
-        lab: true,
         clock: &clock,
         jitter: Jitter::fixed(0.5),
         max_queue_bytes: MAX_QUEUE_BYTES,
@@ -346,7 +330,7 @@ fn job(m: &Machine, id: &str) -> Option<QueueItem> {
         .find(|i| i.name() == support_name(id))
 }
 
-fn last_report() -> bundle::StatusReport {
+fn last_report() -> bundle::wire::Status {
     crate::report::build(
         &crate::report::Machine {
             ident: DeviceIdent {
@@ -357,12 +341,10 @@ fn last_report() -> bundle::StatusReport {
             os_version: Some("1".into()),
         },
         &crate::report::Placement {
-            bundle_version: Some(3),
-            group: "g".into(),
-            source: GroupSource::Bundle,
-            locked: false,
+            settings_version: Some(3),
+            device_group: Some("g".into()),
         },
-        &crate::report::Freshness::default(),
+        None,
         vec![],
         t(T0),
     )
@@ -426,6 +408,33 @@ async fn drain_posts_then_uploads_ticket_attachment() {
     assert!(m.queue.list().unwrap().is_empty());
 }
 
+/// Every call of the drain goes to the v2 prefix with the device credential headers, and with nothing else to
+/// authenticate by.
+#[tokio::test]
+async fn drain_calls_carry_the_device_credential_headers() {
+    let m = Machine::new();
+    m.submit(ME, true, t(T0));
+    let c = cloud(ticket("1042"), None, 200).await;
+    pass(&m, &c, runner(), at(1)).await;
+    let q = c.srv.received_requests().await.unwrap();
+    let api: Vec<_> = q
+        .iter()
+        .filter(|r| r.url.path().starts_with("/api/"))
+        .collect();
+    assert_eq!(api.len(), 3, "support, diagnostics, complete: {api:?}");
+    for r in api {
+        let h = |n: &str| r.headers.get(n).map(|v| v.to_str().unwrap().to_string());
+        assert_eq!(h("x-arbella-device").as_deref(), Some("dev-1"), "{}", r.url);
+        assert_eq!(
+            h("x-arbella-device-secret").as_deref(),
+            Some("s3cret-device"),
+            "{}",
+            r.url
+        );
+        assert!(h("authorization").is_none());
+    }
+}
+
 #[tokio::test]
 async fn status_shows_sent_with_ticket_after_drain() {
     let m = Machine::new();
@@ -451,7 +460,7 @@ async fn too_many_retries_after() {
     let srv = MockServer::start().await;
     let support = Bodies::default();
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/support"))
+        .and(path("/api/device/v2/support"))
         .respond_with(Record {
             bodies: support.clone(),
             answer: error(429, "too_many").insert_header("Retry-After", "600"),

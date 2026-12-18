@@ -43,3 +43,24 @@ msgstr "Dikush është ende i identifikuar në këtë pajisje. Ai duhet të dal�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Kjo pajisje nuk mundi ta përgatiste seancën tuaj. Provoni përsëri pas pak, ose rinisni pajisjen."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Kjo llogari nuk i përket një shkolle. Hyni me llogarinë e shkollës suaj."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Shkolla juaj nuk e përdor ende këtë sistem. Pyesni ekipin IT të shkollës suaj."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Shkolla juaj nuk ka publikuar ende cilësimet për kompjuterët e saj. Pyesni ekipin IT të shkollës suaj."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Ky kompjuter i përket një shkolle tjetër. Ajo shkollë duhet ta heqë fillimisht."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Hyrja juaj ka skaduar. Ju lutemi, hyni përsëri."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Ky kompjuter nuk arriti të lidhej me shkollën tuaj. Kontrolloni rrjetin dhe provoni përsëri."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Ky kompjuter nuk arriti t'i bashkohej shkollës suaj. Provoni përsëri ose pyesni ekipin IT të shkollës suaj."

@@ -43,3 +43,24 @@ msgstr "Cineva este încă autentificat pe acest dispozitiv. Trebuie să se deco
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Acest dispozitiv nu a putut pregăti sesiunea dumneavoastră. Încercați din nou peste un moment sau reporniți dispozitivul."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Acest cont nu aparține unei școli. Conectați-vă cu contul școlii dumneavoastră."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Școala dumneavoastră nu folosește încă acest sistem. Întrebați echipa IT a școlii."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Școala dumneavoastră nu a publicat încă setările pentru calculatoarele sale. Întrebați echipa IT a școlii."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Acest calculator aparține altei școli. Acea școală trebuie să îl elimine mai întâi."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Autentificarea a expirat. Conectați-vă din nou."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Acest calculator nu a putut contacta școala dumneavoastră. Verificați rețeaua și încercați din nou."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Acest calculator nu s-a putut alătura școlii dumneavoastră. Încercați din nou sau întrebați echipa IT a școlii."

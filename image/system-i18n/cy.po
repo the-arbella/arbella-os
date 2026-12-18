@@ -43,3 +43,24 @@ msgstr "Mae rhywun yn dal i fod wedi mewngofnodi ar y ddyfais hon. Mae angen idd
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Methodd y ddyfais hon â pharatoi eich sesiwn. Rhowch gynnig arall arni mewn munud, neu ailgychwynnwch y ddyfais."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Nid yw'r cyfrif hwn yn perthyn i ysgol. Mewngofnodwch gyda chyfrif eich ysgol."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Nid yw eich ysgol yn defnyddio'r system hon eto. Gofynnwch i dîm TG eich ysgol."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Nid yw eich ysgol wedi cyhoeddi gosodiadau ar gyfer ei chyfrifiaduron eto. Gofynnwch i dîm TG eich ysgol."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Mae'r cyfrifiadur hwn yn perthyn i ysgol arall. Mae'n rhaid i'r ysgol honno ei dynnu yn gyntaf."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Mae eich mewngofnodi wedi dod i ben. Mewngofnodwch eto, os gwelwch yn dda."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Methodd y cyfrifiadur hwn â chyrraedd eich ysgol. Gwiriwch y rhwydwaith a rhowch gynnig arall arni."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Methodd y cyfrifiadur hwn ag ymuno â'ch ysgol. Rhowch gynnig arall arni, neu gofynnwch i dîm TG eich ysgol."

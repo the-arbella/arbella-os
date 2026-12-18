@@ -1,21 +1,24 @@
-# 常驻的 agent：长轮询拉取、验签、应用设置包并回报（应用在自己的任务里跑，不挡拉取）。
-# 排在 os-agent-local 之后：开机快速应用与它不会同时写 state.json。
-# NetworkManager 连上网时由 /usr/lib/NetworkManager/dispatcher.d/90-arbella-os 发 SIGUSR1，立即拉取一次。
-# 进程因 bug 退出（panic = "abort"）由 Restart=on-failure 拉起。
+# The resident agent, on every computer. On a joined computer it fetches the school's settings by long
+# poll, verifies and applies them, reports the result and escrows the recovery key (each application runs
+# in its own task, so it never blocks the fetch). On a free computer (one that has not joined a school) it
+# applies the free policy.
+# It starts after os-agent-local, so the fast apply at boot and this agent never write state.json together.
+# SIGUSR1 wakes it at once: NetworkManager's dispatcher (/usr/lib/NetworkManager/dispatcher.d/90-arbella-os)
+# sends it when the network comes up, and a school sign-in sends it.
+# If the process exits because of a bug (panic = "abort"), Restart=on-failure starts it again.
 [Unit]
 Description=Arbella OS agent
 Documentation=file:/usr/lib/arbella-os/agent
 After=os-agent-local.service NetworkManager.service network.target
-ConditionPathExists=|/var/lib/arbella-os/seed.toml
-ConditionPathExists=|/var/lib/os-seed/seed.toml
 
 [Service]
 ExecStart=/usr/lib/arbella-os/agent run
 Restart=on-failure
 RestartSec=10s
-# 退出时 agent 最多等 60 秒让正在跑的应用交回结果；这里写明，不依赖发行版的默认值
+# On stop the agent waits up to 60 seconds for a running application to hand back its result; stated here
+# so it does not depend on the distribution default
 TimeoutStopSec=90
-# 命令输出走管道不落盘；再加一层：agent 与它跑的命令看到的是自己的 /tmp
+# Command output goes through a pipe and never to disk; also the agent and the commands it runs see their own /tmp
 PrivateTmp=yes
 
 [Install]

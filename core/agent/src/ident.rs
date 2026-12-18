@@ -1,11 +1,11 @@
-//! 机器身份：序列号、型号、系统版本来自 DMI 与 os-release，机器 ID 首次运行时生成。
+//! The machine's identity: serial, model and system version from DMI and os-release; the device id is the device
+//! credential's ([`crate::credential`]).
 
 use std::fs;
 
 use bundle::DeviceIdent;
 
 use crate::config::AgentConfig;
-use crate::state::State;
 
 /// 厂商没填序列号时 BIOS 里常见的占位值（比较时不分大小写）。
 const PLACEHOLDERS: &[&str] = &[
@@ -26,15 +26,37 @@ fn read_trimmed(path: &std::path::Path) -> Option<String> {
     (!t.is_empty()).then(|| t.to_string())
 }
 
-/// 读出身份；`device_id` 首次运行时生成 UUID v4 存进 `state`（落盘由调用方 `state::save`）。
-pub fn read(cfg: &AgentConfig, state: &mut State) -> DeviceIdent {
-    let serial = read_trimmed(&cfg.dmi_dir.join("product_serial"))
-        .filter(|s| !PLACEHOLDERS.contains(&s.to_lowercase().as_str()));
-    let device_id = state
-        .device_id
-        .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
-        .clone();
-    DeviceIdent { serial, device_id }
+/// A DMI field under `dmi_dir`, `None` when missing, a vendor placeholder, or not a protocol identifier (protocol §3).
+fn dmi_field(dmi_dir: &std::path::Path, name: &str) -> Option<String> {
+    read_trimmed(&dmi_dir.join(name))
+        .filter(|s| !PLACEHOLDERS.contains(&s.to_lowercase().as_str()))
+        .filter(|s| bundle::wire::is_ident(s))
+}
+
+/// The serial number from DMI (`product_serial`), `None` for none or a placeholder.
+pub fn serial_at(dmi_dir: &std::path::Path) -> Option<String> {
+    dmi_field(dmi_dir, "product_serial")
+}
+
+/// The model from DMI (`product_name`), `None` for none or a placeholder.
+pub fn model_at(dmi_dir: &std::path::Path) -> Option<String> {
+    dmi_field(dmi_dir, "product_name")
+}
+
+/// The serial from DMI and the device id of the credential; a computer that never joined has no credential and an
+/// empty device id (nothing reads it there: settings exist only on a joined computer).
+pub fn read(cfg: &AgentConfig) -> DeviceIdent {
+    let device_id = match crate::credential::load(&cfg.state_dir) {
+        Ok(c) => c.map(|c| c.device_id).unwrap_or_default(),
+        Err(e) => {
+            log::warn!("reading the device credential: {e:#}");
+            String::new()
+        }
+    };
+    DeviceIdent {
+        serial: serial_at(&cfg.dmi_dir),
+        device_id,
+    }
 }
 
 pub fn model(cfg: &AgentConfig) -> Option<String> {
@@ -72,31 +94,29 @@ mod tests {
         let c = cfg(d.path());
         for v in ["To be filled by O.E.M.\n", "Default string", "  \n", ""] {
             fs::write(d.path().join("product_serial"), v).unwrap();
-            assert_eq!(read(&c, &mut State::default()).serial, None, "{v:?}");
+            assert_eq!(read(&c).serial, None, "{v:?}");
         }
         fs::write(d.path().join("product_serial"), " PF2ABC12 \n").unwrap();
-        assert_eq!(
-            read(&c, &mut State::default()).serial.as_deref(),
-            Some("PF2ABC12")
-        );
+        assert_eq!(read(&c).serial.as_deref(), Some("PF2ABC12"));
     }
 
     #[test]
     fn missing_serial_file_is_none() {
         let d = tempfile::tempdir().unwrap();
-        assert_eq!(read(&cfg(d.path()), &mut State::default()).serial, None);
+        assert_eq!(read(&cfg(d.path())).serial, None);
     }
 
     #[test]
-    fn device_id_is_stable() {
+    fn device_id_is_the_credentials() {
         let d = tempfile::tempdir().unwrap();
-        let c = cfg(d.path());
-        let mut st = State::default();
-        let a = read(&c, &mut st);
-        let b = read(&c, &mut st);
-        assert_eq!(a.device_id, b.device_id);
-        assert_eq!(st.device_id.as_deref(), Some(a.device_id.as_str()));
-        assert_eq!(a.device_id.len(), 36);
+        let c = AgentConfig {
+            state_dir: d.path().join("state"),
+            ..cfg(d.path())
+        };
+        assert_eq!(read(&c).device_id, "", "no credential");
+        let lock = crate::school::lock(&c.state_dir, crate::school::LOCK_TIMEOUT).unwrap();
+        let cred = crate::credential::load_or_create(&lock).unwrap();
+        assert_eq!(read(&c).device_id, cred.device_id);
     }
 
     #[test]

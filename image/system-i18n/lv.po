@@ -43,3 +43,24 @@ msgstr "Kāds joprojām ir pieteicies šajā ierīcē. Viņam vispirms jāiziet 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Šī ierīce nevarēja sagatavot jūsu sesiju. Mēģiniet vēlreiz pēc brīža vai restartējiet ierīci."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Šis konts nepieder skolai. Pierakstieties ar savas skolas kontu."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Jūsu skola vēl neizmanto šo sistēmu. Jautājiet skolas IT komandai."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Jūsu skola vēl nav publicējusi savu datoru iestatījumus. Jautājiet skolas IT komandai."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Šis dators pieder citai skolai. Šai skolai tas vispirms jānoņem."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Jūsu pierakstīšanās ir beigusies. Lūdzu, pierakstieties vēlreiz."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Šis dators nevarēja sasniegt jūsu skolu. Pārbaudiet tīklu un mēģiniet vēlreiz."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Šis dators nevarēja pievienoties jūsu skolai. Mēģiniet vēlreiz vai jautājiet skolas IT komandai."

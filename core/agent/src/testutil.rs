@@ -107,13 +107,10 @@ impl Fixture {
 
     /// What the background jobs read of the same settings.
     pub fn current(&self) -> crate::jobs::CurrentGroup {
-        crate::jobs::CurrentGroup::new(
-            &crate::apply::Loaded {
-                settings: self.settings.clone(),
-                device: self.device.clone(),
-            },
-            &self.descriptor,
-        )
+        crate::jobs::CurrentGroup::new(&crate::apply::Loaded {
+            settings: self.settings.clone(),
+            device: self.device.clone(),
+        })
     }
 
     pub fn ctx<'a>(&'a self, bundle_dir: &'a Path) -> ApplyContext<'a> {

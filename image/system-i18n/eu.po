@@ -43,3 +43,24 @@ msgstr "Norbait oraindik saioa hasita dago gailu honetan. Lehenik saioa itxi beh
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Gailu honek ezin izan du zure saioa prestatu. Saiatu berriro une batean, edo berrabiarazi gailua."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Kontu hau ez dagokio ikastetxe bati. Hasi saioa zure ikastetxeko kontuarekin."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Zure ikastetxeak ez du sistema hau erabiltzen oraindik. Galdetu zure ikastetxeko IT taldeari."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Zure ikastetxeak ez ditu oraindik bere ordenagailuen ezarpenak argitaratu. Galdetu zure ikastetxeko IT taldeari."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Ordenagailu hau beste ikastetxe batena da. Ikastetxe horrek kendu behar du lehenik."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Zure saioa iraungi da. Hasi saioa berriro, mesedez."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Ordenagailu honek ezin izan du zure ikastetxearekin konektatu. Egiaztatu sarea eta saiatu berriro."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Ordenagailu honek ezin izan du zure ikastetxean sartu. Saiatu berriro edo galdetu zure ikastetxeko IT taldeari."

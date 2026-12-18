@@ -43,3 +43,24 @@ msgstr "Una persona encara tien la sesión iniciada en este dispositivo. Ha de z
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Iste dispositivo no ha puesto preparar a tuya sesión. Torna a intentar-lo en un momento, u reinicia o dispositivo."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Esta cuenta no pertenece a una escuela. Inicia sesión con a tuya cuenta escolar."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "A tuya escuela encara no usa este sistema. Pregunta a l'equipo informatico d'a escuela."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "A tuya escuela encara no ha publicau a configuración d'os suyos ordenadors. Pregunta a l'equipo informatico d'a escuela."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Este ordenador ye d'unatra escuela. Ixa escuela lo ha de borrar primero."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "A tuya sesión ha caducau. Torna a iniciar sesión."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Este ordenador no ha podiu conectar con a tuya escuela. Revisa a rete y torna a intentar-lo."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Este ordenador no ha podiu unir-se a a tuya escuela. Torna a intentar-lo u pregunta a l'equipo informatico d'a escuela."
