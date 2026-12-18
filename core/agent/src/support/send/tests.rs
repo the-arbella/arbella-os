@@ -473,23 +473,6 @@ fn names_with_screenshot(c: &Platform) -> bool {
     archive_names(puts.last().unwrap()).contains(&"screenshot.png".to_string())
 }
 
-/// `404 not_available`: nothing is shown; the same ticket is sent again six hours later, not before.
-#[tokio::test]
-async fn a_platform_without_feedback_is_asked_again_in_six_hours() {
-    let m = Machine::new();
-    let id = m.submit(ME, false, t(T0));
-    let c = platform(vec![Some(error(404, "not_available")), None], vec![200]).await;
-    pass(&m, &c, at(1)).await;
-    assert_eq!(count(&c.posts), 1);
-    assert_eq!(m.item(&id).state, ItemState::Queued);
-    assert!(job(&m, &id).is_some());
-    pass(&m, &c, at(60 * 5)).await;
-    assert_eq!(count(&c.posts), 1, "not before the wait is over");
-    pass(&m, &c, at(60 * 8)).await;
-    assert_eq!(count(&c.posts), 2);
-    assert!(m.item(&id).logs_done);
-}
-
 /// `400` on the ticket: it will never be accepted; the person is told (`failed`), the logs go.
 #[tokio::test]
 async fn a_refused_ticket_fails() {

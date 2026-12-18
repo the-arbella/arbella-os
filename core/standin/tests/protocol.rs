@@ -1132,6 +1132,36 @@ async fn support_rule_1_an_invalid_credential_is_401_before_anything_else() {
     assert_eq!(e.tickets().await.as_array().unwrap().len(), 0);
 }
 
+/// A credential is absent only when both headers are missing or empty; one of them with a value must be valid.
+#[tokio::test]
+async fn support_rule_1_empty_credential_headers_count_as_absent() {
+    let e = start().await;
+    let known = cred();
+    e.ready(SCHOOL_A).await;
+    e.joined(SCHOOL_A, &known, None).await;
+    let post = |id: &str, secret: &str, body: Value| {
+        e.http
+            .post(e.url("support"))
+            .header(wire::HEADER_DEVICE, id)
+            .header(wire::HEADER_DEVICE_SECRET, secret)
+            .json(&body)
+            .send()
+    };
+    // Both empty: a ticket without credential (no school), and `login_name` is then refused by rule 2.
+    let r = post("", "", support_body(b"a")).await.unwrap();
+    assert_eq!(r.status(), 201);
+    let mut named = support_body(b"b");
+    named["login_name"] = json!("lek.s");
+    let r = post("", "", named).await.unwrap();
+    assert_eq!(r.status(), 400);
+    // One with a value, the other empty: a credential that is not valid.
+    for (id, secret) in [(known.id.as_str(), ""), ("", known.secret.as_str())] {
+        let r = post(id, secret, support_body(b"c")).await.unwrap();
+        assert_eq!(r.status(), 401, "{id:?} {secret:?}");
+    }
+    assert_eq!(e.tickets().await.as_array().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn support_rule_2_refuses_a_malformed_body_and_a_broken_limit() {
     let e = start().await;

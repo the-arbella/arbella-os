@@ -15,8 +15,7 @@
 //!    starts) fails the ticket.
 //! 2. `POST support` with the credential of [`ticket_credential`], or none. `401`: the same ticket again without
 //!    credential headers (and without `login_name`, which needs them), and every later send of it too. `400`: the
-//!    ticket failed for good. `404`: the platform does not offer feedback; again after
-//!    [`NOT_AVAILABLE_RETRY`] (jittered), nothing shown. `429`, `5xx`, no answer: the queue's backoff or the
+//!    ticket failed for good. `429`, `5xx`, no answer: the queue's backoff or the
 //!    answer's `Retry-After`. The answer's number is recorded, state `sent`.
 //! 3. `PUT` the logs to the URL of the answer (none: the platform holds them). `403`, or a URL whose `expires_in`
 //!    has passed on the monotonic clock: back to step 2 for a fresh URL ([`ROUNDS`] times a pass). `400`: the logs
@@ -35,7 +34,7 @@ use bundle::wire::{SupportAnswer, SupportLogs, SUPPORT_LOGS_MAX_BYTES};
 use chrono::{DateTime, TimeDelta, Utc};
 
 use super::store::{Item, ItemState, Store};
-use crate::client::{DeviceCred, DiagUploadError, NOT_AVAILABLE_RETRY};
+use crate::client::{DeviceCred, DiagUploadError};
 use crate::diag::{collect, CollectOpts};
 use crate::upload::drain::{self, DrainCtx, MAX_COLLECT_TRIES};
 use crate::upload::queue::{support_name, Item as QueueItem, Job};
@@ -258,22 +257,15 @@ async fn post(
                 log::info!("support: the platform does not know the credential; {id} goes without");
                 *item = update(store, &id, |i| i.anonymous = true).ok_or(Next::Retry(None))?;
             }
-            Err(e) => return Err(classify(cx, e)),
+            Err(e) => return Err(classify(e)),
         }
     }
 }
 
 /// How a refused or failed `POST support` goes on (§4.7).
-fn classify(cx: &DrainCtx<'_>, e: DiagUploadError) -> Next {
+fn classify(e: DiagUploadError) -> Next {
     match (e.status, e.action) {
         (Some(400), _) | (None, ErrorAction::Drop) => Next::Fail(e.detail),
-        (Some(404), _) => {
-            log::info!("support: the platform does not offer feedback; trying again later");
-            Next::Retry(Some(crate::backoff::jittered(
-                NOT_AVAILABLE_RETRY,
-                cx.jitter.unit(),
-            )))
-        }
         _ => {
             log::warn!("support: sending the ticket failed: {e}; trying again later");
             Next::Retry(e.retry_after)

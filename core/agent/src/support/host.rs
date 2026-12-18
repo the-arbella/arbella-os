@@ -319,6 +319,8 @@ impl Host {
         if r.reply_email.is_some() && id.session != "login" {
             return Ok(Reply::err(ERR_INVALID));
         }
+        // The broker names the local account from the ID token's `login_name` claim, which it only accepts when
+        // lowercase with one `@`: the account name is the claim byte for byte (the platform compares it as bytes).
         let login_name = match id.user.kind {
             SupportUserKind::Sso => id.user.name.clone(),
             _ => None,

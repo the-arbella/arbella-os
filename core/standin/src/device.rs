@@ -334,8 +334,8 @@ fn presign(s: &Data, host: &str, ticket: &Ticket, t: i64) -> PresignedUpload {
     }
 }
 
-/// `POST support` (§4.7), rules in order. A request with either credential header counts as one
-/// with credential headers.
+/// `POST support` (§4.7), rules in order. The credential is absent only when both headers are missing or
+/// empty; otherwise it must be valid.
 pub(crate) async fn support(
     State(app): State<App>,
     ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
@@ -343,7 +343,8 @@ pub(crate) async fn support(
 ) -> Result<Response, ApiError> {
     let (parts, body) = req.into_parts();
     let h = &parts.headers;
-    let with_credential = h.contains_key(HEADER_DEVICE) || h.contains_key(HEADER_DEVICE_SECRET);
+    let given = |name: &str| h.get(name).is_some_and(|v| !v.as_bytes().is_empty());
+    let with_credential = given(HEADER_DEVICE) || given(HEADER_DEVICE_SECRET);
     // 1. A credential that is not valid.
     if with_credential {
         app.read(|s| authenticate(s, h).map(|_| ()))?;
