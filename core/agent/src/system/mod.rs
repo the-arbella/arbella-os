@@ -397,7 +397,6 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
-    use std::sync::atomic::AtomicBool;
 
     pub(crate) fn paths(root: &Path) -> SysPaths {
         SysPaths {

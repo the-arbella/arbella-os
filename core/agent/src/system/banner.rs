@@ -303,6 +303,8 @@ mod tests {
             lock_message: Some("Return to IT".into()),
             from_bundle: true,
             kiosk_users: vec![],
+            it_account: false,
+            it_account_uid: None,
             local_users_admin: false,
             user_layer: false,
             mastersos_claims: false,

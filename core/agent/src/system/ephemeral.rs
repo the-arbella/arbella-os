@@ -1117,6 +1117,8 @@ mod tests {
                 user: "kiosk-nwea".into(),
                 name: "NWEA MAP".into(),
             }],
+            it_account: false,
+            it_account_uid: None,
             local_users_admin: false,
             user_layer: false,
             mastersos_claims: false,

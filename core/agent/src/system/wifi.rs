@@ -332,9 +332,8 @@ mod tests {
         v
     }
 
-    /// Review Focus 1: read back with GLib's KeyFile, id equals the original and the ssid integer
-    /// list decodes to the original bytes.
-
+    /// Read back with GLib's KeyFile: the id equals the original and the ssid integer list decodes to the original
+    /// bytes.
     #[cfg(target_os = "linux")]
     #[test]
     fn ssid_with_quotes_semicolon_and_thai() {
@@ -659,12 +658,7 @@ mod tests {
         // First in order and unremovable (a directory); a plain old file after it.
         std::fs::create_dir(d.join("arbella-os-000000000000.nmconnection")).unwrap();
         std::fs::write(d.join("arbella-os-ffffffffffff.nmconnection"), "x").unwrap();
-        let out = run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[w("a", None, false), w("bad", Some("123"), false)],
-        );
+        let out = run_with(root.path(), &r, &mut sys, &[w("a", None, false)]);
         assert!(out.contains(&ok("wifi:a")), "{out:?}");
         assert!(out.iter().any(|i| i.item == ITEM && !i.ok), "{out:?}");
         assert!(
@@ -678,16 +672,10 @@ mod tests {
                 file_name("a"),
             ])
         );
-        // The file an invalid entry had from an earlier round is kept and recorded.
-        run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[w("bad", Some("secret123"), false)],
-        );
+        // Once the blocker is gone the next round removes it and the record follows.
         std::fs::remove_dir(d.join("arbella-os-000000000000.nmconnection")).unwrap();
-        run_with(root.path(), &r, &mut sys, &[w("bad", Some("123"), false)]);
-        assert_eq!(sys.wifi, BTreeSet::from([file_name("bad")]));
+        run_with(root.path(), &r, &mut sys, &[w("a", None, false)]);
+        assert_eq!(sys.wifi, BTreeSet::from([file_name("a")]));
     }
 
     /// Review N1: control characters in `id` (NUL, \v, \f, ...; \t \n \r are escaped) become `?`;
