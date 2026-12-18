@@ -3,8 +3,8 @@
 (* Joining schools, erase, settings acceptance, recovery-key escrow before *)
 (* pcrlock and its replacement after a recovery start, and the broker's    *)
 (* expected-org file: the computers (agent, PAM, sign-in screen), the      *)
-(* platform, an administrator, people, and an adversary on the package    *)
-(* store.                                                                  *)
+(* platform, a school's administrator on it, people, and an adversary on  *)
+(* the package store. Nobody administers the computer itself (6.11).      *)
 (*                                                                         *)
 (* THE MODEL LEADS THE CODE. It follows the owner's rulings of 2026-12-18  *)
 (* (a computer may join several schools; one escrow, kept by the platform  *)
@@ -19,7 +19,7 @@
 (*    lock), 6.2 states and the selected school (sel), 6.3 sign-in and     *)
 (*    joining (SignInHeld, SignInJoin), 6.4 settings per school (Fetch),   *)
 (*    6.5 recovery key (Enrol, Escrow*, Bind, RecoveryStart, Reenrol,      *)
-(*    WipeOld), 6.6 erase (Erase, Restart), 6.7 removing one school           *)
+(*    WipeOld), 6.6 erase (Erase, Restart), 6.7 removing one school        *)
 (*    (RemoveFirst, RemoveSecond), 6.10 the sign-in screen (Select; a     *)
 (*    person new to the computer: NewPerson), 8.4, 8.5, 8.9, 8.10, 11.     *)
 (*  - docs/protocol.md v2 (draft): 1.3, 3.1 one credential per joined      *)
@@ -38,8 +38,8 @@
 (*    LoginStep); core/agent/src/sync.rs fetch (Fetch);                    *)
 (*    core/agent/src/luks.rs enrol, escrow-pending.json, escrow, then      *)
 (*    pcrlock, and the rotation that escrows the new key before wiping the *)
-(*    old slot (Enrol, Escrow*, Bind, Reenrol, WipeOld); core/agent/src/run.rs *)
-(*    take_school.                                                         *)
+(*    old slot (Enrol, Escrow*, Bind, Reenrol, WipeOld);                   *)
+(*    core/agent/src/run.rs take_school.                                   *)
 (* Source read at abe0b5c.                                                 *)
 (*                                                                         *)
 (* History found by this model: at 70cdcf6, protocol 4.1 (then rule 6, now *)
@@ -140,8 +140,8 @@
 (* fairness on a member trying to sign in, on a person new to the         *)
 (* computer opening their card and on the escrow's school (after a 401 the *)
 (* agent moves on to another joined school); none on faults, erase,       *)
-(* removal, selection, cancel, recovery starts, the administrator, the     *)
-(* adversary or delivery from the store.                                   *)
+(* removal, selection, cancel, recovery starts, the platform's operations, *)
+(* the adversary or delivery from the store.                               *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -630,7 +630,7 @@ RecoveryStart(c) ==
   /\ UNCHANGED <<RootVarsButKeys, slots, acked, reset, gen, platform, leaked, faults, drops>>
 
 (***************************************************************************)
-(* The administrator (7.2, 7.3) and the adversary.                         *)
+(* Publish and remove a computer on the platform (7.2, 7.3); adversary.  *)
 (***************************************************************************)
 Publish(s) ==
   /\ pver[s] < MaxVer
