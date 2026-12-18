@@ -171,7 +171,7 @@ pub const DEB_NOT_READY_EXEC: &str = "/usr/bin/false";
 /// next round, and the sign-in screen must not offer a session that ends at once. So does one whose program is not a
 /// regular file owned by the owner of the system root (root on a computer) or is writable by its group or others: the
 /// session would run whatever someone put there.
-fn ready_programs(paths: &super::SysPaths) -> BTreeMap<String, String> {
+pub(super) fn ready_programs(paths: &super::SysPaths) -> BTreeMap<String, String> {
     deb_apps::status::read_public(&paths.public_dir.join(deb_apps::status::PUBLIC_NAME))
         .into_iter()
         .filter(|(_, p): &(String, PublicApp)| p.state == AppState::Ready)
