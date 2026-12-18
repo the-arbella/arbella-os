@@ -15,9 +15,9 @@
 //!   (the exact origin), as ChromeOS gives these values to the kiosk app's origin only. It has no permission of its own. Static content scripts are the only ones sure to run before the
 //!   page's scripts. No web-accessible resources: pages cannot open the start page.
 //! - `background.js`, `start.html`, `start.js`, `relay.js`, `chromeos.js`: `kiosk-platform/` of this repository, built
-//!   into the agent; `config.js`: [`kiosk::platform_config`]; `inject.js`: the bundle's script inside
+//!   into the agent; `config.js`: [`policy::platform_config`]; `inject.js`: the bundle's script inside
 //!   `kiosk-platform/inject-wrapper.js` (it gets `mastersos.exit()`); `managed.js`: `kiosk-platform/managed.js` with
-//!   its marker line replaced by `const DATA = JSON.parse("…");` ([`kiosk::managed_values`]: the device values and
+//!   its marker line replaced by `const DATA = JSON.parse("…");` ([`policy::managed_values`]: the device values and
 //!   the bundle's `managed_config` file).
 //! - CRX3 with a stored (uncompressed) zip, signed with ECDSA P-256 (`sha256_with_ecdsa`). The key is per app, made on
 //!   first use and kept in `<var_dir>/`[`KEY_DIR`]`/<id>.p8` (root 0600, `var_dir` is 0700), so the extension id stays the
@@ -36,12 +36,12 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
 use bundle::kiosk::{self, DeviceValues, PlatformExtension};
-use bundle::{DeviceEntry, DeviceIdent, KioskApp};
+use bundle::settings::{DeviceIdent, DeviceView, KioskApp};
 use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
 use sha2::{Digest, Sha256};
 
-use super::{desktop, PUBLIC_DIR};
+use super::{desktop, policy, PUBLIC_DIR};
 use crate::safefs;
 
 /// Keys, one per app (below `var_dir`).
@@ -98,7 +98,7 @@ pub fn start_url(ext_id: &str) -> String {
 
 /// Reads the app's inject script and managed configuration (if any) from the bundle, checks them
 /// ([`kiosk::check_inject_source`], [`kiosk::check_managed_config`]) and builds the platform extension that sends
-/// `{cmd:"exit"}` to the exam extension `exam_id`. The device values come from `device` (the matched `[[device]]`),
+/// `{cmd:"exit"}` to the exam extension `exam_id`. The device values come from `device` (`device`: its `[[device]]` entry),
 /// `ident` and `<root>/etc/hostname`. Makes the app's key on first use.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
@@ -108,7 +108,7 @@ pub fn prepare(
     id: &str,
     app: &KioskApp,
     exam_id: &str,
-    device: Option<&DeviceEntry>,
+    device: &DeviceView,
     ident: &DeviceIdent,
 ) -> Result<Prepared> {
     let script = match app.inject.as_deref() {
@@ -133,15 +133,15 @@ pub fn prepare(
         None => None,
     };
     let values = DeviceValues {
-        asset_id: device.and_then(|d| d.asset_id.clone()),
-        location: device.and_then(|d| d.location.clone()),
+        asset_id: device.asset_id.clone(),
+        location: device.location.clone(),
         directory_id: Some(ident.device_id.clone()).filter(|s| !s.is_empty()),
         hostname: hostname(root),
         serial: ident.serial.clone(),
     };
-    let managed = kiosk::managed_values(app, &values, managed).map_err(|e| anyhow!(e.message))?;
-    let config = kiosk::platform_config(app, exam_id).map_err(|e| anyhow!(e.message))?;
-    let (_, hosts) = kiosk::start_hosts(app).map_err(|e| anyhow!(e.message))?;
+    let managed = policy::managed_values(app, &values, managed).map_err(|e| anyhow!(e))?;
+    let config = policy::platform_config(app, exam_id).map_err(|e| anyhow!(e))?;
+    let (_, hosts) = policy::start_hosts(app).map_err(|e| anyhow!(e))?;
     let key = app_key(var_dir, id)?;
     build(&Parts {
         key: &key,
@@ -170,11 +170,11 @@ pub struct Parts<'a> {
     /// `platform = "chromeos"`: the request header rule and `chromeos.js`.
     pub platform: bool,
     pub exam_id: &'a str,
-    /// [`kiosk::platform_config`], as `config.js`.
+    /// [`policy::platform_config`], as `config.js`.
     pub config: &'a serde_json::Value,
     /// The inject script, byte for byte (UTF-8, checked).
     pub script: Option<&'a [u8]>,
-    /// [`kiosk::managed_values`], embedded in `managed.js`.
+    /// [`policy::managed_values`], embedded in `managed.js`.
     pub managed: Option<&'a serde_json::Value>,
 }
 
@@ -547,6 +547,7 @@ fn hex(b: &[u8]) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use bundle::settings::device_effective;
     use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
 
     const EXAM: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
@@ -807,7 +808,7 @@ mod tests {
 
     /// An app with only `inject` gets no managed.js: its extension is byte for byte what it was before managed.js
     /// existed (the digest computed by the code before that change). When background.js, start.html, start.js,
-    /// relay.js, inject-wrapper.js or `kiosk::platform_config` change on purpose, recompute the value and write it
+    /// relay.js, inject-wrapper.js or `policy::platform_config` change on purpose, recompute the value and write it
     /// here again (last: the old product name left the generated files, 2026-12-18).
     #[test]
     fn inject_only_digest_is_unchanged() {
@@ -1014,6 +1015,12 @@ mod tests {
         }
     }
 
+    /// What the computer `PF2ABC12` (device id `dev-1`) gets of settings with `rest` after the `[school]` table.
+    fn device(rest: &str) -> DeviceView {
+        let s = crate::testutil::settings(rest);
+        device_effective(&s, ident().serial.as_deref(), &ident().device_id)
+    }
+
     fn prepared_data(p: &Prepared) -> Option<serde_json::Value> {
         let (files, _) = manifest_of(p);
         file_of(&files, "managed.js").map(|js| data_of(&js))
@@ -1021,26 +1028,14 @@ mod tests {
 
     #[test]
     fn prepare_embeds_the_device_values_and_the_managed_configuration() {
-        let device: DeviceEntry = toml::from_str(
-            "serial = \"PF2ABC12\"\ngroup = \"g\"\nasset_id = \"A-1\"\nlocation = \"Room 2\"",
-        )
-        .unwrap();
+        let dev =
+            device("[[device]]\nserial = \"PF2ABC12\"\nasset_id = \"A-1\"\nlocation = \"Room 2\"");
         let (_t, bundle, var, root) = prepare_dirs(
             Some(" lab-07 \nsecond\n"),
             Some(br#"{"server": "https://x.example/"}"#),
         );
         let app = kiosk_app("device_attributes = true\nmanaged_config = \"files/testnav.json\"");
-        let p = prepare(
-            &bundle,
-            &var,
-            &root,
-            "testnav",
-            &app,
-            EXAM,
-            Some(&device),
-            &ident(),
-        )
-        .unwrap();
+        let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &dev, &ident()).unwrap();
         assert_eq!(
             prepared_data(&p).unwrap(),
             serde_json::json!({"v": 1, "origin": "https://home.testnav.com", "device_methods": true,
@@ -1048,11 +1043,21 @@ mod tests {
                     "hostname": "lab-07", "serial": "PF2ABC12"},
                 "managed": {"server": "https://x.example/"}})
         );
-        // no [[device]], no hostname: null
+        // no [[device]] entry, no hostname: null
         for h in [None, Some(""), Some(" \n")] {
             let (_t, bundle, var, root) = prepare_dirs(h, None);
             let app = kiosk_app("device_attributes = true");
-            let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, None, &ident()).unwrap();
+            let p = prepare(
+                &bundle,
+                &var,
+                &root,
+                "testnav",
+                &app,
+                EXAM,
+                &device(""),
+                &ident(),
+            )
+            .unwrap();
             let d = prepared_data(&p).unwrap();
             assert_eq!(d["device"]["hostname"], serde_json::Value::Null, "{h:?}");
             assert_eq!(d["device"]["asset_id"], serde_json::Value::Null);
@@ -1068,7 +1073,7 @@ mod tests {
             "testnav",
             &kiosk_app("platform = \"chromeos\""),
             EXAM,
-            Some(&device),
+            &device,
             &ident(),
         )
         .unwrap();
@@ -1085,7 +1090,7 @@ mod tests {
             "testnav",
             &kiosk_app("inject = \"files/a.js\""),
             EXAM,
-            Some(&device),
+            &device,
             &ident(),
         )
         .unwrap();
@@ -1106,7 +1111,17 @@ mod tests {
                 "name = \"TestNav\"\nurl = \"{extra_url}\"\nallow = [\"act.org\", \"cdn.example\"]\ndevice_attributes = true"
             ))
             .unwrap();
-            let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, None, &ident()).unwrap();
+            let p = prepare(
+                &bundle,
+                &var,
+                &root,
+                "testnav",
+                &app,
+                EXAM,
+                &device(""),
+                &ident(),
+            )
+            .unwrap();
             assert_eq!(prepared_data(&p).unwrap()["origin"], origin);
             let (_, m) = manifest_of(&p);
             let cs = m["content_scripts"].as_array().unwrap();
@@ -1121,13 +1136,32 @@ mod tests {
         let app = kiosk_app("managed_config = \"files/testnav.json\"");
         for bad in [&b"[1, 2]"[..], b"{", b"\xff"] {
             let (_t, bundle, var, root) = prepare_dirs(None, Some(bad));
-            let e = prepare(&bundle, &var, &root, "testnav", &app, EXAM, None, &ident())
-                .err()
-                .unwrap();
+            let e = prepare(
+                &bundle,
+                &var,
+                &root,
+                "testnav",
+                &app,
+                EXAM,
+                &device(""),
+                &ident(),
+            )
+            .err()
+            .unwrap();
             assert!(format!("{e:#}").contains("files/testnav.json"), "{e:#}");
         }
         let (_t, bundle, var, root) = prepare_dirs(None, None);
-        assert!(prepare(&bundle, &var, &root, "testnav", &app, EXAM, None, &ident()).is_err());
+        assert!(prepare(
+            &bundle,
+            &var,
+            &root,
+            "testnav",
+            &app,
+            EXAM,
+            &device(""),
+            &ident()
+        )
+        .is_err());
     }
 
     #[test]

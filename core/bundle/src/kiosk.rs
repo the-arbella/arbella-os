@@ -847,7 +847,7 @@ fn url_host(u: &str) -> Result<String, KioskError> {
 
 /// https 地址（[`https_url`]）的主机名，规范化后；不带用户名或密码，端口可以有（放行名单按主机名）。
 /// `url` 与扩展的 `update_url` 共用。
-fn https_host(u: &str) -> Result<String, String> {
+pub fn https_host(u: &str) -> Result<String, String> {
     let rest = https_url(u)?;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     if authority.contains('@') {
@@ -870,7 +870,7 @@ fn https_host(u: &str) -> Result<String, String> {
 /// 主机名：小写、去掉结尾的点之后，字符集同 [`checks::allowed_domain`]（小写字母、数字、. 与 -），
 /// 至少两段、每段 1–63 字节，顶级域不是纯数字（挡住 IP 地址）。不许 `*`、路径、端口；
 /// 非 ASCII 的国际化域名要写成 punycode。
-fn host(d: &str) -> Result<String, String> {
+pub fn host(d: &str) -> Result<String, String> {
     if !d.is_ascii() {
         return Err("contains non-ASCII characters (write internationalized domain names as punycode, xn--...)".into());
     }

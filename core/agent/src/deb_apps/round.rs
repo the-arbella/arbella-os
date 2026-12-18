@@ -42,8 +42,7 @@ use super::build::{self, app_ext, AppSpec, Build, BuiltApp, DEPS_EXT};
 pub use super::busy::{in_use, in_use_why, Evidence};
 use super::busy::{kiosk_of, sessions_json};
 use super::inputs::{
-    app_key, check_record, dep_label, dependencies, fetch, icon_for, keep_installed,
-    prune_archives, when, Main,
+    app_key, dep_label, dependencies, fetch, icon_for, keep_installed, prune_archives, when, Main,
 };
 use super::status::{
     read_saved, write_public, write_saved, AppResult, AppState, PublicApp, Saved, Wanted,
@@ -413,10 +412,6 @@ async fn round(
     let mut out: BTreeMap<String, AppResult> = BTreeMap::new();
     let mut mains: BTreeMap<String, Main> = BTreeMap::new();
     for (id, app) in &wanted.apps {
-        if let Err(why) = check_record(id, app) {
-            out.insert(id.clone(), failed(id, st, why));
-            continue;
-        }
         match fetch(env, work, id, app, st.apps.get(id)).await {
             Ok(m) => {
                 mains.insert(id.clone(), m);

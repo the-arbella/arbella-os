@@ -1,36 +1,32 @@
-//! The desktop: the session of each mode and the web app launchers (Ruling 7, 8; spec §6.5;
-//! config profiles design §4). What each mode does is one row of [`Profile`]: a locked session
-//! (`learning`, and a legacy `mode = "browser"` Group) or the full desktop (`full`).
+//! The desktop step: what is device-wide about the desktop, and the helpers the per-person session files are built
+//! from (the user layer renders each person's session, [`crate::user_layer::render`]).
 //!
-//! - **dconf**：`/etc/dconf/db/arbella-os.d/50-arbella-os` 与 `locks/50-arbella-os`（profile `user` 是
-//!   `user-db:user` + `system-db:arbella-os`，镜像里）。内容变了（或上次 `dconf update` 没成功）才跑 `dconf update`。
-//! - **网页应用**：`google-chrome-stable --app=<url>` 的 `.desktop`（Ruling 8），写在 [`XDG_DIR`]`/applications/`
-//!   （`/var/lib/os-public` 下、root 0755，用户会话读得到；镜像的 `40-arbella-os.conf` 把它排在 `XDG_DATA_DIRS`
-//!   最前面）。每一项先过 [`checks::web_app`]，不合格的跳过、回报 `webapp:<name>` 失败。图标见 [`icon_source`]：
-//!   https 的只在 `Phase::Full` 下载（开机快速应用只用已缓存的），下载失败或格式不对用通用的 `web-browser`，
-//!   回报成功但 `detail` 写明。清单里没有了的启动器与图标删掉。
-//! - **锁住的会话**：`/usr/share/applications` 与系统 Flatpak 导出目录里看得见的 `.desktop`（不是 `NoDisplay`/
-//!   `Hidden` 的），除了 Chrome、网页应用与（`learning` 下）配置里装好的 Flatpak 导出的，都在
-//!   [`XDG_DIR`]`/applications/` 写一个同名的 `Hidden=true` 覆盖；
-//!   文件管理器与设置的 D-Bus 激活覆盖成 `/bin/false`（[`DBUS_OVERRIDES`]）。这些只管搜索、Dash 与被别的程序拉起：
-//!   `~/.local/share`（`XDG_DATA_HOME`）永远排在 `XDG_DATA_DIRS` 前面，学生自己写的 `.desktop` 能盖过它们，所以
-//!   终端、文件管理器、设置另由 [`super::exec_block`] 在执行层堵住。`full` 删掉全部覆盖、卸掉桩。
-//! - **锁住的会话的 dconf** 锁住 Dash（概览里的收藏栏）、运行对话框、终端快捷键、用户管理与 shell 扩展（只开
-//!   arbella-os 会话模式的两个，[`LOCKED_EXTENSIONS`]）。文件选择框（上传、另存为）不能跟着
-//!   Nautilus 一起没了：GNOME 50 的 xdg-desktop-portal-gnome 把它交给 Nautilus，镜像里的
-//!   `/usr/share/xdg-desktop-portal/arbellaos-portals.conf` 把 FileChooser 改走 xdg-desktop-portal-gtk。
-//! - **锁定应用**（计划 9 Task 6）：`in_session = true` 的，在 [`XDG_DIR`]`/applications/` 写
-//!   `os-kiosk-<id>.desktop`（执行 `kiosk enter <id>`：确认后结束当前会话，回到登录界面点这个应用）并
-//!   排进 Dash（每种模式都是，在网页应用之后）。只给 kiosk 步骤（排在前面）建好了的应用写——有它的 `launch.json`；
-//!   图标用 kiosk 步骤缓存的那份。锁住的会话的 `Hidden=true` 覆盖不盖它、切模式删覆盖时也不碰它。
-//! - **Signed-in kiosk apps** (`signed_in = true`, design docs/specs/2026-12-14-signed-in-kiosk-window-design.md):
-//!   `os-kiosk-window-<id>.desktop` (`kiosk window <id>`) in [`SCHOOL_XDG_DIR`]`/applications/`, which
-//!   only school accounts' sessions read (the image's `61-os-school` generator); not in the Dash.
-//! - **Flatpak**（`learning` 与 `full`；旧的浏览器模式没有）：Dash 里加上配置里已由
-//!   [`super::flatpak::FlatpakJob`] 装好的应用；装卸由那个后台任务做，它改了状态会叫主循环再应用一次。
-//! - **.deb 应用**（deb-apps design §4.7；`learning` 与 `full`，旧的浏览器模式没有）：`kiosk = false`、在 deb-apps 的
-//!   公开状态里 `ready` 的，它的扩展带的 `os-app-<id>.desktop` 排进 Dash（Flatpak 之前），锁住的会话也不盖它。
-//! - 回报项 `desktop`（dconf、覆盖、执行层堵法的错误汇总在这一项）与每个网页应用的 `webapp:<name>`。
+//! Every joined computer has a user layer, so the step itself only writes:
+//! - the launchers of the locked exam apps in [`XDG_DIR`]`/applications/`: `show_on` with `desktop` writes
+//!   `os-kiosk-<id>.desktop` (`kiosk enter <id>`: after a confirmation it ends the current session and returns to the
+//!   sign-in screen, where the app is started). Only for apps the `kiosk` step has made (they have a `launch.json`); the
+//!   icon is the one the `kiosk` step cached;
+//! - the launchers of the app-grid apps (`show_on` with `apps`): `os-kiosk-window-<id>.desktop` (`kiosk window <id>`,
+//!   design docs/specs/2026-12-14-signed-in-kiosk-window-design.md) in [`SCHOOL_XDG_DIR`]`/applications/`, which only
+//!   school accounts' sessions read (the image's `61-os-school` generator); not in the Dash;
+//! - an empty `arbella-os.d` keyfile without locks, and none of the web app launchers or overrides an older apply left
+//!   in [`XDG_DIR`] (they sit behind the session's xdg dir and would still hide apps from it);
+//! - the report item `home-tidy` from the latest sign-in's result.
+//!
+//! The helpers other modules call: the dconf text of a session ([`render_session_dconf`], [`session_locks`]), the web app
+//! launchers and their icons ([`write_webapps`], [`Downloads`]), the `Hidden=true` overrides and D-Bus overrides of a
+//! locked session ([`write_overrides_in`], [`write_dbus_overrides`], [`remove_hidden_in`]) and the `.deb` apps' launchers
+//! ([`deb_dock_from`]).
+//!
+//! A locked session (`learning`) hides every visible `.desktop` of the image and of the system Flatpaks except Chrome, the
+//! web apps and the Flatpaks it keeps, by a `Hidden=true` override of the same name in [`XDG_DIR`]`/applications/`;
+//! the file manager's and settings' D-Bus activation is overridden to `/bin/false` ([`DBUS_OVERRIDES`]). These only
+//! govern search, the Dash and being started by other programs: `~/.local/share` always comes first in `XDG_DATA_DIRS`,
+//! so the terminal, file manager and settings are also blocked at the execution layer ([`super::exec_block`]).
+//! The locked session's dconf locks the Dash, the run dialog, the terminal shortcut, user administration and the shell
+//! extensions (only the two of the arbella-os session mode, [`LOCKED_EXTENSIONS`]). File choosers (upload, save as) must
+//! survive without Nautilus: GNOME 50's xdg-desktop-portal-gnome hands them to Nautilus, and the image's
+//! `/usr/share/xdg-desktop-portal/arbellaos-portals.conf` routes FileChooser to xdg-desktop-portal-gtk.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
@@ -39,13 +35,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use bundle::{
-    checks, kiosk, Capability, Caps, Config, DebApp, Interface, ItemResult, KioskApp, WebApp,
-    ALL_CAPS,
-};
+use bundle::settings::{Allow, DebApp, KioskApp, Preset, WebApp};
+use bundle::{kiosk, ItemResult};
 
 use super::text::{desktop_exec_arg, keyfile_escape, slug};
-use super::{exec_block, failed, ok, public_dir, Env, IconFailures, Step, SysPaths, SysState};
+use super::{failed, ok, public_dir, Env, IconFailures, Step, SysPaths, SysState};
 use crate::apply::{is_not_found, ApplyContext, Phase};
 use crate::deb_apps;
 use crate::deb_apps::status::{AppState, PublicApp};
@@ -189,88 +183,33 @@ pub const LOCKED_KEYS: &[&str] = &[
     "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings",
 ];
 
-/// What a session looks like in one mode (config profiles design §4.4). Each mode is one row
-/// ([`LEGACY_BROWSER`], [`LEARNING`], [`FULL`]), so the later `create` mode is another row rather
-/// than more branches through the steps.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Profile {
-    /// The dconf keys locked. Non-empty means a locked-down session: the lockdown settings in
-    /// dconf, `Hidden=true` over every app not in the Dash, the D-Bus overrides ([`DBUS_OVERRIDES`])
-    /// and the stub over the terminal, file manager and settings ([`exec_block::TARGETS`]).
-    pub locks: &'static [&'static str],
-    /// The file manager has a place in the Dash (the overview's favourites).
-    pub dock_files: bool,
-    /// The Config's Flatpaks are installed ([`super::flatpak`]), and once installed sit in the
-    /// Dash and stay visible. The same holds for the .deb apps (deb-apps design §4.1): without it
-    /// they are neither installed ([`crate::deb_apps::status::wanted_from`]) nor shown, here or as
-    /// locked apps ([`super::kiosk::deb_kiosk_apps`], the login policy).
-    pub flatpaks: bool,
-}
-
-impl Profile {
-    pub fn locked(&self) -> bool {
-        !self.locks.is_empty()
+/// The keys of [`LOCKED_KEYS`] a person with `preset` and `allow` keeps locked (design §5.3): `full` locks nothing; in
+/// `learning` the keys an `allow` entry lifts are left out (`settings` lifts user administration, `extensions` the four
+/// extension keys). The terminal's keys belong to no `allow` entry: the terminal is `full`.
+pub fn session_locks(preset: Preset, allow: &[Allow]) -> Vec<&'static str> {
+    if preset == Preset::Full {
+        return Vec::new();
     }
-}
-
-/// A legacy `mode = "browser"` Group: today's browser mode, byte for byte (§3.1).
-pub const LEGACY_BROWSER: Profile = Profile {
-    locks: LOCKED_KEYS,
-    dock_files: false,
-    flatpaks: false,
-};
-/// `learning`: the browser mode plus the Config's Flatpaks (§4.2).
-pub const LEARNING: Profile = Profile {
-    locks: LOCKED_KEYS,
-    dock_files: false,
-    flatpaks: true,
-};
-/// `full`: the whole desktop (the old desktop mode).
-pub const FULL: Profile = Profile {
-    locks: &[],
-    dock_files: true,
-    flatpaks: true,
-};
-
-/// The keys of [`LOCKED_KEYS`] a user config with capabilities `caps` keeps locked (user layer design §2.3): those of
-/// the lifted capabilities are left out; the keys that belong to no capability stay locked unless every capability
-/// is lifted, so `full` locks nothing, as [`FULL`] does.
-pub fn session_locks(caps: &Caps) -> Vec<&'static str> {
-    let all = ALL_CAPS.iter().all(|c| caps.contains(c));
     LOCKED_KEYS
         .iter()
         .copied()
-        .filter(|key| match lifted_by(key) {
-            Some(cap) => !caps.contains(&cap),
-            None => !all,
-        })
+        .filter(|key| lifted_by(key).is_none_or(|a| !allow.contains(&a)))
         .collect()
 }
 
-/// The capability whose lift unlocks `key` of [`LOCKED_KEYS`]; `None` for the keys of no capability.
-fn lifted_by(key: &str) -> Option<Capability> {
+/// The `allow` entry whose lift unlocks `key` of [`LOCKED_KEYS`]; `None` for the keys no entry lifts.
+fn lifted_by(key: &str) -> Option<Allow> {
     match key {
-        "/org/gnome/desktop/lockdown/disable-command-line"
-        | "/org/gnome/settings-daemon/plugins/media-keys/terminal" => Some(Capability::Terminal),
-        "/org/gnome/desktop/lockdown/user-administration-disabled" => Some(Capability::Settings),
+        "/org/gnome/desktop/lockdown/user-administration-disabled" => Some(Allow::Settings),
         "/org/gnome/shell/disabled-extensions"
         | "/org/gnome/shell/disable-user-extensions"
         | "/org/gnome/shell/enabled-extensions"
-        | "/org/gnome/shell/allow-extension-installation" => Some(Capability::Extensions),
+        | "/org/gnome/shell/allow-extension-installation" => Some(Allow::Extensions),
         _ => None,
     }
 }
 
-/// The row for `config`'s mode.
-pub fn profile(config: &Config) -> &'static Profile {
-    match config.interface {
-        Interface::Full => &FULL,
-        Interface::Learning if config.legacy_browser => &LEGACY_BROWSER,
-        Interface::Learning => &LEARNING,
-    }
-}
-
-/// `Hidden=true` 覆盖的内容（注释里的 browser mode 是旧名字，留着：旧形状的浏览器模式要逐字节不变）。
+/// The content of a `Hidden=true` override.
 const HIDDEN_ENTRY: &str = "[Desktop Entry]\n\
     # Generated by agent (browser mode); do not edit.\n\
     Type=Application\n\
@@ -284,7 +223,7 @@ pub fn step() -> Step {
         name: "desktop",
         fast: true,
         run,
-        without_bundle: None,
+        free: None,
     }
 }
 
@@ -301,25 +240,6 @@ fn gv_str(s: &str) -> String {
     o
 }
 
-/// dconf 的 keyfile 与 locks。`webapps` 是网页应用的 desktop 文件名（按清单顺序），`kiosk` 是锁定应用的启动器
-/// （每种模式都进 Dash），`debs` 是就绪的 `kiosk = false` .deb 应用的 desktop 文件名（[`deb_dock_apps`]），`flatpaks`
-/// 是已装好的受管 Flatpak id；后两样只在 [`Profile::flatpaks`] 的模式进 Dash，.deb 应用在 Flatpak 之前。
-pub fn render_dconf(
-    config: &Config,
-    webapps: &[String],
-    kiosk: &[String],
-    debs: &[String],
-    flatpaks: &[String],
-) -> (String, String) {
-    let p = profile(config);
-    let session = SessionDconf {
-        locks: p.locks,
-        dock_files: p.dock_files,
-        dock_apps: p.flatpaks,
-    };
-    render_session_dconf(&session, webapps, kiosk, debs, flatpaks)
-}
-
 /// The session part of the dconf files: which keys are locked, and what the Dash holds besides Chrome, the web
 /// apps and the locked apps.
 #[derive(Debug, Clone, Copy)]
@@ -332,8 +252,10 @@ pub struct SessionDconf<'a> {
     pub dock_apps: bool,
 }
 
-/// [`render_dconf`] for a given session part. With every key of [`LOCKED_KEYS`] or none locked the text is that of
-/// the locked modes or of `full`, byte for byte.
+/// The dconf keyfile and locks text for a session part: `webapps` are the web apps' desktop file names (in list
+/// order), `kiosk` the locked-app launchers (in every Dash, after the web apps), `debs` the ready `.deb` apps' desktop
+/// file names and `flatpaks` the installed Flatpak ids; the last two go into the Dash only with `dock_apps`, the
+/// `.deb` apps before the Flatpaks.
 pub fn render_session_dconf(
     session: &SessionDconf,
     webapps: &[String],
@@ -542,25 +464,19 @@ pub fn hidden_overrides(
     set.into_iter().cloned().collect()
 }
 
-/// The launchers of the `kiosk = false` .deb apps of `config` that the public status `public` has as `ready`
-/// (`os-app-<id>.desktop`, by id; deb-apps design §4.7). Not ready, `kiosk = true` (no place in a normal
-/// session) or no longer in the settings (still merged until it is removed): left out.
-pub fn deb_dock_apps(config: &Config, public: &BTreeMap<String, PublicApp>) -> Vec<String> {
-    deb_dock_from(&config.apps.deb, public)
-}
-
-/// [`deb_dock_apps`] of a list of .deb apps (a Config's or a user config's).
+/// The launchers (`os-app-<id>.desktop`, by id; deb-apps design §4.7) of the `.deb` apps in `apps` (a person's) that the
+/// public status `public` has as `ready`. Not ready, or no longer in the settings (still merged until it is removed):
+/// left out.
 pub fn deb_dock_from(
     apps: &BTreeMap<String, DebApp>,
     public: &BTreeMap<String, PublicApp>,
 ) -> Vec<String> {
-    apps.iter()
-        .filter(|(id, app)| {
-            !app.kiosk
-                && kiosk::check_id(id).is_ok()
+    apps.keys()
+        .filter(|id| {
+            kiosk::check_id(id).is_ok()
                 && public.get(*id).is_some_and(|p| p.state == AppState::Ready)
         })
-        .map(|(id, _)| format!("{DEB_PREFIX}{id}.desktop"))
+        .map(|id| format!("{DEB_PREFIX}{id}.desktop"))
         .collect()
 }
 
@@ -579,104 +495,22 @@ fn dbus_override(file: &str) -> String {
     format!("[D-BUS Service]\nName={name}\nExec=/bin/false\n")
 }
 
+/// The step: only what belongs to the computer. The session's dconf, xdg overrides, web apps, exec-block and session
+/// mode come from the person's settings, pre-rendered by the `user-layer` step (which also runs the one `dconf update`
+/// of the round). Here: the locked-app launchers, an empty `arbella-os.d` keyfile without locks, and the removal of what
+/// an older apply left in [`XDG_DIR`].
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    if ctx.user_layer().is_some() {
-        return run_device_layer(ctx, env);
-    }
-    let p = profile(ctx.config);
-    let mut errs: Vec<String> = Vec::new();
-    // Invariant 1: tightening is published before anything else can fail.
-    if p.locked() {
-        if let Err(e) = exec_block::write_session_mode(env.paths, true) {
-            errs.push(format!("session mode: {e:#}"));
-        }
-        // Students get no standing user manager in learning mode (spec invariant 2).
-        let admins = super::login::bundle_policy(ctx, env).admin_users;
-        if let Err(e) = super::home_tidy::linger_off_for_students(env.runner, &admins) {
-            errs.push(format!("linger: {e:#}"));
-        }
-    }
-    let mut lock_steps_ok = true;
-    let (ids, mut out) = match webapps(ctx, env.paths, env.sys) {
-        Ok(r) => r,
-        Err(e) => {
-            errs.push(format!("web apps: {e:#}"));
-            (Vec::new(), Vec::new())
-        }
-    };
-    // 清单里已按清单装好的 Flatpak（后台任务的状态，读不出当作空；Task 16）
-    let flatpaks = super::flatpak::dock_apps(env.paths, &ctx.config.apps.flatpak);
-    let kiosk = match kiosk_launchers(env.paths, ctx.config) {
-        Ok(k) => k,
-        Err(e) => {
-            errs.push(format!("locked app launchers: {e:#}"));
-            Vec::new()
-        }
-    };
-    if let Err(e) = window_launchers(env.paths, ctx.config) {
-        errs.push(format!("signed-in app launchers: {e:#}"));
-    }
-    // the .deb apps the deb-apps round has ready (its public status; unreadable: none)
-    let public =
-        deb_apps::status::read_public(&env.paths.public_dir.join(deb_apps::status::PUBLIC_NAME));
-    let debs = deb_dock_apps(ctx.config, &public);
-    let (keyfile, locks) = render_dconf(ctx.config, &ids, &kiosk, &debs, &flatpaks);
-    if let Err(e) = apply_dconf(&env.paths.root, env.runner, env.sys, &keyfile, &locks) {
-        lock_steps_ok = false;
-        errs.push(format!("dconf: {e:#}"));
-    }
-    let r = if p.locked() {
-        let mut keep = vec![CHROME_DESKTOP.to_string()];
-        keep.extend(ids.iter().cloned());
-        // learning lets the ready .deb apps through like the Flatpaks; the legacy browser mode shows neither (§4.1)
-        if p.flatpaks {
-            keep.extend(debs.iter().cloned());
-        }
-        let apps: &[String] = if p.flatpaks { &flatpaks } else { &[] };
-        write_overrides(env.paths, &keep, apps)
-    } else {
-        remove_overrides(env.paths)
-    };
-    if let Err(e) = r {
-        lock_steps_ok = false;
-        errs.push(format!("overrides: {e:#}"));
-    }
-    if let Err(e) = exec_block::apply(env.paths, env.runner, p.locked()) {
-        lock_steps_ok = false;
-        errs.push(format!("terminal, file manager and settings: {e:#}"));
-    }
-    // Loosening is published last, and only when every lock-related step succeeded.
-    if !p.locked() && lock_steps_ok {
-        if let Err(e) = exec_block::write_session_mode(env.paths, false) {
-            errs.push(format!("session mode: {e:#}"));
-        }
-    }
-    if p.locked() {
-        out.extend(home_tidy_item(env.paths));
-    }
-    out.push(if errs.is_empty() {
-        ok(ITEM)
-    } else {
-        failed(ITEM, errs.join("; "))
-    });
-    out
-}
-
-/// The step under a format 3 bundle: only what belongs to the Device. The session's dconf, xdg overrides, web apps,
-/// exec-block and session mode come from the user config switched in at login, pre-rendered by the `user-layer`
-/// step (which also runs the one `dconf update` of the round). Here: the locked-app launchers in [`XDG_DIR`], an
-/// empty `arbella-os.d` keyfile without locks, and none of the web app launchers or overrides a format 1/2 bundle
-/// left in [`XDG_DIR`] (they sit behind the session's xdg dir and would still hide apps from it).
-fn run_device_layer(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     let mut errs: Vec<String> = Vec::new();
     if let Err(e) = super::home_tidy::linger_off_for_everyone(env.runner) {
         errs.push(format!("linger: {e:#}"));
     }
-    if let Err(e) = kiosk_launchers(env.paths, ctx.config) {
+    let ready = super::kiosk::ready_programs(env.paths);
+    let apps = &ctx.device.settings.kiosk;
+    if let Err(e) = kiosk_launchers(env.paths, apps, &ready) {
         errs.push(format!("locked app launchers: {e:#}"));
     }
-    if let Err(e) = window_launchers(env.paths, ctx.config) {
-        errs.push(format!("signed-in app launchers: {e:#}"));
+    if let Err(e) = window_launchers(env.paths, apps) {
+        errs.push(format!("app grid launchers: {e:#}"));
     }
     if let Err(e) = clear_device_xdg(env.paths) {
         errs.push(format!("web apps and overrides: {e:#}"));
@@ -749,19 +583,6 @@ fn xdg_dir(paths: &SysPaths) -> Result<OwnedFd> {
     sub_dir(&public_dir(paths)?, XDG_SUB)
 }
 
-/// 写网页应用的启动器与图标，删掉清单里没有了的。返回写好的启动器文件名（按清单顺序）与每一项的回报。
-fn webapps(
-    ctx: &ApplyContext,
-    paths: &SysPaths,
-    sys: &mut SysState,
-) -> Result<(Vec<String>, Vec<ItemResult>)> {
-    // 下载失败过的图标地址，网页应用清单变了才清掉（复审 T13 发现 6）
-    let mut dl = Downloads::new(sys, icon_key(&ctx.config.apps.web));
-    let xdg = xdg_dir(paths)?;
-    let xdg_abs = paths.public_dir.join(XDG_SUB);
-    write_webapps(ctx, &ctx.config.apps.web, &xdg, &xdg_abs, &mut dl)
-}
-
 /// Writes the launchers and icons of `apps` into `applications/` and `icons/` of the xdg dir `xdg` (whose absolute
 /// path is `xdg_abs`: the launchers name their icons by it) and removes the web app launchers and icons not in
 /// `apps`. Returns the launcher file names (in list order) and one report item per web app.
@@ -781,10 +602,6 @@ pub(crate) fn write_webapps(
     let mut out = Vec::new();
     for app in apps {
         let item = format!("webapp:{}", app.name);
-        if let Err(e) = checks::web_app(app) {
-            out.push(failed(&item, e));
-            continue;
-        }
         let file = webapp_file(&app.url);
         if !seen.insert(file.clone()) {
             out.push(failed(
@@ -830,48 +647,53 @@ pub(crate) fn write_webapps(
     Ok((ids, out))
 }
 
-/// 写 `in_session = true`、校验过、kiosk 步骤也建好了（有 `launch.json`）的锁定应用的启动器，删掉其余的
-/// `os-kiosk-*.desktop`。返回写好的文件名（按 id 排序）。
-fn kiosk_launchers(paths: &SysPaths, config: &Config) -> Result<Vec<String>> {
+/// The launchers of the locked apps with `desktop` in `show_on` that are listed on the sign-in screen (see
+/// [`super::kiosk::listed`]) and that the kiosk step has made (they have a `launch.json`); the rest of
+/// `os-kiosk-*.desktop` here go. Returns the file names written (sorted by id).
+fn kiosk_launchers(
+    paths: &SysPaths,
+    apps: &BTreeMap<String, KioskApp>,
+    ready: &BTreeMap<String, String>,
+) -> Result<Vec<String>> {
     let apps_dir = sub_dir(&xdg_dir(paths)?, "applications")?;
     app_launchers(
         paths,
-        config,
+        apps,
         &apps_dir,
         KIOSK_PREFIX,
-        |a| a.in_session,
+        |id, a| super::kiosk::policy::on_desktop(a) && super::kiosk::listed(id, a, ready),
         render_kiosk_launcher,
     )
 }
 
-/// The launchers of the `signed_in` kiosk apps the kiosk step has made, in [`SCHOOL_XDG_DIR`]`/applications`; the rest
-/// of `os-kiosk-window-*.desktop` there go.
-fn window_launchers(paths: &SysPaths, config: &Config) -> Result<Vec<String>> {
+/// The launchers of the apps with `apps` in `show_on` that the kiosk step has made, in
+/// [`SCHOOL_XDG_DIR`]`/applications`; the rest of `os-kiosk-window-*.desktop` there go.
+fn window_launchers(paths: &SysPaths, apps: &BTreeMap<String, KioskApp>) -> Result<Vec<String>> {
     let school = sub_dir(&public_dir(paths)?, SCHOOL_XDG_SUB)?;
     let apps_dir = sub_dir(&school, "applications")?;
     app_launchers(
         paths,
-        config,
+        apps,
         &apps_dir,
         WINDOW_PREFIX,
-        |a| a.signed_in,
+        |_, a| super::kiosk::policy::in_apps(a),
         render_window_launcher,
     )
 }
 
 fn app_launchers(
     paths: &SysPaths,
-    config: &Config,
+    apps: &BTreeMap<String, KioskApp>,
     apps_dir: &OwnedFd,
     prefix: &str,
-    wanted: fn(&KioskApp) -> bool,
+    wanted: impl Fn(&str, &KioskApp) -> bool,
     render: fn(&str, &str, Option<&str>) -> (String, String),
 ) -> Result<Vec<String>> {
     let pubd = public_dir(paths)?;
     let base = safefs::open_child_dir(&pubd, KIOSK_SUB)?;
     let mut written = Vec::new();
-    for (id, app) in &config.apps.kiosk {
-        if !wanted(app) || kiosk::check(id, app).is_err() {
+    for (id, app) in apps {
+        if !wanted(id, app) {
             continue;
         }
         let Some(dir) = base

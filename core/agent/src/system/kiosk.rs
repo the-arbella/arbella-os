@@ -1,36 +1,49 @@
-//! 步骤 `kiosk`（计划 9 设计 §4.1、§4.3）：按分组的 `apps.kiosk` 收敛这台机器上的锁定应用。
+//! Step `kiosk`: brings the locked exam apps of this computer (`apps.kiosk` of the computer settings) to the state
+//! the settings describe.
 //!
-//! `kiosk = true` 的 .deb 应用（deb-apps design §4.7, §4.8）合成锁定应用一起处理（[`deb_kiosk_apps`]）：账号、
-//! AccountsService、删除都走同一条路；只有公开状态里 `ready` 的才上登录界面，启动的程序只取公开状态的 `exec`。
+//! `show_on` says where an app is offered, and each place has its own part:
+//! - `login_screen`: an account `kiosk-<id>` (uid from [`KIOSK_UIDS`], 1900-1989; no password, shell `/bin/bash`, GECOS
+//!   = `name`) that starts the app's session from the sign-in screen. Its home directory, cleanup and session
+//!   mechanism are shared with the guest ([`super::ephemeral`]). An app whose `show_on` lacks `login_screen` has no
+//!   account and no sign-in screen entry;
+//! - `desktop`: a launcher on the desktop (written by the `desktop` step) that ends the session and returns to the
+//!   sign-in screen;
+//! - `apps`: a window of a signed-in person's own session (design
+//!   docs/specs/2026-12-14-signed-in-kiosk-window-design.md): only `PUBLIC_DIR/<id>/`, no account, record, drop-in or
+//!   `namespace.conf` line. An app that turns `apps`-only loses its account as if removed and keeps its directory.
 //!
-//! 每个应用 `<id>` 对应：
-//! - 账号 `kiosk-<id>`（uid 取自 [`KIOSK_UIDS`]，1900–1989；无口令、shell `/bin/bash`、GECOS = `name`）。家目录、
-//!   清理与开会话的机制与访客共用（[`super::ephemeral`]）；
-//! - [`PUBLIC_DIR`]`/<id>/`（root 0755，kiosk 账号读得到、写不了）：`launch.json`（[`Launch`]，`kiosk run`
-//!   读它）、`policies/os-kiosk.json`（只有这个应用的 Chrome 策略，`pam_namespace` 把它整个换进会话里的
-//!   `/etc/opt/chrome/policies/managed`；本地程序也有一份禁止一切的，终审 I1）、`icon`（图标的本机缓存）与 `accountsservice`（AccountsService
-//!   记录的模板，清理每次照它恢复，见 [`ACCOUNTS_TEMPLATE`]）；
-//! - [`ACCOUNTS_DIR`]`/kiosk-<id>`：`Session=os-kiosk`、`SystemAccount`（`login_screen = false` 时 true，不进
-//!   GDM 的用户列表）、`Icon`；
-//! - `/etc/systemd/system/user@<uid>.service.d/`[`DROPIN_FILE`]：它的 user manager 停下就拉起
-//!   `os-ephemeral-cleanup@kiosk-<id>.service`；
-//! - [`NAMESPACE_CONF`] 里的名单（全部 kiosk 账号一行）。
+//! Every app has:
+//! - [`PUBLIC_DIR`]`/<id>/` (root 0755, readable by the kiosk account, not writable): `launch.json` ([`Launch`], read by
+//!   `kiosk run`), `policies/os-kiosk.json` (this app's Chrome policy alone; `pam_namespace` swaps it in for
+//!   `/etc/opt/chrome/policies/managed` in the session; a local program has one that forbids everything, too), `icon`
+//!   (the local copy of the icon) and, with an account, `accountsservice` (the template of the AccountsService record,
+//!   which cleanup restores each time, see [`ACCOUNTS_TEMPLATE`]).
 //!
-//! 顺序：建的时候先写策略源与启动描述、再建账号与 AccountsService、最后写 `namespace.conf`；删的时候反过来——先从
-//! `namespace.conf` 拿掉，再结束会话、等它的 slice 停下、`userdel`，**在本进程里**跑一次清理（[`ephemeral::cleanup`]：
-//! `login` 步骤排在前面、已经把它从登录策略的名单里拿掉了，`ephemeral-cleanup` 单元不再认它），最后删 AccountsService
-//! 的记录、`PUBLIC_DIR/<id>` 与 drop-in。账号的 uid 与名字记在 [`super::SysState::kiosk_accounts`]，删的时候靠它。
+//! An app with an account also has:
+//! - [`ACCOUNTS_DIR`]`/kiosk-<id>`: `Session=os-kiosk`, `SystemAccount` (true when the app is not listed on the sign-in
+//!   screen: GDM does not list it), `Icon`;
+//! - `/etc/systemd/system/user@<uid>.service.d/`[`DROPIN_FILE`]: when its user manager stops,
+//!   `os-ephemeral-cleanup@kiosk-<id>.service` starts;
+//! - a line in [`NAMESPACE_CONF`] (all kiosk accounts, one list).
 //!
-//! A `signed_in` app (design docs/specs/2026-12-14-signed-in-kiosk-window-design.md) gets only `PUBLIC_DIR/<id>/`, without
-//! `accountsservice`: it opens as a window of the person's own session, so it has no account, record, drop-in or
-//! `namespace.conf` line. An app that turns `signed_in` loses its account as if removed and keeps its directory.
+//! A `.deb` app ([`KioskApp::deb`]) is listed on the sign-in screen only when the deb-apps round has it `ready` and its
+//! program is there; the program it starts is the one the round verified (the public status' `exec`), never the one the
+//! settings name. Until then its account is kept (off the sign-in screen) and `launch.json` has [`DEB_NOT_READY_EXEC`].
 //!
-//! 网页 / PWA 应用的策略要考试扩展的 id 与更新地址：镜像的 [`EXAM_EXT_FILE`]（裁定 R1），读不到或不合规时这些应用
-//! 跳过、回报失败，本地程序不受影响。校验不过的应用（[`kiosk::check`]）同样跳过、回报失败；它已有的账号与文件原样
-//! 留着（上一次的配置），不删。
+//! Order: create = policy source and launch description, then account and AccountsService, `namespace.conf` last;
+//! delete = reverse: first out of `namespace.conf`, then end the session, wait for its slice to stop, `userdel`, run one
+//! cleanup **in this process** ([`ephemeral::cleanup`]: the `login` step ran earlier and already took the account off
+//! the sign-in policy's list, so the `ephemeral-cleanup` unit no longer knows it), finally delete the AccountsService
+//! record, `PUBLIC_DIR/<id>` and the drop-in. The uid and name of an account are kept in
+//! [`super::SysState::kiosk_accounts`], which deleting relies on.
 //!
-//! 开机快速应用（`Phase::Boot`）对每个 kiosk 账号拉起一次清理：断电时有人在锁定会话里，第一位进来的人拿到的也是新的
-//! tmpfs。回报项 `kiosk:<id>`；`namespace.conf`、`daemon-reload` 等整体的错误回报在 `kiosk`。
+//! The policy of a web or PWA app needs the exam extension's id and update address: the image's [`EXAM_EXT_FILE`]. When
+//! it cannot be read or is invalid, these apps are skipped and reported failed; local programs are not affected. An app
+//! that fails a step is reported and its existing account and files stay as they were (the last configuration).
+//!
+//! The quick apply at boot (`Phase::Boot`) starts one cleanup per kiosk account: after a power cut with someone in a
+//! locked session, the first person in gets a fresh tmpfs. Items are `kiosk:<id>`; errors of `namespace.conf`,
+//! `daemon-reload` and the like as a whole are reported under `kiosk`.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -40,8 +53,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
-use bundle::kiosk::{self, ExamExtension, KioskError, KioskLaunch};
-use bundle::{Config, ItemResult, KioskApp};
+use bundle::kiosk::{self, ExamExtension};
+use bundle::settings::KioskApp;
+use bundle::ItemResult;
 use serde::{Deserialize, Serialize};
 
 use super::desktop::{self, Definitive};
@@ -58,35 +72,39 @@ use crate::runner::{run_ok, Cmd, Runner};
 use crate::safefs;
 
 pub mod platform_ext;
+pub mod policy;
 
-/// 整体的回报项（单个应用是 `kiosk:<id>`）。
+use policy::How;
+
+/// The report item of the step as a whole (one app is `kiosk:<id>`).
 pub const ITEM: &str = "kiosk";
-/// 每个应用一个目录（相对系统根）：`launch.json`、`policies/`、`icon`、`accountsservice`。
+/// One directory per app (relative to the system root): `launch.json`, `policies/`, `icon`, `accountsservice`.
 pub const PUBLIC_DIR: &str = "var/lib/os-public/kiosk";
 pub const LAUNCH_FILE: &str = "launch.json";
 pub const POLICIES_DIR: &str = "policies";
 pub const POLICY_FILE: &str = "os-kiosk.json";
 pub const ICON_FILE: &str = "icon";
-/// `icon` 是从哪个 https 地址下载的（换了地址就重下）。
+/// The https address `icon` was downloaded from (another address downloads again).
 pub const ICON_URL_FILE: &str = "icon.url";
-/// AccountsService 记录的模板：清理删掉 AccountsService 里按名字存的一切（上一位留下的会话选择、头像等）之后照它恢复。
+/// The template of the AccountsService record: cleanup deletes everything AccountsService keeps by name (the last
+/// person's session choice, avatar and so on) and restores the record from it.
 pub const ACCOUNTS_TEMPLATE: &str = "accountsservice";
-/// `pam_namespace` 的配置（相对系统根）。
+/// The `pam_namespace` configuration (relative to the system root).
 pub const NAMESPACE_CONF: &str = "etc/security/namespace.d/os-kiosk.conf";
-/// 被多实例化的目录与实例目录的前缀（`namespace.conf` 的前两列）。
+/// The directory made per-session and the prefix of the instance directories (the first two columns of `namespace.conf`).
 pub const NS_POLYDIR: &str = "/etc/opt/chrome/policies/managed";
 pub const NS_INSTANCE_PREFIX: &str = "/var/lib/os-kiosk-ns/";
-/// AccountsService 按用户名存的记录（相对系统根）。
+/// The records AccountsService keeps by user name (relative to the system root).
 pub const ACCOUNTS_DIR: &str = "var/lib/AccountsService/users";
-/// 会话（`/usr/share/wayland-sessions/os-kiosk.desktop`，镜像里）。
+/// The session (`/usr/share/wayland-sessions/os-kiosk.desktop`, in the image).
 pub const SESSION: &str = "os-kiosk";
-/// 考试扩展的 id 与更新地址（相对系统根；镜像按 lab / 正式写）。
+/// The exam extension's id and update address (relative to the system root; the image writes it for lab or release).
 pub const EXAM_EXT_FILE: &str = "usr/lib/arbella-os/kiosk-ext.json";
-/// user manager 的 drop-in 所在（相对系统根）与文件名。
+/// The user manager's drop-in directory (relative to the system root) and the file name.
 pub const UNIT_DIR: &str = "etc/systemd/system";
 pub const DROPIN_FILE: &str = "50-os-kiosk.conf";
 
-/// `launch.json`：`kiosk run <id>` 怎么起这个应用（Task 6 读它）。
+/// `launch.json`: how `kiosk run <id>` starts the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Launch {
@@ -100,11 +118,11 @@ pub struct Launch {
     /// docs/specs/2026-11-06-kiosk-platform-inject-design.md §3.3); absent for every other app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<String>,
-    /// The app opens as a window of a school account's session (`signed_in = true`): `os-kiosk-window` serves
-    /// only such an app, and it has no kiosk account.
+    /// The app is offered in the app grid (`show_on` has `apps`) and opens as a window of a signed-in person's session:
+    /// `os-kiosk-window` serves only such an app.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub signed_in: bool,
-    /// A `signed_in` app's issuer host (`school.oidc.issuer`'s, as a host-only cookie's `host_key` names it): the
+    /// An `apps` app's issuer host (the platform descriptor's issuer, as a host-only cookie's `host_key` names it): the
     /// window's profile gets the person's cookies of this host alone (`kiosk-window` prepare). Absent for every other app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_host: Option<String>,
@@ -116,108 +134,54 @@ pub enum LaunchKind {
     Web {
         url: String,
     },
-    /// `--app=<url>`，策略里另有 `WebAppInstallForceList`（裁定 R3）。
+    /// `--app=<url>`; the policy also has `WebAppInstallForceList`.
     Pwa {
         url: String,
     },
-    /// Flatpak id，或 `/usr/`、`/opt/` 下的绝对路径（`/opt/` 的是 .deb 应用的扩展提供的程序）。
+    /// A Flatpak id, or an absolute path under `/usr/` or `/opt/` (`/opt/` is a program the `.deb` app's extension
+    /// provides).
     Exec {
         target: String,
     },
 }
 
-/// [`super::SysState::kiosk_accounts`] 的一项：删账号时要的 uid 与名字（清理把 GECOS 恢复成它）。
+/// One entry of [`super::SysState::kiosk_accounts`]: the uid and name deleting the account needs (cleanup restores the
+/// GECOS from the name).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KioskAccountState {
     pub uid: u32,
     pub name: String,
-    /// 建好之后的口令恢复（`passwd -d`、`chage`）与第一次清理都成功了。`useradd` 之后两样里有一样失败，账号的口令是
-    /// 锁着的、也没有 tmpfs：false 时每轮重做，两样都成功才记 true。旧的状态文件里没有它，按 false 读（再做一次无害）。
+    /// The password reset after creation (`passwd -d`, `chage`) and the first cleanup both succeeded. If one of the two
+    /// fails after `useradd`, the account's password is locked and it has no tmpfs: with false, every round does them
+    /// again, and only when both succeed is it recorded true. An older state file does not have it and reads as false
+    /// (doing it again is harmless).
     #[serde(default)]
     pub initialized: bool,
 }
 
-/// The program in `launch.json` of a `kiosk = true` .deb app that is not ready (deb-apps design §4.7): such an app is
-/// off the login screen, and should anyone still reach its session, the program exits at once and the session ends
-/// (a local program that exits ends the session). The settings' `exec` is never used: only the program the deb-apps
-/// round verified as provided by the app's extension.
+/// The program in `launch.json` of a `.deb` app that is not ready (deb-apps design §4.7): such an app is off the
+/// sign-in screen, and should anyone still reach its session, the program exits at once and the session ends (a local
+/// program that exits ends the session). The settings' `deb.exec` is never used: only the program the deb-apps round
+/// verified as provided by the app's extension.
 pub const DEB_NOT_READY_EXEC: &str = "/usr/bin/false";
 
-/// The `kiosk = true` .deb apps of `config` as locked apps (deb-apps design §4.7), so that their accounts go through the
-/// same lifecycle as `apps.kiosk`: a local program (`exec`) that is the `exec` of the public status `public` when the
-/// app is `ready` there, listed on the login screen only then (otherwise [`DEB_NOT_READY_EXEC`], off the login screen,
-/// the account kept). `name` and `icon` come from the settings; without an `icon` the account has the generic avatar
-/// (the package's own icon is a theme name or a path inside the extension, not resolved here). Ids already in
-/// `apps.kiosk` are left out (the lint refuses the clash; the locked app wins). None in a mode without the Config's
-/// apps ([`desktop::Profile::flatpaks`]: the legacy browser mode, §4.1), so existing accounts are removed.
-pub fn deb_kiosk_apps(
-    config: &Config,
-    public: &BTreeMap<String, PublicApp>,
-    user_layer: bool,
-) -> BTreeMap<String, KioskApp> {
-    // format 3 (`user_layer`) has these apps in every mode (user layer design §4.6)
-    if !user_layer && !desktop::profile(config).flatpaks {
-        return BTreeMap::new();
-    }
-    config
-        .apps
-        .deb
-        .iter()
-        .filter(|(id, app)| app.kiosk && !config.apps.kiosk.contains_key(*id))
-        .map(|(id, app)| {
-            let ready = public
-                .get(id)
-                .filter(|p| p.state == AppState::Ready)
-                .and_then(|p| p.exec.clone());
-            let k = KioskApp {
-                name: app.name.clone(),
-                icon: app.icon.clone(),
-                url: None,
-                pwa: false,
-                allow: vec![],
-                user_agent: None,
-                platform: None,
-                inject: None,
-                device_attributes: false,
-                managed_config: None,
-                extensions: vec![],
-                chrome_policy: toml::Table::new(),
-                login_screen: ready.is_some(),
-                exec: Some(ready.unwrap_or_else(|| DEB_NOT_READY_EXEC.into())),
-                android: None,
-                in_session: false,
-                signed_in: false,
-            };
-            (id.clone(), k)
+/// The programs of the `.deb` apps in `public` (the status the deb-apps round left under `paths.public_dir`; unreadable:
+/// no app is ready) that can be started: by app id. A `ready` app whose program is not there counts as not ready: after
+/// an image upgrade the old extension is no longer merged (`SYSEXT_LEVEL`) while the status still says ready until the
+/// next round, and the sign-in screen must not offer a session that ends at once. So does one whose program is not a
+/// regular file owned by the owner of the system root (root on a computer) or is writable by its group or others: the
+/// session would run whatever someone put there.
+pub(super) fn ready_programs(paths: &super::SysPaths) -> BTreeMap<String, String> {
+    deb_apps::status::read_public(&paths.public_dir.join(deb_apps::status::PUBLIC_NAME))
+        .into_iter()
+        .filter(|(_, p): &(String, PublicApp)| p.state == AppState::Ready)
+        .filter_map(|(id, p)| {
+            let exec = p.exec?;
+            let present = exec.starts_with('/')
+                && trusted_program(&paths.root, &paths.root.join(exec.trim_start_matches('/')));
+            present.then_some((id, exec))
         })
         .collect()
-}
-
-/// `apps.kiosk` and the `kiosk = true` .deb apps ([`deb_kiosk_apps`]) of `config`, with the public status the deb-apps
-/// round left under `paths.public_dir` (unreadable: no .deb app is ready). A `ready` app whose program is not there
-/// counts as not ready: after an image upgrade the old extension is no longer merged (`SYSEXT_LEVEL`) while the status
-/// still says ready until the next round, and the login screen must not offer a session that ends at once. So does one
-/// whose program is not a regular file owned by the owner of the system root (root on a device) or is writable by its
-/// group or others: the session would run whatever someone put there.
-fn wanted_apps(
-    config: &Config,
-    paths: &super::SysPaths,
-    user_layer: bool,
-) -> BTreeMap<String, KioskApp> {
-    let mut public =
-        deb_apps::status::read_public(&paths.public_dir.join(deb_apps::status::PUBLIC_NAME));
-    for p in public.values_mut() {
-        let present = p.exec.as_deref().is_some_and(|e| {
-            e.starts_with('/')
-                && trusted_program(&paths.root, &paths.root.join(e.trim_start_matches('/')))
-        });
-        if !present {
-            p.exec = None;
-        }
-    }
-    let mut apps = config.apps.kiosk.clone();
-    apps.extend(deb_kiosk_apps(config, &public, user_layer));
-    apps
 }
 
 /// `path` (links followed) is a regular file owned by `root`'s owner and not writable by group or others.
@@ -229,22 +193,29 @@ fn trusted_program(root: &Path, path: &Path) -> bool {
     m.is_file() && m.uid() == owner.uid() && m.mode() & 0o022 == 0
 }
 
+/// Whether `app` is listed on the sign-in screen: it is on it by `show_on`, and a `.deb` app has its program ready.
+pub fn listed(id: &str, app: &KioskApp, ready: &BTreeMap<String, String>) -> bool {
+    policy::on_login_screen(app) && (app.deb.is_none() || ready.contains_key(id))
+}
+
 pub fn step() -> Step {
     Step {
         name: "kiosk",
         fast: true,
         run,
-        without_bundle: None,
+        free: None,
     }
 }
 
-/// 应用的启动描述（`launch.json`）。
-pub fn launch_of(id: &str, app: &KioskApp) -> Result<Launch, KioskError> {
-    let kind = match kiosk::launch(app)? {
-        KioskLaunch::Web { url, pwa: false } => LaunchKind::Web { url: url.into() },
-        KioskLaunch::Web { url, pwa: true } => LaunchKind::Pwa { url: url.into() },
-        KioskLaunch::Exec(target) => LaunchKind::Exec {
-            target: target.into(),
+/// The launch description of an app (`launch.json`). `program` is the verified program of a `.deb` app (`None`: not
+/// ready, [`DEB_NOT_READY_EXEC`]).
+pub fn launch_of(id: &str, app: &KioskApp, program: Option<&str>) -> Result<Launch, String> {
+    let kind = match policy::launch(app)? {
+        How::Web { url, pwa: false } => LaunchKind::Web { url: url.into() },
+        How::Web { url, pwa: true } => LaunchKind::Pwa { url: url.into() },
+        How::Flatpak(id) => LaunchKind::Exec { target: id.into() },
+        How::Deb(_) => LaunchKind::Exec {
+            target: program.unwrap_or(DEB_NOT_READY_EXEC).into(),
         },
     };
     Ok(Launch {
@@ -253,13 +224,13 @@ pub fn launch_of(id: &str, app: &KioskApp) -> Result<Launch, KioskError> {
         kind,
         user_agent: app.user_agent.clone(),
         start: None,
-        signed_in: app.signed_in,
+        signed_in: policy::in_apps(app),
         issuer_host: None,
     })
 }
 
-/// `id` 的 uid：记着的就沿用；没有就取 [`KIOSK_UIDS`] 里最小的、没记在别的应用名下、`getent passwd` 也查不到的。
-/// 全占满了是 `None`。
+/// The uid of `id`: the recorded one if there is one; otherwise the smallest of [`KIOSK_UIDS`] that no other app has
+/// recorded and `getent passwd` does not know. `None` when all are taken.
 pub fn uid_for(
     runner: &dyn Runner,
     state: &BTreeMap<String, KioskAccountState>,
@@ -277,7 +248,7 @@ pub fn uid_for(
     Ok(None)
 }
 
-/// `getent passwd <uid>`：退出 0 是有人用着，2 是没有；别的退出码是错误（不猜）。
+/// `getent passwd <uid>`: exit 0 means somebody has it, 2 nobody; any other code is an error (no guessing).
 fn uid_in_use(runner: &dyn Runner, uid: u32) -> Result<bool> {
     let out =
         runner.run(&Cmd::new("getent", &["passwd", &uid.to_string()]).timeout(CMD_TIMEOUT))?;
@@ -288,9 +259,10 @@ fn uid_in_use(runner: &dyn Runner, uid: u32) -> Result<bool> {
     }
 }
 
-/// AccountsService 的记录（GKeyFile）。GDM 显示的名字取自 GECOS，`RealName` 照设计 §4.1 一并写上；`Icon` 是图标缓存的
-/// 绝对路径，没有图标就不写（GDM 用默认头像）。
-pub fn render_accounts(app: &KioskApp, icon: Option<&str>) -> String {
+/// The AccountsService record (GKeyFile). GDM shows the name from the GECOS; `RealName` is written too (design §4.1);
+/// `Icon` is the absolute path of the cached icon, left out without one (GDM uses the default avatar). `listed`: the
+/// app is on the sign-in screen (otherwise a system account, which GDM does not list).
+pub fn render_accounts(app: &KioskApp, icon: Option<&str>, listed: bool) -> String {
     let mut s = format!(
         "[User]\nRealName={}\nSession={SESSION}\n",
         keyfile_escape(&app.name)
@@ -298,11 +270,11 @@ pub fn render_accounts(app: &KioskApp, icon: Option<&str>) -> String {
     if let Some(i) = icon {
         s.push_str(&format!("Icon={}\n", keyfile_escape(i)));
     }
-    s.push_str(&format!("SystemAccount={}\n", !app.login_screen));
+    s.push_str(&format!("SystemAccount={}\n", !listed));
     s
 }
 
-/// `user@<uid>.service` 的 drop-in：user manager 停下（会话都结束了）就清理。
+/// The `user@<uid>.service` drop-in: when the user manager stops (every session has ended), clean up.
 pub fn render_dropin(user: &str) -> String {
     let unit = format!("os-ephemeral-cleanup@{user}.service");
     format!(
@@ -311,8 +283,8 @@ pub fn render_dropin(user: &str) -> String {
     )
 }
 
-/// `pam_namespace` 的配置：`users`（按名字排好）的会话里，`/etc/opt/chrome/policies/managed` 整个换成它自己的实例
-/// （镜像的 `namespace.init` 往里拷 `PUBLIC_DIR/<id>/policies/`）。
+/// The `pam_namespace` configuration: in the sessions of `users` (sorted by name), `/etc/opt/chrome/policies/managed`
+/// is replaced by an instance of its own (the image's `namespace.init` copies `PUBLIC_DIR/<id>/policies/` into it).
 pub fn render_namespace(users: &[String]) -> String {
     format!(
         "# Generated by agent (kiosk apps); do not edit.\n\
@@ -321,7 +293,7 @@ pub fn render_namespace(users: &[String]) -> String {
     )
 }
 
-/// 读镜像里的考试扩展（裁定 R1）并校验；不行就是给回报用的原因。
+/// Reads the exam extension in the image (ruling R1) and checks it; on failure, the reason for the report.
 fn load_exam(root: &Path) -> Result<ExamExtension, String> {
     let why = |w: String| {
         format!("/{EXAM_EXT_FILE} in the image {w}: web and PWA locked apps need the exam extension force-installed; skipping this item")
@@ -340,41 +312,39 @@ fn load_exam(root: &Path) -> Result<ExamExtension, String> {
     Ok(ext)
 }
 
-/// 校验过的一个应用：启动描述与 Chrome 策略（本地程序没有），以及 `platform` / `inject` 的平台扩展。
+/// One app ready to write: the launch description, the Chrome policy, and the platform extension of `platform` / `inject`.
 struct Planned {
     launch: Launch,
     policy: serde_json::Map<String, serde_json::Value>,
     platform: Option<platform_ext::Prepared>,
 }
 
-/// 应用的全部规则（[`kiosk::check`]）与考试扩展；不行就是原因。考试扩展只在有网页 / PWA 应用时读一次。
+/// The launch description, the Chrome policy and (for `platform` / `inject`) the platform extension of one app; the
+/// reason when it cannot be made. The exam extension is read once, and only when there is a web or PWA app.
 fn plan(
     ctx: &ApplyContext,
     paths: &super::SysPaths,
     id: &str,
     app: &KioskApp,
+    program: Option<&str>,
     exam: &mut Option<Result<ExamExtension, String>>,
 ) -> Result<Planned, String> {
     let root = paths.root.as_path();
-    kiosk::check(id, app).map_err(|e| e.message)?;
-    let mut launch = launch_of(id, app).map_err(|e| e.message)?;
-    if app.signed_in {
-        launch.issuer_host = ctx
-            .school
-            .oidc
-            .as_ref()
-            .and_then(|o| super::login::issuer_host(&o.issuer));
+    let mut launch = launch_of(id, app, program)?;
+    if launch.signed_in {
+        launch.issuer_host = super::login::issuer_host(&ctx.descriptor.issuer);
     }
     let mut platform = None;
-    // 本地程序也有一份禁止一切的策略（终审 I1：程序里的链接会起 Chrome），但用不到考试扩展：不读 kiosk-ext.json，
-    // 镜像里没有它时本地程序照样建（传进去的占位 id 不合规，不会与 extensions 里的撞上）
+    // A local program has a policy that forbids everything, too (final review I1: a link inside the program starts
+    // Chrome), but it needs no exam extension: kiosk-ext.json is not read, and without it in the image a local program
+    // is still made (the placeholder id is not a valid extension id, so it cannot clash with `extensions`).
     let policy = match launch.kind {
         LaunchKind::Exec { .. } => {
             let none = ExamExtension {
                 id: String::new(),
                 update_url: String::new(),
             };
-            kiosk::chrome_policy(app, &none, None).map_err(|e| e.message)?
+            policy::chrome_policy(app, &none, None)?
         }
         LaunchKind::Web { .. } | LaunchKind::Pwa { .. } => {
             let ext = exam
@@ -382,8 +352,8 @@ fn plan(
                 .as_ref()
                 .map_err(Clone::clone)?;
             // platform / inject: the start page, the disguise and the script go into the app's platform extension,
-            // built here (design §3.4); a bad or missing script skips the app like any other failed check
-            if kiosk::uses_start_page(app) {
+            // built here (design §3.4); a bad or missing script skips the app like any other failure
+            if policy::uses_start_page(app) {
                 let p = platform_ext::prepare(
                     ctx.bundle_dir,
                     &paths.var_dir,
@@ -399,7 +369,7 @@ fn plan(
                 platform = Some(p);
             }
             let p = platform.as_ref().map(|p: &platform_ext::Prepared| &p.ext);
-            kiosk::chrome_policy(app, ext, p).map_err(|e| e.message)?
+            policy::chrome_policy(app, ext, p)?
         }
     };
     Ok(Planned {
@@ -434,10 +404,11 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
         Ok(b) => b,
         Err(e) => return vec![failed(ITEM, format!("open /{PUBLIC_DIR}: {e:#}"))],
     };
-    let apps = &wanted_apps(ctx.config, env.paths, ctx.user_layer().is_some());
-    // A signed_in app opens in the person's own session (design docs/specs/2026-12-14-signed-in-kiosk-window-design.md):
-    // its files as for any kiosk app, and no account.
-    let has_account = |id: &String| apps.get(id).is_some_and(|a| !a.signed_in);
+    let apps = &ctx.device.settings.kiosk;
+    let ready = ready_programs(env.paths);
+    // An app with `apps` but without `login_screen` opens in the person's own session (design
+    // docs/specs/2026-12-14-signed-in-kiosk-window-design.md): its files as for any kiosk app, and no account.
+    let has_account = |id: &String| apps.get(id).is_some_and(policy::on_login_screen);
     let mut icon_failed = std::mem::take(&mut env.sys.kiosk_icon_failures);
     let mut round = Round {
         base,
@@ -454,7 +425,8 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     // 1. 清单里的应用：策略源与启动描述 → AccountsService 与账号
     for (id, app) in apps {
         let item = format!("kiosk:{id}");
-        let planned = match plan(ctx, env.paths, id, app, &mut round.exam) {
+        let program = ready.get(id).map(String::as_str);
+        let planned = match plan(ctx, env.paths, id, app, program, &mut round.exam) {
             Ok(p) => p,
             Err(why) => {
                 let why = if env.sys.kiosk_accounts.contains_key(id) {
@@ -466,10 +438,11 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
                 continue;
             }
         };
-        let done = if app.signed_in {
-            ensure_window(ctx, &mut round, id, app, &planned)
+        let done = if policy::on_login_screen(app) {
+            let listed = listed(id, app, &ready);
+            ensure(ctx, env, &mut round, id, app, listed, &planned)
         } else {
-            ensure(ctx, env, &mut round, id, app, &planned)
+            ensure_window(ctx, &mut round, id, app, &planned)
         };
         match done {
             Ok(detail) => out.push(ItemResult {
@@ -502,7 +475,7 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
         .map(|(id, s)| (id.clone(), s.clone()))
         .collect();
     for (id, st) in gone {
-        // an app that turned signed_in keeps the files step 1 just wrote
+        // an app that is no longer on the login screen keeps the files step 1 just wrote
         match remove(env, &mut round, &id, &st, apps.contains_key(&id)) {
             Ok(()) => {
                 env.sys.kiosk_accounts.remove(&id);
@@ -595,6 +568,7 @@ fn ensure(
     round: &mut Round,
     id: &str,
     app: &KioskApp,
+    listed: bool,
     planned: &Planned,
 ) -> Result<Option<String>> {
     let r = env.runner;
@@ -620,7 +594,7 @@ fn ensure(
 
     // AccountsService 的记录与模板（先于 useradd：accounts-daemon 看到新账号时就读得到）、drop-in
     let icon = has_icon.then(|| format!("/{PUBLIC_DIR}/{id}/{ICON_FILE}"));
-    let keyfile = render_accounts(app, icon.as_deref());
+    let keyfile = render_accounts(app, icon.as_deref(), listed);
     safefs::write_at(&dir, ACCOUNTS_TEMPLATE, keyfile.as_bytes(), 0o644)
         .context("write the AccountsService record template")?;
     let users = safefs::open_dir(&env.paths.root, Path::new(ACCOUNTS_DIR), true)?;
@@ -702,8 +676,8 @@ fn ensure(
     Ok(detail)
 }
 
-/// A signed_in app: its files as for any kiosk app (the desktop launcher shows its icon, the window unit binds its
-/// policy directory), and no AccountsService template, which only a kiosk account uses.
+/// An app that is only in the app grid: its files as for any kiosk app (the launcher shows its icon, the window unit
+/// binds its policy directory), and no AccountsService template, which only a kiosk account uses.
 fn ensure_window(
     ctx: &ApplyContext,
     round: &mut Round,
@@ -938,8 +912,10 @@ fn remove(
 /// 不在状态里的 `PUBLIC_DIR/<id>` 与 1900–1989 的 drop-in（状态丢过、或写到一半失败）：删掉。
 fn sweep(env: &mut Env, round: &mut Round, apps: &BTreeMap<String, KioskApp>) -> Result<()> {
     let keep: &BTreeMap<String, KioskAccountState> = &env.sys.kiosk_accounts;
-    // a signed_in app has files and no account
-    let used = |id: &str| keep.contains_key(id) || apps.get(id).is_some_and(|a| a.signed_in);
+    // an app without a login-screen session has files and no account
+    let used = |id: &str| {
+        keep.contains_key(id) || apps.get(id).is_some_and(|a| !policy::on_login_screen(a))
+    };
     for name in safefs::list_at(&round.base)? {
         if !used(&name) {
             safefs::remove_tree_at(&round.base, &name)?;
