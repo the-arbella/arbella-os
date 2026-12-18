@@ -5,6 +5,7 @@ pub mod archive;
 pub mod check;
 pub mod checks;
 pub mod deb;
+pub mod descriptor;
 pub mod diag;
 pub mod escrow;
 pub mod frame;
@@ -15,6 +16,7 @@ pub mod kit;
 pub mod lint;
 pub mod manifest;
 pub mod migrate;
+pub mod package;
 pub mod push;
 pub mod secret_ref;
 pub mod seed;
@@ -30,11 +32,13 @@ pub mod user_layer;
 #[cfg(any(test, feature = "test-util"))]
 pub mod vectors;
 pub mod webauthn;
+pub mod wire;
 
 /// 长轮询最多挂住的秒数；server 与 agent 共用。
 pub const LONG_POLL_SECS: u64 = 60;
 
 pub use archive::*;
+pub use descriptor::{Descriptor, DESCRIPTOR_PATH};
 pub use diag::*;
 pub use escrow::*;
 pub use frame::{frame_of, Frame, FrameKey};

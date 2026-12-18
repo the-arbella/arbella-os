@@ -47,3 +47,41 @@ fn wire_vectors_are_current() {
     // A missing file reads as empty, so the expected text is still printed.
     vectors::check_wire_vectors(&std::fs::read_to_string(&path).unwrap_or_default());
 }
+
+/// `testdata/protocol-v2-vectors.json` (protocol v2 §8) equals what `vectors::protocol_v2_vectors`
+/// computes, and every package opens and every refusal gives its code. `ARBELLA_OS_REGEN_VECTORS=1`
+/// rewrites it.
+#[test]
+fn protocol_v2_vectors_are_current() {
+    let path = format!(
+        "{}/testdata/protocol-v2-vectors.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if vectors::regen() {
+        std::fs::write(&path, vectors::file_text(&vectors::protocol_v2_vectors())).unwrap();
+        return;
+    }
+    vectors::check_protocol_v2_vectors(&std::fs::read_to_string(&path).unwrap_or_default());
+}
+
+/// `testdata/escrow-v2-vectors.json` holds a random ciphertext the platform pins: only
+/// `ARBELLA_OS_REGEN_ESCROW=1` writes a fresh one.
+#[test]
+fn escrow_v2_vectors_decrypt() {
+    let path = format!(
+        "{}/testdata/escrow-v2-vectors.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if vectors::regen_escrow() {
+        std::fs::write(
+            &path,
+            vectors::file_text(&vectors::fresh_escrow_v2_vector()),
+        )
+        .unwrap();
+        return;
+    }
+    assert_eq!(
+        vectors::check_escrow_v2_vectors(&testdata("escrow-v2-vectors.json")),
+        1
+    );
+}
