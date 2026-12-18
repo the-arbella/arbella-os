@@ -343,9 +343,11 @@ fn a_school_admin_gets_the_admin_group() {
     }
     // the name is compared ignoring case
     fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
-    switched("g:teacher", &open(&p, &policy(), "IT@School.ac.th", LOCAL_UID));
+    switched(
+        "g:teacher",
+        &open(&p, &policy(), "IT@School.ac.th", LOCAL_UID),
+    );
 }
-
 
 #[test]
 fn person_of_is_a_guest_or_a_named_person() {
@@ -411,7 +413,6 @@ fn stale_or_error_facts_give_the_defaults() {
     }
 }
 
-
 /// A view that cannot be switched in refuses the sign-in (no fallback), back on neutral.
 #[test]
 fn a_broken_view_refuses() {
@@ -434,14 +435,18 @@ fn a_broken_view_refuses() {
     // R12: back to neutral, never the half-switched or the previous view
     assert_switched_to(&p, NEUTRAL_DIR);
     // the defaults view broken too: a person of no group is refused as well
-    fs::remove_file(render::compiled_db(&p.root, &p.var_dir, &dir_of("defaults"))).unwrap();
+    fs::remove_file(render::compiled_db(
+        &p.root,
+        &p.var_dir,
+        &dir_of("defaults"),
+    ))
+    .unwrap();
     assert_eq!(
         open(&p, &policy(), STUDENT, 20000),
         OpenOutcome::Refused(Refusal::Unavailable)
     );
     assert_switched_to(&p, NEUTRAL_DIR);
 }
-
 
 #[test]
 fn a_missing_index_refuses() {
@@ -611,7 +616,6 @@ fn same_person_again_restarts_the_grace() {
     );
 }
 
-
 /// A second open of the same person after a real switch returns the marker's view and leaves every switched file as
 /// the first open left it, even when the groups would now choose something else.
 #[test]
@@ -692,7 +696,6 @@ fn concurrent_opens_switch_once() {
     assert_switched_to(&p, &a.dir);
 }
 
-
 /// The replaced session database is invalidated the way `dconf update` does it (8 zero bytes at its start), so that a
 /// dconf client that still has it mapped reopens the new one; the new one is untouched.
 #[test]
@@ -754,7 +757,6 @@ fn card_policy_dir_has_no_staging_files() {
         .join(".os-staging")
         .is_dir());
 }
-
 
 /// The same person again while their marker is open, after a revert that was only half done (neutral switched in, the
 /// marker still theirs): the marker's config is switched in again, so the session runs on the files the marker and the
