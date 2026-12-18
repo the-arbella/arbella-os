@@ -155,7 +155,7 @@ only drop one
 
 # a new person's card is written to the persistent os-expected-org as none (the plan's other reading): a crash with
 # the card open leaves a joined computer the broker treats as free until the boot round (O4)
-mutation PROPOSED NewInFile reversed: a new person's card writes none to the persistent os-expected-org
+mutation NewInFile before 2026-12-19: a new person's card writes none to the persistent os-expected-org
 detects ExpectedOrgNeverFree
 only base one
 - NewInFile == FALSE
@@ -202,7 +202,7 @@ only live faults
 
 # design 6.5 as written: the escrow uses only the first school's credential; once the platform removed the computer
 # from that school every retry gets 401 and pcrlock is never bound, though another school is live
-mutation PROPOSED EscrowVia reversed (design 6.5 as written): the escrow uses only the first school's credential
+mutation EscrowVia before 2026-12-19 (design 6.5's text): the escrow uses only the first school's credential
 detects EscrowsThenBinds
 only live base
 - EscrowVia(c) == held[c]
