@@ -752,7 +752,7 @@ fn facts() -> Facts {
     Facts {
         sub: "s1".into(),
         org: "o".into(),
-        org_role: Some(OrgRole::Member),
+        org_role: Some(OrgRole::Student),
         org_nodes: vec!["root".into(), "n1".into()],
         classes: vec![ClassFact {
             id: "c1".into(),
