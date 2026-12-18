@@ -105,6 +105,7 @@ version = 12                          # written by the platform at publish
 issued_at = "2027-01-05T08:00:00Z"    # written by the platform at publish
 
 [school]
+id = "0193a0c2-0000-7000-8000-000000000001"   # written by the platform at publish
 name = "Example School"
 timezone = "Asia/Bangkok"
 locale = "en_US.UTF-8"
@@ -184,6 +185,7 @@ home = "keep"
 
 | Key | Meaning |
 |---|---|
+| `id` | The school's id, written by the platform at publish. A computer accepts only its bound school's packages. |
 | `name` | Shown on the sign-in screen and in the quick menu. Required. |
 | `timezone`, `locale` | The computer's time zone and default language. |
 | `logo` | A PNG under `files/`, shown on the sign-in screen. Replaces `logo_sha256`/`logo_icon_sha256`; the icon is scaled from it. |
@@ -242,7 +244,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 |---|---|
 | Formats 1-3 and their names (`[defaults]`, `[[config]]`, `[[group]] config`, `interface`, `legacy_browser`, `[[school.wifi]]`, feature gates of past keys) | No computer needs them. One format. |
 | `[[trust]]`, `escrow_recipients`, `webauthn-es256`, `rp_id` | The platform signs (§6.4); escrow goes to the platform's key in the image. |
-| `school.id`, `school.oidc.*` (`issuer`, `client_id`, `client_secret`, `card_hosts`, `card_navigation`, `idp_hint`, `mastersos_claims`) | Sign-in is only through the platform; its details are in the image; facts are always on. |
+| `school.oidc.*` (`issuer`, `client_id`, `client_secret`, `card_hosts`, `card_navigation`, `idp_hint`, `mastersos_claims`) | Sign-in is only through the platform; its details are in the image; facts are always on. |
 | `allowed_domains`, `admin_users` | Replaced by school membership and the platform's administrator role (§6.3). |
 | `login_methods`, `local_users_admin`, `it_account` | Only platform sign-in and guest exist; guest is always on (owner); no IT account (owner). |
 | Wi-Fi `open`, `wpa3_only`, `eap`, `identity`, `password` (EAP), `phase2`, `anonymous_identity`, `server_domain`, `ca_cert`, `check_server`, `client_cert`, `client_key`, `client_key_password`, `psk` (renamed `password`) | Personal Wi-Fi only (owner). |
@@ -259,7 +261,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 | `[user] fallback`, `[[assign]]` | `[user_defaults]` is the fallback; conditions move into each group's `match`. |
 | `kind = "local"` and `"sso"` | Only `guest = true/false` remains. |
 | `secret:` references and `secrets.toml` | Settings are edited on the platform, which keeps secrets out of view; no local publish. |
-| `format`/`version`/`issued_at` written by IT | The platform writes them at publish. |
+| `format`/`version`/`issued_at`/`school.id` written by IT | The platform writes them at publish. |
 
 ## 6. Binding and distribution
 
@@ -282,6 +284,8 @@ with the shortcut as the only reset, nothing must outlive a reset).
 
 ### 6.3 Sign-in and binding
 
+0. A free computer knows no Wi-Fi. The person joins a network on the sign-in screen (a Wi-Fi network with its
+   password, or a cable), as a computer does today after a reset (`2026-11-25-reset-keeps-settings-design.md` §4).
 1. On a free computer, the person signs in through the platform as today (the broker's card login). The ID token
    names the person's school (`org`) or none. The platform lets a person in several schools pick one on its own page;
    the token carries exactly one.
@@ -293,9 +297,11 @@ with the shortcut as the only reset, nothing must outlive a reset).
    the computer stays free; there is no session without the school's settings for a school member.
 3. If the token names no school, the person becomes the owner of a personal computer.
 4. On a bound computer only members of that school (the `org` claim equals the bound school) and guests may sign in.
-   This replaces `allowed_domains` (patch 0006) with the check patch 0007 already has (the expected organisation).
+   This replaces `allowed_domains` (patch 0006) with the check patch 0007 already has (the expected organisation;
+   it already takes `org` from the verified ID token and requires userinfo's `org` to match).
    Administrators are the people whose facts say `org_role` is `owner` or `admin`; this replaces `admin_users`.
-5. On a personal computer, any platform account may sign in; only the owner is an administrator.
+5. On a personal computer, any platform account may sign in; only the owner is an administrator. OPEN QUESTION for
+   the owner: whether a member of a school is refused on a personal computer (see the anti-goal in §2).
 
 Facts are always requested (no `mastersos_claims` switch); the claim and scope names are renamed from `mastersos` to
 `arbella` in the same patch revision.
@@ -316,16 +322,20 @@ Facts are always requested (no `mastersos_claims` switch); the claim and scope n
 
 After binding, the agent enrols a recovery key, encrypts it to the escrow key in the image (age, as `escrow.rs` does
 today with school recipients) and sends it to the platform with the device credential. Only after the platform
-answers is pcrlock bound, as today. The platform decrypts on an administrator's request, with an audit record.
+answers is pcrlock bound, as today. Escrow is the agent's background task after binding and is retried until it
+ succeeds; until then the computer is bound without pcrlock, and sessions are not held back. The root is
+TPM-encrypted from install on every computer (signed PCR 11), bound or not. The platform decrypts on an administrator's request, with an audit record.
 Personal computers keep today's behaviour (no recovery key; the plan for an owner-held key in spec §6.12 stands).
 
 ### 6.6 Erase (Ctrl+Alt+Shift+R)
 
 On the sign-in screen, anyone can press Ctrl+Alt+Shift+R (the Chromebook shortcut). A confirmation asks to type
-`ERASE`; then the computer requests a factory reset and restarts, the encrypted root is rebuilt, and the computer is
+`ERASE`; then the agent runs `systemd-factory-reset request` (the `FactoryResetRequest` EFI variable, as the
+remote reset does today, `image/docs/keys.md`) and restarts, the encrypted root is rebuilt, and the computer is
 free. The boot-menu factory reset entry and its recovery-key prompt are removed. A computer whose system no longer
 reaches the sign-in screen is reinstalled from the USB stick. The platform keeps the old device record; the next
 binding registers a new credential, and the platform shows the serial number so IT sees it is the same machine.
+Setting the EFI variable some other way gains nothing the shortcut does not already give anyone.
 
 ## 7. What the platform must provide (protocol v2)
 
@@ -357,7 +367,11 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
 6. **Firmware password stays the defence against reinstall** (`image/docs/install.md` §8): binding is not anti-theft;
    documentation for IT says so plainly.
 7. **Strict keys stay**: an unknown key is an error; the checker is the same code on the platform and the computer.
-8. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen; after an
+8. **Wi-Fi passwords.** Every computer of the school must hold them to connect, so the package is not encrypted;
+   it travels over TLS, is cached only on the encrypted root, and NetworkManager's files are root-only there. The
+   platform encrypts stored packages at rest and masks passwords in its editor. Today, by contrast, the password is
+   plain text on the unencrypted seed partition and on the install stick.
+9. **Known and accepted (owner)**: guest is always on; anyone can erase a computer at the sign-in screen; after an
    erase, a person without a school who signs in first makes it a personal computer.
 
 ## 9. What changes in this repository
@@ -410,3 +424,6 @@ stick; their people sign in and bind them.
 - Where the descriptor's keys are read and cached.
 - The sign-in screen texts (through i18n) and the erase confirmation's look.
 - The order of removal and the split into plans; the model (§11) comes before the binding code.
+- A stand-in platform in this repository that implements protocol v2 for unit and lab tests (my call). The real
+  platform's conformance is a later gate; the model's assumptions about the platform are measured against it then.
+- Whether the platform enforces one live credential per serial number (the platform's call).
