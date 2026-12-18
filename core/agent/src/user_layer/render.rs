@@ -865,10 +865,6 @@ fn write_index(paths: &SysPaths, index: &Index) -> Result<()> {
     Ok(())
 }
 
-fn remove_index(paths: &SysPaths) -> Result<()> {
-    safefs::remove_at(&state_dir(paths)?, INDEX_FILE)
-}
-
 fn open_existing_abs(path: &Path) -> Result<Option<OwnedFd>> {
     match safefs::open_abs_dir(path, false) {
         Ok(d) => Ok(Some(d)),

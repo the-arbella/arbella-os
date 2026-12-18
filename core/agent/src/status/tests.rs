@@ -630,16 +630,8 @@ mod job {
         }
 
         fn have_bundle(&self) {
-            let mut m =
-                Manifest::parse("version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n").unwrap();
-            let config = bundle::effective_config(&m, &m.configs[0]);
-            self.current.send_replace(Some(Arc::new(CurrentGroup {
-                version: 1,
-                group: m.groups.remove(0),
-                config,
-                escrow_recipients: vec![],
-                user_layer: false,
-            })));
+            let cur = crate::testutil::Fixture::new("").current();
+            self.current.send_replace(Some(Arc::new(cur)));
         }
 
         fn have_chrome(&self) {

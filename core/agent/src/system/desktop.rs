@@ -971,20 +971,6 @@ pub(crate) fn download_icon(url: &str, total: Duration) -> Result<Vec<u8>> {
     }
 }
 
-/// 写 dconf 的 keyfile 与 locks；有变化（或上次没编译成功、或状态读失败）就 `dconf update`。
-fn apply_dconf(
-    root: &Path,
-    runner: &dyn Runner,
-    sys: &mut SysState,
-    keyfile: &str,
-    locks: &str,
-) -> Result<()> {
-    if write_dconf(root, DCONF_DIR, keyfile, locks)? {
-        sys.dconf_update_pending = true;
-    }
-    dconf_update(runner, sys)
-}
-
 /// Writes [`DCONF_FILE`] with `keyfile` into the keyfile directory `dir` (relative to `root`) and with `locks` into
 /// its `locks/` (removed when `locks` is empty). Returns whether anything changed on disk.
 pub(crate) fn write_dconf(root: &Path, dir: &str, keyfile: &str, locks: &str) -> Result<bool> {
@@ -1085,11 +1071,6 @@ fn is_override(name: &str) -> bool {
         && !name.starts_with('.')
 }
 
-fn write_overrides(paths: &SysPaths, keep: &[String], keep_apps: &[String]) -> Result<()> {
-    write_overrides_in(&paths.root, &xdg_dir(paths)?, keep, keep_apps)?;
-    write_dbus_overrides(&xdg_dir(paths)?, DBUS_OVERRIDES)
-}
-
 /// Writes a `Hidden=true` override into `applications/` of the xdg dir `xdg` for every visible app of the system
 /// under `root` that [`hidden_overrides`] hides, and removes the overrides of the others.
 pub(crate) fn write_overrides_in(
@@ -1137,10 +1118,6 @@ pub(crate) fn remove_hidden_in(xdg: &OwnedFd) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn remove_overrides(paths: &SysPaths) -> Result<()> {
-    remove_overrides_in(&xdg_dir(paths)?)
 }
 
 /// Removes every `Hidden=true` override and D-Bus override from the xdg dir `xdg`.
