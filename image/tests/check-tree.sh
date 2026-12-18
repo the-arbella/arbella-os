@@ -2845,8 +2845,10 @@ grep -qxF 'R /var/lib/os-diag' "$rel/mkosi.extra/usr/lib/tmpfiles.d/os-diag-clea
 # 66. Feedback (plan 2026-11-05 Task 6, design 2026-12-18 §6.11): the dialog (feedback.js) and its logic (feedback-model.js, unit-tested by feedback-model-test.sh,
 #     which CI runs) are the same bytes in the login and the desktop extension, and so is their block of styles. Every text the
 #     model marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue). feedback.js takes the gettext
-#     it is given; the desktop extension reads the login extension's catalogues. Both entries are always shown (nothing reads
-#     support.json), each says which session it is, and the login screen shows the collecting notice from status.json.
+#     it is given; the desktop extension reads the login extension's catalogues. The one way in is the floating button
+#     (FeedbackFab, in feedback.js) on the login screen and the desktop, always shown (nothing reads support.json); the
+#     old entries (the shelf pill, the quick settings row) are gone. Each says which session it is, and the login screen
+#     shows the collecting notice from status.json.
 r=0
 md=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-managed@arbellalabs.com
 for f in feedback-model.js feedback.js; do
@@ -2895,12 +2897,18 @@ grep -qF "bindtextdomain('os-login', LOGIN_LOCALE)" "$md/extension.js" || {
 	r=1
 }
 for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:new FeedbackDialog(" \
-	"$md/extension.js:new FeedbackDialog(" "$lx:collectingFor(" "$ld/shelf.js:setCollecting(on)" "$ld/shelf.js:actions.feedback()"; do
+	"$md/extension.js:new FeedbackDialog(" "$lx:collectingFor(" "$ld/shelf.js:setCollecting(on)" \
+	"$ld/feedback.js:class FeedbackFab" "$lx:new FeedbackFab(" "$md/extension.js:new FeedbackFab("; do
 	grep -qF "${want#*:}" "${want%%:*}" || {
 		bad 66 "${want%%:*} has no ${want#*:}"
 		r=1
 	}
 done
+# The two old entries are gone: no shelf pill, no quick settings row (so no row styles either).
+if grep -qE 'actions\.feedback|feedback\(\)' "$ld/shelf.js" || grep -qE "os-feedback-row|_feedbackMenuId" "$md/extension.js" "$md/stylesheet.css"; then
+	bad 66 "the shelf pill or the quick settings row of Feedback is still there (the floating button is the only entry)"
+	r=1
+fi
 # The switches of the old Get help are gone: nothing reads support.json, no entry hides, nobody asks for a category.
 for f in "$ld/extension.js" "$ld/shelf.js" "$ld/feedback.js" "$ld/feedback-model.js" "$md/extension.js"; do
 	if grep -qE 'readSupportEnabled|supportEnabled|setHelpAvailable|HELP_AVAILABLE|CATEGORIES|support\.json' "$f"; then

@@ -1,7 +1,8 @@
 // Arbella OS login-screen extension. Runs only in the GDM greeter session mode (os-gdm).
 //   - one entry, no user list: typing finds the people of this computer below it, a new school email signs someone new in
-//   - bottom shelf: Shut down, Browse as Guest, Apps, Feedback (shelf.js, feedback.js), and "Managed by <school_name>"; above it a
+//   - bottom shelf: Shut down, Browse as Guest, Apps (shelf.js), and "Managed by <school_name>"; above it a
 //     line while IT collects diagnostics (status.json diag_collecting_until)
+//   - a small round Feedback button at the bottom right (FeedbackFab in feedback.js), the one way to the Feedback dialog
 //   - sign-in card: the school's page in a locked-down Chrome instead of the login code dialog (card.js)
 //   - a school account has no password on this computer: its only way in is that card, online
 //   - hides what a student should not see: kiosk accounts and guest in the user list, Not listed?, the broker and
@@ -35,7 +36,7 @@ import {addBrandMark} from './brand.js';
 import {LoginCard} from './card.js';
 import {EraseDialog, askAllowed} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
-import {FeedbackDialog} from './feedback.js';
+import {FeedbackDialog, FeedbackFab} from './feedback.js';
 import {collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
@@ -147,6 +148,7 @@ export default class OsLoginExtension extends Extension {
         this._firstRun = false;
         this._firstRunTicks = 0;
         this._feedbackDialog = null;
+        this._fab = null;
         this._eraseDialog = null;
         this._eraseAsking = false;
         this._collectingId = 0;
@@ -561,8 +563,8 @@ export default class OsLoginExtension extends Extension {
             shutDown: () => SystemActions.getDefault().activatePowerOff(),
             guest: () => this._signInAs(GUEST),
             openApp: app => this._openApp(app),
-            feedback: () => this._openFeedback(),
         });
+        this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup);
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.
@@ -935,6 +937,8 @@ export default class OsLoginExtension extends Extension {
         this._card = null;
         this._shelf?.destroy();
         this._shelf = null;
+        this._fab?.destroy();
+        this._fab = null;
         const prompt = this._dialog?._authPrompt;
         for (const id of this._dialogIds)
             prompt?.disconnect(id);

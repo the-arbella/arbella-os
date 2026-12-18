@@ -79,7 +79,7 @@ function pill(iconName, label, onClick) {
 }
 
 export class Shelf {
-    // actions: {shutDown(), guest(), openApp(app), feedback()}
+    // actions: {shutDown(), guest(), openApp(app)}
     constructor(text, managedLine, actions) {
         this._actions = actions;
         this._text = text;
@@ -110,7 +110,6 @@ export class Shelf {
         this._appsButton = pill('view-app-grid-symbolic', text.apps, () => this._toggleApps());
         this._appsButton.hide();
         this._row.add_child(this._appsButton);
-        this._row.add_child(pill('help-browser-symbolic', text.feedback, () => actions.feedback()));
 
         this._noticeBox = new St.BoxLayout({style_class: 'os-notice', visible: false});
         this._notice = new St.Label({
