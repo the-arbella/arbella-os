@@ -13,7 +13,8 @@ use crate::apply::{ApplyContext, Phase};
 /// The school every fixture belongs to (a lowercase UUID).
 pub const SCHOOL_ID: &str = "00000000-0000-4000-8000-00000000000a";
 /// The `[school]` keys every fixture has; add more with [`Fixture::with_school`].
-pub const SCHOOL_HEAD: &str = "id = \"00000000-0000-4000-8000-00000000000a\"\nname = \"Test School\"\n";
+pub const SCHOOL_HEAD: &str =
+    "id = \"00000000-0000-4000-8000-00000000000a\"\nname = \"Test School\"\n";
 /// The public test key and recipient of the descriptor tests (no matching secret is used anywhere).
 const KEY: &str = "O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik=";
 const AGE: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
