@@ -1,0 +1,99 @@
+# Mutations for mutate.py (formal-verify). Each is a plausible bug in protocol v2, the platform or the agent to come
+# (Task 6), and names the one check that must fail on it.
+
+mutation opening a package (join answer or fetch, protocol 5.3 steps 4-5) does not verify the signature or the school
+detects MemberHasSchoolSettings
+only leak one
+- Verified(e, s) == e.signed /\ e.school = s
++ Verified(e, s) == TRUE
+
+mutation the platform still answers GET key for a removed computer (4.3)
+detects RemovedLearnsNoNewKey
+only base one
+- KeyAnswer(c) == {<<r.school, pkey[r.school]>> : r \in LiveRecord(c)}
++ KeyAnswer(c) == {<<r.school, pkey[r.school]>> : r \in {r \in records : r.cred = Cred(c)}}
+
+mutation 4.1 rule 6 as drafted at 70cdcf6 (fixed in 31c42e5): a removed device_id gets the current key by a retried join
+detects RemovedLearnsNoNewKey
+only base one
+-     [] \E r \in Rule6Record(q) : r.removed \/ r.school # s -> "secret_mismatch"
++     [] \E r \in Rule6Record(q) : r.school # s -> "secret_mismatch"
+
+mutation the computer accepts a lower version than its current one (5.3 step 6)
+detects VersionNeverDecreases
+only base one
+- Opens(e, s, K, cur) == e.seal \in K /\ Verified(e, s) /\ e.ver >= cur
++ Opens(e, s, K, cur) == e.seal \in K /\ Verified(e, s)
+
+mutation the version is kept only in memory: after a reboot the agent starts from none and takes an older envelope
+detects VersionNeverDecreases
+only base one
+- RecordedVersion(c) == VerOf(pkg[c])
++ RecordedVersion(c) == 0
+
+mutation pcrlock is bound once joined, before the platform acknowledged escrow (design 6.5)
+detects EscrowBeforePcrlock
+only base one
+- /\ escrowed[c] /\ ~pcr[c] /\ ~reset[c]
++ /\ school[c] # None /\ ~pcr[c] /\ ~reset[c]
+
+mutation the platform answers 204 to escrow before storing the key (4.5)
+detects EscrowBeforePcrlock
+only base one
+-        THEN /\ escrows' = escrows \cup {<<c, gen[c]>>}
++        THEN /\ UNCHANGED escrows
+
+mutation the session opens while the join is still under way (before pam-session has its answer)
+detects MemberHasSchoolSettings
+only base one
+- /\ jpc[c] = "joined"
++ /\ jpc[c] \in {"sent", "joined"}
+
+mutation the session opens although the join was refused (pam-session does not fail closed)
+detects MemberHasSchoolSettings
+only base one
+-          ELSE /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
++          ELSE /\ jpc' = [jpc EXCEPT ![c] = "joined"] /\ UNCHANGED jp
+
+mutation the platform registers a serial another school holds (4.1 rule 5 missing)
+detects SerialHeldByOneSchool
+only base one
+-     [] Serial(q.c) # None /\ \E r \in records : r.serial = Serial(q.c) /\ ~r.removed /\ r.school # s -> "serial_held"
++     [] FALSE -> "serial_held"
+
+mutation the erase leaves the content keys on the root
+detects EraseWins
+only base one
+-   /\ keys' = [keys EXCEPT ![c] = {}]
++   /\ UNCHANGED keys
+
+mutation the erase keeps the device credential (it is not on the rebuilt root)
+detects EraseWins
+only base one
+-   /\ cred' = [cred EXCEPT ![c] = gen[c] + 1]
++   /\ UNCHANGED cred
+
+mutation a lost escrow answer is never retried (design 6.5: retried until it succeeds)
+detects EscrowsThenBinds
+only live faults
+-   /\ faults' = faults + 1
+-   /\ esc' = [esc EXCEPT ![c] = "idle"]
++   /\ faults' = faults + 1
++   /\ esc' = [esc EXCEPT ![c] = "failed"]
+
+mutation 4.1 rule 6 refuses a retried join of the same credential and school (secret_mismatch)
+detects MemberCanJoin
+only live faults
+-     [] \E r \in Rule6Record(q) : r.removed \/ r.school # s -> "secret_mismatch"
++     [] Rule6Record(q) # {} -> "secret_mismatch"
+
+mutation the platform registers a join before the school's first publish (4.1 rule 4 missing): the answer has no package
+detects reach:NoSettingsRefused
+-     [] pver[s] = 0 -> "no_settings"
++     [] FALSE -> "no_settings"
+
+mutation a join before the school's first publish is answered 200 and the computer records version 0
+detects TypeOK
+only base one
+-     [] pver[s] = 0 -> "no_settings"
++     [] FALSE -> "no_settings"
