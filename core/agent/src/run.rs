@@ -1047,6 +1047,9 @@ impl Agent {
 
     /// This agent took a school now (a sign-in joined it): apply its settings, sync the inbox, connect push.
     fn joined_now(&mut self) {
+        // The join delivered the package: a successful fetch.
+        self.state.last_fetch_ok = Some(Utc::now());
+        self.save();
         self.sync_inbox = true;
         self.request_apply();
         self.plan_push();
@@ -1697,6 +1700,28 @@ mod tests {
         agent.fetch_once().await.unwrap();
         assert_eq!(agent.version(), Some(v));
         assert_eq!(agent.bundle.as_ref().map(|b| b.version), Some(v));
+    }
+
+    /// A join delivers the package, so it counts as a successful fetch: a computer that joined and never fetched
+    /// again is stale once [`crate::config::STALE_WARN_DAYS`] days have passed since the join, and not before; the
+    /// time survives a restart.
+    #[tokio::test]
+    async fn join_counts_as_a_successful_fetch() {
+        let p = Platform::start().await;
+        let pc = Computer::new(&p.base, "PF-JOINOK");
+        pc.install_descriptor(&p.base);
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+        let before = Utc::now();
+        pc.joins(USER).await;
+        agent.woken();
+        let days = chrono::Duration::days(crate::config::STALE_WARN_DAYS);
+        let stale = |last, at| crate::report::is_stale(last, at);
+        let last = agent.state.last_fetch_ok;
+        assert!(!stale(last, before + days - chrono::Duration::hours(1)));
+        assert!(stale(last, Utc::now() + days + chrono::Duration::hours(1)));
+        let saved = crate::state::load(&pc.state()).unwrap().last_fetch_ok;
+        assert_eq!(saved, last);
     }
 
     /// A refused envelope is reported as the `settings` item with its §5.4 code, also after a restart.
