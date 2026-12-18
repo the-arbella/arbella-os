@@ -95,7 +95,9 @@ Rules, in order (first failure wins):
    `403 serial_held`. The answer does not name the other school.
 6. `device_id` already registered: with the same secret and school, not removed → the same answer again (a retried
    join); otherwise `403 secret_mismatch`. A removed computer keeps what it had until it is erased; the erase gives it
-   a new credential.
+   a new credential. A computer that is free on its side (for example its join timed out after the
+   platform registered it, and the school then removed it) and gets `secret_mismatch` makes a new credential and
+   joins once more; a free computer holds no school data, so this gives nothing the erase does not.
 7. Register the credential under the school with the serial, model, the person's id and the time.
 
 Answer `200`:
