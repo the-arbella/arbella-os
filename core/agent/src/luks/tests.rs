@@ -1,8 +1,7 @@
 use super::*;
+use crate::client::{Client, DeviceCred};
 use crate::fetch::Fetcher;
-use crate::jobs::CurrentGroup;
 use crate::runner::FakeRunner;
-use crate::seedpart::Identity;
 use crate::system::tests::{paths, tmp_root};
 use crate::system::SysPaths;
 use bundle::{DeviceIdent, Seed};
@@ -354,8 +353,8 @@ struct Lab {
     fake: Arc<FakeRunner>,
     cx: JobCtx,
     srv: MockServer,
-    /// What the main loop publishes: by default a bundle with [`lab_recipients`].
-    cur_tx: tokio::sync::watch::Sender<Option<Arc<CurrentGroup>>>,
+    /// The device API client of a joined computer; `None` makes the computer free.
+    client_tx: tokio::sync::watch::Sender<Option<Client>>,
 }
 
 /// An age X25519 escrow recipient of a test kit.
@@ -363,19 +362,28 @@ fn recipient(b: u8) -> String {
     bundle::kit::Kit::from_master(&[b; 32]).escrow_recipient()
 }
 
-/// The escrow recipients of the bundle a [`lab`] starts with.
-fn lab_recipients() -> Vec<String> {
-    vec![recipient(1), recipient(2)]
+/// The escrow recipient of the descriptor a [`lab`] starts with.
+fn lab_recipient() -> String {
+    recipient(1)
 }
 
 fn lab_fp() -> String {
-    bundle::recipients_fp(&lab_recipients())
+    bundle::recipients_fp(&[lab_recipient()])
 }
 
-fn current(recipients: Vec<String>) -> Arc<CurrentGroup> {
-    let mut cur = crate::testutil::Fixture::new("").current();
-    cur.escrow_recipients = recipients;
-    Arc::new(cur)
+/// The image's platform descriptor with `recipient` as its escrow recipient.
+fn descriptor_for(recipient: String) -> Option<Arc<bundle::Descriptor>> {
+    let mut d = crate::testutil::descriptor();
+    d.escrow_recipient = recipient;
+    Some(Arc::new(d))
+}
+
+/// The device credential of the lab computer.
+fn lab_cred() -> DeviceCred {
+    DeviceCred {
+        device_id: "dev-1".into(),
+        secret: "A".repeat(43),
+    }
 }
 
 async fn lab() -> Lab {
@@ -385,7 +393,8 @@ async fn lab() -> Lab {
     write_image_pubkey(&paths.root);
     let srv = MockServer::start().await;
     let fake = Arc::new(FakeRunner::new());
-    let (cur_tx, cur_rx) = tokio::sync::watch::channel(Some(current(lab_recipients())));
+    let (client_tx, client_rx) =
+        tokio::sync::watch::channel(Some(Client::new(&srv.uri(), lab_cred())));
     let seed = Seed {
         server_url: srv.uri(),
         trust: vec![],
@@ -406,16 +415,13 @@ async fn lab() -> Lab {
         },
         paths: paths.clone(),
         runner: fake.clone(),
-        identity: Some(Identity {
-            device_id: "dev-1".into(),
-            escrow_secret: "A".repeat(43),
-        }),
-        current: cur_rx,
+        identity: None,
+        current: tokio::sync::watch::channel(None).1,
         reapply: Default::default(),
         fetch_error: tokio::sync::watch::channel(None).1,
         quiet: tokio::sync::watch::channel(None).1,
-        client: tokio::sync::watch::channel(None).1,
-        descriptor: None,
+        client: client_rx,
+        descriptor: descriptor_for(lab_recipient()),
     };
     Lab {
         _dir: dir,
@@ -423,7 +429,7 @@ async fn lab() -> Lab {
         fake,
         cx,
         srv,
-        cur_tx,
+        client_tx,
     }
 }
 
@@ -445,10 +451,6 @@ fn write_image_pubkey(root: &Path) {
 }
 
 impl Lab {
-    fn release(&self) {
-        std::fs::remove_file(self.paths.root.join(IMAGE_PROFILE.trim_start_matches('/'))).unwrap();
-    }
-
     /// 放下首次开机的临时钥匙（32 字节，var_dir）。
     fn bootstrap(&self) {
         std::fs::create_dir_all(&self.paths.var_dir).unwrap();
@@ -467,15 +469,19 @@ impl Lab {
         let mut r = ResponseTemplate::new(code);
         if code == 403 {
             r = r.set_body_json(serde_json::json!({"error": {"code": "forbidden",
-                "message": "这台机器的托管凭据与登记的不同；IT 可在面板上重置"}}));
+                "message": "forbidden"}}));
         }
         if code == 429 {
-            r = r.set_body_json(serde_json::json!({"error": {"code": "too_many_keys",
-                "message": "这台机器托管的恢复密钥已到上限"}}));
+            r = r.set_body_json(serde_json::json!({"error": {"code": "too_many",
+                "message": "too many recovery keys stored for this device"}}));
         }
         Mock::given(method("POST"))
-            .and(path("/api/device/v1/escrow"))
-            .and(header("authorization", "Bearer tok"))
+            .and(path("/api/device/v2/escrow"))
+            .and(header("X-Arbella-Device", "dev-1"))
+            .and(header(
+                "X-Arbella-Device-Secret",
+                lab_cred().secret.as_str(),
+            ))
             .respond_with(r)
     }
 
@@ -524,8 +530,18 @@ impl Lab {
         .unwrap();
     }
 
-    fn set_current(&self, c: Option<Arc<CurrentGroup>>) {
-        self.cur_tx.send_replace(c);
+    /// Joins (a client for `srv`) or frees (None) the computer.
+    fn set_client(&self, c: Option<Client>) {
+        self.client_tx.send_replace(c);
+    }
+
+    /// Escrow requests the server received, parsed.
+    async fn escrow_requests(&self) -> Vec<bundle::wire::EscrowRequest> {
+        self.escrow_bodies()
+            .await
+            .iter()
+            .map(|b| serde_json::from_slice(b).unwrap())
+            .collect()
     }
 
     fn done_path(&self) -> std::path::PathBuf {
@@ -543,7 +559,7 @@ impl Lab {
             .await
             .unwrap()
             .into_iter()
-            .filter(|r| r.url.path() == "/api/device/v1/escrow")
+            .filter(|r| r.url.path() == "/api/device/v2/escrow")
             .map(|r| r.body)
             .collect()
     }
@@ -859,7 +875,7 @@ async fn pending_key_is_retried_not_reenrolled() {
     assert!(bundle::is_sealed(
         body["recovery_key_age"].as_str().unwrap()
     ));
-    assert_eq!(body["recipients_fp"], lab_fp());
+    assert_eq!(body["recipient"], lab_recipient());
     assert_eq!(body["luks_uuid"], UUID);
     // 先换 PIN 重建策略，再换 TPM 槽（命令行逐字核对）
     let calls = l.fake.calls();
@@ -932,10 +948,11 @@ async fn enrolled_key_that_does_not_open_is_not_escrowed() {
     );
 }
 
-/// 托管 403 / 429：回报里看得见状态码与服务端的说明；不往下绑 pcrlock，密钥留着下一轮再试。
+/// Escrow 403 / 429: the report shows the status and the server's error code; pcrlock is not bound and the
+/// key waits for the next round.
 #[tokio::test]
 async fn escrow_rejections_are_reported_with_status() {
-    for (code, says) in [(403u16, "托管凭据与登记的不同"), (429, "已到上限")] {
+    for (code, says) in [(403u16, "forbidden"), (429, "too_many")] {
         let l = lab().await;
         l.bootstrap();
         l.escrow_status(code).mount(&l.srv).await;
@@ -949,33 +966,56 @@ async fn escrow_rejections_are_reported_with_status() {
         let e = item(&r, "luks:escrow");
         let d = e.detail.as_deref().unwrap();
         assert!(
-            !e.ok && d.contains(&format!("escrow refused ({code})")) && d.contains(says),
+            !e.ok && d.contains(&format!("the server answered {code} {says}")),
             "{d}"
         );
-        assert!(!d.contains(&l.srv.uri()), "错误里不带 URL：{d}");
+        assert!(!d.contains(&l.srv.uri()), "no URL in the error: {d}");
         assert!(l.pending_path().exists());
         assert!(l.calls_with("--tpm2-pcrlock").is_empty());
     }
 }
 
+/// A free computer (no client: not joined to a school) enrolls no recovery key, sends no escrow and binds no
+/// pcrlock; `luks:escrow` says it waits. Property EscrowBeforePcrlock: no escrow answer, no pcrlock.
 #[tokio::test]
-async fn no_identity_keeps_key_pending() {
-    let mut l = lab().await;
-    l.cx.identity = None;
+async fn free_computer_does_not_escrow_or_bind() {
+    let l = lab().await;
+    l.set_client(None);
     l.bootstrap();
     l.escrow_status(204).expect(0).mount(&l.srv).await;
-    l.dumps(
-        UUID,
-        &[&add_stray(FIRST_BOOT, "7"), &add_stray(RECOVERY, "7")],
-    );
+    l.policy_exists();
+    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
     l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
     let r = l.round().await;
+    assert!(l.calls_with("--recovery-key").is_empty());
+    assert!(l.calls_with("--tpm2-pcrlock").is_empty());
+    assert!(!l.pending_path().exists());
     let e = item(&r, "luks:escrow");
+    assert!(!e.ok, "{e:?}");
     assert!(
-        !e.ok && e.detail.as_deref().unwrap().contains("identity.json"),
+        e.detail.as_deref().unwrap().contains(WAIT_NOT_JOINED),
         "{e:?}"
     );
-    assert!(l.pending_path().exists());
+}
+
+/// An image whose descriptor cannot be read has nothing to seal to: the same wait, no pcrlock.
+#[tokio::test]
+async fn no_descriptor_does_not_escrow_or_bind() {
+    let mut l = lab().await;
+    l.cx.descriptor = None;
+    l.bootstrap();
+    l.escrow_status(204).expect(0).mount(&l.srv).await;
+    l.policy_exists();
+    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
+    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
+    let r = l.round().await;
+    assert!(l.calls_with("--recovery-key").is_empty());
+    assert!(l.calls_with("--tpm2-pcrlock").is_empty());
+    let e = item(&r, "luks:escrow");
+    assert!(
+        !e.ok && e.detail.as_deref().unwrap().contains(WAIT_NO_DESCRIPTOR),
+        "{e:?}"
+    );
 }
 
 /// 恢复出厂：新分区（新 UUID），luks-state 还记着旧的、HeldKey 也是旧分区的 → 用临时钥匙重登记、再托管。
@@ -1373,39 +1413,6 @@ async fn enrollment_stops_at_max_recovery_slots() {
     );
 }
 
-/// 托管只走 https（终审 I4）：正式镜像、明文服务端地址时连恢复密钥都不登记，已有待托管也不发。
-#[tokio::test]
-async fn cleartext_server_url_refuses_escrow_on_release_image() {
-    let mut l = lab().await;
-    l.release();
-    l.bootstrap();
-    l.cx.fetcher = Fetcher::from_seed(&Seed {
-        server_url: "http://192.0.2.1:8080".into(),
-        trust: vec![],
-        fetch_token: Some("tok".into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    });
-    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
-    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
-    let r = LuksJob::new(l.fake.clone()).run(&l.cx).await;
-    let e = item(&r, "luks:escrow");
-    let d = e.detail.as_deref().unwrap();
-    assert!(!e.ok && d.contains("https"), "{e:?}");
-    assert!(!d.contains("192.0.2.1"), "错误里不带 URL：{d}");
-    assert!(
-        l.fake.calls().iter().all(|c| !c.contains("--recovery-key")),
-        "不该登记恢复密钥：{:?}",
-        l.fake.calls()
-    );
-    assert!(!l.pending_path().exists());
-}
-
 /// lab 镜像由签名的 `/usr/lib/arbella-os/profile` 认出来。
 #[test]
 fn image_profile_marks_lab() {
@@ -1637,55 +1644,37 @@ async fn luks_round_reports_misprediction_when_pin_repair_ran() {
 
 // ---------- plan 6 Task 13: sealed escrow ----------
 
-/// No bundle → wait for it; a bundle without recipients → wait for them; recipients that do not
-/// hold up on this side (not age X25519, twice, more than 8) → wait as well, never seal to them;
-/// otherwise seal to exactly the bundle's list.
+/// Not joined → wait; joined but no readable descriptor → wait; joined with a descriptor → seal to exactly its
+/// escrow recipient.
 #[test]
 fn escrow_mode_table() {
-    assert_eq!(escrow_mode(None), EscrowMode::Wait(WAIT_FIRST_BUNDLE));
-    assert_eq!(WAIT_FIRST_BUNDLE, "waiting for the first bundle");
-    assert_eq!(WAIT_RECIPIENTS, "waiting for escrow recipients");
+    let d = descriptor_for(lab_recipient()).unwrap();
+    assert_eq!(WAIT_NOT_JOINED, "waiting for the computer to join a school");
     assert_eq!(
-        escrow_mode(Some(&current(vec![]))),
-        EscrowMode::Wait(WAIT_RECIPIENTS)
+        escrow_mode(false, Some(&d)),
+        EscrowMode::Wait(WAIT_NOT_JOINED)
     );
-    let nine: Vec<String> = (1..=9).map(recipient).collect();
-    for bad in [
-        vec!["age1notarecipient".to_string()],
-        vec![recipient(1), recipient(1)],
-        vec![recipient(1).to_uppercase()],
-        nine,
-    ] {
-        assert_eq!(
-            escrow_mode(Some(&current(bad.clone()))),
-            EscrowMode::Wait(WAIT_BAD_RECIPIENTS),
-            "{bad:?}"
-        );
-    }
-    let eight: Vec<String> = (1..=8).map(recipient).collect();
+    assert_eq!(escrow_mode(false, None), EscrowMode::Wait(WAIT_NOT_JOINED));
     assert_eq!(
-        escrow_mode(Some(&current(eight.clone()))),
-        EscrowMode::Sealed {
-            fp: bundle::recipients_fp(&eight),
-            recipients: eight,
-        }
+        escrow_mode(true, None),
+        EscrowMode::Wait(WAIT_NO_DESCRIPTOR)
     );
     assert_eq!(
-        escrow_mode(Some(&current(lab_recipients()))),
+        escrow_mode(true, Some(&d)),
         EscrowMode::Sealed {
-            recipients: lab_recipients(),
+            recipient: lab_recipient(),
             fp: lab_fp(),
         }
     );
 }
 
-/// Nothing to redo while waiting or when the escrow was made to the current recipients for this
-/// partition; another fingerprint (the kit changed), another partition or no record at all (an
-/// escrow made before sealing) → rotate.
+/// Nothing to redo while waiting or when the escrow was made to the current recipient for this partition;
+/// another fingerprint (the image's escrow key changed), another partition or no record at all (an escrow made
+/// before sealing) → rotate.
 #[test]
 fn redo_decision_table() {
     let sealed = EscrowMode::Sealed {
-        recipients: lab_recipients(),
+        recipient: lab_recipient(),
         fp: lab_fp(),
     };
     let done = |fp: &str, uuid: &str| EscrowDone {
@@ -1699,7 +1688,7 @@ fn redo_decision_table() {
     assert_eq!(redo(Some(&other_fp), &sealed, UUID), Redo::Rotate);
     assert_eq!(redo(Some(&other_luks), &sealed, UUID), Redo::Rotate);
     assert_eq!(redo(None, &sealed, UUID), Redo::Rotate);
-    for w in [WAIT_FIRST_BUNDLE, WAIT_RECIPIENTS, WAIT_BAD_RECIPIENTS] {
+    for w in [WAIT_NOT_JOINED, WAIT_NO_DESCRIPTOR] {
         let wait = EscrowMode::Wait(w);
         for d in [None, Some(&same), Some(&other_fp)] {
             assert_eq!(redo(d, &wait, UUID), Redo::None);
@@ -1707,63 +1696,11 @@ fn redo_decision_table() {
     }
 }
 
-/// Before the first bundle nothing is enrolled or sent: `luks:escrow` says it waits, pcrlock is
-/// not bound (it follows the escrow).
+/// The escrow request carries the descriptor's recipient and an age file with exactly one X25519 stanza for it
+/// (decrypts with that recipient's identity, with the recovery key inside, not with another's); the plaintext key
+/// is nowhere in the body. escrow-done.json records the fingerprint and the partition, no server address.
 #[tokio::test]
-async fn no_escrow_before_first_bundle() {
-    let l = lab().await;
-    l.bootstrap();
-    l.set_current(None);
-    l.escrow_status(204).expect(0).mount(&l.srv).await;
-    l.policy_exists();
-    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
-    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
-    let r = l.round().await;
-    assert!(l.calls_with("--recovery-key").is_empty());
-    assert!(l.calls_with("--tpm2-pcrlock").is_empty());
-    assert!(!l.pending_path().exists());
-    let e = item(&r, "luks:escrow");
-    assert!(!e.ok);
-    assert!(
-        e.detail.as_deref().unwrap().contains(WAIT_FIRST_BUNDLE),
-        "{e:?}"
-    );
-}
-
-/// A bundle without `escrow_recipients`: the same wait, reported as such.
-#[tokio::test]
-async fn no_escrow_without_recipients() {
-    let l = lab().await;
-    l.bootstrap();
-    l.set_current(Some(current(vec![])));
-    l.escrow_status(204).expect(0).mount(&l.srv).await;
-    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
-    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
-    let r = l.round().await;
-    assert!(l.calls_with("--recovery-key").is_empty());
-    let e = item(&r, "luks:escrow");
-    assert!(!e.ok);
-    assert!(
-        e.detail.as_deref().unwrap().contains(WAIT_RECIPIENTS),
-        "{e:?}"
-    );
-    // Invalid recipients in an accepted bundle: still waiting, never sealed to them.
-    l.set_current(Some(current(vec![recipient(1), recipient(1)])));
-    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
-    let r = l.round().await;
-    assert!(l.calls_with("--recovery-key").is_empty());
-    let e = item(&r, "luks:escrow");
-    assert!(
-        e.detail.as_deref().unwrap().contains(WAIT_BAD_RECIPIENTS),
-        "{e:?}"
-    );
-}
-
-/// With recipients in the bundle the key is sealed to every one of them: the body carries the
-/// age armor and their fingerprint, never the plaintext key; escrow-done.json records the
-/// fingerprint and the partition, and no server address.
-#[tokio::test]
-async fn sealed_when_manifest_has_recipients() {
+async fn escrow_request_is_sealed_to_the_descriptor_recipient() {
     let l = lab().await;
     l.bootstrap();
     l.escrow_status(204).expect(1).mount(&l.srv).await;
@@ -1776,14 +1713,15 @@ async fn sealed_when_manifest_has_recipients() {
     let bodies = l.escrow_bodies().await;
     assert_eq!(bodies.len(), 1);
     assert!(!String::from_utf8_lossy(&bodies[0]).contains(KEY));
-    let req = bundle::EscrowRequest::from_json(&bodies[0]).unwrap();
+    let req = &l.escrow_requests().await[0];
     req.validate().unwrap();
-    assert_eq!(req.recipients_fp, lab_fp());
+    assert_eq!(req.recipient, lab_recipient());
     assert_eq!(req.luks_uuid, UUID);
-    assert_eq!(
-        bundle::x25519_stanza_count(&req.recovery_key_age),
-        Some(lab_recipients().len())
-    );
+    assert_eq!(bundle::x25519_stanza_count(&req.recovery_key_age), Some(1));
+    let kit = |b: u8| bundle::kit::Kit::from_master(&[b; 32]);
+    let opened = age::decrypt(&kit(1).escrow_identity(), req.recovery_key_age.as_bytes()).unwrap();
+    assert_eq!(opened, KEY.as_bytes());
+    assert!(age::decrypt(&kit(2).escrow_identity(), req.recovery_key_age.as_bytes()).is_err());
     let done: serde_json::Value =
         serde_json::from_slice(&std::fs::read(l.done_path()).unwrap()).unwrap();
     assert_eq!(
@@ -1793,8 +1731,88 @@ async fn sealed_when_manifest_has_recipients() {
     assert_eq!(mode(&l.done_path()), 0o600);
 }
 
-/// A failed escrow keeps the sealed copy in escrow-pending.json; the next round sends exactly the
-/// same ciphertext (no new sealing, no new key).
+/// Property EscrowBeforePcrlock: while the platform answers 503 to escrow, pcrlock is never bound (and the
+/// escrow is not recorded); after the 204 is persisted (luks-state.json) it is, in the same round.
+#[tokio::test]
+async fn escrow_before_pcrlock() {
+    let l = lab().await;
+    l.bootstrap();
+    l.policy_exists();
+    let failing = l.escrow_status(503).mount_as_scoped(&l.srv).await;
+    let first = add_stray(FIRST_BOOT, "7");
+    let rec = add_stray(RECOVERY, "7");
+    l.dumps(UUID, &[&first, &rec]);
+    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
+    for i in 0..3 {
+        if i > 0 {
+            l.dumps(UUID, &[&rec]);
+        }
+        let r = l.round().await;
+        assert!(!item(&r, "luks:escrow").ok, "{r:?}");
+        assert!(
+            l.calls_with("--tpm2-pcrlock").is_empty(),
+            "{:?}",
+            l.fake.calls()
+        );
+        assert_eq!(load_luks_state(&l.paths).unwrap().escrowed_luks_uuid, None);
+    }
+    drop(failing);
+    l.escrow_status(204).expect(1).mount(&l.srv).await;
+    let sealed_stray = add_stray(SEALED, "7");
+    l.dumps(UUID, &[&rec, &rec, &sealed_stray, SEALED]);
+    let r = l.round().await;
+    assert_eq!(
+        load_luks_state(&l.paths)
+            .unwrap()
+            .escrowed_luks_uuid
+            .as_deref(),
+        Some(UUID),
+        "the 204 is persisted"
+    );
+    assert!(
+        l.calls_with("--tpm2-pcrlock").len() == 1,
+        "{:?}",
+        l.fake.calls()
+    );
+    assert!(item(&r, "luks:pcrlock").ok, "{r:?}");
+}
+
+/// Property EscrowsThenBinds: the first escrow answer is lost (the platform stored the key, the device saw
+/// 503); the next round escrows the same key again (same luks_uuid, the same ciphertext), gets 204 and only then
+/// binds pcrlock. One recovery key is enrolled in all.
+#[tokio::test]
+async fn lost_escrow_answer_retried() {
+    let l = lab().await;
+    l.bootstrap();
+    l.policy_exists();
+    let lost = l.escrow_status(503).mount_as_scoped(&l.srv).await;
+    let first = add_stray(FIRST_BOOT, "7");
+    let rec = add_stray(RECOVERY, "7");
+    l.dumps(UUID, &[&first, &rec]);
+    l.fake.respond(ENROLL, Output::ok(&format!("{KEY}\n")));
+    l.round().await;
+    drop(lost);
+    assert!(l.calls_with("--tpm2-pcrlock").is_empty());
+    l.escrow_status(204).expect(1).mount(&l.srv).await;
+    let sealed_stray = add_stray(SEALED, "7");
+    l.dumps(UUID, &[&rec, &rec, &sealed_stray, SEALED]);
+    let r = l.round().await;
+    let reqs = l.escrow_requests().await;
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(
+        reqs[0], reqs[1],
+        "the same luks_uuid and the same ciphertext"
+    );
+    assert_eq!(reqs[1].luks_uuid, UUID);
+    assert_eq!(l.calls_with("--recovery-key").len(), 1);
+    assert!(l.calls_with("--tpm2-pcrlock").len() == 1);
+    for i in ["luks:tpm", "luks:recovery", "luks:escrow", "luks:pcrlock"] {
+        assert!(item(&r, i).ok, "{r:?}");
+    }
+}
+
+/// A failed escrow keeps the sealed copy in escrow-pending.json; the next round sends exactly the same
+/// ciphertext (no new sealing, no new key).
 #[tokio::test]
 async fn retry_resends_same_ciphertext() {
     let l = lab().await;
@@ -1819,39 +1837,24 @@ async fn retry_resends_same_ciphertext() {
     let r = l.round().await;
     assert!(item(&r, "luks:escrow").ok, "{r:?}");
     assert_eq!(l.calls_with("--recovery-key").len(), 1);
-    let bodies = l.escrow_bodies().await;
-    assert_eq!(bodies.len(), 2);
-    let reqs: Vec<_> = bodies
-        .iter()
-        .map(|b| bundle::EscrowRequest::from_json(b).unwrap())
-        .collect();
+    let reqs = l.escrow_requests().await;
+    assert_eq!(reqs.len(), 2);
     assert_eq!(reqs[0].recovery_key_age, sealed.recovery_key_age);
     assert_eq!(reqs[1].recovery_key_age, sealed.recovery_key_age);
-    assert_eq!(reqs[1].recipients_fp, lab_fp());
+    assert_eq!(reqs[1].recipient, lab_recipient());
 }
 
-/// The seed's server address changing (the same cloud under a new name) does not escrow again:
+/// The platform's address changing (the client now points at a new origin) does not escrow again:
 /// escrow-done.json has no address, and nothing is enrolled or sent to either server.
 #[tokio::test]
-async fn server_url_change_does_not_reescrow() {
-    let mut l = lab().await;
+async fn origin_change_does_not_reescrow() {
+    let l = lab().await;
     l.held();
     l.policy_exists();
     let new_srv = MockServer::start().await;
     l.escrow_status(204).expect(0).mount(&l.srv).await;
     l.escrow_status(204).expect(0).mount(&new_srv).await;
-    l.cx.fetcher = Fetcher::from_seed(&Seed {
-        server_url: new_srv.uri(),
-        trust: vec![],
-        fetch_token: Some("tok".into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    });
+    l.set_client(Some(Client::new(&new_srv.uri(), lab_cred())));
     l.dumps(UUID, &[SEALED]);
     let r = l.round().await;
     assert!(item(&r, "luks:escrow").ok, "{r:?}");
@@ -1876,16 +1879,15 @@ fn sealed_two_recovery() -> String {
     v.to_string()
 }
 
-/// The recipients changed (the school's kit was replaced): enroll a new recovery key unlocking with
-/// the held one, escrow it sealed to the new recipients, and only then wipe the old slot and hold
-/// the new key.
+/// The image's escrow recipient changed (a new image): enroll a new recovery key unlocking with the held one,
+/// escrow it sealed to the new recipient, and only then wipe the old slot and hold the new key.
 #[tokio::test]
-async fn recipients_change_rotates_luks_recovery_key() {
-    let l = lab().await;
+async fn recipient_change_rotates_luks_recovery_key() {
+    let mut l = lab().await;
     l.held();
     l.policy_exists();
     let new = vec![recipient(3)];
-    l.set_current(Some(current(new.clone())));
+    l.cx.descriptor = descriptor_for(recipient(3));
     l.escrow_status(204).expect(1).mount(&l.srv).await;
     let two = sealed_two_recovery();
     l.dumps(UUID, &[SEALED, &two, &two]);
@@ -1896,8 +1898,8 @@ async fn recipients_change_rotates_luks_recovery_key() {
     assert_eq!(l.fake.stdin_of(ENROLL).as_deref(), Some(KEY.as_bytes()));
     let bodies = l.escrow_bodies().await;
     assert_eq!(bodies.len(), 1);
-    let req = bundle::EscrowRequest::from_json(&bodies[0]).unwrap();
-    assert_eq!(req.recipients_fp, bundle::recipients_fp(&new));
+    let req = &l.escrow_requests().await[0];
+    assert_eq!(req.recipient, recipient(3));
     assert_eq!(bundle::x25519_stanza_count(&req.recovery_key_age), Some(1));
     for b in &bodies {
         let t = String::from_utf8_lossy(b);
@@ -1927,11 +1929,11 @@ async fn recipients_change_rotates_luks_recovery_key() {
 /// they were, and the new key waits (sealed) in the pending file for the next round.
 #[tokio::test]
 async fn rotate_keeps_old_slot_when_escrow_fails() {
-    let l = lab().await;
+    let mut l = lab().await;
     l.held();
     l.policy_exists();
     let new = vec![recipient(3)];
-    l.set_current(Some(current(new.clone())));
+    l.cx.descriptor = descriptor_for(recipient(3));
     l.escrow_status(500).expect(1).mount(&l.srv).await;
     let two = sealed_two_recovery();
     l.dumps(UUID, &[SEALED, &two]);
@@ -1953,11 +1955,11 @@ async fn rotate_keeps_old_slot_when_escrow_fails() {
     assert_eq!(p.sealed.unwrap().recipients_fp, bundle::recipients_fp(&new));
 }
 
-/// A pending key sealed to recipients that were replaced before it reached the server is not
-/// sent: a fresh key is enrolled and sealed to the new recipients (the stale one is wiped after).
+/// A pending key sealed to a recipient that was replaced before it reached the platform is not
+/// sent: a fresh key is enrolled and sealed to the new recipient (the stale one is wiped after).
 #[tokio::test]
-async fn pending_sealed_to_old_recipients_is_reenrolled() {
-    let l = lab().await;
+async fn pending_sealed_to_old_recipient_is_reenrolled() {
+    let mut l = lab().await;
     l.bootstrap();
     let failing = l.escrow_status(500).mount_as_scoped(&l.srv).await;
     let first = add_stray(FIRST_BOOT, "7");
@@ -1967,7 +1969,7 @@ async fn pending_sealed_to_old_recipients_is_reenrolled() {
     l.round().await;
     drop(failing);
     let new = vec![recipient(3)];
-    l.set_current(Some(current(new.clone())));
+    l.cx.descriptor = descriptor_for(recipient(3));
     l.escrow_status(204).expect(1).mount(&l.srv).await;
     // Slot 1 holds the stale pending key; after enrolling, slot 3 holds the new one.
     let mut v: Value = serde_json::from_str(&rec).unwrap();
@@ -1979,9 +1981,13 @@ async fn pending_sealed_to_old_recipients_is_reenrolled() {
     let r = l.round().await;
     assert!(item(&r, "luks:escrow").ok, "{r:?}");
     assert_eq!(l.calls_with("--recovery-key").len(), 2);
-    let bodies = l.escrow_bodies().await;
-    let last = bundle::EscrowRequest::from_json(bodies.last().unwrap()).unwrap();
-    assert_eq!(last.recipients_fp, bundle::recipients_fp(&new));
+    let reqs = l.escrow_requests().await;
+    let last = reqs.last().unwrap();
+    assert_eq!(last.recipient, recipient(3));
+    assert_eq!(
+        bundle::recipients_fp(std::slice::from_ref(&last.recipient)),
+        bundle::recipients_fp(&new)
+    );
     // The stale key's slot is wiped (unlocking with the new key), the new one's is kept.
     let wipes = l.calls_with("--wipe-slot=");
     assert_eq!(
@@ -2000,36 +2006,8 @@ async fn pending_sealed_to_old_recipients_is_reenrolled() {
     assert_eq!(h.recovery_key, NEW_KEY);
 }
 
-/// Review M1: invalid recipients in the accepted bundle are reported on `luks:escrow` with what
-/// is wrong, also on a machine that escrowed earlier (it cannot follow a kit change until fixed).
-#[tokio::test]
-async fn invalid_recipients_reported_even_when_escrowed() {
-    let l = lab().await;
-    l.held();
-    l.policy_exists();
-    let bad = recipient(1).to_uppercase();
-    l.set_current(Some(current(vec![bad.clone()])));
-    l.escrow_status(204).expect(0).mount(&l.srv).await;
-    l.dumps(UUID, &[SEALED]);
-    let r = l.round().await;
-    let e = item(&r, "luks:escrow");
-    assert!(!e.ok, "{r:?}");
-    let d = e.detail.as_deref().unwrap();
-    assert!(d.contains(WAIT_BAD_RECIPIENTS) && d.contains(&bad), "{d}");
-    assert!(l.calls_with("--recovery-key").is_empty());
-    // Not yet escrowed: the same reason, nothing enrolled.
-    let l = lab().await;
-    l.bootstrap();
-    l.set_current(Some(current(vec![bad.clone()])));
-    l.dumps(UUID, &[&add_stray(FIRST_BOOT, "7")]);
-    let r = l.round().await;
-    let d = item(&r, "luks:escrow").detail.clone().unwrap();
-    assert!(d.contains(WAIT_BAD_RECIPIENTS) && d.contains(&bad), "{d}");
-    assert!(l.calls_with("--recovery-key").is_empty());
-}
-
-/// Review M2: sealing is known to work before a recovery slot is added. Recipients that cannot
-/// be sealed to (here forced past the validation) stop the round before cryptenroll runs.
+/// Review M2: sealing is known to work before a recovery slot is added. A recipient that cannot
+/// be sealed to (here forced past the descriptor's checks) stops the round before cryptenroll runs.
 #[tokio::test]
 async fn sealing_failure_adds_no_slot() {
     let l = lab().await;
@@ -2043,7 +2021,7 @@ async fn sealing_failure_adds_no_slot() {
     );
     let mut round = Round::new(l.fake.clone(), &l.cx);
     round.mode = EscrowMode::Sealed {
-        recipients: vec!["age1notarecipient".into()],
+        recipient: "age1notarecipient".into(),
         fp: "0".repeat(64),
     };
     let r = round.run().await;
