@@ -40,7 +40,7 @@
 (*    pcrlock, and the rotation that escrows the new key before wiping the *)
 (*    old slot (Enrol, Escrow*, Bind, Reenrol, WipeOld);                   *)
 (*    core/agent/src/run.rs take_school.                                   *)
-(* Source read at abe0b5c.                                                 *)
+(* Source read at b88e872.                                                 *)
 (*                                                                         *)
 (* History found by this model: at 70cdcf6, protocol 4.1 (then rule 6, now *)
 (* rule 5) answered a retried join of a removed device_id, so a removed    *)
@@ -50,22 +50,23 @@
 (* made the free login step rewrite os-expected-org of a joined computer   *)
 (* (mutation "7045ca6").                                                   *)
 (*                                                                         *)
-(* PROPOSED, not in the design (each with a mutation restoring the text):  *)
-(*  - NewInFile: plan Task 10 says the expected-org file "names the        *)
-(*    selected school for a known person and none for a new one". If that  *)
-(*    "none" is written to the persistent file (/etc/authd/oidc/           *)
-(*    os-expected-org), a crash while a new person's card is open leaves a *)
-(*    joined computer whose broker admits every school until the agent's   *)
-(*    next login step (ExpectedOrgNeverFree). The model keeps the file     *)
-(*    naming the selected school and the new person's card in a volatile   *)
-(*    marker the broker reads (gone at any boot).                          *)
-(*  - EscrowVia: design 6.5 escrows "once, with the credential of that     *)
-(*    first school ... retried until it succeeds". If the platform removes *)
-(*    the computer from that school before the 204, every retry gets 401   *)
-(*    and pcrlock is never bound, though another joined school's           *)
-(*    credential works (EscrowsThenBinds). The model lets a retry use any  *)
-(*    joined school's credential (the agent starts with the first and      *)
-(*    moves on after a 401); the key stays the computer's either way.      *)
+(* Accepted on 2026-12-19 after this model's counter-examples (each with a *)
+(* mutation that restores the earlier text; design 6.5 and 6.10 do not say *)
+(* it yet):                                                                *)
+(*  - NewInFile: the new person's card is a volatile marker under /run     *)
+(*    that the broker reads (gone at any boot); the persistent file        *)
+(*    (/etc/authd/oidc/os-expected-org) always names the selected school.  *)
+(*    Writing "none" to the file for a new person, as plan Task 10 read,   *)
+(*    lets a crash while the card is open leave a joined computer whose    *)
+(*    broker admits every school until the agent's next login step         *)
+(*    (ExpectedOrgNeverFree).                                              *)
+(*  - EscrowVia: on a 401 the escrow is sent again with another joined     *)
+(*    school's credential (the first school's first). With only the first *)
+(*    school's credential (design 6.5: "once, with the credential of that  *)
+(*    first school ... retried until it succeeds"), a platform removal     *)
+(*    from that school before the 204 makes every retry 401 and pcrlock is *)
+(*    never bound, though another school's credential works                *)
+(*    (EscrowsThenBinds). The key stays the computer's either way.         *)
 (*                                                                         *)
 (* The platform, ASSUMED from protocol v2 as written, NOT yet measured     *)
 (* against the real platform:                                              *)
@@ -217,11 +218,11 @@ Cred(c, s) == <<c, s, cred[c][s]>>
 \* 4.1 rule 5 (e70ff11): a computer that has not joined this school and is answered secret_mismatch makes a new
 \* credential for this school and joins once more. A mutation replaces this line.
 RenewOnMismatch == TRUE
-\* PROPOSED (header): a new person's card is a volatile marker, never the persistent file. A mutation replaces this
-\* line with the plan's other reading.
+\* Accepted 2026-12-19 (header): a new person's card is a volatile marker, never the persistent file. A mutation
+\* replaces this line with the plan's earlier reading.
 NewInFile == FALSE
-\* PROPOSED (header): the schools whose credential an escrow may use: any joined school (the first, then the next after
-\* a 401). A mutation replaces this line with design 6.5 as written (only the first school).
+\* Accepted 2026-12-19 (header): the schools whose credential an escrow may use: any joined school (the first, then
+\* the next after a 401). A mutation replaces this line with design 6.5's earlier text (only the first school).
 EscrowVia(c) == held[c]
 \* The newest enrolled recovery key, 0 for none.
 Newest(c) == IF slots[c] = {} THEN 0 ELSE CHOOSE k \in slots[c] : \A j \in slots[c] : j <= k
