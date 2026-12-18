@@ -1,10 +1,8 @@
 use super::super::tests::{paths, tmp_root};
 use super::*;
-use crate::fetch::Fetcher;
 use crate::jobs::{spawn_all, SideResults};
 use crate::runner::{FakeRunner, Output};
 use bundle::settings::DeviceIdent;
-use bundle::Seed;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use tokio::sync::{watch, Notify};
@@ -493,25 +491,12 @@ fn dock_apps_reads_state_or_empty() {
 
 fn ctx(p: SysPaths, rx: watch::Receiver<Option<Arc<CurrentGroup>>>) -> Arc<JobCtx> {
     Arc::new(JobCtx {
-        fetcher: Fetcher::from_seed(&Seed {
-            server_url: "http://127.0.0.1:9".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }),
         ident: DeviceIdent {
             serial: None,
             device_id: "d".into(),
         },
         paths: p,
         runner: Arc::new(FakeRunner::new()),
-        identity: None,
         current: rx,
         reapply: Arc::new(Notify::new()),
         fetch_error: tokio::sync::watch::channel(None).1,

@@ -9,13 +9,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Result;
-use bundle::{DeviceIdent, ItemResult, Seed};
+use bundle::{DeviceIdent, ItemResult};
 use sha2::{Digest, Sha256};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
-use crate::fetch::Fetcher;
 use crate::runner::{Cmd, FakeRunner, Output, Runner};
 use crate::system::SysPaths;
 use std::time::SystemTime;
@@ -307,18 +306,6 @@ impl Lab {
             .with_settings(sys.clone())
             .with_now(lab_noon);
         let cx = JobCtx {
-            fetcher: Fetcher::from_seed(&Seed {
-                server_url: "http://127.0.0.1:9".into(),
-                trust: vec![],
-                fetch_token: None,
-                group: None,
-                oidc: None,
-                min_version: None,
-                school_id: None,
-                wifi: vec![],
-                school_name: None,
-                it_account: None,
-            }),
             ident: DeviceIdent {
                 serial: None,
                 device_id: "d".into(),
@@ -327,7 +314,6 @@ impl Lab {
             runner: runner.clone(),
             current: tokio::sync::watch::channel(None).1,
             reapply: Default::default(),
-            identity: None,
             fetch_error: tokio::sync::watch::channel(None).1,
             quiet: tokio::sync::watch::channel(None).1,
             client: tokio::sync::watch::channel(None).1,

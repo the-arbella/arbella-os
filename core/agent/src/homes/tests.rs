@@ -1,7 +1,6 @@
 use super::*;
-use crate::fetch::Fetcher;
 use crate::runner::{FakeRunner, Output};
-use bundle::{DeviceIdent, Seed};
+use bundle::DeviceIdent;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::watch;
 
@@ -328,25 +327,12 @@ fn inactive(r: &FakeRunner, uid: u32, n: usize) {
 
 fn cx(runner: Arc<FakeRunner>, paths: SysPaths) -> JobCtx {
     JobCtx {
-        fetcher: Fetcher::from_seed(&Seed {
-            server_url: "http://127.0.0.1:9".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }),
         ident: DeviceIdent {
             serial: None,
             device_id: "d".into(),
         },
         paths,
         runner,
-        identity: None,
         current: watch::channel(None).1,
         reapply: Default::default(),
         fetch_error: watch::channel(None).1,

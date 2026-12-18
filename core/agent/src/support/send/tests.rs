@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use bundle::{DeviceIdent, GroupSource};
+use bundle::DeviceIdent;
 use chrono::TimeDelta;
 use serde_json::{json, Value};
 use wiremock::matchers::{method, path};
@@ -330,7 +330,7 @@ fn job(m: &Machine, id: &str) -> Option<QueueItem> {
         .find(|i| i.name() == support_name(id))
 }
 
-fn last_report() -> bundle::StatusReport {
+fn last_report() -> bundle::wire::Status {
     crate::report::build(
         &crate::report::Machine {
             ident: DeviceIdent {
@@ -341,12 +341,11 @@ fn last_report() -> bundle::StatusReport {
             os_version: Some("1".into()),
         },
         &crate::report::Placement {
-            bundle_version: Some(3),
-            group: "g".into(),
-            source: GroupSource::Bundle,
+            settings_version: Some(3),
+            device_group: Some("g".into()),
             locked: false,
         },
-        &crate::report::Freshness::default(),
+        None,
         vec![],
         t(T0),
     )

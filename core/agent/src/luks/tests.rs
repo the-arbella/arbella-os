@@ -1,10 +1,9 @@
 use super::*;
 use crate::client::{Client, DeviceCred};
-use crate::fetch::Fetcher;
 use crate::runner::FakeRunner;
 use crate::system::tests::{paths, tmp_root};
 use crate::system::SysPaths;
-use bundle::{DeviceIdent, Seed};
+use bundle::DeviceIdent;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use wiremock::matchers::{header, method, path};
@@ -395,27 +394,13 @@ async fn lab() -> Lab {
     let fake = Arc::new(FakeRunner::new());
     let (client_tx, client_rx) =
         tokio::sync::watch::channel(Some(Client::new(&srv.uri(), lab_cred())));
-    let seed = Seed {
-        server_url: srv.uri(),
-        trust: vec![],
-        fetch_token: Some("tok".into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    };
     let cx = JobCtx {
-        fetcher: Fetcher::from_seed(&seed),
         ident: DeviceIdent {
             serial: Some("PF-1".into()),
             device_id: "dev-1".into(),
         },
         paths: paths.clone(),
         runner: fake.clone(),
-        identity: None,
         current: tokio::sync::watch::channel(None).1,
         reapply: Default::default(),
         fetch_error: tokio::sync::watch::channel(None).1,

@@ -35,7 +35,6 @@ pub mod safefs;
 pub mod school;
 pub mod scripts;
 pub mod secureboot;
-pub mod seedpart;
 pub mod shim_predict;
 pub mod signin_handoff;
 pub mod state;
@@ -46,13 +45,11 @@ pub mod sysext;
 pub mod system;
 #[cfg(test)]
 pub mod testutil;
-pub mod token;
 pub mod tpm;
 pub mod upload;
 pub mod user_layer;
 
 pub use apply::{Applier, ApplyContext, NullApplier, Phase, RecordingApplier};
 pub use config::AgentConfig;
-pub use fetch::{FetchOutcome, Fetcher};
 pub use run::{apply_local, apply_local_with, once, run, run_with_wake};
 pub use state::State;

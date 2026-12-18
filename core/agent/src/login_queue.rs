@@ -26,9 +26,9 @@
 //!   `~/.config/systemd/user` 改它的单元、让它不做事或回报成功/失败。必须做到的事放 `apply` 脚本与设置项。
 //! - 已知限制（复审 M7）：队列取出即删、等着的 uid 与跑完未合并的哈希只在内存里；agent 恰在这之间重启，这次登录的脚本
 //!   要到下次登录才跑，或已跑过的会再跑一次。
-//! - Stale-settings notice ([`notify_if_stale`]): when `report::is_stale` holds (plan 2 Rulings 10, 11: a signed heartbeat
-//!   extends freshness), the same `systemd-run` sends one `notify-send` with the number of days; with `newer_withheld` it
-//!   says that newer settings could not be fetched instead. The text is in the system language through the
+//! - Stale-settings notice ([`notify_if_stale`]): when `report::is_stale` holds (7 days without a successful fetch,
+//!   protocol §4.4), the same `systemd-run` sends one `notify-send` with the number of days. The text is in the system
+//!   language through the
 //!   `os-system` catalogue ([`crate::i18n`], [`StaleNotice`]).
 
 #![cfg_attr(
@@ -664,54 +664,28 @@ fn run_batch_with(
 // 过期提示
 // ---------------------------------------------------------------------------
 
-/// The stale-settings notice when a newer bundle was withheld. A msgid of `os-system` ([`crate::i18n`]).
-pub const MSG_WITHHELD: &str = "Newer settings could not be fetched. Please contact IT.";
 /// The stale-settings notice; `%s` is the number of days. A msgid of `os-system` ([`crate::i18n`]).
 pub const MSG_STALE_DAYS: &str = "Settings have not been confirmed up to date for %s days. Please connect to the network; if this persists, contact IT.";
 
-/// Which stale-settings notice is due.
+/// The settings are stale: no successful fetch for this many days ([`MSG_STALE_DAYS`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StaleNotice {
-    /// A newer bundle was withheld ([`MSG_WITHHELD`]).
-    Withheld,
-    /// Not confirmed up to date for this many days ([`MSG_STALE_DAYS`]).
-    Days(i64),
-}
+pub struct StaleNotice(pub i64);
 
 impl StaleNotice {
     /// The notice's text in `locale` (English for `None`), see [`crate::i18n::text`].
     pub fn text(self, runner: &dyn Runner, locale: Option<&Locale>) -> String {
-        match self {
-            StaleNotice::Withheld => i18n::text(runner, locale, MSG_WITHHELD),
-            StaleNotice::Days(d) => i18n::text1(runner, locale, MSG_STALE_DAYS, &d.to_string()),
-        }
+        i18n::text1(runner, locale, MSG_STALE_DAYS, &self.0.to_string())
     }
 }
 
-/// The notice to show when the settings may be stale; `None` when they are not. Decided by `report::is_stale` (plan 2
-/// Rulings 10, 11). The days run from the last confirmation that the settings were current (review M3, not the brief's
-/// `max(accepted_at, fresh_until)`: `fresh_until` is the end of the validity a heartbeat gave, not the moment of a
-/// confirmation, and would undercount): with heartbeat evidence (`fresh_until`) `max(accepted_at, last_fetch_ok)`, else
-/// `accepted_at` (the server saying "no newer version" is no confirmation), else `last_fetch_ok`.
+/// The notice to show when the settings are stale ([`crate::report::is_stale`]: 7 days without a successful fetch,
+/// protocol §4.4); `None` when they are not. The days run from the last successful fetch.
 pub fn stale_notice(state: &State, now: DateTime<Utc>) -> Option<StaleNotice> {
-    if !crate::report::is_stale(
-        state.last_fetch_ok,
-        state.accepted_at,
-        state.fresh_until,
-        now,
-    ) {
+    if !crate::report::is_stale(state.last_fetch_ok, now) {
         return None;
     }
-    if state.newer_withheld.is_some() {
-        return Some(StaleNotice::Withheld);
-    }
-    let confirmed = if state.fresh_until.is_some() {
-        state.accepted_at.max(state.last_fetch_ok)
-    } else {
-        state.accepted_at.or(state.last_fetch_ok)
-    };
-    let since = confirmed.filter(|t| *t < now).unwrap_or(now);
-    Some(StaleNotice::Days((now - since).num_days().max(1)))
+    let since = state.last_fetch_ok.filter(|t| *t < now).unwrap_or(now);
+    Some(StaleNotice((now - since).num_days().max(1)))
 }
 
 /// When the settings may be stale, shows `uid` a desktop notice in `locale` (waits for the user manager; a failed
@@ -1301,8 +1275,7 @@ scripts = [{ path = "files/o.sh" }]
 
     fn stale_state() -> State {
         State {
-            accepted_at: Some(Utc::now() - chrono::TimeDelta::days(8)),
-            last_fetch_ok: Some(Utc::now()),
+            last_fetch_ok: Some(Utc::now() - chrono::TimeDelta::days(8)),
             ..State::default()
         }
     }
@@ -1314,7 +1287,7 @@ scripts = [{ path = "files/o.sh" }]
             .collect()
     }
 
-    /// accepted_at 8 days ago, fresh_until None → one notify-send with the days; English without a locale, and no gettext.
+    /// The last successful fetch 8 days ago → one notify-send with the days; English without a locale, and no gettext.
     #[test]
     fn stale_state_sends_notification() {
         let r = FakeRunner::new();
@@ -1334,37 +1307,17 @@ scripts = [{ path = "files/o.sh" }]
         // 不过期：什么都不发
         let r = FakeRunner::new();
         let fresh = State {
-            accepted_at: Some(Utc::now() - chrono::TimeDelta::days(1)),
-            last_fetch_ok: Some(Utc::now()),
+            last_fetch_ok: Some(Utc::now() - chrono::TimeDelta::days(6)),
             ..State::default()
         };
         notify_if_stale(1001, &fresh, Utc::now(), None, &r);
         assert!(r.calls().is_empty());
     }
 
-    /// accepted_at 8 天前、fresh_until 明天、last_fetch_ok 刚才 → 不发（计划 2 Ruling 11：心跳延长了新鲜期）。
+    /// Never fetched (a computer that just joined): not stale.
     #[test]
-    fn heartbeat_freshness_suppresses_notification() {
-        let st = State {
-            fresh_until: Some(Utc::now() + chrono::TimeDelta::days(1)),
-            ..stale_state()
-        };
-        let r = FakeRunner::new();
-        notify_if_stale(1001, &st, Utc::now(), None, &r);
-        assert!(notices(&r).is_empty(), "{:?}", r.calls());
-        assert_eq!(stale_notice(&st, Utc::now()), None);
-    }
-
-    #[test]
-    fn withheld_update_notifies_differently() {
-        let st = State {
-            newer_withheld: Some(5),
-            ..stale_state()
-        };
-        assert_eq!(stale_notice(&st, Utc::now()), Some(StaleNotice::Withheld));
-        let r = FakeRunner::new();
-        notify_if_stale(1001, &st, Utc::now(), None, &r);
-        assert!(notices(&r)[0].ends_with(&format!(" Arbella OS {MSG_WITHHELD}")));
+    fn never_fetched_is_not_stale() {
+        assert_eq!(stale_notice(&State::default(), Utc::now()), None);
     }
 
     /// With a locale the notice is gettext's translation, the number in place of %s, run before notify-send.
@@ -1531,23 +1484,15 @@ scripts = [{ path = "files/o.sh" }]
         assert_eq!(kept[0].item, "login-script:scripts/a.sh");
     }
 
-    /// 天数是上次确认到现在：心跳第 0 天给到第 7 天的有效期，第 8 天登录是 8 天，不是 1 天（复审 M3）。
+    /// The days count from the last successful fetch.
     #[test]
-    fn stale_days_count_from_last_confirmation() {
+    fn stale_days_count_from_the_last_successful_fetch() {
         let now = Utc::now();
         let st = State {
             accepted_at: Some(now - chrono::TimeDelta::days(20)),
-            fresh_until: Some(now - chrono::TimeDelta::days(1)),
             last_fetch_ok: Some(now - chrono::TimeDelta::days(8)),
             ..State::default()
         };
-        assert_eq!(stale_notice(&st, now), Some(StaleNotice::Days(8)));
-        // 没有心跳证据：服务端一直说「没有新版本」不算确认，从接受这一版算
-        let st = State {
-            accepted_at: Some(now - chrono::TimeDelta::days(9)),
-            last_fetch_ok: Some(now),
-            ..State::default()
-        };
-        assert_eq!(stale_notice(&st, now), Some(StaleNotice::Days(9)));
+        assert_eq!(stale_notice(&st, now), Some(StaleNotice(8)));
     }
 }

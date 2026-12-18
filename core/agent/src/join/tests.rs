@@ -26,13 +26,16 @@ pub(crate) const ADMIN: &str = "admin-token-for-tests";
 pub(crate) const RECIPIENT: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
 const USER: &str = "alice@a.example";
 
-pub(crate) fn descriptor_for(base: &str, signer_seed: u8) -> Descriptor {
+pub(crate) fn descriptor_text(base: &str, signer_seed: u8) -> String {
     let key = v2_platform_signer(signer_seed).trust_key().public_key;
-    let text = format!(
+    format!(
         "origin = \"{base}\"\nissuer = \"{base}\"\nclient_id = \"arbella-os\"\n\
          settings_keys = [\"{key}\"]\nescrow_recipient = \"{RECIPIENT}\"\n"
-    );
-    Descriptor::parse(&text, true).unwrap()
+    )
+}
+
+pub(crate) fn descriptor_for(base: &str, signer_seed: u8) -> Descriptor {
+    Descriptor::parse(&descriptor_text(base, signer_seed), true).unwrap()
 }
 
 /// The stand-in platform: schools A and B enabled with settings, one enabled without settings, one not enabled.
@@ -166,6 +169,20 @@ impl Computer {
 
     pub(crate) fn root(&self) -> PathBuf {
         self.root.clone()
+    }
+
+    /// Puts the descriptor naming `origin` into the image, as a lab image (its origin may be plain http).
+    pub(crate) fn install_descriptor(&self, origin: &str) {
+        let at = self
+            .root()
+            .join(bundle::DESCRIPTOR_PATH.trim_start_matches('/'));
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, descriptor_text(origin, 1)).unwrap();
+        let profile = self
+            .root()
+            .join(crate::luks::IMAGE_PROFILE.trim_start_matches('/'));
+        std::fs::create_dir_all(profile.parent().unwrap()).unwrap();
+        std::fs::write(profile, "lab\n").unwrap();
     }
     pub(crate) fn state(&self) -> PathBuf {
         self.state.clone()

@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bundle::settings::DeviceIdent;
-use bundle::{Bundle, ItemResult};
+use bundle::ItemResult;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -28,7 +28,7 @@ use crate::apply::{place, Applier, ApplyContext, Phase};
 use crate::config::{AgentConfig, FALLBACK_SECS};
 use crate::quiet::{wait_until_loud, QuietRx};
 use crate::scripts::run_apply;
-use crate::state::{self, State};
+use crate::state::{self, Package, State};
 
 /// 有失败项时第一次重试的间隔；之后翻倍，上限 `FALLBACK_SECS`。
 pub const RETRY_MIN_SECS: u64 = 60;
@@ -37,7 +37,9 @@ pub const REAPPLY_SECS: u64 = 6 * 3600;
 
 #[derive(Clone)]
 pub struct ApplyRequest {
-    pub bundle: Option<Arc<Bundle>>,
+    pub bundle: Option<Arc<Package>>,
+    /// This computer's identity as the settings see it (its device id is the credential's, which a join may make).
+    pub ident: DeviceIdent,
     pub phase: Phase,
     pub managed_paths: BTreeMap<String, String>,
     pub script_hashes: BTreeMap<String, String>,
@@ -117,7 +119,6 @@ impl ApplyHandle {
 pub fn spawn(
     applier: Arc<dyn Applier>,
     cfg: AgentConfig,
-    ident: DeviceIdent,
     http: reqwest::Client,
     quiet: QuietRx,
 ) -> ApplyHandle {
@@ -128,7 +129,6 @@ pub fn spawn(
     let w = Worker {
         applier,
         cfg,
-        ident,
         http,
         pinned: pinned.clone(),
         quiet,
@@ -148,7 +148,6 @@ pub fn spawn(
 struct Worker {
     applier: Arc<dyn Applier>,
     cfg: AgentConfig,
-    ident: DeviceIdent,
     http: reqwest::Client,
     pinned: Arc<Mutex<Option<String>>>,
     /// Since when the exam quiet is on; while it is, requests are taken but not applied.
@@ -330,7 +329,7 @@ impl Worker {
         *self.pinned.lock().unwrap_or_else(|e| e.into_inner()) = Some(state::version_name(&bundle));
         let _pin = Pin(&self.pinned);
         let bundle_dir = state::version_dir(&self.cfg.state_dir, &bundle);
-        let loaded = match crate::apply::load_settings(&bundle.contents, &self.ident) {
+        let loaded = match crate::apply::load_settings(&bundle.contents, &req.ident) {
             Ok(l) => l,
             Err(e) => {
                 let results = vec![failed("settings", e.to_string())];
@@ -344,7 +343,7 @@ impl Worker {
                 return Round::Applied(outcome(results, managed, hashes));
             }
         };
-        let (ident, loaded_c) = (self.ident.clone(), loaded.clone());
+        let (ident, loaded_c) = (req.ident.clone(), loaded.clone());
         let (dir, f, q) = (bundle_dir.clone(), flag.clone(), quiet.clone());
         let mut results = tokio::task::spawn_blocking(move || {
             applier.apply(&ApplyContext {
@@ -438,25 +437,21 @@ mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner, Output};
     use crate::system::{Env, Step, SysPaths, SystemApplier};
-    use bundle::{Contents, Seed};
+    use bundle::Contents;
     use tokio::time::{timeout, Instant};
 
-    fn bundle() -> Arc<Bundle> {
+    fn bundle() -> Arc<Package> {
         bundle_with("")
     }
 
-    /// A package of the settings format whose text is the default `[school]` followed by `rest`. The package is
-    /// built directly: the fetch path still verifies the previous format, so `manifest` is a stand-in.
-    fn bundle_with(rest: &str) -> Arc<Bundle> {
+    /// A package whose settings text is the default `[school]` followed by `rest`.
+    fn bundle_with(rest: &str) -> Arc<Package> {
         bundle_files(rest, &[])
     }
 
-    fn bundle_files(rest: &str, files: &[(&str, &[u8])]) -> Arc<Bundle> {
-        Arc::new(Bundle {
-            manifest: bundle::Manifest::parse(
-                "version = 1\n[[group]]\nid = \"default\"\nname = \"x\"\n",
-            )
-            .unwrap(),
+    fn bundle_files(rest: &str, files: &[(&str, &[u8])]) -> Arc<Package> {
+        Arc::new(Package {
+            version: 1,
             contents: Contents {
                 manifest_text: crate::testutil::text("", rest),
                 files: files
@@ -467,24 +462,13 @@ mod tests {
         })
     }
 
-    fn seed() -> Seed {
-        Seed {
-            server_url: "http://127.0.0.1:9".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }
-    }
-
     fn req() -> ApplyRequest {
         ApplyRequest {
             bundle: Some(bundle()),
+            ident: DeviceIdent {
+                serial: None,
+                device_id: "dev".into(),
+            },
             phase: Phase::Full,
             managed_paths: BTreeMap::new(),
             script_hashes: BTreeMap::new(),
@@ -544,11 +528,7 @@ mod tests {
         };
         crate::testutil::write_descriptor(&d.path().join("root"));
         let applier = Arc::new(SystemApplier::with_steps(paths, runner.clone(), steps));
-        let ident = DeviceIdent {
-            serial: None,
-            device_id: "dev".into(),
-        };
-        let h = spawn(applier, cfg, ident, reqwest::Client::new(), quiet);
+        let h = spawn(applier, cfg, reqwest::Client::new(), quiet);
         (h, runner, d)
     }
 
@@ -668,7 +648,6 @@ mod tests {
         .current();
         let (_tx, rx) = watch::channel(Some(Arc::new(cur)));
         let cx = Arc::new(JobCtx {
-            fetcher: crate::fetch::Fetcher::from_seed(&seed()),
             ident: DeviceIdent {
                 serial: None,
                 device_id: "dev".into(),
@@ -680,7 +659,6 @@ mod tests {
                 state_dir: d.path().join("state"),
             },
             runner: fp.clone(),
-            identity: None,
             current: rx,
             reapply: Default::default(),
             fetch_error: watch::channel(None).1,
