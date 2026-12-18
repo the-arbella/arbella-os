@@ -32,17 +32,11 @@ msgstr "Pieteikšanās lapu neizdevās atvērt."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nevar sazināties ar skolu. Izveidojiet savienojumu ar Wi-Fi augšējā joslā un mēģiniet vēlreiz."
 
-msgid "IT maintenance sign-in"
-msgstr "IT uzturēšanas pieteikšanās"
-
 msgid "Username"
 msgstr "Lietotājvārds"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ar šo kontu šajā datorā pieteikties nevar."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ar šo kontu šajā datorā pieteikties nevar. Izmantojiet savu skolas e-pastu (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ar šo kontu šajā datorā pieteikties nevar. Tā e-pasta adrese nav apstiprināta."

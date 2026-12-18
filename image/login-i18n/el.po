@@ -32,17 +32,11 @@ msgstr "Δεν ήταν δυνατό το άνοιγμα της σελίδας �
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Δεν είναι δυνατή η σύνδεση με το σχολείο. Συνδεθείτε στο Wi-Fi από την επάνω γραμμή και δοκιμάστε ξανά."
 
-msgid "IT maintenance sign-in"
-msgstr "Σύνδεση συντήρησης IT"
-
 msgid "Username"
 msgstr "Όνομα χρήστη"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί σε αυτόν τον υπολογιστή."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί σε αυτόν τον υπολογιστή. Χρησιμοποιήστε το σχολικό σας email (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί σε αυτόν τον υπολογιστή. Η διεύθυνση ηλεκτρονικού ταχυδρομείου του δεν έχει επαληθευτεί."

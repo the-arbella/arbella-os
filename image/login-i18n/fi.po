@@ -32,17 +32,11 @@ msgstr "Kirjautumissivua ei voitu avata."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Koulua ei tavoiteta. Yhdistä Wi-Fi-verkkoon yläpalkista ja yritä uudelleen."
 
-msgid "IT maintenance sign-in"
-msgstr "IT-huollon kirjautuminen"
-
 msgid "Username"
 msgstr "Käyttäjänimi"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Tällä tilillä ei voi kirjautua tälle tietokoneelle."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Tällä tilillä ei voi kirjautua tälle tietokoneelle. Käytä koulun sähköpostiosoitettasi (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Tällä tilillä ei voi kirjautua tälle tietokoneelle. Sen sähköpostiosoitetta ei ole vahvistettu."

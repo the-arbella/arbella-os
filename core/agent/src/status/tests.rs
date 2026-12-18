@@ -516,7 +516,7 @@ mod job {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use bundle::{DeviceIdent, Manifest, Seed};
+    use bundle::{DeviceIdent, Seed};
     use tokio::sync::watch;
 
     use super::super::*;
@@ -630,16 +630,8 @@ mod job {
         }
 
         fn have_bundle(&self) {
-            let mut m =
-                Manifest::parse("version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n").unwrap();
-            let config = bundle::effective_config(&m, &m.configs[0]);
-            self.current.send_replace(Some(Arc::new(CurrentGroup {
-                version: 1,
-                group: m.groups.remove(0),
-                config,
-                escrow_recipients: vec![],
-                user_layer: false,
-            })));
+            let cur = crate::testutil::Fixture::new("").current();
+            self.current.send_replace(Some(Arc::new(cur)));
         }
 
         fn have_chrome(&self) {
@@ -890,18 +882,10 @@ mod job {
         let lab = Lab::new();
         let msg = "Return this computer to the IT office";
         let policy = LoginPolicy {
-            methods: vec!["sso".into()],
-            allowed_domains: vec![],
-            admin_users: vec![],
             locked: true,
             lock_message: Some(msg.into()),
             from_bundle: true,
-            kiosk_users: vec![],
-            it_account: false,
-            it_account_uid: None,
-            local_users_admin: false,
-            user_layer: false,
-            mastersos_claims: false,
+            ..login::free_policy()
         };
         login::write_policy(&lab.paths, &policy).unwrap();
         // What the lock step wrote (it runs its own batched `dconf update`).

@@ -33,17 +33,11 @@ msgstr "Ur izmir ara ad yettwaldi usebter n unekcum."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Ur izmir ara ad yaweḍ ɣer uɣerbaz. Qqen ɣer Wi-Fi seg ufeggag n ufella, sakin ɛreḍ i tikelt-nniḍen."
 
-msgid "IT maintenance sign-in"
-msgstr "Tuqqna i weṛjeṛ n IT"
-
 msgid "Username"
 msgstr "Isem n useqdac"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Amiḍan-agi ur izmir ara ad yekcem ɣer uselkim-agi."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Amiḍan-agi ur izmir ara ad yekcem ɣer uselkim-agi. Seqdec imayl n uɣerbaz-ik (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Amiḍan-agi ur izmir ara ad yekcem ɣer uselkim-agi. Tansa-ines n yimayl ur tettwasenqed ara."

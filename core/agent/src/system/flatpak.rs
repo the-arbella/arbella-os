@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use bundle::settings::user_views;
 use bundle::{checks, ItemResult};
 use serde::{Deserialize, Serialize};
 
@@ -208,6 +209,26 @@ fn flatpak_cmd(args: &[&str], timeout: Duration) -> Cmd {
     Cmd::new("systemd-run", &full).timeout(timeout + Duration::from_secs(30))
 }
 
+/// The Flatpaks this computer installs: those of the locked exam apps (`flatpak` of `apps.kiosk`) and those of every
+/// view a person on this computer can get ([`user_views`]; whether a person meets a group's `match` is known only at
+/// sign-in), each once, in that order.
+pub fn wanted_flatpaks(cur: &CurrentGroup) -> Vec<String> {
+    let mut wanted: Vec<String> = Vec::new();
+    let kiosk = cur
+        .device
+        .settings
+        .kiosk
+        .values()
+        .filter_map(|a| a.flatpak.clone());
+    let views = user_views(&cur.settings, cur.device.group.as_deref());
+    for id in kiosk.chain(views.into_iter().flat_map(|v| v.flatpak)) {
+        if !wanted.contains(&id) {
+            wanted.push(id);
+        }
+    }
+    wanted
+}
+
 /// 对账一次。返回逐项回报与 `managed` 是否变了（变了要再应用一次，Dock 跟着变）。`still_current()` 在每次安装之前看：
 /// 返回 false（这一轮开始之后来了新包）就提前结束这一轮，由唤醒立即按新清单再跑（复审 M5）。
 pub fn reconcile(
@@ -222,18 +243,8 @@ pub fn reconcile(
         return (vec![], false);
     };
     let _g = FLATPAK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    // Whether this mode installs the Config's Flatpaks (config profiles design §4.4); format 3 always installs the
-    // union of the user configs' apps (user layer design §4.6)
-    let install_mode = cur.user_layer || super::desktop::profile(&cur.config).flatpaks;
     let mut out = Vec::new();
-    let mut wanted: Vec<String> = Vec::new();
-    for id in &cur.config.apps.flatpak {
-        match checks::flatpak_id(id) {
-            Err(e) => out.push(failed(&item(id), e)),
-            Ok(()) if !wanted.contains(id) => wanted.push(id.clone()),
-            Ok(()) => {}
-        }
-    }
+    let wanted = wanted_flatpaks(cur);
     let mut st = match load_or_quarantine(paths) {
         Ok(Loaded::Ok(s)) => s,
         Ok(Loaded::Corrupt(why)) => {
@@ -248,8 +259,8 @@ pub fn reconcile(
         }
     };
     let before = st.clone();
-    // 远程源只为安装要（旧的浏览器模式不装）
-    let remote = if install_mode && !wanted.is_empty() {
+    // the remote is needed only to install
+    let remote = if !wanted.is_empty() {
         run_ok(
             runner,
             Cmd::new(
@@ -311,14 +322,6 @@ pub fn reconcile(
     let mut postponed = false;
     for id in &wanted {
         let it = item(id);
-        if !install_mode {
-            out.push(ItemResult {
-                item: it,
-                ok: true,
-                detail: Some("browser mode: not installing".into()),
-            });
-            continue;
-        }
         if !install.contains(id) {
             out.push(if st.managed.contains(id) {
                 ok(&it)

@@ -32,17 +32,11 @@ msgstr "No si à rivât a vierzi la pagjine di acès."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "No si rive a contatâ la scuele. Conetiti a une rêt Wi-Fi de sbare parsore e torne prove."
 
-msgid "IT maintenance sign-in"
-msgstr "Jentrade pe manutenzion informatiche"
-
 msgid "Username"
 msgstr "Non utent"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Chest account nol pues jentrâ su chest computer."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Chest account nol pues jentrâ su chest computer. Dopre la tô pueste eletroniche di scuele (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Chest account nol pues jentrâ su chest computer. La sô direzion di pueste eletroniche no je stade verificade."

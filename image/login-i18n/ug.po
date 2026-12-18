@@ -32,17 +32,11 @@ msgstr "كىرىش بېتىنى ئاچقىلى بولمىدى."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "مەكتەپكە ئۇلانغىلى بولمىدى. ئۈستى بالداقتىن Wi-Fi غا ئۇلاڭ، ئاندىن قايتا سىناڭ."
 
-msgid "IT maintenance sign-in"
-msgstr "IT ئاسراش كىرىشى"
-
 msgid "Username"
 msgstr "ئىشلەتكۈچى ئىسمى"
 
 msgid "This account cannot sign in on this computer."
 msgstr "بۇ ھېسابات بۇ كومپيۇتېرغا كىرەلمەيدۇ."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "بۇ ھېسابات بۇ كومپيۇتېرغا كىرەلمەيدۇ. مەكتەپ ئېلخېتىڭىزنى (%s) ئىشلىتىڭ."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "بۇ ھېسابات بۇ كومپيۇتېرغا كىرەلمەيدۇ. ئۇنىڭ ئېلخەت ئادرېسى دەلىللەنمىگەن."

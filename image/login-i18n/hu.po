@@ -32,17 +32,11 @@ msgstr "A bejelentkezési oldal nem nyitható meg."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Az iskola nem érhető el. Csatlakozz a Wi-Fi-hez a felső sávon, majd próbáld újra."
 
-msgid "IT maintenance sign-in"
-msgstr "Bejelentkezés informatikai karbantartáshoz"
-
 msgid "Username"
 msgstr "Felhasználónév"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ez a fiók nem tud bejelentkezni ezen a számítógépen."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ez a fiók nem tud bejelentkezni ezen a számítógépen. Használd az iskolai e-mail-címedet (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ez a fiók nem tud bejelentkezni ezen a számítógépen. Az e-mail-címe nincs ellenőrizve."

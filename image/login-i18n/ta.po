@@ -32,17 +32,11 @@ msgstr "உள்நுழைவுப் பக்கத்தைத் தி�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "பள்ளியுடன் இணைக்க முடியவில்லை. மேல் பட்டியிலிருந்து Wi-Fi உடன் இணைத்து, மீண்டும் முயலவும்."
 
-msgid "IT maintenance sign-in"
-msgstr "IT பராமரிப்பு உள்நுழைவு"
-
 msgid "Username"
 msgstr "பயனர்பெயர்"
 
 msgid "This account cannot sign in on this computer."
 msgstr "இந்தக் கணினியில் இந்தக் கணக்கால் உள்நுழைய முடியாது."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "இந்தக் கணினியில் இந்தக் கணக்கால் உள்நுழைய முடியாது. உங்கள் பள்ளி மின்னஞ்சலைப் (%s) பயன்படுத்தவும்."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "இந்தக் கணினியில் இந்தக் கணக்கால் உள்நுழைய முடியாது. இதன் மின்னஞ்சல் முகவரி சரிபார்க்கப்படவில்லை."

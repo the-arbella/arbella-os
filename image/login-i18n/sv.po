@@ -32,17 +32,11 @@ msgstr "Det gick inte att öppna inloggningssidan."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Det går inte att nå skolan. Anslut till Wi-Fi från översta fältet och försök igen."
 
-msgid "IT maintenance sign-in"
-msgstr "Inloggning för IT-underhåll"
-
 msgid "Username"
 msgstr "Användarnamn"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Det här kontot kan inte logga in på den här datorn."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Det här kontot kan inte logga in på den här datorn. Använd din skolmejl (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Det här kontot kan inte logga in på den här datorn. Dess e-postadress har inte verifierats."

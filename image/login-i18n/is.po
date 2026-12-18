@@ -32,17 +32,11 @@ msgstr "Ekki tókst að opna innskráningarsíðuna."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Næ ekki sambandi við skólann. Tengstu Wi-Fi úr efri stikunni og reyndu aftur."
 
-msgid "IT maintenance sign-in"
-msgstr "Innskráning fyrir tölvuviðhald"
-
 msgid "Username"
 msgstr "Notandanafn"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Þessi reikningur getur ekki skráð sig inn á þessari tölvu."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Þessi reikningur getur ekki skráð sig inn á þessari tölvu. Notaðu skólanetfangið þitt (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Þessi reikningur getur ekki skráð sig inn á þessari tölvu. Netfang hans hefur ekki verið staðfest."

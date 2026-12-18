@@ -32,17 +32,11 @@ msgstr "Không thể mở trang đăng nhập."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Không thể kết nối với nhà trường. Hãy kết nối Wi-Fi từ thanh trên cùng rồi thử lại."
 
-msgid "IT maintenance sign-in"
-msgstr "Đăng nhập bảo trì CNTT"
-
 msgid "Username"
 msgstr "Tên người dùng"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Tài khoản này không thể đăng nhập trên máy tính này."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Tài khoản này không thể đăng nhập trên máy tính này. Hãy dùng email trường học của bạn (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Tài khoản này không thể đăng nhập trên máy tính này. Địa chỉ email của tài khoản này chưa được xác minh."

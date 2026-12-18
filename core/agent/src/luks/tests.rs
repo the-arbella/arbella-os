@@ -373,15 +373,9 @@ fn lab_fp() -> String {
 }
 
 fn current(recipients: Vec<String>) -> Arc<CurrentGroup> {
-    let mut m =
-        bundle::Manifest::parse("version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n").unwrap();
-    Arc::new(CurrentGroup {
-        version: 1,
-        group: m.groups.remove(0),
-        config: bundle::effective_config(&m, &m.configs[0]),
-        escrow_recipients: recipients,
-        user_layer: false,
-    })
+    let mut cur = crate::testutil::Fixture::new("").current();
+    cur.escrow_recipients = recipients;
+    Arc::new(cur)
 }
 
 async fn lab() -> Lab {

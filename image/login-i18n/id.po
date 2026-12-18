@@ -32,17 +32,11 @@ msgstr "Halaman masuk tidak dapat dibuka."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Tidak dapat terhubung ke sekolah. Sambungkan ke Wi-Fi dari bilah atas, lalu coba lagi."
 
-msgid "IT maintenance sign-in"
-msgstr "Masuk pemeliharaan TI"
-
 msgid "Username"
 msgstr "Nama pengguna"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Akun ini tidak dapat masuk di komputer ini."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Akun ini tidak dapat masuk di komputer ini. Gunakan email sekolah Anda (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Akun ini tidak dapat masuk di komputer ini. Alamat emailnya belum diverifikasi."

@@ -32,17 +32,11 @@ msgstr "Impossibile aprire la pagina di accesso."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Impossibile raggiungere la scuola. Connettiti al Wi-Fi dalla barra in alto, poi riprova."
 
-msgid "IT maintenance sign-in"
-msgstr "Accesso per la manutenzione IT"
-
 msgid "Username"
 msgstr "Nome utente"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Questo account non può accedere su questo computer."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Questo account non può accedere su questo computer. Usa la tua email della scuola (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Questo account non può accedere su questo computer. Il suo indirizzo email non è stato verificato."

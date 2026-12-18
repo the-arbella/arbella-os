@@ -32,17 +32,11 @@ msgstr "Страница за пријаву није могла да се от�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Школа није доступна. Повежите се на Wi-Fi са горње траке и покушајте поново."
 
-msgid "IT maintenance sign-in"
-msgstr "Пријава за ИТ одржавање"
-
 msgid "Username"
 msgstr "Корисничко име"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Овај налог не може да се пријави на овом рачунару."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Овај налог не може да се пријави на овом рачунару. Користите школску е-пошту (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Овај налог не може да се пријави на овом рачунару. Његова адреса е-поште није потврђена."

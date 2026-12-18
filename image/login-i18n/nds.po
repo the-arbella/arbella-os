@@ -32,17 +32,11 @@ msgstr "De Anmellsiet leet sik nich opmaken."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "De School is nich to erreken. Verbinn di boven in de Balken mit Wi-Fi un versöök dat nochmal."
 
-msgid "IT maintenance sign-in"
-msgstr "Anmellen för IT-Wartung"
-
 msgid "Username"
 msgstr "Brukernaam"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Dit Konto kann sik op dissen Reekner nich anmellen."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Dit Konto kann sik op dissen Reekner nich anmellen. Bruuk dien School-E-Mail (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Dit Konto kann sik op dissen Reekner nich anmellen. Siene E-Mail-Adress is nich bestätigt."

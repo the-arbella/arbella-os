@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use bundle::DebApp;
 use sha2::{Digest, Sha256};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -439,8 +438,8 @@ impl Fx {
     }
 }
 
-fn app(url: String, sha256: Option<String>) -> DebApp {
-    DebApp {
+fn app(url: String, sha256: Option<String>) -> WantedApp {
+    WantedApp {
         name: "TestNav".into(),
         url,
         sha256,
@@ -451,7 +450,7 @@ fn app(url: String, sha256: Option<String>) -> DebApp {
     }
 }
 
-fn wanted(apps: Vec<(&str, DebApp)>) -> Wanted {
+fn wanted(apps: Vec<(&str, WantedApp)>) -> Wanted {
     Wanted {
         apps: apps.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
         ubuntu_mirror: None,
@@ -459,7 +458,7 @@ fn wanted(apps: Vec<(&str, DebApp)>) -> Wanted {
     }
 }
 
-fn pinned(fx: &Fx) -> DebApp {
+fn pinned(fx: &Fx) -> WantedApp {
     app(fx.url("testnav.deb"), Some(hex(&testnav("1.0"))))
 }
 
@@ -996,50 +995,75 @@ fn changed_public_status_asks_for_an_apply() {
     assert!(again.public_changed());
 }
 
-/// §4.1: the legacy browser mode installs no .deb app — the unit is handed none, so it removes the installed ones —
-/// while the desktop mode hands over the Config's.
-#[tokio::test]
-async fn legacy_browser_wants_no_deb_app() {
-    let fx = Fx::new().await;
-    let cur = |mode: &str| {
-        let mut m = bundle::Manifest::parse(&format!(
-            "version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n{mode}"
-        ))
-        .unwrap();
-        let mut config = bundle::effective_config(&m, &m.configs[0]);
-        config.apps.deb.insert("testnav".into(), pinned(&fx));
-        crate::jobs::CurrentGroup {
-            version: 1,
-            group: m.groups.remove(0),
-            config,
-            escrow_recipients: vec![],
-            user_layer: false,
-        }
-    };
-    let state = fx.root().join("state");
-    let desktop = wanted_from(&cur("mode = \"desktop\"\n"), &state);
-    assert_eq!(desktop.apps.keys().collect::<Vec<_>>(), ["testnav"]);
-    let legacy_cur = cur("");
-    assert!(legacy_cur.config.legacy_browser);
-    let legacy = wanted_from(&legacy_cur, &state);
-    assert!(legacy.apps.is_empty(), "{legacy:?}");
-    // format 3 installs the union whatever the mode (user layer design §4.6)
-    let mut layered = cur("");
-    layered.user_layer = true;
-    assert_eq!(
-        wanted_from(&layered, &state)
-            .apps
-            .keys()
-            .collect::<Vec<_>>(),
-        ["testnav"]
-    );
+/// The apps handed to the unit are the locked exam apps' `.deb`s and the `.deb` apps of every view a person on this
+/// computer can get. A locked app wins over a person's app of the same id; of two views the first wins; a people group
+/// that names other computer groups in `match.device_group` is not reachable here; `ubuntu_mirror` comes from the
+/// computer settings.
+#[test]
+fn wanted_apps_are_the_exam_debs_and_every_reachable_view() {
+    let sha = "b".repeat(64);
+    let fx = crate::testutil::Fixture::new(&format!(
+        r#"
+[device_defaults]
+ubuntu_mirror = "https://mirror.example/ubuntu/"
 
-    ready(&fx.round(&desktop).await, "testnav");
-    assert!(fx.ext("app-testnav").is_dir());
-    let r = fx.round(&legacy).await;
-    assert!(r.is_empty(), "{r:?}");
-    assert!(!fx.ext("app-testnav").exists());
-    assert!(fx.public().is_empty());
+[device_defaults.apps.kiosk.testnav]
+name = "TestNav"
+show_on = ["login_screen"]
+deb = {{ url = "https://d.example/testnav.deb", sha256 = "{sha}", exec = "/opt/testnav/bin/testnav", packages = ["libx11-6"] }}
+
+[user_defaults.apps.deb.paint]
+name = "Paint"
+url = "https://d.example/paint.deb"
+
+[user_defaults.apps.deb.testnav]
+name = "Not the exam app"
+url = "https://d.example/other.deb"
+
+[[user_group]]
+id = "teachers"
+name = "Teachers"
+match = {{ class_role = ["teacher"] }}
+[user_group.apps.deb.grades]
+name = "Grades"
+url = "https://d.example/grades.deb"
+sha256 = "{sha}"
+exec = "/opt/grades/grades"
+
+[[user_group]]
+id = "elsewhere"
+name = "Elsewhere"
+match = {{ device_group = ["other"] }}
+[user_group.apps.deb.hidden]
+name = "Hidden"
+url = "https://d.example/hidden.deb"
+"#
+    ));
+    let state = tempfile::tempdir().unwrap();
+    let w = wanted_from(&fx.current(), state.path());
+    assert_eq!(
+        w.apps.keys().collect::<Vec<_>>(),
+        ["grades", "paint", "testnav"]
+    );
+    assert_eq!(
+        w.apps["testnav"],
+        WantedApp {
+            name: "TestNav".into(),
+            url: "https://d.example/testnav.deb".into(),
+            sha256: Some(sha.clone()),
+            packages: vec!["libx11-6".into()],
+            exec: Some("/opt/testnav/bin/testnav".into()),
+            icon: None,
+            kiosk: true,
+        }
+    );
+    assert!(!w.apps["paint"].kiosk && w.apps["paint"].sha256.is_none());
+    assert_eq!(w.apps["grades"].exec.as_deref(), Some("/opt/grades/grades"));
+    assert_eq!(
+        w.ubuntu_mirror.as_deref(),
+        Some("https://mirror.example/ubuntu/")
+    );
+    assert_eq!(w.bundle_dir, None);
 }
 
 impl Fx {
@@ -1058,13 +1082,13 @@ impl Fx {
     }
 }
 
-fn other(fx: &Fx) -> DebApp {
+fn other(fx: &Fx) -> WantedApp {
     let mut b = app(fx.url("otherapp.deb"), Some(hex(&otherapp())));
     b.name = "Other".into();
     b
 }
 
-fn testnav2(fx: &Fx) -> DebApp {
+fn testnav2(fx: &Fx) -> WantedApp {
     app(fx.url("testnav2.deb"), Some(hex(&testnav("2.0"))))
 }
 
@@ -1478,17 +1502,6 @@ async fn trees_owned_by_the_agent_without_group_or_other_write() {
     }
     let m = fs::metadata(fx.ext("app-wide/opt/wide/bin/wide")).unwrap();
     assert_eq!(m.mode() & 0o7777, 0o755);
-}
-
-#[tokio::test]
-async fn deps_id_is_refused() {
-    let fx = Fx::new().await;
-    let r = fx.round(&wanted(vec![("deps", pinned(&fx))])).await;
-    let d = &r["deps"];
-    assert_eq!(d.state, AppState::Failed, "{d:?}");
-    assert!(detail(d).contains("reserved"), "{d:?}");
-    assert_eq!(fx.world.count("dpkg-deb -x"), 0);
-    assert!(!fx.ext("app-deps").exists());
 }
 
 #[tokio::test]

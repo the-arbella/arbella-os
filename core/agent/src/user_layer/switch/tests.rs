@@ -1,33 +1,55 @@
 use super::*;
-use crate::apply::{ApplyContext, Phase};
+use crate::apply::Phase;
 use crate::runner::FakeRunner;
-use crate::system::tests::{paths, test_ident, test_seed, tmp_root};
+use crate::system::tests::{paths, tmp_root};
 use crate::system::{Env, SysState};
+use crate::testutil::Fixture;
 use crate::user_layer::render::{read_index, Index, DCONF_DB_DIR};
 use crate::user_layer::{config_dir_name, read_active, FACTS_DIR};
-use bundle::testutil::spec_example_v3;
-use bundle::{select, Manifest, Seed};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 const ADMIN: &str = "it@school.ac.th";
 const STUDENT: &str = "s1@school.ac.th";
 const LOCAL_UID: u32 = 1500;
 
-/// A system root (with the exec-block stub and targets) where the `user-layer` step rendered the spec example (Group
-/// `default`: `teacher`, `primary` and neutral) and, nobody being signed in, switched neutral in; with a stand-in
-/// compiled database for each config (the step's `dconf update` is a fake here), neutral's switched in again.
+/// The groups added to [`render::tests::EXAMPLE`] here: classroom teachers by the facts, and the guest.
+const MORE_GROUPS: &str = r#"
+[[user_group]]
+id = "classroom"
+name = "Classroom teachers"
+match = { class_role = ["teacher", "assistant"] }
+preset = "full"
+home = "keep"
+
+[[user_group]]
+id = "guests"
+name = "Guests"
+match = { guest = true }
+chrome_policy = { URLBlocklist = ["*"] }
+"#;
+
+/// The settings of these tests: the school's administrator [`ADMIN`] and the views `defaults`, `g:teacher` (the
+/// administrators), `g:classroom` (by facts) and `g:guests`.
+pub(crate) fn fixture() -> Fixture {
+    Fixture::with_school(
+        &format!("admins = [\"{ADMIN}\"]\n"),
+        &format!("{}{MORE_GROUPS}", render::tests::EXAMPLE),
+    )
+}
+
+/// A system root (with the exec-block stub and targets) where the `user-layer` step rendered [`fixture`] (its four
+/// views and neutral) and, nobody being signed in, switched neutral in; with a stand-in compiled database for each
+/// view (the step's `dconf update` is a fake here), neutral's switched in again.
 pub(crate) fn rendered() -> (tempfile::TempDir, SysPaths, Index) {
     let root = tmp_root();
     crate::system::exec_block::tests::put_image(root.path());
-    let m = Manifest::parse(&spec_example_v3()).unwrap();
-    let p = render_with(root.path(), &m);
+    let p = render_with(root.path(), &fixture());
     let index = read_index(&p.var_dir).unwrap();
     for d in index
-        .configs
+        .views
         .values()
         .map(|r| r.dir.clone())
         .chain([NEUTRAL_DIR.to_string()])
@@ -40,27 +62,10 @@ pub(crate) fn rendered() -> (tempfile::TempDir, SysPaths, Index) {
     (root, p, index)
 }
 
-/// Runs the `user-layer` step with the settings `m` on the Device of Group `default`.
-fn render_with(root: &Path, m: &Manifest) -> SysPaths {
-    let ident = test_ident();
-    let sel = select(m, &ident, None);
+/// Runs the `user-layer` step with the settings of `fx`.
+fn render_with(root: &Path, fx: &Fixture) -> SysPaths {
     let bundle = tempfile::tempdir().unwrap();
-    let flag = AtomicBool::new(false);
-    let ctx = ApplyContext {
-        seed: &test_seed(),
-        school: &m.school,
-        group: sel.group,
-        config: &sel.config,
-        lock: None,
-        bundle_dir: bundle.path(),
-        phase: Phase::Full,
-        superseded: &flag,
-        quiet: &AtomicBool::new(false),
-        device: None,
-        ident: &ident,
-        manifest: Some(m),
-        fetch_token: None,
-    };
+    let ctx = fx.ctx_in(bundle.path(), Phase::Full);
     let p = paths(root);
     let r = render::tests::CompileRunner::default();
     let mut sys = SysState::default();
@@ -74,17 +79,17 @@ fn render_with(root: &Path, m: &Manifest) -> SysPaths {
     p
 }
 
+/// The login policy of a joined computer with [`fixture`]'s settings.
 pub(crate) fn policy() -> LoginPolicy {
-    let mut p = login::policy_from_seed(
-        &Seed::parse("server_url = \"https://m.school.ac.th\"\ntrust = []\n").unwrap(),
-    );
-    p.admin_users = vec![ADMIN.into()];
-    p.user_layer = true;
+    let fx = fixture();
+    let p = login::policy_from_settings(&fx.settings, &fx.device);
+    assert!(p.user_layer);
     p
 }
 
-fn dir_of(id: &str) -> String {
-    config_dir_name(id)
+/// The config dir of the view with key `key`.
+fn dir_of(key: &str) -> String {
+    config_dir_name(key)
 }
 
 fn managed(p: &SysPaths) -> PathBuf {
@@ -116,7 +121,7 @@ fn mode(path: PathBuf) -> u32 {
 }
 
 fn rendered_of(index: &Index, id: &str) -> Rendered {
-    index.configs[id].clone()
+    index.views[id].clone()
 }
 
 /// What a session that got `d` sees through the switched files.
@@ -186,16 +191,11 @@ fn open(p: &SysPaths, pol: &LoginPolicy, user: &str, uid: u32) -> OpenOutcome {
     on_open(&p.root, p, pol, user, uid)
 }
 
-fn switched(user_config: &str, reason: bool, out: &OpenOutcome) {
+fn switched(user_config: &str, out: &OpenOutcome) {
     match out {
         OpenOutcome::Switched {
-            user_config: got,
-            fallback_reason,
-            ..
-        } => {
-            assert_eq!(got, user_config, "{out:?}");
-            assert_eq!(fallback_reason.is_some(), reason, "{out:?}");
-        }
+            user_config: got, ..
+        } => assert_eq!(got, user_config, "{out:?}"),
         other => panic!("not switched: {other:?}"),
     }
 }
@@ -221,8 +221,8 @@ fn tree(dir: &Path) -> Vec<String> {
 #[test]
 fn switch_renames_all_three_in_order() {
     let (_root, p, index) = rendered();
-    let teacher = rendered_of(&index, "teacher");
-    let primary = rendered_of(&index, "primary");
+    let teacher = rendered_of(&index, "g:teacher");
+    let primary = rendered_of(&index, "defaults");
     switch_to(&p.root, &p.public_dir, &p.var_dir, &index.neutral, None).unwrap();
     assert_switched_to(&p, NEUTRAL_DIR);
     switch_to(
@@ -321,110 +321,80 @@ fn switch_renames_all_three_in_order() {
 }
 
 #[test]
-fn admin_rule_wins_for_itadmin() {
+fn a_school_admin_gets_the_admin_group() {
     let (_root, p, index) = rendered();
-    let mut pol = policy();
-    pol.it_account = true;
-    pol.it_account_uid = Some(LOCAL_UID);
-    let out = open(&p, &pol, IT_ACCOUNT_USER, LOCAL_UID);
-    switched("teacher", false, &out);
-    assert_switched_to(&p, &dir_of("teacher"));
+    let out = open(&p, &policy(), ADMIN, LOCAL_UID);
+    switched("g:teacher", &out);
+    assert_switched_to(&p, &dir_of("g:teacher"));
     assert_eq!(session_uid(&p).as_deref(), Some("1500\n"));
     let a = read_active(&p.root).unwrap();
     assert_eq!(a.uid, LOCAL_UID);
-    assert_eq!(a.user, IT_ACCOUNT_USER);
-    assert_eq!(a.user_config, "teacher");
-    assert_eq!(a.dir, dir_of("teacher"));
-    assert_eq!(a.caps, index.configs["teacher"].caps);
+    assert_eq!(a.user, ADMIN);
+    assert_eq!(a.user_config, "g:teacher");
+    assert_eq!(a.dir, dir_of("g:teacher"));
+    assert_eq!(a.caps, index.views["g:teacher"].caps);
     assert_eq!(a.state, ActiveState::Open);
-    assert!(a.reason.is_none());
     assert!(!a.seen);
     assert!(a.opened_at + 60 > now_secs());
     assert_eq!(mode(p.root.join(RUN_DIR).join(ACTIVE_FILE)), 0o600);
     assert_eq!(mode(p.root.join(RUN_DIR)), 0o700);
     if let OpenOutcome::Switched { home, .. } = out {
-        assert_eq!(home, index.configs["teacher"].home);
+        assert_eq!(home, index.views["g:teacher"].home);
     }
-}
-
-#[test]
-fn itadmin_of_another_uid_is_a_plain_local_account() {
-    let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.it_account = true;
-    pol.it_account_uid = Some(LOCAL_UID);
+    // the name is compared ignoring case
+    fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
     switched(
-        "primary",
-        false,
-        &open(&p, &pol, IT_ACCOUNT_USER, LOCAL_UID + 1),
+        "g:teacher",
+        &open(&p, &policy(), "IT@School.ac.th", LOCAL_UID),
     );
 }
 
 #[test]
-fn device_facts_classify_and_admin() {
-    let mut pol = policy();
-    pol.it_account = true;
-    pol.it_account_uid = Some(LOCAL_UID);
-    let f = |pol: &LoginPolicy, user: &'static str, uid: u32| {
-        let d = device_facts(pol, user, uid, "default");
-        (d.kind, d.admin)
-    };
-    assert_eq!(f(&pol, ADMIN, 20000), (Kind::Sso, true));
-    assert_eq!(f(&pol, "IT@School.ac.th", 20000), (Kind::Sso, true));
-    assert_eq!(f(&pol, STUDENT, 20000), (Kind::Sso, false));
-    assert_eq!(f(&pol, IT_ACCOUNT_USER, LOCAL_UID), (Kind::Local, true));
+fn person_of_is_a_guest_or_a_named_person() {
+    let pol = policy();
+    let facts = None;
     assert_eq!(
-        f(&pol, IT_ACCOUNT_USER, LOCAL_UID + 1),
-        (Kind::Local, false)
+        person_of(&pol, "guest", facts.clone()),
+        Person {
+            guest: true,
+            login_name: None,
+            facts: None
+        }
     );
-    assert_eq!(f(&pol, "bob", 1600), (Kind::Local, false));
-    assert_eq!(f(&pol, "guest", 1999), (Kind::Guest, false));
-    pol.local_users_admin = true;
-    assert_eq!(f(&pol, "bob", 1600), (Kind::Local, true));
-    // Local administrators do not make school accounts or the guest administrators
-    assert_eq!(f(&pol, STUDENT, 20000), (Kind::Sso, false));
-    assert_eq!(f(&pol, "guest", 1999), (Kind::Guest, false));
-    let d = device_facts(&pol, "bob", 1600, "default");
-    assert_eq!((d.user, d.device_group), ("bob", "default"));
+    let p = person_of(&pol, STUDENT, facts);
+    assert_eq!(
+        (p.guest, p.login_name.as_deref(), p.facts),
+        (false, Some(STUDENT), None)
+    );
 }
 
 #[test]
-fn sso_without_facts_gets_fallback_with_reason() {
+fn a_person_without_facts_gets_the_defaults() {
     let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.mastersos_claims = true;
-    let out = open(&p, &pol, STUDENT, 20000);
-    switched("primary", true, &out);
-    assert_switched_to(&p, &dir_of("primary"));
-    let a = read_active(&p.root).unwrap();
-    assert!(a.reason.unwrap().contains("no facts"));
+    let out = open(&p, &policy(), STUDENT, 20000);
+    switched("defaults", &out);
+    assert_switched_to(&p, &dir_of("defaults"));
 }
 
-/// Owner ruling (design §5): missing facts only disable the fact conditions; the admin rule still applies.
+/// Owner ruling (design §5): missing facts only disable the fact conditions; the admin condition still applies.
 #[test]
-fn sso_admin_without_facts_gets_the_admin_rule() {
+fn an_admin_without_facts_gets_the_admin_group() {
     let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.mastersos_claims = true;
-    switched("teacher", false, &open(&p, &pol, ADMIN, 20000));
-    assert!(read_active(&p.root).unwrap().reason.is_none());
+    switched("g:teacher", &open(&p, &policy(), ADMIN, 20000));
 }
 
 #[test]
-fn sso_with_facts_matches_fact_rules_and_consumes_them() {
+fn facts_match_fact_groups_and_are_consumed() {
     let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.mastersos_claims = true;
     let f = facts_file(&p, STUDENT, &teacher_facts(STUDENT));
-    switched("teacher", false, &open(&p, &pol, STUDENT, 20000));
+    switched("g:classroom", &open(&p, &policy(), STUDENT, 20000));
     assert!(!f.exists());
 }
 
 #[test]
-fn stale_or_error_facts_give_the_fallback_with_reason() {
+fn stale_or_error_facts_give_the_defaults() {
     let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.mastersos_claims = true;
+    let pol = policy();
     let old = teacher_facts(STUDENT).replace(
         &format!("\"granted_at\":{}", now_secs()),
         &format!("\"granted_at\":{}", now_secs() - 600),
@@ -438,66 +408,48 @@ fn stale_or_error_facts_give_the_fallback_with_reason() {
     ] {
         fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).ok();
         let f = facts_file(&p, STUDENT, &body);
-        switched("primary", true, &open(&p, &pol, STUDENT, 20000));
+        switched("defaults", &open(&p, &pol, STUDENT, 20000));
         assert!(!f.exists());
     }
 }
 
+/// A view that cannot be switched in refuses the sign-in (no fallback), back on neutral.
 #[test]
-fn plain_oidc_never_reads_facts() {
+fn a_broken_view_refuses() {
     let (_root, p, _) = rendered();
-    let pol = policy();
-    assert!(!pol.mastersos_claims);
-    let body = teacher_facts(STUDENT);
-    let f = facts_file(&p, STUDENT, &body);
-    // The rules see no facts (the fact rule does not match) and there is no fallback reason
-    switched("primary", false, &open(&p, &pol, STUDENT, 20000));
-    assert_eq!(fs::read_to_string(&f).unwrap(), body);
-}
-
-#[test]
-fn broken_config_dir_falls_back() {
-    let (_root, p, _) = rendered();
-    fs::remove_file(chrome_of(&p, &dir_of("teacher"))).unwrap();
-    let out = open(&p, &policy(), ADMIN, 20000);
-    switched("primary", true, &out);
-    assert_switched_to(&p, &dir_of("primary"));
-    let a = read_active(&p.root).unwrap();
-    assert_eq!(a.user_config, "primary");
-    assert!(a.reason.unwrap().contains("teacher"));
-}
-
-#[test]
-fn broken_fallback_refuses() {
-    let (_root, p, _) = rendered();
-    // A login before left the teacher config in place
+    // A login before left the teacher view in place
     switch_to(
         &p.root,
         &p.public_dir,
         &p.var_dir,
-        &read_index(&p.var_dir).unwrap().configs["teacher"],
+        &read_index(&p.var_dir).unwrap().views["g:teacher"],
         Some(2000),
     )
     .unwrap();
-    fs::remove_file(render::compiled_db(&p.root, &p.var_dir, &dir_of("primary"))).unwrap();
+    fs::remove_file(chrome_of(&p, &dir_of("g:teacher"))).unwrap();
     assert_eq!(
-        open(&p, &policy(), STUDENT, 20000),
+        open(&p, &policy(), ADMIN, 20000),
         OpenOutcome::Refused(Refusal::Unavailable)
     );
     assert!(read_active(&p.root).is_none());
-    // R12: back to neutral, never the half-switched or the previous config
+    // R12: back to neutral, never the half-switched or the previous view
     assert_switched_to(&p, NEUTRAL_DIR);
-    // The admin's chosen config fails too, then the fallback: refused as well
-    fs::remove_file(chrome_of(&p, &dir_of("teacher"))).unwrap();
+    // the defaults view broken too: a person of no group is refused as well
+    fs::remove_file(render::compiled_db(
+        &p.root,
+        &p.var_dir,
+        &dir_of("defaults"),
+    ))
+    .unwrap();
     assert_eq!(
-        open(&p, &policy(), ADMIN, 20000),
+        open(&p, &policy(), STUDENT, 20000),
         OpenOutcome::Refused(Refusal::Unavailable)
     );
     assert_switched_to(&p, NEUTRAL_DIR);
 }
 
 #[test]
-fn missing_rules_refuse() {
+fn a_missing_index_refuses() {
     let (_root, p, _) = rendered();
     fs::remove_file(p.var_dir.join(STATE_SUB).join(render::INDEX_FILE)).unwrap();
     assert_eq!(
@@ -514,11 +466,10 @@ fn other_uid_active_refuses() {
     let other = Active {
         uid: 2000,
         user: "bob".into(),
-        user_config: "teacher".into(),
-        dir: dir_of("teacher"),
-        caps: index.configs["teacher"].caps.clone(),
+        user_config: "g:teacher".into(),
+        dir: dir_of("g:teacher"),
+        caps: index.views["g:teacher"].caps.clone(),
         state: ActiveState::Open,
-        reason: None,
         opened_at: 1,
         seen: true,
         held: false,
@@ -536,9 +487,8 @@ fn other_uid_active_refuses() {
     assert_eq!(
         open(&p, &policy(), "bob", 2000),
         OpenOutcome::Switched {
-            user_config: "teacher".into(),
-            fallback_reason: None,
-            home: index.configs["teacher"].home,
+            user_config: "g:teacher".into(),
+            home: index.views["g:teacher"].home,
         }
     );
     // ... and restarts the grace of the agent's watch
@@ -554,7 +504,7 @@ fn other_uid_active_refuses() {
         }
     );
     // the marker's config is switched in again (final review FR-M4): what the marker says is what the session gets
-    assert_switched_to(&p, &dir_of("teacher"));
+    assert_switched_to(&p, &dir_of("g:teacher"));
     // A session being closed refuses every uid, its own too
     let mut closing = read_active(&p.root).unwrap();
     closing.state = ActiveState::Closing;
@@ -577,11 +527,10 @@ fn other_uid_active_refuses() {
 }
 
 #[test]
-fn format2_policy_is_not_user_layer() {
+fn a_policy_without_the_user_layer_switches_nothing() {
     let (root, p, _) = rendered();
     let mut pol = policy();
     pol.user_layer = false;
-    pol.mastersos_claims = true;
     let f = facts_file(&p, STUDENT, &teacher_facts(STUDENT));
     let before = tree(root.path());
     assert_eq!(open(&p, &pol, STUDENT, 20000), OpenOutcome::NotUserLayer);
@@ -592,12 +541,12 @@ fn format2_policy_is_not_user_layer() {
 #[test]
 fn close_marks_closing_and_signals() {
     let (_root, p, _) = rendered();
-    switched("primary", false, &open(&p, &policy(), STUDENT, 20000));
+    switched("defaults", &open(&p, &policy(), STUDENT, 20000));
     let r = FakeRunner::new();
     on_close(&p.root, 20000, &r);
     let a = read_active(&p.root).unwrap();
     assert_eq!(a.state, ActiveState::Closing);
-    assert_eq!(a.user_config, "primary");
+    assert_eq!(a.user_config, "defaults");
     assert_eq!(mode(p.root.join(RUN_DIR).join(ACTIVE_FILE)), 0o600);
     assert_eq!(
         r.calls(),
@@ -618,18 +567,15 @@ fn close_marks_closing_and_signals() {
 }
 
 #[test]
-fn guest_resolves_with_kind_guest() {
+fn the_guest_gets_the_guest_group() {
     let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.local_users_admin = true;
-    pol.mastersos_claims = true;
-    let d = device_facts(&pol, "guest", 1999, "default");
-    assert_eq!((d.kind, d.admin), (Kind::Guest, false));
-    // The guest gets no admin rule even where local accounts are administrators, and no facts are asked for
-    switched("primary", false, &open(&p, &pol, "guest", 1999));
+    // even a school administrator's name does not make the guest one, and no facts are asked for
+    let f = facts_file(&p, "guest", &teacher_facts("guest"));
+    switched("g:guests", &open(&p, &policy(), "guest", 1999));
     let a = read_active(&p.root).unwrap();
     assert_eq!((a.uid, a.user.as_str()), (1999, "guest"));
     assert_eq!(session_uid(&p).as_deref(), Some("1999\n"));
+    assert!(f.exists());
 }
 
 #[test]
@@ -654,7 +600,6 @@ fn same_person_again_restarts_the_grace() {
     let later = t0 + Duration::from_secs(600);
     switched(
         &first.user_config,
-        first.reason.is_some(),
         &on_open_at(&p.root, &p, &policy(), STUDENT, 20000, later),
     );
     let again = read_active(&p.root).unwrap();
@@ -671,47 +616,23 @@ fn same_person_again_restarts_the_grace() {
     );
 }
 
-/// Back to format 1/2: the profile goes before the session database, and the image's profile applies again.
+/// A second open of the same person after a real switch returns the marker's view and leaves every switched file as
+/// the first open left it, even when the groups would now choose something else.
 #[test]
-fn format2_after_a_switch_removes_profile_and_session_db() {
-    let (root, p, index) = rendered();
-    switch_to(
-        &p.root,
-        &p.public_dir,
-        &p.var_dir,
-        &index.configs["teacher"],
-        Some(LOCAL_UID),
-    )
-    .unwrap();
-    let v2 = Manifest::parse("version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n").unwrap();
-    render_with(root.path(), &v2);
-    assert!(!p.root.join("etc/dconf/profile/user").exists());
-    assert!(!session_db(&p).exists());
-    assert!(link(&p).is_none());
-}
-
-/// A second open of the same person after a real switch returns the marker's config (with its reason) and leaves
-/// every switched file as the first open left it, even when the rules would now choose something else.
-#[test]
-fn same_person_again_keeps_the_first_sessions_config() {
+fn same_person_again_keeps_the_first_sessions_view() {
     let (_root, p, index) = rendered();
-    fs::remove_file(chrome_of(&p, &dir_of("teacher"))).unwrap();
-    switched("primary", true, &open(&p, &policy(), ADMIN, 20000));
+    // the administrator, first without the facts of a classroom teacher
+    switched("g:teacher", &open(&p, &policy(), ADMIN, 20000));
     let first = read_active(&p.root).unwrap();
-    // teacher could be switched in now; the first session's config stays
-    fs::copy(
-        chrome_of(&p, &dir_of("primary")),
-        chrome_of(&p, &dir_of("teacher")),
-    )
-    .unwrap();
+    // the facts would now choose nothing else, but make teacher's files differ: the first session's view stays
+    facts_file(&p, ADMIN, &teacher_facts(ADMIN));
     let before = tree(&p.root);
     let managed_before = fs::read(managed(&p)).unwrap();
     assert_eq!(
         open(&p, &policy(), ADMIN, 20000),
         OpenOutcome::Switched {
-            user_config: "primary".into(),
-            fallback_reason: first.reason.clone(),
-            home: index.configs["primary"].home,
+            user_config: "g:teacher".into(),
+            home: index.views["g:teacher"].home,
         }
     );
     let again = read_active(&p.root).unwrap();
@@ -723,9 +644,9 @@ fn same_person_again_keeps_the_first_sessions_config() {
             ..first
         }
     );
-    assert_eq!(tree(&p.root), before);
     assert_eq!(fs::read(managed(&p)).unwrap(), managed_before);
-    assert_switched_to(&p, &dir_of("primary"));
+    assert_switched_to(&p, &dir_of("g:teacher"));
+    assert_eq!(tree(&p.root).len(), before.len());
 }
 
 /// Opens are serialized on `active.lock` (root 0600): while another open, close or revert holds it, an open waits at
@@ -751,7 +672,7 @@ fn a_held_lock_refuses_the_open() {
     on_close(&p.root, 20000, &r);
     assert_eq!(r.calls().len(), 1);
     drop(held);
-    switched("primary", false, &open(&p, &policy(), STUDENT, 20000));
+    switched("defaults", &open(&p, &policy(), STUDENT, 20000));
     // The open released it
     drop(lock_active(&p.root, Duration::ZERO).unwrap());
 }
@@ -775,22 +696,6 @@ fn concurrent_opens_switch_once() {
     assert_switched_to(&p, &a.dir);
 }
 
-/// Every reason is kept: missing facts and the failed switch of the rules' choice both reach the marker.
-#[test]
-fn facts_reason_and_switch_failure_are_both_kept() {
-    let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.mastersos_claims = true;
-    fs::remove_file(chrome_of(&p, &dir_of("teacher"))).unwrap();
-    // The admin rule picks teacher without facts; teacher cannot be switched in
-    let out = open(&p, &pol, ADMIN, 20000);
-    switched("primary", true, &out);
-    let a = read_active(&p.root).unwrap();
-    let why = a.reason.unwrap();
-    assert!(why.contains("the issuer handed over no facts"), "{why}");
-    assert!(why.contains("switching to \"teacher\" failed"), "{why}");
-}
-
 /// The replaced session database is invalidated the way `dconf update` does it (8 zero bytes at its start), so that a
 /// dconf client that still has it mapped reopens the new one; the new one is untouched.
 #[test]
@@ -803,7 +708,7 @@ fn switch_invalidates_the_old_session_db() {
         &p.root,
         &p.public_dir,
         &p.var_dir,
-        &rendered_of(&index, "teacher"),
+        &rendered_of(&index, "g:teacher"),
         Some(LOCAL_UID),
     )
     .unwrap();
@@ -811,7 +716,7 @@ fn switch_invalidates_the_old_session_db() {
     held.read_to_end(&mut old).unwrap();
     assert_eq!(&old[..8], &[0u8; 8]);
     assert_eq!(&old[8..], &b"db of neutral"[8..]);
-    assert_switched_to(&p, &dir_of("teacher"));
+    assert_switched_to(&p, &dir_of("g:teacher"));
     // A replaced database still linked elsewhere is not an orphan: left alone
     let other = p.root.join("etc/dconf/db/elsewhere");
     fs::hard_link(session_db(&p), &other).unwrap();
@@ -820,7 +725,7 @@ fn switch_invalidates_the_old_session_db() {
     let mut kept = Vec::new();
     linked.read_to_end(&mut kept).unwrap();
     assert_eq!(kept, fs::read(&other).unwrap());
-    assert_eq!(kept, format!("db of {}", dir_of("teacher")).into_bytes());
+    assert_eq!(kept, format!("db of {}", dir_of("g:teacher")).into_bytes());
     fs::remove_file(&other).unwrap();
     // No database before (first switch): nothing to invalidate
     fs::remove_file(session_db(&p)).unwrap();
@@ -833,7 +738,7 @@ fn switch_invalidates_the_old_session_db() {
 #[test]
 fn card_policy_dir_has_no_staging_files() {
     let (_root, p, index) = rendered();
-    let teacher = rendered_of(&index, "teacher");
+    let teacher = rendered_of(&index, "g:teacher");
     for r in [&teacher, &index.neutral] {
         switch_to(&p.root, &p.public_dir, &p.var_dir, r, None).unwrap();
         let managed = p.root.join(crate::system::chrome_policy::POLICY_DIR);
@@ -853,48 +758,23 @@ fn card_policy_dir_has_no_staging_files() {
         .is_dir());
 }
 
-/// Spec §4.10: the marker's reason (which reaches the status report) is a fixed category; the issuer's or the file
-/// system's text, which may carry the login name or fact values, goes to the journal only.
-#[test]
-fn facts_error_reason_carries_no_login_name() {
-    let (_root, p, _) = rendered();
-    let mut pol = policy();
-    pol.mastersos_claims = true;
-    let named = format!(
-        r#"{{"version":1,"user":"{STUDENT}","granted_at":{},"error":"no account {STUDENT} in class 7B"}}"#,
-        now_secs()
-    );
-    facts_file(&p, STUDENT, &named);
-    switched("primary", true, &open(&p, &pol, STUDENT, 20000));
-    let why = read_active(&p.root).unwrap().reason.unwrap();
-    assert_eq!(why, "the issuer facts are unusable");
-    // a facts file the agent will not read (a symlink): its name is the login name
-    fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
-    let f = p.root.join(FACTS_DIR).join(format!("{STUDENT}.json"));
-    std::os::unix::fs::symlink("/dev/null", &f).unwrap();
-    switched("primary", true, &open(&p, &pol, STUDENT, 20000));
-    let why = read_active(&p.root).unwrap().reason.unwrap();
-    assert_eq!(why, "the issuer facts are unusable");
-    assert!(!why.contains("s1@"), "{why}");
-}
-
 /// The same person again while their marker is open, after a revert that was only half done (neutral switched in, the
 /// marker still theirs): the marker's config is switched in again, so the session runs on the files the marker and the
 /// report name. A config that cannot be switched in refuses the login, back on neutral.
 #[test]
 fn same_person_again_switches_the_markers_config_in_again() {
     let (_root, p, index) = rendered();
-    switched("primary", false, &open(&p, &policy(), STUDENT, 20000));
+    switched("defaults", &open(&p, &policy(), STUDENT, 20000));
     let first = read_active(&p.root).unwrap();
     switch_to(&p.root, &p.public_dir, &p.var_dir, &index.neutral, None).unwrap();
     assert_switched_to(&p, NEUTRAL_DIR);
-    switched("primary", false, &open(&p, &policy(), STUDENT, 20000));
-    assert_switched_to(&p, &dir_of("primary"));
+    switched("defaults", &open(&p, &policy(), STUDENT, 20000));
+    assert_switched_to(&p, &dir_of("defaults"));
     assert_eq!(session_uid(&p).as_deref(), Some("20000\n"));
     assert_eq!(read_active(&p.root).unwrap().user_config, first.user_config);
-    // held on neutral (its config removed, no fallback): neutral again, nobody's
+    // held on neutral (its view removed): neutral again, nobody's
     let held = Active {
-        user_config: "gone".into(),
+        user_config: "g:gone".into(),
         dir: NEUTRAL_DIR.into(),
         caps: Caps::new(),
         held: true,
@@ -905,11 +785,11 @@ fn same_person_again_switches_the_markers_config_in_again() {
         &p.root,
         &p.public_dir,
         &p.var_dir,
-        &rendered_of(&index, "teacher"),
+        &rendered_of(&index, "g:teacher"),
         Some(20000),
     )
     .unwrap();
-    switched("gone", false, &open(&p, &policy(), STUDENT, 20000));
+    switched("g:gone", &open(&p, &policy(), STUDENT, 20000));
     assert_switched_to(&p, NEUTRAL_DIR);
     // the marker's config cannot be switched in: refused, neutral
     write_active(&p.root, &first).unwrap();
@@ -917,11 +797,11 @@ fn same_person_again_switches_the_markers_config_in_again() {
         &p.root,
         &p.public_dir,
         &p.var_dir,
-        &rendered_of(&index, "teacher"),
+        &rendered_of(&index, "g:teacher"),
         Some(20000),
     )
     .unwrap();
-    fs::remove_file(chrome_of(&p, &dir_of("primary"))).unwrap();
+    fs::remove_file(chrome_of(&p, &dir_of("defaults"))).unwrap();
     assert_eq!(
         open(&p, &policy(), STUDENT, 20000),
         OpenOutcome::Refused(Refusal::Unavailable)

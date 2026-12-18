@@ -1,6 +1,6 @@
-# Open card on a Device whose URLBlocklist is "*": the card is listed.
+# A computer whose guest URLBlocklist is "*": the card reaches only the issuer and the redirect.
 allow https://sso.school.ac.th/oauth/v2/authorize?client_id=x
-allow https://cdn.school.ac.th/app.js
+block https://cdn.school.ac.th/app.js
 allow http://127.0.0.1:48123/callback?code=x&state=y
 block https://accounts.google.com/signin
 block https://x.cdn.school.ac.th/

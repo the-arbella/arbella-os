@@ -32,17 +32,11 @@ msgstr "የመግቢያ ገጹን መክፈት አልተቻለም።"
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "ትምህርት ቤቱን ማግኘት አልተቻለም። ከላይኛው አሞሌ ከWi-Fi ጋር ይገናኙ፣ ከዚያ እንደገና ይሞክሩ።"
 
-msgid "IT maintenance sign-in"
-msgstr "የአይቲ ጥገና መግቢያ"
-
 msgid "Username"
 msgstr "የተጠቃሚ ስም"
 
 msgid "This account cannot sign in on this computer."
 msgstr "ይህ መለያ በዚህ ኮምፒውተር ላይ መግባት አይችልም።"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ይህ መለያ በዚህ ኮምፒውተር ላይ መግባት አይችልም። የትምህርት ቤት ኢሜይልዎን (%s) ይጠቀሙ።"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ይህ መለያ በዚህ ኮምፒውተር ላይ መግባት አይችልም። የኢሜይል አድራሻው አልተረጋገጠም።"

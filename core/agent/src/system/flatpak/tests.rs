@@ -1,9 +1,10 @@
-use super::super::tests::{config_of, group, paths, tmp_root, Kind};
+use super::super::tests::{paths, tmp_root};
 use super::*;
 use crate::fetch::Fetcher;
 use crate::jobs::{spawn_all, SideResults};
 use crate::runner::{FakeRunner, Output};
-use bundle::{DeviceIdent, Seed};
+use bundle::settings::DeviceIdent;
+use bundle::Seed;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use tokio::sync::{watch, Notify};
@@ -24,16 +25,14 @@ fn set(ids: &[&str]) -> BTreeSet<String> {
     ids.iter().map(|i| i.to_string()).collect()
 }
 
-fn cur(kind: Kind, list: &[&str]) -> CurrentGroup {
-    let mut config = config_of(kind);
-    config.apps.flatpak = s(list);
-    CurrentGroup {
-        version: 1,
-        group: group(),
-        config,
-        escrow_recipients: vec![],
-        user_layer: false,
-    }
+/// The settings of a computer whose people get the Flatpaks `list` (`[user_defaults.apps]`).
+fn cur(list: &[&str]) -> CurrentGroup {
+    let ids: Vec<String> = list.iter().map(|i| format!("{i:?}")).collect();
+    crate::testutil::Fixture::new(&format!(
+        "[user_defaults.apps]\nflatpak = [{}]\n",
+        ids.join(", ")
+    ))
+    .current()
 }
 
 fn write_state(p: &SysPaths, managed: &[&str]) {
@@ -56,64 +55,89 @@ fn find<'a>(out: &'a [ItemResult], id: &str) -> &'a ItemResult {
         .unwrap_or_else(|| panic!("没有 flatpak:{id}：{out:?}"))
 }
 
-/// Adds the Flathub remote and installs `LO` under `kind`; returns the calls and `flatpak:LO`.
-fn install_lo(kind: Kind) -> (Vec<String>, ItemResult) {
+/// Adds the Flathub remote and installs `LO`; returns the calls and `flatpak:LO`.
+fn install_lo() -> (Vec<String>, ItemResult) {
     let root = tmp_root();
     let p = paths(root.path());
     let r = FakeRunner::new();
-    let (out, _) = rec(&r, &p, Some(&cur(kind, &[LO])));
+    let (out, _) = rec(&r, &p, Some(&cur(&[LO])));
     (r.calls(), find(&out, LO).clone())
 }
 
-/// Config profiles design §4.2: `learning` installs the Config's Flatpaks (the one difference
-/// from the old browser mode).
 #[test]
-fn learning_installs_flatpak() {
-    let (calls, it) = install_lo(Kind::Learning);
+fn installs_flatpak() {
+    let (calls, it) = install_lo();
     assert!(calls.iter().any(|c| c.contains("remote-add")), "{calls:?}");
     assert!(calls.contains(&format!("{INSTALL} {LO}")), "{calls:?}");
     assert_eq!(it, ok(&format!("flatpak:{LO}")));
 }
 
+/// The install set is the locked exam apps' Flatpaks and the Flatpaks of every view a person on this computer can get:
+/// `[user_defaults]` alone and each people group whose `match` does not exclude this computer's group. A group that
+/// names other computer groups in `match.device_group` is not reachable here.
 #[test]
-fn full_installs_flatpak() {
-    let (calls, it) = install_lo(Kind::Full);
-    assert!(calls.contains(&format!("{INSTALL} {LO}")), "{calls:?}");
-    assert_eq!(it, ok(&format!("flatpak:{LO}")));
-}
+fn installs_exam_and_every_reachable_view() {
+    let cur = crate::testutil::Fixture::new(
+        r#"
+[device_defaults.apps.kiosk.calc]
+name = "Calc"
+flatpak = "org.example.Calc"
 
-/// §3.1: a legacy `mode = "browser"` Group installs nothing, exactly as before.
-#[test]
-fn legacy_browser_skips_flatpak() {
-    let (calls, it) = install_lo(Kind::LegacyBrowser);
-    assert!(
-        !calls
-            .iter()
-            .any(|c| c.contains("remote-add") || c.starts_with(INSTALL)),
-        "{calls:?}"
+[[device_group]]
+id = "lab"
+name = "Lab"
+
+[[device]]
+serial = "TEST0001"
+group = "lab"
+
+[user_defaults.apps]
+flatpak = ["org.example.Paint"]
+
+[[user_group]]
+id = "teachers"
+name = "Teachers"
+match = { class_role = ["teacher"] }
+[user_group.apps]
+flatpak = ["org.example.Grades", "org.example.Paint"]
+
+[[user_group]]
+id = "other-room"
+name = "Other room"
+match = { device_group = ["elsewhere"] }
+[user_group.apps]
+flatpak = ["org.example.Elsewhere"]
+
+[[user_group]]
+id = "lab-people"
+name = "Lab people"
+match = { device_group = ["lab"] }
+[user_group.apps]
+flatpak = ["org.example.LabOnly"]
+"#,
+    )
+    .current();
+    assert_eq!(
+        wanted_flatpaks(&cur),
+        s(&[
+            "org.example.Calc",
+            "org.example.Paint",
+            "org.example.Grades",
+            "org.example.LabOnly"
+        ])
     );
-    assert!(it.ok, "{it:?}");
-    assert_eq!(it.detail.as_deref(), Some("browser mode: not installing"));
-}
-
-/// User layer design §4.6: with a format 3 bundle the Device installs the union whatever its mode, even the legacy
-/// browser mode that installs nothing in format 1/2.
-#[test]
-fn format3_installs_union_regardless_of_mode() {
-    for kind in [Kind::LegacyBrowser, Kind::Learning, Kind::Full] {
-        let root = tmp_root();
-        let p = paths(root.path());
-        let r = FakeRunner::new();
-        let mut c = cur(kind, &[LO]);
-        c.user_layer = true;
-        let (out, _) = rec(&r, &p, Some(&c));
-        assert!(
-            r.calls().contains(&format!("{INSTALL} {LO}")),
-            "{:?}",
-            r.calls()
-        );
-        assert_eq!(find(&out, LO), &ok(&format!("flatpak:{LO}")));
-    }
+    // the same settings on a computer that is not in the group: the lab's people group is not reachable
+    let fx = crate::testutil::Fixture::from_settings(cur.settings.clone());
+    let mut other = fx.current();
+    other.device = bundle::settings::device_effective(&cur.settings, Some("NOPE"), "nope");
+    assert_eq!(
+        wanted_flatpaks(&other),
+        s(&[
+            "org.example.Calc",
+            "org.example.Paint",
+            "org.example.Grades"
+        ])
+    );
 }
 
 #[test]
@@ -140,7 +164,7 @@ fn uninstalls_only_managed_apps() {
     write_state(&p, &[LO]);
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(&format!("{LO}\n{TOOL}\n")));
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[])));
     assert!(changed);
     let calls = r.calls();
     assert!(calls.contains(&format!("{UNINSTALL} {LO}")), "{calls:?}");
@@ -156,13 +180,13 @@ fn uninstalls_only_managed_apps() {
     // 清单里也有 Tool（IT 先装了）：不装、不记成我们的；从清单删掉后照样不卸
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(&format!("{TOOL}\n")));
-    let (out, _) = rec(&r, &p, Some(&cur(Kind::Full, &[TOOL])));
+    let (out, _) = rec(&r, &p, Some(&cur(&[TOOL])));
     assert!(find(&out, TOOL).ok);
     assert!(!r.calls().iter().any(|c| c.starts_with(INSTALL)));
     assert!(load_state(&p).unwrap().managed.is_empty());
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(&format!("{TOOL}\n")));
-    rec(&r, &p, Some(&cur(Kind::Full, &[])));
+    rec(&r, &p, Some(&cur(&[])));
     assert!(!r.calls().iter().any(|c| c.starts_with(UNINSTALL)));
 }
 
@@ -173,7 +197,7 @@ fn failed_install_not_recorded() {
     let p = paths(root.path());
     let r = FakeRunner::new();
     r.respond(INSTALL, Output::fail(1, "error: 网断了"));
-    let c = cur(Kind::Full, &[LO]);
+    let c = cur(&[LO]);
     let (out, changed) = rec(&r, &p, Some(&c));
     assert!(!changed);
     let it = find(&out, LO);
@@ -201,7 +225,7 @@ fn adds_remote_before_install() {
     let root = tmp_root();
     let p = paths(root.path());
     let r = FakeRunner::new();
-    rec(&r, &p, Some(&cur(Kind::Full, &[LO])));
+    rec(&r, &p, Some(&cur(&[LO])));
     let calls = r.calls();
     let remote = calls
         .iter()
@@ -214,49 +238,10 @@ fn adds_remote_before_install() {
         .position(|c| *c == format!("{INSTALL} {LO}"))
         .expect("没装");
     assert!(remote < install, "{calls:?}");
-    // 浏览器模式：不加源、不装；我们装过的照清单卸
-    let r = FakeRunner::new();
-    write_state(&p, &[LO, "org.gnome.Calculator"]);
-    r.respond(LIST, Output::ok(&format!("{LO}\norg.gnome.Calculator\n")));
-    let (out, _) = rec(&r, &p, Some(&cur(Kind::LegacyBrowser, &[LO])));
-    let calls = r.calls();
-    assert!(
-        !calls
-            .iter()
-            .any(|c| c.contains("remote-add") || c.starts_with(INSTALL)),
-        "{calls:?}"
-    );
-    assert!(
-        calls.contains(&format!("{UNINSTALL} org.gnome.Calculator")),
-        "{calls:?}"
-    );
-    assert!(!calls.contains(&format!("{UNINSTALL} {LO}")), "{calls:?}");
-    assert!(find(&out, LO).ok);
     // 没有包：什么都不做
     let r = FakeRunner::new();
     assert_eq!(rec(&r, &p, None), (vec![], false));
     assert!(r.calls().is_empty());
-}
-
-#[test]
-fn bad_flatpak_id_is_skipped() {
-    let root = tmp_root();
-    let p = paths(root.path());
-    let r = FakeRunner::new();
-    let (out, _) = rec(
-        &r,
-        &p,
-        Some(&cur(Kind::Full, &["libreoffice", "org.x.Y; rm -rf /", LO])),
-    );
-    assert!(!find(&out, "libreoffice").ok);
-    assert!(!find(&out, "org.x.Y; rm -rf /").ok);
-    assert!(find(&out, LO).ok);
-    let installs: Vec<String> = r
-        .calls()
-        .into_iter()
-        .filter(|c| c.starts_with(INSTALL))
-        .collect();
-    assert_eq!(installs, vec![format!("{INSTALL} {LO}")]);
 }
 
 /// 复审 M1：状态文件内容坏了 → 改名成 .bad、回报一次 flatpak:state、当作空：之前记着的 LO 不再算我们的（不卸），
@@ -269,7 +254,7 @@ fn corrupt_state_is_quarantined_and_installs_continue() {
     fs::write(p.var_dir.join(STATE_FILE), "{bad").unwrap();
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(&format!("{LO}\n")));
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[TOOL])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[TOOL])));
     assert!(changed);
     let st = out
         .iter()
@@ -294,7 +279,7 @@ fn corrupt_state_is_quarantined_and_installs_continue() {
     // 下一轮：不再报 flatpak:state
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(&format!("{LO}\n{TOOL}\n")));
-    let (out, _) = rec(&r, &p, Some(&cur(Kind::Full, &[TOOL])));
+    let (out, _) = rec(&r, &p, Some(&cur(&[TOOL])));
     assert!(out.iter().all(|i| i.item != STATE_ITEM), "{out:?}");
 }
 
@@ -308,14 +293,14 @@ fn timed_out_but_installed_is_adopted() {
         INSTALL,
         Output::fail(124, "flatpak 超时：900 秒内没有结束，已终止"),
     );
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[LO])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[LO])));
     assert!(!find(&out, LO).ok);
     assert!(!changed);
     let st = load_state(&p).unwrap();
     assert_eq!((st.pending, st.managed), (set(&[LO]), set(&[])));
     // 下一轮：已装 → 收下，不再装
     r.respond(LIST, Output::ok(&format!("{LO}\n")));
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[LO])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[LO])));
     assert!(changed);
     assert!(
         find(&out, LO).ok && find(&out, LO).detail.is_none(),
@@ -326,7 +311,7 @@ fn timed_out_but_installed_is_adopted() {
     assert_eq!(dock_apps(&p, &s(&[LO])), s(&[LO]));
     // 清单删掉：卸
     r.respond(LIST, Output::ok(&format!("{LO}\n")));
-    rec(&r, &p, Some(&cur(Kind::Full, &[])));
+    rec(&r, &p, Some(&cur(&[])));
     assert!(r.calls().contains(&format!("{UNINSTALL} {LO}")));
 }
 
@@ -335,7 +320,7 @@ fn timed_out_but_installed_is_adopted() {
 fn save_failure_paths() {
     let root = tmp_root();
     let p = paths(root.path());
-    let c = cur(Kind::Full, &[LO]);
+    let c = cur(&[LO]);
     // 第一次写（pending）就失败：不装
     let r = FakeRunner::new();
     TEST_SAVE_BUDGET.with(|b| b.set(Some(0)));
@@ -381,7 +366,7 @@ fn dropped_while_pending() {
     let r = FakeRunner::new();
     // LO 装上了（上一轮超时在最后），TOOL 没装上
     r.respond(LIST, Output::ok(&format!("{LO}\norg.gnome.Calculator\n")));
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[])));
     let calls = r.calls();
     assert!(calls.contains(&format!("{UNINSTALL} {LO}")), "{calls:?}");
     assert!(
@@ -404,7 +389,7 @@ fn managed_pruning() {
     write_state(&p, &[LO, TOOL]);
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(""));
-    let (_, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[LO])));
+    let (_, changed) = rec(&r, &p, Some(&cur(&[LO])));
     assert_eq!(
         load_state(&p).unwrap().managed,
         set(&[LO, TOOL]),
@@ -414,7 +399,7 @@ fn managed_pruning() {
     // TOOL 被人手动卸了、清单里也没有：丢掉；LO 被卸了但清单里还有：留着并重装
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok("org.gnome.Calculator\n"));
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[LO])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[LO])));
     assert!(changed);
     assert!(r.calls().contains(&format!("{INSTALL} {LO}")));
     assert!(find(&out, LO).ok);
@@ -429,7 +414,7 @@ fn list_failure_changes_nothing() {
     write_state(&p, &[TOOL]);
     let r = FakeRunner::new();
     r.respond(LIST, Output::fail(1, "error: 仓库锁住了"));
-    let (out, changed) = rec(&r, &p, Some(&cur(Kind::Full, &[LO])));
+    let (out, changed) = rec(&r, &p, Some(&cur(&[LO])));
     assert!(!changed);
     assert!(!find(&out, LO).ok && !find(&out, TOOL).ok);
     assert!(!r
@@ -448,7 +433,7 @@ fn unused_runtimes_removed_after_uninstall() {
     let r = FakeRunner::new();
     r.respond(LIST, Output::ok(&format!("{LO}\n")));
     r.respond(&format!("{UNINSTALL} --unused"), Output::fail(1, "x"));
-    let (out, _) = rec(&r, &p, Some(&cur(Kind::Full, &[])));
+    let (out, _) = rec(&r, &p, Some(&cur(&[])));
     let calls = r.calls();
     let app = calls
         .iter()
@@ -463,7 +448,7 @@ fn unused_runtimes_removed_after_uninstall() {
     assert!(!out.iter().find(|i| i.item == RUNTIMES_ITEM).unwrap().ok);
     // 什么都没卸：不跑
     let r = FakeRunner::new();
-    rec(&r, &p, Some(&cur(Kind::Full, &[])));
+    rec(&r, &p, Some(&cur(&[])));
     assert!(!r.calls().iter().any(|c| c.contains("--unused")));
 }
 
@@ -480,9 +465,7 @@ fn new_bundle_stops_install_queue() {
         calls.set(calls.get() + 1);
         calls.get() == 1
     };
-    let (out, _) = reconcile(&r, &p, Some(&cur(Kind::Full, &[LO, TOOL])), &still, &|| {
-        false
-    });
+    let (out, _) = reconcile(&r, &p, Some(&cur(&[LO, TOOL])), &still, &|| false);
     let installs: Vec<String> = r
         .calls()
         .into_iter()
@@ -554,7 +537,7 @@ async fn new_bundle_wakes_flatpak_job() {
     );
     tokio::time::sleep(Duration::from_secs(10)).await;
     assert!(r.calls().is_empty(), "还没有包：什么都不做");
-    tx.send_replace(Some(Arc::new(cur(Kind::Full, &[LO]))));
+    tx.send_replace(Some(Arc::new(cur(&[LO]))));
     tokio::time::timeout(Duration::from_secs(1), cx.reapply.notified())
         .await
         .expect("1 秒内没对账");
@@ -565,13 +548,13 @@ async fn new_bundle_wakes_flatpak_job() {
         .any(|i| i.item == format!("flatpak:{LO}")));
     // 清单删掉它：旧的回报项换成「已卸载」，下一轮就不再出现
     r.respond(LIST, Output::ok(&format!("{LO}\n")));
-    tx.send_replace(Some(Arc::new(cur(Kind::Full, &[]))));
+    tx.send_replace(Some(Arc::new(cur(&[]))));
     tokio::time::timeout(Duration::from_secs(1), cx.reapply.notified())
         .await
         .expect("1 秒内没对账");
     tx.send_replace(Some(Arc::new(CurrentGroup {
         version: 3,
-        ..cur(Kind::Full, &[])
+        ..cur(&[])
     })));
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
@@ -667,13 +650,7 @@ fn pending_is_on_disk_when_install_starts() {
         state: p.var_dir.join(STATE_FILE),
         seen: Default::default(),
     };
-    reconcile(
-        &r,
-        &p,
-        Some(&cur(Kind::Full, &[LO, TOOL])),
-        &|| true,
-        &|| false,
-    );
+    reconcile(&r, &p, Some(&cur(&[LO, TOOL])), &|| true, &|| false);
     let seen = r.seen.lock().unwrap();
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0].pending, set(&[LO]));
@@ -684,7 +661,7 @@ fn pending_is_on_disk_when_install_starts() {
 
 #[test]
 fn install_runs_in_transient_unit() {
-    let (calls, _) = install_lo(Kind::Full);
+    let (calls, _) = install_lo();
     assert!(
         calls.iter().any(|c| c.starts_with(
             "systemd-run --wait --collect --quiet --unit=os-flatpak --property=RuntimeMaxSec=900 flatpak install --system --noninteractive -y flathub "
@@ -724,13 +701,7 @@ fn reconcile_stops_between_apps_when_quiet() {
         asked.set(asked.get() + 1);
         asked.get() > 1
     };
-    let (out, _) = reconcile(
-        &r,
-        &p,
-        Some(&cur(Kind::Full, &[LO, TOOL])),
-        &|| true,
-        &quiet,
-    );
+    let (out, _) = reconcile(&r, &p, Some(&cur(&[LO, TOOL])), &|| true, &quiet);
     let installs: Vec<String> = r
         .calls()
         .into_iter()
@@ -761,7 +732,7 @@ fn quiet_after_installs_skips_uninstalls() {
         asked.set(asked.get() + 1);
         asked.get() > 1
     };
-    let (_, _) = reconcile(&r, &p, Some(&cur(Kind::Full, &[TOOL])), &|| true, &quiet);
+    let (_, _) = reconcile(&r, &p, Some(&cur(&[TOOL])), &|| true, &quiet);
     assert!(
         r.calls().contains(&format!("{INSTALL} {TOOL}")),
         "{:?}",
@@ -786,7 +757,7 @@ fn install_killed_by_quiet_is_postponed() {
         asked.set(asked.get() + 1);
         asked.get() > 1
     };
-    let (out, _) = reconcile(&r, &p, Some(&cur(Kind::Full, &[LO])), &|| true, &quiet);
+    let (out, _) = reconcile(&r, &p, Some(&cur(&[LO])), &|| true, &quiet);
     let it = find(&out, LO);
     assert!(it.ok, "{it:?}");
     assert_eq!(

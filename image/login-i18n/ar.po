@@ -32,17 +32,11 @@ msgstr "تعذّر فتح صفحة تسجيل الدخول."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "تعذّر الوصول إلى المدرسة. اتصل بشبكة Wi-Fi من الشريط العلوي ثم أعد المحاولة."
 
-msgid "IT maintenance sign-in"
-msgstr "تسجيل دخول صيانة تقنية المعلومات"
-
 msgid "Username"
 msgstr "اسم المستخدم"
 
 msgid "This account cannot sign in on this computer."
 msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب. استخدم بريدك الإلكتروني المدرسي (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب. لم يتم التحقق من عنوان بريده الإلكتروني."

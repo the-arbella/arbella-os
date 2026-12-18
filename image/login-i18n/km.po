@@ -32,17 +32,11 @@ msgstr "មិនអាចបើកទំព័រចូលប្រើបាន
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "មិនអាចភ្ជាប់ទៅសាលាបានទេ។ សូមភ្ជាប់ Wi-Fi ពីរបារខាងលើ រួចព្យាយាមម្ដងទៀត។"
 
-msgid "IT maintenance sign-in"
-msgstr "ការចូលសម្រាប់ការថែទាំ IT"
-
 msgid "Username"
 msgstr "ឈ្មោះអ្នកប្រើ"
 
 msgid "This account cannot sign in on this computer."
 msgstr "គណនីនេះមិនអាចចូលប្រើក្នុងកុំព្យូទ័រនេះបានទេ។"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "គណនីនេះមិនអាចចូលប្រើក្នុងកុំព្យូទ័រនេះបានទេ។ សូមប្រើអ៊ីមែលសាលារបស់អ្នក (%s)។"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "គណនីនេះមិនអាចចូលប្រើក្នុងកុំព្យូទ័រនេះបានទេ។ អាសយដ្ឋានអ៊ីមែលរបស់វាមិនទាន់បានផ្ទៀងផ្ទាត់ទេ។"

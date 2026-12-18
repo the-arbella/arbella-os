@@ -156,7 +156,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_locked_computer_refuses_and_runs_nothing() {
-        let m = machine(Some(r#"{"methods":["sso"],"locked":true}"#));
+        let m = machine(Some(r#"{"admin_users":[],"locked":true}"#));
         let r = runner();
         let why = go(&m, &r).await.unwrap_err();
         assert!(why.contains("locked"), "{why}");
@@ -173,7 +173,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unlocked_computer_requests_then_reboots() {
-        let m = machine(Some(r#"{"methods":["sso"],"locked":false}"#));
+        let m = machine(Some(r#"{"admin_users":[],"locked":false}"#));
         let r = runner();
         go(&m, &r).await.unwrap();
         let calls = r.calls();

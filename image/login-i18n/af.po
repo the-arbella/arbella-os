@@ -32,17 +32,11 @@ msgstr "Die aanmeldbladsy kon nie oopgemaak word nie."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Kan nie die skool bereik nie. Koppel via die boonste balk aan Wi-Fi en probeer dan weer."
 
-msgid "IT maintenance sign-in"
-msgstr "IT-onderhoud-aanmelding"
-
 msgid "Username"
 msgstr "Gebruikernaam"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Hierdie rekening kan nie op hierdie rekenaar aanmeld nie."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Hierdie rekening kan nie op hierdie rekenaar aanmeld nie. Gebruik jou skool-e-pos (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Hierdie rekening kan nie op hierdie rekenaar aanmeld nie. Sy e-posadres is nie geverifieer nie."

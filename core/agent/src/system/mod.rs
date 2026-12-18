@@ -20,7 +20,6 @@ pub mod exec_block;
 pub mod flatpak;
 pub mod guest;
 pub mod home_tidy;
-pub mod it_account;
 pub mod kiosk;
 pub mod locale;
 pub mod lock;
@@ -35,7 +34,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use anyhow::Result;
-use bundle::{ItemResult, Seed};
+use bundle::{Descriptor, ItemResult};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::{Applier, ApplyContext, Phase};
@@ -46,7 +45,7 @@ use crate::safefs;
 pub const WRITE_ROOTS: &[&str] = &[
     "/etc/sysupdate.d",
     "/etc/authd/oidc/broker.conf.d",
-    // the broker's domain file (login.rs DOMAINS_FILE)
+    // the broker's expected-org file (login.rs EXPECTED_ORG_FILE)
     "/etc/authd/oidc",
     "/etc/authd/brokers.d",
     "/etc/sudoers.d",
@@ -68,15 +67,12 @@ pub const WRITE_ROOTS: &[&str] = &[
     "/var/lib/os-public/xdg",
     "/etc/NetworkManager/system-connections",
     "/etc/netplan",
-    // Wi-Fi `tls` private keys: one root 0700 directory per connection, outside NetworkManager's
-    // settings so no user can read them over D-Bus.
-    "/etc/arbella-os/wifi",
     "/etc/sane.d/airscan.d",
     "/etc/dconf/db/gdm.d",
     "/var/lib/os-public/login-scripts",
     // The user layer's per user config session files (xdg dir, login scripts, session mode).
     "/var/lib/os-public/user-layer",
-    // School name, logo and domains for the login screen and quick settings (branding.json, logo.png, logo-icon.png).
+    // School name and logo for the login screen and quick settings (branding.json, logo.png).
     "/var/lib/os-public/branding",
     // 锁定应用（计划 9 Task 5）：启动描述与策略源、AccountsService 的记录、pam_namespace 的配置、user@<uid> 的 drop-in
     "/var/lib/os-public/kiosk",
@@ -144,10 +140,8 @@ pub struct SysState {
     /// `scanners` 步骤上次写进 `airscan.d/arbella-os.conf` 的扫描仪：名称 → URI。清单里某一项改坏了，照这里保留它原来那一行。
     #[serde(default)]
     pub scanners: std::collections::BTreeMap<String, String>,
-    /// 生效中的 Chrome 更新时段（`HH:MM-HH:MM`）与暂停日期（`YYYY-MM-DD`）：`chrome_update` 步骤写，
-    /// `agent chrome` 用 [`SysState::peek`] 读（它可能在 agent 之前跑，不读设置包）。
-    #[serde(default)]
-    pub chrome_window: Option<String>,
+    /// The Chrome version pause date (`YYYY-MM-DD`): the `chrome_update` step writes it, `agent chrome` reads it with
+    /// [`SysState::peek`] (it may run before the agent and does not read the settings package).
     #[serde(default)]
     pub chrome_pause_until: Option<String>,
     /// `kiosk` 步骤建过的锁定应用账号：id → uid 与名字（[`kiosk::KioskAccountState`]）。应用从清单里删掉时凭它结束会话、
@@ -161,23 +155,9 @@ pub struct SysState {
     /// runs it again next time even when the content is unchanged).
     #[serde(default)]
     pub branding_dconf_pending: bool,
-    /// The server answered the logo download with 404 `not_available`: the `branding` step does not
-    /// ask again before this time (a value more than the longest wait ahead is a clock that jumped
-    /// back, and is ignored).
-    #[serde(default)]
-    pub logo_retry_after: Option<chrono::DateTime<chrono::Utc>>,
     /// 下载失败过、换一轮也不会好的锁定应用图标地址；清单里不再用的地址去掉。
     #[serde(default)]
     pub kiosk_icon_failures: std::collections::BTreeSet<String>,
-    /// The uid of the `itadmin` the `it_account` step created (recorded right after `useradd`). Only an `itadmin` with this
-    /// uid is managed (and made an administrator); one with another uid was made by somebody else and is left alone.
-    #[serde(default)]
-    pub it_account_uid: Option<u32>,
-    /// A bundle has been applied on this device (set by the `it_account` step on the bundle path, saved at once). From then
-    /// on the seed path leaves the IT account, its admin entries and its login exception alone: the agent falls back to the
-    /// seed when the current bundle cannot be loaded, and the install-time hash must not undo what the school changed since.
-    #[serde(default)]
-    pub bundle_applied: bool,
     /// 这一轮 `system-state.json` 读失败、用的是默认值（不存盘）：上面的记录可能丢了，
     /// 步骤按「可能有未完成的事」处理（例如 `login` 在 broker 配置存在时再重启一次）。
     #[serde(skip)]
@@ -247,7 +227,8 @@ pub struct Env<'a> {
 }
 
 pub type StepFn = fn(&ApplyContext, &mut Env) -> Vec<ItemResult>;
-pub type WithoutBundleFn = fn(&Seed, &mut Env) -> Vec<ItemResult>;
+/// What a step does on a free computer (no settings): it gets the platform descriptor.
+pub type FreeFn = fn(&Descriptor, &mut Env) -> Vec<ItemResult>;
 
 /// 一个系统步骤。**每一步都必须是声明式、可重复执行的（幂等）**：被更新的请求打断的一轮
 /// 会从第一步重来，定期重应用与失败重试也会把同一份设置再跑一遍；步骤要按「期望的状态」
@@ -257,8 +238,8 @@ pub struct Step {
     /// 开机在 GDM 之前（`Phase::Boot`）也跑。
     pub fast: bool,
     pub run: StepFn,
-    /// 还没有包时跑什么；`None` 表示什么都不做。
-    pub without_bundle: Option<WithoutBundleFn>,
+    /// What to run on a free computer; `None`: nothing.
+    pub free: Option<FreeFn>,
 }
 
 /// 全部步骤，按顺序。4b 往这里追加，`lock` 永远排第一。
@@ -267,20 +248,17 @@ pub fn steps() -> Vec<Step> {
         // 第一步（Ruling 11）：先写锁定的策略、再结束会话。
         lock::step(),
         login::step(),
-        // After lock and login: the school name, logo and domains for the login screen (fast: no network at boot).
+        // After lock and login: the school name and logo for the login screen (fast: no network).
         branding::step(),
         locale::timezone_step(),
         locale::locale_step(),
         guest::step(),
-        // The IT maintenance account: before `admins`, which grants it sudo and polkit only once it exists and is ours.
-        it_account::step(),
         // 锁定应用的账号：排在 guest 之后（设计 §4.1），在 login 之后（登录策略的名单先写好，清理单元才认得新账号）
         kiosk::step(),
         admins::step(),
         desktop::step(),
         // Format 3: every reachable user config pre-rendered; runs the round's one `dconf update` (after desktop).
         crate::user_layer::render::step(),
-        chrome_policy::step(),
         chrome_policy::update_step(),
         update_channel::step(),
         // login 脚本导出到用户读得到的地方（Task 18）；快，开机在 GDM 之前也跑
@@ -384,9 +362,9 @@ impl Applier for SystemApplier {
         )
     }
 
-    fn apply_without_bundle(&self, seed: &Seed, phase: Phase) -> Vec<ItemResult> {
+    fn apply_free(&self, descriptor: &Descriptor, phase: Phase) -> Vec<ItemResult> {
         self.run_steps(phase, &|| false, |step, env| {
-            step.without_bundle.map(|f| f(seed, env))
+            step.free.map(|f| f(descriptor, env))
         })
     }
 }
@@ -411,11 +389,9 @@ pub(crate) fn ok(item: &str) -> ItemResult {
 pub(crate) mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner};
-    use bundle::{Config, Group, Interface, Manifest, School};
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
-    use std::sync::atomic::AtomicBool;
 
     pub(crate) fn paths(root: &Path) -> SysPaths {
         SysPaths {
@@ -426,93 +402,20 @@ pub(crate) mod tests {
         }
     }
 
-    /// A Device with a serial number and a device id.
-    pub(crate) fn test_ident() -> bundle::DeviceIdent {
-        bundle::DeviceIdent {
-            serial: Some("TEST0001".into()),
-            device_id: "test-device".into(),
-        }
-    }
-
-    /// A seed with nothing but a server address (no school name, no Wi-Fi).
-    pub(crate) fn test_seed() -> Seed {
-        Seed {
-            server_url: "http://x".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }
-    }
-
     pub(crate) fn tmp_root() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("var/lib")).unwrap();
         d
     }
 
-    const DEFAULT_ONLY: &str = "version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n";
-
-    /// The `default` Group of a legacy-shape text with nothing else in it.
-    pub(crate) fn group() -> Group {
-        Manifest::parse(DEFAULT_ONLY).unwrap().groups.remove(0)
-    }
-
-    /// That Group's implied Config: no settings, `learning` with the `legacy_browser` mark (the old
-    /// default browser mode).
-    pub(crate) fn config() -> Config {
-        let m = Manifest::parse(DEFAULT_ONLY).unwrap();
-        bundle::effective_config(&m, &m.configs[0])
-    }
-
-    /// The kinds of session a Config can ask for: a legacy browser-mode Group, `learning`, `full`.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum Kind {
-        LegacyBrowser,
-        Learning,
-        Full,
-    }
-
-    /// [`config`] set to `kind`.
-    pub(crate) fn config_of(kind: Kind) -> Config {
-        let mut c = config();
-        c.legacy_browser = kind == Kind::LegacyBrowser;
-        c.interface = match kind {
-            Kind::Full => Interface::Full,
-            Kind::LegacyBrowser | Kind::Learning => Interface::Learning,
-        };
-        c
-    }
-
-    /// 用给定的 school 与阶段造一个 ApplyContext 交给 `f`。
+    /// Hands an [`ApplyContext`] of `fx` (in `phase`, in an empty package directory) to `f`.
     pub(crate) fn with_ctx<R>(
-        school: &School,
+        fx: &crate::testutil::Fixture,
         phase: Phase,
-        superseded: &AtomicBool,
         f: impl FnOnce(&ApplyContext) -> R,
     ) -> R {
-        let (g, c) = (group(), config());
         let dir = tempfile::tempdir().unwrap();
-        f(&ApplyContext {
-            seed: &crate::system::tests::test_seed(),
-            school,
-            group: &g,
-            config: &c,
-            lock: None,
-            bundle_dir: dir.path(),
-            phase,
-            superseded,
-            quiet: &std::sync::atomic::AtomicBool::new(false),
-            device: None,
-            ident: &crate::system::tests::test_ident(),
-            manifest: None,
-            fetch_token: None,
-        })
+        f(&fx.ctx_in(dir.path(), phase))
     }
 
     fn call(env: &mut Env, what: &str) {
@@ -545,7 +448,7 @@ pub(crate) mod tests {
             name,
             fast,
             run,
-            without_bundle: None,
+            free: None,
         }
     }
 
@@ -564,11 +467,11 @@ pub(crate) mod tests {
                 step("fast", true, fast_step),
             ],
         );
-        let flag = AtomicBool::new(false);
-        let out = with_ctx(&School::default(), Phase::Boot, &flag, |c| a.apply(c));
+        let fx = crate::testutil::Fixture::new("");
+        let out = with_ctx(&fx, Phase::Boot, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["fast"]);
         assert_eq!(out, vec![ok("system:fast")]);
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |c| a.apply(c));
+        let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["fast", "slow", "fast"]);
         assert_eq!(out.len(), 2);
     }
@@ -583,8 +486,8 @@ pub(crate) mod tests {
                 step("slow", false, slow_step),
             ],
         );
-        let flag = AtomicBool::new(false);
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |c| a.apply(c));
+        let fx = crate::testutil::Fixture::new("");
+        let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["failing", "slow"]);
         assert_eq!(
             out,
@@ -602,15 +505,15 @@ pub(crate) mod tests {
                 step("slow", false, slow_step),
             ],
         );
-        let flag = AtomicBool::new(false);
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |c| a.apply(c));
+        let fx = crate::testutil::Fixture::new("");
+        let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["first"], "第二步不该跑");
         assert_eq!(out, vec![ok("system:first")]);
     }
 
     #[test]
-    fn without_bundle_runs_only_steps_that_have_it() {
-        fn nb(_: &Seed, env: &mut Env) -> Vec<ItemResult> {
+    fn free_runs_only_steps_that_have_it() {
+        fn nb(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
             call(env, "nb");
             vec![]
         }
@@ -623,23 +526,11 @@ pub(crate) mod tests {
                     name: "nb",
                     fast: true,
                     run: fast_step,
-                    without_bundle: Some(nb),
+                    free: Some(nb),
                 },
             ],
         );
-        let seed = Seed {
-            server_url: "http://x".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        };
-        a.apply_without_bundle(&seed, Phase::Boot);
+        a.apply_free(&crate::testutil::descriptor(), Phase::Boot);
         assert_eq!(r.calls(), vec!["nb"]);
     }
 

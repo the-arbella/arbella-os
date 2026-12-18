@@ -753,8 +753,8 @@ if [ "$(grep -c '^ReadWritePaths=' "$svc" 2>/dev/null)" != 1 ] || grep -q '^\[In
 	bad 17 "$svc 只许一行 ReadWritePaths=（它的状态目录），也不许有 [Install]（由 D-Bus 激活）"
 	r=1
 fi
-# The skeleton has no identity provider (the agent writes issuer into broker.conf.d) and allowed_users = ALL (the
-# school's domains are checked by pam-check)
+# The skeleton has no identity provider (the agent writes issuer into broker.conf.d) and allowed_users = ALL (patch 0007
+# admits the joined school's members only)
 bc=$ex/etc/authd/oidc/broker.conf
 if grep -qE '^[[:space:]]*(issuer|client_id|client_secret)[[:space:]]*=' "$bc" 2>/dev/null ||
 	! grep -qxF 'allowed_users = ALL' "$bc" 2>/dev/null; then
@@ -2141,7 +2141,7 @@ fi
 #     the agent's redirect filter equals the patch's redirect, and build.sh pins gnome-shell (the extension patches its private code).
 r=0
 le=$gs/extensions/os-login@arbellalabs.com
-for f in area.js brand.js card.js card-url.js help-model.js help.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
+for f in area.js brand.js card.js help-model.js help.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
 	[ -f "$le/$f" ] || {
 		bad 49 "$le/$f is missing"
 		r=1
@@ -2773,38 +2773,14 @@ CARD
 fi
 [ "$r" = 0 ] && ok 61 "login: one card around avatar and entry, no inner box, entry focus ring kept"
 
-# 62. Domain completion (design 2026-11-03 login single field §3): the school domains are offered as soon as a name is typed,
-#     in the same list as the people under the entry (people.js suggestDomains, unit-tested in login-people-test.mjs), not in
-#     a PopupMenu that only a trailing '@' opened: that menu took the keyboard and was a second list beside the people.
-#     Enter on a selected address fills it in instead of signing in.
-r=0
-lx=$ld/extension.js
-grep -qE "^import \{[^}]*suggestDomains[^}]*\} from './people.js';" "$lx" || {
-	bad 62 "extension.js does not take the domain suggestions from people.js suggestDomains"
-	r=1
-}
-if grep -qF "endsWith('@')" "$lx" || grep -qF '_showDomains' "$lx"; then
-	bad 62 "extension.js still opens the school domains only on a trailing '@' (_showDomains)"
-	r=1
-fi
-keys=$(awk '/key-press-event/ {on = 1} on {print} on && /^        \}\);$/ {exit}' "$lx")
-if ! grep -qF 'Clutter.KEY_Return' <<<"$keys" || ! grep -qF '_fillAddress' <<<"$keys"; then
-	bad 62 "extension.js: Enter on a selected school address does not fill it in (_fillAddress in the key handler)"
-	r=1
-fi
-grep -qE '^export function suggestDomains\(' "$ld/people.js" || {
-	bad 62 "people.js has no suggestDomains"
-	r=1
-}
-[ "$r" = 0 ] && ok 62 "login: school domains offered while the name is typed, in the people list, Enter fills the address"
-
-# 63. New settings reach a login screen that is already up (Dell, 2026-11-05): the agent wrote new allowed domains to
+# 63. New settings reach a login screen that is already up (Dell, 2026-11-05): the agent wrote a new school name to
 #     branding.json and a new locked app under kiosk/<id>/, and the greeter kept the old ones until it restarted, because the
 #     extension read them only in enable(). watch.js watches the branding directory (branding.json is replaced by rename) and
 #     the kiosk directory with each app's own directory (its files are written one level down, after the directory appears),
-#     waits until the writes settle, and the extension then applies domains, "Managed by" and Apps; monitors and the timeout
+#     waits until the writes settle, and the extension then applies "Managed by" and Apps; monitors and the timeout
 #     go in disable().
 r=0
+lx=$ld/extension.js
 lw=$ld/watch.js
 if ! grep -qF 'monitor_directory(' "$lw" 2>/dev/null || ! grep -qF 'GLib.timeout_add(' "$lw" ||
 	! grep -qF '.cancel()' "$lw" || ! grep -qF 'GLib.source_remove(' "$lw" || ! grep -qE '^export const SETTLE_MS = [345][0-9]{2};' "$lw"; then
@@ -2820,7 +2796,7 @@ grep -qE "new Watch\(\[[^]]*BRANDING_DIR[^]]*KIOSK_DIR|new Watch\(\[[^]]*KIOSK_D
 	r=1
 }
 changed=$(awk '/^    _settingsChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
-for want in 'this._domains = domainList(' 'this._shelf?.setManaged(' 'this._shelf?.refreshApps()'; do
+for want in 'this._shelf?.setManaged(' 'this._shelf?.refreshApps()'; do
 	grep -qF "$want" <<<"$changed" || {
 		bad 63 "extension.js _settingsChanged does not apply $want"
 		r=1
@@ -2837,53 +2813,7 @@ grep -qE '^    setManaged\(' "$ld/shelf.js" || {
 }
 [ "$r" = 0 ] && ok 63 "login: new branding and locked apps are applied while the login screen is up"
 
-# 64. The IT maintenance sign-in moved from a "Local manager" link under the email field to the "Managed by <school>" line on
-#     the shelf (product owner, 2026-11-05): the card keeps only the entry, and the line reads as plain text until the pointer
-#     or the keyboard reaches it. It is a focusable St.Button (track_hover for the hover look, an accessible name that says
-#     what it opens) that starts exactly what the link did, _signInAs(IT_ACCOUNT), and like the link it is clickable only on
-#     the username step: _askForUsernameAndBeginVerification turns it on, _beginVerification (any sign-in, the card) off.
-r=0
-for want in "itSignIn: () => this._signInAs(IT_ACCOUNT)" 'this._shelf?.setItSignIn('; do
-	grep -qF "$want" "$lx" || {
-		bad 64 "extension.js does not wire the Managed-by line to the IT sign-in ($want)"
-		r=1
-	}
-done
-if grep -qE '_itLink|itLink|os-login-link' "$lx" "$ld/strings.js" "$ld/stylesheet.css" ||
-	grep -qxF 'msgid "Local manager"' "$rel/login-i18n/os-login.pot"; then
-	bad 64 "the Local manager link (or its string or style) is still there"
-	r=1
-fi
-step=$(awk '/_askForUsernameAndBeginVerification., original =>/ {on = 1} on {print} on && /^            \}\);$/ {exit}' "$lx")
-begin=$(awk '/._beginVerification., original =>/ {on = 1} on {print} on && /^            \}\);$/ {exit}' "$lx")
-on=$(awk '/^    _setItSignIn\(on\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
-if ! grep -qF 'ext._setItSignIn(true)' <<<"$step" || ! grep -qF 'ext._setItSignIn(false)' <<<"$begin" ||
-	! grep -qF 'this._shelf?.setItSignIn(' <<<"$on"; then
-	bad 64 "extension.js: the IT sign-in is not on exactly on the username step (_setItSignIn true/false)"
-	r=1
-fi
-sh=$(awk '/^    setItSignIn\(on\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$ld/shelf.js")
-for want in 'reactive' 'can_focus' 'track_hover' 'accessible_name'; do
-	grep -qF "$want" <<<"$sh" || {
-		bad 64 "shelf.js setItSignIn does not set $want"
-		r=1
-	}
-done
-if ! grep -qF "this._managed = new St.Button(" "$ld/shelf.js" || ! grep -qF 'actions.itSignIn()' "$ld/shelf.js"; then
-	bad 64 "shelf.js: the Managed-by line is not a button that calls actions.itSignIn()"
-	r=1
-fi
-for sel in '.os-login-managed:hover' '.os-login-managed:focus'; do
-	grep -qF "$sel {" "$ld/stylesheet.css" || {
-		bad 64 "stylesheet.css has no $sel"
-		r=1
-	}
-done
-grep -qF "itSignIn: _('IT maintenance sign-in')," "$ld/strings.js" || {
-	bad 64 "strings.js has no itSignIn text for the accessible name"
-	r=1
-}
-[ "$r" = 0 ] && ok 64 "login: \"Managed by <school>\" opens the IT maintenance sign-in; no Local manager link in the card"
+# 64. (retired)
 
 # 65. The USB developer diagnostics were removed (docs/specs/2026-11-05-remote-diagnostics-and-help-design.md, design 1):
 #     none of their scripts, units, links, drop-ins, udev rule or tests may come back, and a machine installed with the old
@@ -3174,41 +3104,6 @@ grep -qF '.enqueue_support(' "$core/agent/src/support/host.rs" || {
 	r=1
 }
 [ "$r" = 0 ] && ok 70 "Get help: the support host may write the upload queue, and queues each request there"
-
-# 71. [school.oidc] idp_hint: the agent writes it to login-browser/card.json (beside the Chrome policy directory, so Chrome
-#     never reads it), card.js reads that file and adds the hint to the URL it leaves for the browser through card-url.js
-#     (unit-tested by card-url-test.sh in CI), and both sides keep the same rule for the value.
-r=0
-lc=$ex/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
-lr=$core/agent/src/system/login.rs
-for want in 'pub const LOGIN_CARD_DIR: &str = "login-browser";' 'pub const LOGIN_CARD_FILE: &str = "card.json";'; do
-	grep -qxF -- "$want" "$lr" || {
-		bad 71 "$lr should have: $want"
-		r=1
-	}
-done
-grep -qxF "export const CARD_SETTINGS = '/var/lib/os-public/login-browser/card.json';" "$lc/card-url.js" 2>/dev/null || {
-	bad 71 "card-url.js should read /var/lib/os-public/login-browser/card.json (login.rs LOGIN_CARD_DIR/LOGIN_CARD_FILE)"
-	r=1
-}
-grep -qxF 'const IDP_HINT = /^[A-Za-z0-9_-]{1,64}$/;' "$lc/card-url.js" 2>/dev/null || {
-	bad 71 "card-url.js should accept the hints checks::idp_hint accepts: /^[A-Za-z0-9_-]{1,64}\$/"
-	r=1
-}
-grep -qxF 'pub const MAX_IDP_HINT_BYTES: usize = 64;' "$core/bundle/src/checks.rs" || {
-	bad 71 "checks.rs MAX_IDP_HINT_BYTES should stay 64 (card-url.js has the same limit)"
-	r=1
-}
-# shellcheck disable=SC2016 # literal text of card.js
-grep -qF '${withIdpHint(url, readIdpHint())}' "$lc/card.js" || {
-	bad 71 "card.js should add the idp_hint to the URL it leaves for the browser (withIdpHint)"
-	r=1
-}
-grep -qxF '      - run: bash image/tests/card-url-test.sh' .github/workflows/ci.yml || {
-	bad 71 "CI (ci.yml image-lint) does not run image/tests/card-url-test.sh"
-	r=1
-}
-[ "$r" = 0 ] && ok 71 "idp_hint: agent card.json, card.js adds it to the URL through card-url.js (tested in CI), same rule on both sides"
 
 # 72. Restart prompt (2026-11-06, docs/update-channels.md): update-run writes /run/os-update-pending after a successful
 #     round and has the --remind mode the user unit runs; the agent reads the same path (report.rs UPDATE_PENDING_REL) for
@@ -3619,8 +3514,8 @@ for f in image/tests/fixtures/card-policy/*.json; do
 		r=1
 	}
 done
-[ "$n" -ge 5 ] || {
-	bad 80 "image/tests/fixtures/card-policy should hold the five card policies"
+[ "$n" -ge 3 ] || {
+	bad 80 "image/tests/fixtures/card-policy should hold the three card policies"
 	r=1
 }
 card=image/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/card.js

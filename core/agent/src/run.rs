@@ -53,9 +53,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use bundle::push::Doorbell;
+use bundle::settings::DeviceIdent;
 use bundle::{
-    content_digest, select, trust_fingerprint, verify_heartbeat, Bundle, BundleError, DeviceIdent,
-    GroupSource, ItemResult, Manifest, Seed, DEFAULT_GROUP,
+    content_digest, trust_fingerprint, verify_heartbeat, Bundle, BundleError, GroupSource,
+    ItemResult, Manifest, Seed, DEFAULT_GROUP,
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use tokio::signal::unix::{signal, SignalKind};
@@ -768,7 +769,7 @@ impl Agent {
         if state.accepted_at.is_none() && state.version.is_some() {
             state.accepted_at = state.last_fetch_ok;
         }
-        let placement = seed_placement(&seed);
+        let placement = free_placement();
         // 下载用：不设总超时（大文件），只限连接与两次读之间的间隔。
         let http = crate::fetch::http_client(crate::fetch::HttpOpts {
             connect: Duration::from_secs(30),
@@ -792,7 +793,6 @@ impl Agent {
             apply_worker::spawn(
                 applier.clone(),
                 cfg.clone(),
-                seed.clone(),
                 machine.ident.clone(),
                 http.clone(),
                 quiet.clone(),
@@ -979,14 +979,13 @@ impl Agent {
         if self.resetting {
             return;
         }
-        self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident, &self.seed);
+        self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
         self.publish_current();
         w.request(ApplyRequest {
             bundle: self.bundle.clone(),
             phase: Phase::Full,
             managed_paths: self.state.managed_paths.clone(),
             script_hashes: self.state.script_hashes.clone(),
-            fetch_token: Some(self.fetcher.token_source()),
         });
     }
 
@@ -998,16 +997,14 @@ impl Agent {
         } else {
             self.bundle.as_deref()
         };
-        let now = bundle.map(|b| {
-            let m = &b.manifest;
-            let sel = select(m, &self.machine.ident, self.seed.group.as_deref());
-            Arc::new(CurrentGroup {
-                version: m.version,
-                group: sel.group.clone(),
-                config: sel.config,
-                escrow_recipients: m.school.escrow_recipients.clone(),
-                user_layer: m.user_layer.is_some(),
-            })
+        let now = bundle.and_then(|b| {
+            let loaded = crate::apply::load_settings(&b.contents, &self.machine.ident)
+                .map_err(|e| log::warn!("cannot read the settings of the current package: {e}"))
+                .ok()?;
+            let descriptor = crate::apply::load_descriptor(&self.cfg.root)
+                .map_err(|e| log::warn!("{e:#}"))
+                .ok()?;
+            Some(Arc::new(CurrentGroup::new(&loaded, &descriptor)))
         });
         self.current.send_if_modified(|cur| {
             if *cur == now {
@@ -1033,11 +1030,7 @@ impl Agent {
     /// Under a format 3 bundle with no session open: switch the user layer to neutral
     /// ([`crate::user_layer::session::boot_neutral`]). Failures are logged.
     async fn boot_neutral(&self) {
-        if !self
-            .bundle
-            .as_ref()
-            .is_some_and(|b| b.manifest.user_layer.is_some())
-        {
+        if self.bundle.is_none() {
             return;
         }
         let (paths, runner) = (sys_paths(&self.cfg), self.runner.clone());
@@ -1169,7 +1162,7 @@ impl Agent {
             }
             self.login.wait_apply = false;
         }
-        let Some(config) = self.login_config() else {
+        let Some(scripts) = self.login_scripts() else {
             self.login.pending.clear();
             return;
         };
@@ -1183,17 +1176,17 @@ impl Agent {
             .collect();
         for uid in ready {
             self.login.pending.remove(&uid);
-            let (export, session_export, runner, config) = (
+            let (export, session_export, runner, scripts) = (
                 self.login.export.clone(),
                 self.login.session_export.clone(),
                 self.login.runner.clone(),
-                config.clone(),
+                scripts.clone(),
             );
             let hashes = login_queue::hashes_of(&self.state.login_script_hashes, uid);
             let h = self.login.tasks.spawn_blocking(move || {
                 login_queue::run_batch(
                     uid,
-                    &config,
+                    &scripts,
                     &export,
                     &session_export,
                     hashes,
@@ -1204,20 +1197,15 @@ impl Agent {
         }
     }
 
-    /// The Config the current bundle picks for this machine (None without a bundle). Under the user layer (format 3)
-    /// its login scripts are those of every user config reachable on this Device, so that the recorded hashes and
-    /// results of the session's scripts are kept.
-    fn login_config(&self) -> Option<bundle::Config> {
+    /// The sign-in scripts of every people group a person on this computer can get (`None` without readable settings):
+    /// the recorded hashes and results of the session's scripts are kept for them.
+    fn login_scripts(&self) -> Option<Vec<bundle::settings::Script>> {
         let b = self.bundle.as_deref()?;
-        let sel = select(&b.manifest, &self.machine.ident, self.seed.group.as_deref());
-        let mut config = sel.config.clone();
-        if b.manifest.user_layer.is_some() {
-            config.scripts.extend(login_queue::user_layer_login_scripts(
-                &b.manifest,
-                &sel.group.id,
-            ));
-        }
-        Some(config)
+        let loaded = crate::apply::load_settings(&b.contents, &self.machine.ident).ok()?;
+        Some(login_queue::login_scripts(
+            &loaded.settings,
+            loaded.device.group.as_deref(),
+        ))
     }
 
     /// 一个人的 login 脚本跑完：按 uid 合并哈希、记结果、去掉清单里已没有的脚本的哈希、保存；再看还有没有等着的人。
@@ -1227,7 +1215,7 @@ impl Agent {
             for r in b.results {
                 self.login.results.insert(r.item.clone(), r);
             }
-            if let Some(g) = self.login_config() {
+            if let Some(g) = self.login_scripts() {
                 login_queue::prune_hashes(&mut self.state.login_script_hashes, &g);
             }
             self.save();
@@ -1237,45 +1225,45 @@ impl Agent {
 
     /// 回报里的 login 脚本结果：只留当前配置里还有的脚本。
     fn login_results(&self) -> Vec<ItemResult> {
-        match self.login_config() {
+        match self.login_scripts() {
             Some(g) => login_queue::current_results(self.login.results.values(), &g),
             None => vec![],
         }
     }
 
-    /// 直接在本任务里调 applier（`apply-local`）。没有包时调 `apply_without_bundle`。
+    /// Calls the applier in this task (`apply-local`); `apply_free` when there is no package.
     async fn apply_direct(&mut self, phase: Phase) -> Vec<ItemResult> {
         let applier = self.applier.clone();
         let bundle = self.bundle.clone();
         let ident = self.machine.ident.clone();
-        let seed = self.seed.clone();
-        let token = self.fetcher.token_source();
         let dir = bundle
             .as_deref()
             .map(|b| state::version_dir(&self.cfg.state_dir, b))
             .unwrap_or_default();
-        self.placement = placement_for(bundle.as_deref(), &ident, &seed);
+        self.placement = placement_for(bundle.as_deref(), &ident);
+        let root = self.cfg.root.clone();
         tokio::task::spawn_blocking(move || {
-            let Some(b) = bundle else {
-                return applier.apply_without_bundle(&seed, phase);
+            let descriptor = match crate::apply::load_descriptor(&root) {
+                Ok(d) => d,
+                Err(e) => return vec![failed("descriptor", format!("{e:#}"))],
             };
-            let m = &b.manifest;
-            let sel = select(m, &ident, seed.group.as_deref());
+            let Some(b) = bundle else {
+                return applier.apply_free(&descriptor, phase);
+            };
+            let loaded = match crate::apply::load_settings(&b.contents, &ident) {
+                Ok(l) => l,
+                Err(e) => return vec![failed("settings", e.to_string())],
+            };
             let superseded = AtomicBool::new(false);
             applier.apply(&ApplyContext {
-                seed: &seed,
-                school: &m.school,
-                group: sel.group,
-                config: &sel.config,
-                lock: sel.lock,
+                settings: &loaded.settings,
+                device: &loaded.device,
+                descriptor: &descriptor,
+                ident: &ident,
                 bundle_dir: &dir,
                 phase,
                 superseded: &superseded,
                 quiet: &AtomicBool::new(false),
-                device: sel.device,
-                ident: &ident,
-                manifest: Some(m),
-                fetch_token: Some(&token),
             })
         })
         .await
@@ -2252,36 +2240,35 @@ fn claimed_version(archive: &[u8]) -> u64 {
         .map_or(0, |m| m.version)
 }
 
-/// 这台机器眼下用的是哪一版、哪个分组。没有包时只按种子定。
-fn placement_for(bundle: Option<&Bundle>, ident: &DeviceIdent, seed: &Seed) -> Placement {
-    let Some(b) = bundle else {
-        return seed_placement(seed);
+/// Which version and which group this computer runs now. Without a package it is free.
+fn placement_for(bundle: Option<&Bundle>, ident: &DeviceIdent) -> Placement {
+    let Some(loaded) = bundle.and_then(|b| crate::apply::load_settings(&b.contents, ident).ok())
+    else {
+        return free_placement();
     };
-    let m = &b.manifest;
-    let sel = select(m, ident, seed.group.as_deref());
     Placement {
-        bundle_version: Some(m.version),
-        group: sel.group.id.clone(),
-        source: sel.source,
-        locked: sel.lock.is_some(),
+        bundle_version: Some(loaded.settings.version),
+        group: loaded
+            .device
+            .group
+            .clone()
+            .unwrap_or_else(|| DEFAULT_GROUP.into()),
+        source: if loaded.device.group.is_some() {
+            GroupSource::Bundle
+        } else {
+            GroupSource::Default
+        },
+        locked: loaded.device.locked.is_some(),
     }
 }
 
-/// 还没有包时：种子里写了分组就用它，否则 default。
-fn seed_placement(seed: &Seed) -> Placement {
-    match &seed.group {
-        Some(g) => Placement {
-            bundle_version: None,
-            group: g.clone(),
-            source: GroupSource::Seed,
-            locked: false,
-        },
-        None => Placement {
-            bundle_version: None,
-            group: DEFAULT_GROUP.into(),
-            source: GroupSource::Default,
-            locked: false,
-        },
+/// A free computer: no settings, no group.
+fn free_placement() -> Placement {
+    Placement {
+        bundle_version: None,
+        group: DEFAULT_GROUP.into(),
+        source: GroupSource::Default,
+        locked: false,
     }
 }
 

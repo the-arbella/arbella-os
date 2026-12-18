@@ -32,17 +32,11 @@ msgstr "Giriş səhifəsi açıla bilmədi."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Məktəbə qoşulmaq mümkün olmadı. Yuxarı paneldən Wi-Fi şəbəkəsinə qoşulun, sonra yenidən cəhd edin."
 
-msgid "IT maintenance sign-in"
-msgstr "İT xidməti üçün giriş"
-
 msgid "Username"
 msgstr "İstifadəçi adı"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Bu hesabla bu kompüterə daxil olmaq olmaz."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Bu hesabla bu kompüterə daxil olmaq olmaz. Məktəb e-poçtunuzdan (%s) istifadə edin."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Bu hesabla bu kompüterə daxil olmaq olmaz. Onun e-poçt ünvanı təsdiqlənməyib."

@@ -122,8 +122,6 @@ jobs:
       - run: bash image/tests/erase-model-test.sh
       # The signed-in kiosk window's lock: which window it is, new windows, focus, blocked keybindings (window-lock-model.js)
       - run: bash image/tests/window-lock-model-test.sh
-      # The sign-in card's authorization URL: [school.oidc] idp_hint added to it (card-url.js)
-      - run: bash image/tests/card-url-test.sh
       # The language screen's Tab order: one stop per list, then the buttons (setup-focus.js)
       - run: bash image/tests/setup-focus-test.sh
       # The sign-in card's Chrome policy (the agent's fixtures) in the runner's real Chrome: what the card may open

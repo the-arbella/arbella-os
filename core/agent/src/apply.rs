@@ -1,5 +1,6 @@
-//! 应用设置：系统层的改动藏在 `Applier` 后面（`system::SystemApplier`），
-//! 这里只做与系统无关的部分——把包里的文件和清单里的下载放到目标路径。
+//! Applying settings: the system-level changes sit behind [`Applier`] (`system::SystemApplier`); this module holds
+//! what does not depend on the system: the context every step reads, loading the accepted settings, and placing the
+//! package's files and downloads at their destinations.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -10,87 +11,100 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
 use anyhow::{anyhow, bail, Context, Result};
-use bundle::{Config, DeviceEntry, DeviceIdent, Group, ItemResult, Lock, Manifest, School, Seed};
+use bundle::settings::{device_effective, DeviceIdent, DeviceView, FileEntry, Settings};
+use bundle::{Descriptor, ItemResult};
 use sha2::{Digest, Sha256};
 
 use crate::safefs;
 use crate::state::State;
 
-/// 哪一种应用：开机在 GDM 之前（`apply-local`）只跑快速步骤，常驻的 `run` 跑全部。
+/// Which apply: at boot before GDM (`apply-local`) only the fast steps run; the resident `run` runs all of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Boot,
     Full,
 }
 
+/// Everything a step reads of a joined computer.
 pub struct ApplyContext<'a> {
-    /// The seed this Device was installed with (server address, school name before the first settings).
-    pub seed: &'a Seed,
-    pub school: &'a School,
-    /// The Device's Group (its id is what the status reports).
-    pub group: &'a Group,
-    /// The Config the Group names: everything the steps apply comes from here.
-    pub config: &'a Config,
-    pub lock: Option<&'a Lock>,
-    /// 解开的当前设置包（`<state_dir>/current`），下面有 `files/`、`scripts/`。
+    /// The accepted settings, whole: the user layer reads `user_defaults` and `user_group` from it.
+    pub settings: &'a Settings,
+    /// What this computer gets: `device_effective(settings, ident.serial, ident.device_id)`.
+    pub device: &'a DeviceView,
+    /// The platform descriptor of the image (issuer and client id for the broker drop-in).
+    pub descriptor: &'a Descriptor,
+    /// This computer's serial number and device id.
+    pub ident: &'a DeviceIdent,
+    /// The unpacked current package (`<state_dir>/current`): `files/` and `scripts/` live below.
     pub bundle_dir: &'a Path,
     pub phase: Phase,
-    /// 应用任务收到了更新的请求：applier 在步骤之间看它，置位了就停下（应用任务会从第一步重来）。
+    /// The apply task got a newer request: the applier looks at it between steps and stops when it is set (the task
+    /// starts over from the first step).
     pub superseded: &'a AtomicBool,
     /// The exam quiet started during this round: the applier stops between steps as for `superseded`, and the worker
     /// applies the same (or a newer) request again once the quiet ends.
     pub quiet: &'a AtomicBool,
-    /// The `[[device]]` that picked the Group ([`Selection::device`](bundle::Selection::device)): its
-    /// annotations go to kiosk apps with `device_attributes`.
-    pub device: Option<&'a DeviceEntry>,
-    /// This Device's serial number and device id.
-    pub ident: &'a DeviceIdent,
-    /// The whole settings (`None` in tests that need only the Config): the user-layer steps read the format 3
-    /// user layer from it ([`ApplyContext::user_layer`]).
-    pub manifest: Option<&'a Manifest>,
-    /// The main loop's fetch token, read when the `branding` step downloads a logo (so a token
-    /// switch after the request reaches the retries). Never logged nor put in a problem text.
-    pub fetch_token: Option<&'a crate::fetch::TokenSource>,
-}
-
-impl<'a> ApplyContext<'a> {
-    /// The manifest when it has a format 3 user layer. Then the `user-layer` step renders the session files and the
-    /// `desktop`, `chrome_policy` and `login-scripts-export` steps keep to the device layer.
-    pub fn user_layer(&self) -> Option<&'a Manifest> {
-        self.manifest.filter(|m| m.user_layer.is_some())
-    }
 }
 
 pub trait Applier: Send + Sync {
     fn apply(&self, ctx: &ApplyContext) -> Vec<ItemResult>;
 
-    /// 还没有包时由 agent 调用（只有种子；4b 的登录策略用它）。
-    fn apply_without_bundle(&self, _seed: &Seed, _phase: Phase) -> Vec<ItemResult> {
+    /// A free computer (not joined, no settings): the agent calls this instead of [`Applier::apply`].
+    fn apply_free(&self, _descriptor: &Descriptor, _phase: Phase) -> Vec<ItemResult> {
         vec![]
     }
 }
 
-/// 测试用：记下每次调用时的分组 id、是否锁定与阶段，以及没有包时的调用。
+/// Settings of a package, read for this computer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Loaded {
+    pub settings: Settings,
+    pub device: DeviceView,
+}
+
+/// Reads the settings of an unpacked package (`manifest.toml` text and the member paths of the archive) and works out
+/// what `ident` gets of them.
+pub fn load_settings(
+    contents: &bundle::Contents,
+    ident: &DeviceIdent,
+) -> Result<Loaded, bundle::BundleError> {
+    let names: BTreeSet<String> = contents.files.keys().cloned().collect();
+    let settings = bundle::settings::parse(&contents.manifest_text, &names)?;
+    let device = device_effective(&settings, ident.serial.as_deref(), &ident.device_id);
+    Ok(Loaded { settings, device })
+}
+
+/// Reads the image's platform descriptor, `bundle::DESCRIPTOR_PATH` below `root` (the system root; a temporary
+/// directory in tests).
+pub fn load_descriptor(root: &Path) -> Result<Descriptor> {
+    let path = root.join(bundle::DESCRIPTOR_PATH.trim_start_matches('/'));
+    let text = fs::read_to_string(&path)
+        .with_context(|| format!("cannot read the platform descriptor {}", path.display()))?;
+    Descriptor::parse(&text, crate::luks::image_is_lab(root)).map_err(|e| anyhow!("{e}"))
+}
+
+/// For tests: records the calls of each kind.
 #[derive(Default)]
 pub struct RecordingApplier {
-    pub calls: Mutex<Vec<(String, bool)>>,
+    /// Per `apply`: the device group's id and whether the computer is locked.
+    pub calls: Mutex<Vec<(Option<String>, bool)>>,
     pub phases: Mutex<Vec<Phase>>,
-    pub without_bundle: Mutex<Vec<Phase>>,
+    pub free: Mutex<Vec<Phase>>,
 }
 
 impl RecordingApplier {
-    pub fn calls(&self) -> Vec<(String, bool)> {
-        self.calls.lock().expect("锁没有中毒").clone()
+    pub fn calls(&self) -> Vec<(Option<String>, bool)> {
+        self.calls.lock().expect("lock is not poisoned").clone()
     }
 
-    /// 每次 `apply` 的阶段，与 `calls()` 一一对应。
+    /// The phase of each `apply`, one to one with `calls()`.
     pub fn phases(&self) -> Vec<Phase> {
-        self.phases.lock().expect("锁没有中毒").clone()
+        self.phases.lock().expect("lock is not poisoned").clone()
     }
 
-    /// 每次 `apply_without_bundle` 的阶段。
-    pub fn without_bundle_calls(&self) -> Vec<Phase> {
-        self.without_bundle.lock().expect("锁没有中毒").clone()
+    /// The phase of each `apply_free`.
+    pub fn free_calls(&self) -> Vec<Phase> {
+        self.free.lock().expect("lock is not poisoned").clone()
     }
 }
 
@@ -98,19 +112,22 @@ impl Applier for RecordingApplier {
     fn apply(&self, ctx: &ApplyContext) -> Vec<ItemResult> {
         self.calls
             .lock()
-            .expect("锁没有中毒")
-            .push((ctx.group.id.clone(), ctx.lock.is_some()));
-        self.phases.lock().expect("锁没有中毒").push(ctx.phase);
+            .expect("lock is not poisoned")
+            .push((ctx.device.group.clone(), ctx.device.locked.is_some()));
+        self.phases
+            .lock()
+            .expect("lock is not poisoned")
+            .push(ctx.phase);
         vec![]
     }
 
-    fn apply_without_bundle(&self, _seed: &Seed, phase: Phase) -> Vec<ItemResult> {
-        self.without_bundle.lock().expect("锁没有中毒").push(phase);
+    fn apply_free(&self, _descriptor: &Descriptor, phase: Phase) -> Vec<ItemResult> {
+        self.free.lock().expect("lock is not poisoned").push(phase);
         vec![]
     }
 }
 
-/// 系统层什么都不改（测试与开发用）。
+/// The system layer changes nothing (tests and development).
 pub struct NullApplier;
 
 impl Applier for NullApplier {
@@ -203,11 +220,14 @@ fn result(item: String, r: Result<()>) -> ItemResult {
     }
 }
 
+/// Places the settings' `files`: a `src` is copied from the package, a `url` is downloaded and checked against its
+/// `sha256`. Items are `file:<dest>` and `download:<dest>`. Everything else as below.
+///
 /// 处理配置的 `files` 与 `downloads`：目标已是期望内容就跳过；写入一律经 [`safefs`]
 /// （逐级 `openat` 不跟随链接，同目录临时文件 + `renameat`）。上一次放置过、这一次清单里已经没有的路径会被删掉。
 /// `state.managed_paths` 记录「目标路径 → 期望的 sha256」，由调用方落盘。
 pub async fn place(
-    config: &Config,
+    files: &[FileEntry],
     bundle_dir: &Path,
     root: &Path,
     state: &mut State,
@@ -217,46 +237,56 @@ pub async fn place(
     let mut managed = BTreeMap::new();
     let mut wanted: BTreeSet<String> = BTreeSet::new();
 
-    for f in &config.files {
+    for f in files {
         wanted.insert(f.dest.clone());
-        let src = bundle_dir.join(&f.src);
-        let r = (|| -> Result<String> {
-            let bytes = fs::read(&src).map_err(|_| anyhow!("{} is not in the bundle", f.src))?;
-            let want = sha256_hex(&bytes);
-            let (parent, name) = safefs::split_abs(&f.dest)?;
-            let dir = safefs::open_dir(root, &parent, true)?;
-            // 内容、权限（0644）与属主都一致才不动；权限被放宽了也会被收回来。
-            safefs::write_at(&dir, &name, &bytes, 0o644)?;
-            Ok(want)
-        })();
-        let r = r.map(|want| {
-            managed.insert(f.dest.clone(), want);
-        });
-        results.push(result(format!("file:{}", f.dest), r));
-    }
-
-    for d in &config.downloads {
-        wanted.insert(d.dest.clone());
+        if let Some(name) = &f.src {
+            let src = bundle_dir.join(name);
+            let r = (|| -> Result<String> {
+                let bytes = fs::read(&src).map_err(|_| anyhow!("{name} is not in the bundle"))?;
+                let want = sha256_hex(&bytes);
+                let (parent, base) = safefs::split_abs(&f.dest)?;
+                let dir = safefs::open_dir(root, &parent, true)?;
+                // Untouched only when content, mode (0644) and owner all match; a loosened mode is taken back.
+                safefs::write_at(&dir, &base, &bytes, 0o644)?;
+                Ok(want)
+            })();
+            let r = r.map(|want| {
+                managed.insert(f.dest.clone(), want);
+            });
+            results.push(result(format!("file:{}", f.dest), r));
+            continue;
+        }
+        let (Some(url), Some(sha256)) = (&f.url, &f.sha256) else {
+            // `settings::parse` refuses an entry with neither a `src` nor a `url` and a `sha256`.
+            results.push(result(
+                format!("file:{}", f.dest),
+                Err(anyhow!(
+                    "the entry has neither a src nor a url with a sha256"
+                )),
+            ));
+            continue;
+        };
         let r = async {
-            let (parent, name) = safefs::split_abs(&d.dest)?;
-            // 先不建目录：已有的就核对哈希（顺带在发请求之前查出链接）；不存在的等拿到
-            // 成功的响应再建，免得下载失败留下没人管的空目录。
+            let (parent, name) = safefs::split_abs(&f.dest)?;
+            // Do not create the directory yet: an existing file is checked against the hash (which also finds a
+            // symlink before any request); a missing one waits for a successful response, so a failed download
+            // leaves no empty directory behind.
             match safefs::open_dir(root, &parent, false) {
                 Ok(dir) => {
-                    if sha256_at(&dir, &name)?.as_deref() == Some(d.sha256.as_str()) {
+                    if sha256_at(&dir, &name)?.as_deref() == Some(sha256.as_str()) {
                         return Ok(());
                     }
                 }
                 Err(e) if is_not_found(&e) => {}
                 Err(e) => return Err(e),
             }
-            download(http, &d.url, root, &parent, &name, &d.sha256).await
+            download(http, url, root, &parent, &name, sha256).await
         }
         .await;
         if r.is_ok() {
-            managed.insert(d.dest.clone(), d.sha256.clone());
+            managed.insert(f.dest.clone(), sha256.clone());
         }
-        results.push(result(format!("download:{}", d.dest), r));
+        results.push(result(format!("download:{}", f.dest), r));
     }
 
     // 清单里还在、这次失败了的路径：沿用旧记录，下次删除时还认得它。
@@ -290,23 +320,30 @@ pub async fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bundle::Manifest;
     use std::os::unix::fs::MetadataExt;
     use wiremock::matchers::method;
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    fn config(files: &[(&str, &str)], downloads: &[(&str, &str, &str)]) -> Config {
-        let mut s = String::from("version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n");
-        for (src, dest) in files {
-            s += &format!("[[group.files]]\nsrc = \"{src}\"\ndest = \"{dest}\"\n");
-        }
-        for (url, sha, dest) in downloads {
-            s += &format!(
-                "[[group.downloads]]\nurl = \"{url}\"\nsha256 = \"{sha}\"\ndest = \"{dest}\"\n"
-            );
-        }
-        let m = Manifest::parse(&s).unwrap();
-        bundle::effective_config(&m, &m.configs[0])
+    /// A `files` list: `files` are `(src, dest)`, `downloads` are `(url, sha256, dest)`; the files come first, as
+    /// the tests expect their results in that order. Built directly: the settings parser takes only https
+    /// addresses, and the downloads here go to a local mock server.
+    fn config(files: &[(&str, &str)], downloads: &[(&str, &str, &str)]) -> Vec<FileEntry> {
+        let mut out: Vec<FileEntry> = files
+            .iter()
+            .map(|(src, dest)| FileEntry {
+                dest: (*dest).into(),
+                src: Some((*src).into()),
+                url: None,
+                sha256: None,
+            })
+            .collect();
+        out.extend(downloads.iter().map(|(url, sha, dest)| FileEntry {
+            dest: (*dest).into(),
+            src: None,
+            url: Some((*url).into()),
+            sha256: Some((*sha).into()),
+        }));
+        out
     }
 
     fn bundle_with(files: &[(&str, &[u8])]) -> tempfile::TempDir {

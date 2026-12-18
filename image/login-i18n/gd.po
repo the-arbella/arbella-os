@@ -32,17 +32,11 @@ msgstr "Cha b’ urrainn dhuinn duilleag an inntrigidh fhosgladh."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Chan urrainn dhuinn ceangal ris an sgoil. Ceangail ri Wi-Fi on bhàr gu h-àrd agus feuch a-rithist."
 
-msgid "IT maintenance sign-in"
-msgstr "Clàradh a-steach airson obair-chàraidh IT"
-
 msgid "Username"
 msgstr "Ainm-cleachdaiche"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Chan urrainn dhan chunntas seo inntrigeadh air a’ choimpiutair seo."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Chan urrainn dhan chunntas seo inntrigeadh air a’ choimpiutair seo. Cleachd post-d na sgoile agad (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Chan urrainn dhan chunntas seo inntrigeadh air a’ choimpiutair seo. Cha deach an seòladh puist-d aige a dhearbhadh."

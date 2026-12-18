@@ -7,14 +7,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
-use bundle::DebApp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::apt::{self, UbuntuSource};
 use super::build;
 use super::round::{blocking, Installed, Resolved, RoundEnv, RoundState, DAY};
-use super::status::Wanted;
+use super::status::{Wanted, WantedApp};
 use crate::apply::hex;
 use crate::runner::{Cmd, Runner};
 use crate::safefs;
@@ -74,20 +73,6 @@ pub(super) fn dep_label(file: &str) -> String {
         (Some(n), Some(v)) => format!("{} {}", unquote(n), unquote(v)),
         _ => file.to_string(),
     }
-}
-
-/// The URL rules of the record (lint already checked them; a hand-edited `wanted.json` is checked again).
-pub(super) fn check_record(id: &str, app: &DebApp) -> Result<(), String> {
-    // Tests serve the packages over plain http from 127.0.0.1.
-    #[cfg(test)]
-    let app = &{
-        let mut a = app.clone();
-        if let Some(rest) = a.url.strip_prefix("http://127.0.0.1") {
-            a.url = format!("https://127.0.0.1{rest}");
-        }
-        a
-    };
-    bundle::deb::check(id, app).map_err(|e| e.message)
 }
 
 /// A main package's `Package` and `Version` (`dpkg-deb -f`, runs nothing from it). Anything that is not a .deb (an HTML
@@ -192,7 +177,7 @@ pub(super) async fn fetch(
     env: &RoundEnv,
     work: &OwnedFd,
     id: &str,
-    app: &DebApp,
+    app: &WantedApp,
     installed: Option<&Installed>,
 ) -> Result<Main> {
     let apps = safefs::open_dir_at(work, Path::new("apps"), true)?;
@@ -332,7 +317,7 @@ async fn pinned_download(
     env: &RoundEnv,
     dir: &OwnedFd,
     id: &str,
-    app: &DebApp,
+    app: &WantedApp,
     want: &str,
 ) -> Result<(Fetched, (String, String))> {
     let failed = safefs::read_at(dir, PIN_FAILED)
@@ -399,7 +384,7 @@ pub(super) async fn icon_for(
     env: &RoundEnv,
     wanted: &Wanted,
     id: &str,
-    app: &DebApp,
+    app: &WantedApp,
 ) -> (Option<(Vec<u8>, &'static str)>, Option<String>) {
     use crate::system::desktop::{icon_problem, read_bundle_file, sniff_icon, MAX_ICON_BYTES};
     let Some(src) = app.icon.as_deref() else {
@@ -453,7 +438,7 @@ pub(super) async fn icon_for(
 /// What an app tree is built from: changes rebuild it.
 pub(super) fn app_key(
     m: &Main,
-    app: &DebApp,
+    app: &WantedApp,
     icon: &Option<(Vec<u8>, &'static str)>,
     level: &str,
 ) -> String {

@@ -33,17 +33,11 @@ msgstr "ནང་འཛུལ་ཤོག་ལེབ་ ཁ་ཕྱེ་མ�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "སློབ་གྲྭ་དང་ འབྲེལ་མ་ཚུགས། སྟེང་གི་ཕྲ་རིང་ལས་ Wi-Fi ལུ་ མཐུད་ཞིནམ་ལས་ ལོག་ཚོད་ལྟ་འབད།"
 
-msgid "IT maintenance sign-in"
-msgstr "IT རྒྱུན་སྐྱོང་ནང་བསྐྱོད།"
-
 msgid "Username"
 msgstr "ལག་ལེན་པའི་མིང་།"
 
 msgid "This account cannot sign in on this computer."
 msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས།"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས། ཁྱོད་ཀྱི་ སློབ་གྲྭའི་གློག་འཕྲིན་ (%s) ལག་ལེན་འཐབ།"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས། དེའི་གློག་འཕྲིན་ཁ་བྱང་ བདེན་དཔྱད་མ་འབད་བས།"

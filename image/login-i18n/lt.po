@@ -32,17 +32,11 @@ msgstr "Nepavyko atidaryti prisijungimo puslapio."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nepavyksta pasiekti mokyklos. Prisijunkite prie Wi-Fi viršutinėje juostoje ir bandykite dar kartą."
 
-msgid "IT maintenance sign-in"
-msgstr "IT priežiūros prisijungimas"
-
 msgid "Username"
 msgstr "Naudotojo vardas"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Su šia paskyra šiame kompiuteryje prisijungti negalima."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Su šia paskyra šiame kompiuteryje prisijungti negalima. Naudokite savo mokyklos el. paštą (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Su šia paskyra šiame kompiuteryje prisijungti negalima. Jos el. pašto adresas nepatvirtintas."

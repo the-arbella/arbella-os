@@ -32,17 +32,11 @@ msgstr "Kirüv saifesini açmaq mümkün olmadı."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Mektepke bağlanmaq mümkün degil. Üst panelden Wi-Fi ağına bağlanıñız, soñra yañıdan sınañız."
 
-msgid "IT maintenance sign-in"
-msgstr "IT hızmeti içün kiriş"
-
 msgid "Username"
 msgstr "Qullanıcı adı"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Bu hesap bu kompyuterge kire bilmey."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Bu hesap bu kompyuterge kire bilmey. Mektep e-poçtañıznı (%s) qullanıñız."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Bu hesap bu kompyuterge kire bilmey. Onıñ e-poçta adresi tasdıqlanmağan."

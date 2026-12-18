@@ -32,17 +32,11 @@ msgstr "Pagina de autentificare nu a putut fi deschisă."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nu se poate contacta școala. Conectează-te la Wi-Fi din bara de sus, apoi reîncearcă."
 
-msgid "IT maintenance sign-in"
-msgstr "Autentificare pentru mentenanță IT"
-
 msgid "Username"
 msgstr "Nume de utilizator"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Acest cont nu se poate autentifica pe acest computer."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Acest cont nu se poate autentifica pe acest computer. Folosește e-mailul școlar (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Acest cont nu se poate autentifica pe acest computer. Adresa sa de e-mail nu a fost verificată."

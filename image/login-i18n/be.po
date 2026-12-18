@@ -32,17 +32,11 @@ msgstr "Не ўдалося адкрыць старонку ўваходу."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Не ўдалося злучыцца са школай. Падключыцеся да Wi-Fi праз верхнюю панэль і паўтарыце спробу."
 
-msgid "IT maintenance sign-in"
-msgstr "Уваход для абслугоўвання ІТ"
-
 msgid "Username"
 msgstr "Імя карыстальніка"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Гэты акаўнт не можа ўвайсці на гэты кампутар."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Гэты акаўнт не можа ўвайсці на гэты кампутар. Скарыстайце школьную электронную пошту (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Гэты акаўнт не можа ўвайсці на гэты кампутар. Яго адрас электроннай пошты не пацверджаны."

@@ -1,20 +1,25 @@
-//! 打印与扫描：分组的 `printers` 经 CUPS 的 `lpadmin -m everywhere`（IPP Everywhere，免驱动）加成系统队列，
-//! `scanners` 写进 sane-airscan 的 `/etc/sane.d/airscan.d/arbella-os.conf`。
+//! Printing and scanning: the computer's `printers` become system queues through CUPS' `lpadmin -m everywhere` (IPP
+//! Everywhere, no driver), its `scanners` are written to sane-airscan's `/etc/sane.d/airscan.d/arbella-os.conf`.
+//! A free computer (no settings) keeps none of the queues and scanner lines Arbella OS added ([`free_printers`],
+//! [`free_scanners`]).
 //!
-//! - 队列名就是打印机名称，CUPS 不收的字符换成 `_`、截到 127 字节（`checks::printer_queue`）：打印对话框里显示的是
-//!   队列名，用户看到的就是 IT 起的名字。名称原样也放在 `-D`。CUPS 的队列名不分大小写（ASCII），比较一律
-//!   `eq_ignore_ascii_case`；整理之后相同的两项，后一项回报失败、不加。
-//! - **归属只看 `SysState::printers`**：只改、只删记在那里的队列。本机已有同名而不是我们记下的队列（IT 加的、CUPS 自动
-//!   发现的），不动它，那一台回报失败。
-//! - 每台在 `lpadmin -p` 之前先记进 `SysState::printers` 并立即存盘：`-E` 让 lpadmin 在取打印机能力之前就建好队列，打印机连不上或
-//!   超时会留下半个队列；记录在，下一轮就重试，清单里去掉了就删。
-//! - `printers` 不是 fast 步骤：`lpadmin -m everywhere` 要连上打印机取能力（每台限时 60 秒）。每台之前看 `superseded`，
-//!   已置位就停下（Ruling 17：挂失锁定不排在一串打印机后面）。
-//! - `lpstat -v` 读不了（cupsd 起不来）就整步不动：不知道现状，既不加也不删，每台回报「未能确认」。
-//!   `system-state.json` 这一轮读不了时同样整步不动（不知道哪些是我们的），只回报一条。
-//! - 不合格的项（`checks::printer_uri` / `scanner_uri` / `device_name`）跳过并回报；它上一轮加的队列、写的那一行保留不删
-//!   （与 `wifi` 一样，清单改坏了不撤掉已生效的设置）。
-//! - CUPS 的命令一律在 `LC_ALL=C.UTF-8` 下跑：消息不翻译（按「device for」解析），队列名里的泰文等照 UTF-8 原样进出。
+//! - The queue name is the printer's name, with the characters CUPS rejects replaced by `_` and cut to 127 bytes
+//!   ([`bundle::settings::printer_queue`]): the print dialog shows the queue name, so people see the name IT chose. The
+//!   name is also passed as `-D`. CUPS queue names are case-insensitive (ASCII), so every comparison uses
+//!   `eq_ignore_ascii_case`. The settings parser has already refused invalid addresses and names that clash.
+//! - **Ownership is only `SysState::printers`**: only the queues recorded there are changed or deleted. A queue of the
+//!   same name that is not recorded (added by IT, or found by CUPS) is left alone, and that printer reports a failure.
+//! - Each printer is recorded in `SysState::printers` and saved right before `lpadmin -p`: with `-E` lpadmin creates the
+//!   queue before it asks the printer for its capabilities, so a printer that cannot be reached or a timeout leaves half
+//!   a queue. With the record in place the next round retries it, and removing it from the settings deletes it.
+//! - `printers` is not a fast step: `lpadmin -m everywhere` connects to each printer (60 seconds each). `superseded` is
+//!   looked at before each printer and stops the step (Ruling 17: a lock for a lost computer must not wait behind a
+//!   row of printers).
+//! - When `lpstat -v` cannot be read (cupsd does not start) the whole step changes nothing: the current state is
+//!   unknown, so it neither adds nor deletes, and each printer reports "not confirmed". When `system-state.json` could not
+//!   be read this round the step changes nothing either (it is unknown which queues are ours) and reports once.
+//! - CUPS commands always run with `LC_ALL=C.UTF-8`: messages are not translated (they are parsed by "device for"), and
+//!   Thai and other names in queue names pass through as UTF-8.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -22,21 +27,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use bundle::{checks, ItemResult, NetDevice};
+use bundle::settings::NetDevice;
+use bundle::{Descriptor, ItemResult};
 
 use super::{failed, ok, Env, Step, SysState};
 use crate::apply::{is_not_found, ApplyContext};
 use crate::runner::{run_ok, Cmd, Runner};
 use crate::safefs;
 
-/// 每次 `lpadmin` 的时限（`-m everywhere` 要连打印机）。
+/// The time limit of each `lpadmin` (`-m everywhere` connects to the printer).
 pub const LPADMIN_TIMEOUT: Duration = Duration::from_secs(60);
-/// CUPS 命令的语言环境：英文消息、UTF-8 字符集。
+/// The locale of CUPS commands: English messages, UTF-8.
 pub const CUPS_LOCALE: &str = "LC_ALL=C.UTF-8";
-/// sane-airscan 的附加配置目录（相对系统根）与我们的文件名。
+/// sane-airscan's extra configuration directory (relative to the system root) and our file name.
 pub const AIRSCAN_DIR: &str = "etc/sane.d/airscan.d";
 pub const AIRSCAN_FILE: &str = "arbella-os.conf";
-/// 步骤层面的失败（`lpstat` 读不了、删队列、设默认失败；airscan 目录打不开）用这些回报项。
+/// Step-level failures (`lpstat` unreadable, a queue cannot be deleted or made the default, airscan directory cannot be
+/// opened) use these report items.
 pub const PRINTERS_ITEM: &str = "printers";
 pub const SCANNERS_ITEM: &str = "scanners";
 
@@ -45,7 +52,7 @@ pub fn printers_step() -> Step {
         name: "printers",
         fast: false,
         run: run_printers,
-        without_bundle: None,
+        free: Some(free_printers),
     }
 }
 
@@ -54,13 +61,13 @@ pub fn scanners_step() -> Step {
         name: "scanners",
         fast: true,
         run: run_scanners,
-        without_bundle: None,
+        free: Some(free_scanners),
     }
 }
 
-/// 打印机名称对应的 CUPS 队列名（`checks::printer_queue`）。
+/// The CUPS queue name of a printer name.
 pub fn queue_name(display: &str) -> String {
-    checks::printer_queue(display)
+    bundle::settings::printer_queue(display)
 }
 
 fn printer_item(name: &str) -> String {
@@ -72,12 +79,23 @@ fn scanner_item(name: &str) -> String {
 }
 
 fn run_printers(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    apply_printers(env, &ctx.config.printers, ctx.superseded)
+    apply_printers(env, &ctx.device.settings.printers, ctx.superseded)
 }
 
 fn run_scanners(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     let root = env.paths.root.clone();
-    apply_scanners(&root, env.sys, &ctx.config.scanners)
+    apply_scanners(&root, env.sys, &ctx.device.settings.scanners)
+}
+
+/// A free computer keeps none of the queues Arbella OS added.
+fn free_printers(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    apply_printers(env, &[], &AtomicBool::new(false))
+}
+
+/// A free computer keeps no scanner line of ours.
+fn free_scanners(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    let root = env.paths.root.clone();
+    apply_scanners(&root, env.sys, &[])
 }
 
 /// `env LC_ALL=C.UTF-8 <args>`。
@@ -93,7 +111,7 @@ fn lpadmin(args: &[&str]) -> Cmd {
     cups(&a).timeout(LPADMIN_TIMEOUT)
 }
 
-/// `lpstat -v`：队列 → 设备 URI。没有任何队列时 CUPS 报「No destinations added.」，当作空。
+/// `lpstat -v`: queue to device URI. With no queue at all CUPS says "No destinations added.", which counts as empty.
 fn lpstat_devices(r: &dyn Runner) -> Result<BTreeMap<String, String>> {
     let out = r.run(&cups(&["lpstat", "-v"]))?;
     if out.code != 0 {
@@ -115,7 +133,7 @@ fn lpstat_devices(r: &dyn Runner) -> Result<BTreeMap<String, String>> {
         .collect())
 }
 
-/// `lpstat -d` 的系统默认队列；没有默认或读不了为 `None`。
+/// The system default queue of `lpstat -d`; `None` when there is none or it cannot be read.
 fn lpstat_default(r: &dyn Runner) -> Option<String> {
     let out = run_ok(r, cups(&["lpstat", "-d"])).ok()?;
     out.lines()
@@ -123,7 +141,7 @@ fn lpstat_default(r: &dyn Runner) -> Option<String> {
         .map(|q| q.trim().to_string())
 }
 
-/// 表里与 `q` 只差大小写（含相同）的那一项。
+/// The entry of the map that equals `q` ignoring case (or exactly).
 fn find_ci<'a, V>(m: &'a BTreeMap<String, V>, q: &str) -> Option<(&'a String, &'a V)> {
     m.iter().find(|(k, _)| k.eq_ignore_ascii_case(q))
 }
@@ -137,30 +155,13 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
         )];
     }
     let mut out = Vec::new();
-    // 合格的：(队列, 名称, URI)，按清单顺序。不合格项的队列（小写）只进 `keep`。
-    let mut want: Vec<(String, &str, &str)> = Vec::new();
-    let mut keep = BTreeSet::new();
-    for d in list {
-        let q = queue_name(&d.name);
-        if let Err(e) = checks::device_name(&d.name).and_then(|_| checks::printer_uri(&d.uri)) {
-            out.push(failed(&printer_item(&d.name), e));
-            keep.insert(q.to_ascii_lowercase());
-            continue;
-        }
-        if let Some((_, first, _)) = want.iter().find(|(w, _, _)| w.eq_ignore_ascii_case(&q)) {
-            out.push(failed(
-                &printer_item(&d.name),
-                format!(
-                    "printer {:?} has queue name {q:?}, the same as the earlier {first:?} (after replacing characters CUPS rejects with _ and ignoring case); using only the earlier one",
-                    d.name
-                ),
-            ));
-            continue;
-        }
-        want.push((q, &d.name, &d.uri));
-    }
+    // (queue, name, URI) in the order of the list.
+    let want: Vec<(String, &str, &str)> = list
+        .iter()
+        .map(|d| (queue_name(&d.name), d.name.as_str(), d.uri.as_str()))
+        .collect();
 
-    // 现状读不了就什么都不动：不知道哪些队列在、URI 对不对。
+    // Change nothing when the current state cannot be read: which queues exist and their URIs are unknown.
     let current = match lpstat_devices(env.runner) {
         Ok(c) => c,
         Err(e) => {
@@ -176,7 +177,7 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
         }
     };
 
-    // 这一轮在 CUPS 里、URI 对的我们的队列（按清单顺序）。
+    // Our queues that are in CUPS this round with the right URI (in list order).
     let mut present: Vec<String> = Vec::new();
     for (q, name, uri) in &want {
         if superseded.load(Ordering::SeqCst) {
@@ -184,7 +185,7 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
             return out;
         }
         let item = printer_item(name);
-        // 我们记下的名字（大小写以记录为准）；没有就是新的。
+        // The name we recorded (the record decides the case); none means it is new.
         let ours = find_ci(&env.sys.printers, q).map(|(k, _)| k.clone());
         match (find_ci(&current, q), &ours) {
             (Some((cq, _)), None) => {
@@ -201,8 +202,9 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
             }
             _ => {}
         }
-        // 先记下、**落盘**再加：lpadmin 失败、超时，或 agent 在它跑到一半时被杀（关机、断电）留下的半个队列也归我们
-        // （下一轮重试或删除）。一轮结束时的那次保存赶不上中途被杀的情形。存不下就不加这一台。
+        // Record and **save** before adding: the half queue left when lpadmin fails, times out, or the agent is killed
+        // midway (shutdown, power loss) is ours too (the next round retries or deletes it). The save at the end of a round
+        // would be too late for a kill. If it cannot be saved, this printer is not added.
         let key = ours.unwrap_or_else(|| q.clone());
         let prev = env.sys.printers.insert(key.clone(), uri.to_string());
         if let Err(e) = env.sys.save(env.paths) {
@@ -244,12 +246,12 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
         .iter()
         .map(|(q, _, _)| q.to_ascii_lowercase())
         .collect();
-    // 不在清单里、CUPS 里也已经没有的：记录作废。
+    // Not in the list and no longer in CUPS: the record is void.
     env.sys
         .printers
         .retain(|q, _| wanted.contains(&q.to_ascii_lowercase()) || find_ci(&current, q).is_some());
 
-    // 第一台（在 CUPS 里的）设为系统默认；已经是就不动。
+    // The first printer (the one in CUPS) becomes the system default; if it already is, nothing is done.
     if let Some(first) = present.first() {
         let is_default = lpstat_default(env.runner).is_some_and(|d| d.eq_ignore_ascii_case(first));
         if !is_default {
@@ -259,14 +261,15 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
         }
     }
 
-    // 清单里去掉的：只删我们记下的，一台删不掉照删下一台，删不掉的一直记着。
+    // Removed from the list: only the ones we recorded are deleted; one that cannot be deleted does not stop the next, and
+    // stays recorded.
     let stale: Vec<String> = env
         .sys
         .printers
         .keys()
         .filter(|q| {
             let l = q.to_ascii_lowercase();
-            !wanted.contains(&l) && !keep.contains(&l)
+            !wanted.contains(&l)
         })
         .cloned()
         .collect();
@@ -281,8 +284,9 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
     out
 }
 
-/// sane-airscan 配置里的引号字符串：`\` 与 `"` 前加 `\`（它的解析器在引号里把 `\x` 当成 x，`\n` 等是控制字符；
-/// 设备名不含控制字符，`checks::device_name` 已挡）。
+/// A quoted string of the sane-airscan configuration: `\` and `"` get a `\` before them (its parser reads `\x` in quotes
+/// as x, and `\n` and the like as control characters; device names have no control characters, the settings parser
+/// refuses them).
 fn airscan_quote(s: &str) -> String {
     let mut q = String::with_capacity(s.len() + 2);
     q.push('"');
@@ -296,8 +300,8 @@ fn airscan_quote(s: &str) -> String {
     q
 }
 
-/// `[devices]` 段：每行 `"<名称>" = "<uri>", eSCL`。URI 也加引号：不加引号时 sane-airscan 把 `;` 与 `#` 当注释开头、
-/// `,` 当分隔符，URI 里有这些字符就被截断。调用者先过检查。
+/// The `[devices]` section: one line `"<name>" = "<uri>", eSCL` each. The URI is quoted too: unquoted, sane-airscan reads
+/// `;` and `#` as the start of a comment and `,` as a separator, and a URI with them is cut short.
 pub fn render_airscan(scanners: &[NetDevice]) -> String {
     let mut t = String::from(
         "# Generated by agent from the settings; local changes will be overwritten\n[devices]\n",
@@ -314,35 +318,8 @@ pub fn render_airscan(scanners: &[NetDevice]) -> String {
 
 fn apply_scanners(root: &Path, sys: &mut SysState, list: &[NetDevice]) -> Vec<ItemResult> {
     let mut out = Vec::new();
-    // 要写的行：合格的，加上不合格但上次写过的（照旧那一行）。
-    let mut lines: Vec<NetDevice> = Vec::new();
-    let mut items = Vec::new();
-    for d in list {
-        if let Err(e) = checks::device_name(&d.name).and_then(|_| checks::scanner_uri(&d.uri)) {
-            out.push(failed(&scanner_item(&d.name), e));
-            if let Some(uri) = sys.scanners.get(&d.name) {
-                if !lines.iter().any(|l| l.name == d.name) {
-                    lines.push(NetDevice {
-                        name: d.name.clone(),
-                        uri: uri.clone(),
-                    });
-                }
-            }
-            continue;
-        }
-        if lines.iter().any(|g| g.name == d.name) {
-            out.push(failed(
-                &scanner_item(&d.name),
-                format!(
-                    "scanner name {:?} is duplicated; using only the first one",
-                    d.name
-                ),
-            ));
-            continue;
-        }
-        lines.push(d.clone());
-        items.push(scanner_item(&d.name));
-    }
+    let items: Vec<String> = list.iter().map(|d| scanner_item(&d.name)).collect();
+    let lines = list;
 
     if lines.is_empty() {
         match safefs::open_dir(root, Path::new(AIRSCAN_DIR), false) {
@@ -368,12 +345,15 @@ fn apply_scanners(root: &Path, sys: &mut SysState, list: &[NetDevice]) -> Vec<It
     let res = safefs::open_dir(root, Path::new(AIRSCAN_DIR), true)
         .with_context(|| format!("open /{AIRSCAN_DIR}"))
         .and_then(|dir| {
-            safefs::write_at(&dir, AIRSCAN_FILE, render_airscan(&lines).as_bytes(), 0o644)
+            safefs::write_at(&dir, AIRSCAN_FILE, render_airscan(lines).as_bytes(), 0o644)
                 .with_context(|| format!("write /{AIRSCAN_DIR}/{AIRSCAN_FILE}"))
         });
     match res {
         Ok(_) => {
-            sys.scanners = lines.into_iter().map(|l| (l.name, l.uri)).collect();
+            sys.scanners = lines
+                .iter()
+                .map(|l| (l.name.clone(), l.uri.clone()))
+                .collect();
             out.extend(items.iter().map(|i| ok(i)));
         }
         Err(e) => out.extend(items.iter().map(|i| failed(i, format!("{e:#}")))),
@@ -751,34 +731,6 @@ mod tests {
         assert!(sys.printers.is_empty());
     }
 
-    /// 整理之后相同（或只差大小写）的两台：后一台回报失败、不加。
-    #[test]
-    fn colliding_queue_names_keep_first() {
-        let r = Rec::new();
-        let mut sys = SysState::default();
-        let out = run_with(
-            &r,
-            &mut sys,
-            &[
-                dev("A/B", "ipp://a/ipp/print"),
-                dev("A#B", "ipp://b/ipp/print"),
-                dev("office", "ipp://c/ipp/print"),
-                dev("Office", "ipp://d/ipp/print"),
-            ],
-            &AtomicBool::new(false),
-        );
-        assert!(!out[0].ok && out[0].item == "printer:A#B", "{out:?}");
-        assert!(out[0].detail.as_deref().unwrap().contains("A_B"));
-        assert!(!out[1].ok && out[1].item == "printer:Office", "{out:?}");
-        assert_eq!(
-            r.adds(),
-            vec![
-                add_line("A/B", "ipp://a/ipp/print"),
-                add_line("office", "ipp://c/ipp/print")
-            ]
-        );
-    }
-
     #[test]
     fn first_printer_is_default() {
         let r = Rec::new();
@@ -839,23 +791,6 @@ mod tests {
             vec!["A".to_string(), "Old".to_string()],
             "已经加上的照记，没删的也还记着"
         );
-    }
-
-    #[test]
-    fn bad_printer_is_skipped_and_its_queue_kept() {
-        let r = Rec::new();
-        let mut sys = recorded(&[("Office", "ipp://a/ipp/print")]);
-        lpstat(&r, &[("Office", "ipp://a/ipp/print")]);
-        let out = run_with(
-            &r,
-            &mut sys,
-            &[dev("Office", "file:///dev/null"), dev("", "ipp://x")],
-            &AtomicBool::new(false),
-        );
-        assert_eq!(out.len(), 2);
-        assert!(out.iter().all(|i| !i.ok));
-        assert!(r.with(LPADMIN).is_empty(), "{:?}", r.lines());
-        assert!(sys.printers.contains_key("Office"));
     }
 
     /// 复审 M3：lpstat -v 读不了（cupsd 起不来）：整步不动，每台回报未能确认，不 lpadmin、不删、不改记录。
@@ -944,19 +879,11 @@ mod tests {
              \"ห้องสมุด\" = \"http://10.0.0.6/eSCL\", eSCL\n\
              \"Lab \\\"2\\\" \\\\ #1;x\" = \"https://s.lan:443/eSCL#a;b,c\", eSCL\n"
         );
-        // 写进 airscan.d（0644）；不合格与重复的回报并跳过；列表空了删掉文件。
+        // 写进 airscan.d（0644）；列表空了删掉文件。
         let root = tmp_root();
         let mut sys = SysState::default();
-        let out = apply_scanners(
-            root.path(),
-            &mut sys,
-            &[
-                dev("S", "http://10.0.0.6/eSCL"),
-                dev("S", "http://10.0.0.7/eSCL"),
-                dev("Bad", "ipp://x"),
-            ],
-        );
-        assert_eq!(out.len(), 3, "{out:?}");
+        let out = apply_scanners(root.path(), &mut sys, &[dev("S", "http://10.0.0.6/eSCL")]);
+        assert_eq!(out.len(), 1, "{out:?}");
         assert!(out.contains(&ok("scanner:S")));
         let f = root.path().join(AIRSCAN_DIR).join(AIRSCAN_FILE);
         let mode = std::fs::metadata(&f).unwrap().permissions().mode() & 0o7777;
@@ -977,50 +904,70 @@ mod tests {
         assert!(!root2.path().join(AIRSCAN_DIR).exists());
     }
 
-    /// 裁定 6：上一轮写过的扫描仪这一轮改坏了：回报失败，原来那一行照旧留着。
-    #[test]
-    fn bad_scanner_keeps_its_old_line() {
-        let root = tmp_root();
-        let mut sys = SysState::default();
-        let f = root.path().join(AIRSCAN_DIR).join(AIRSCAN_FILE);
-        apply_scanners(
-            root.path(),
-            &mut sys,
-            &[dev("A", "http://a/eSCL"), dev("B", "http://b/eSCL")],
-        );
-        let out = apply_scanners(
-            root.path(),
-            &mut sys,
-            &[dev("A", "ipp://broken"), dev("B", "http://b2/eSCL")],
-        );
-        assert_eq!(out.len(), 2);
-        assert!(!out[0].ok && out[0].item == "scanner:A");
-        assert_eq!(out[1], ok("scanner:B"));
-        assert_eq!(
-            std::fs::read_to_string(&f).unwrap(),
-            render_airscan(&[dev("A", "http://a/eSCL"), dev("B", "http://b2/eSCL")])
-        );
-        // 只剩改坏的那一项：文件只留它原来那一行，不删。
-        let out = apply_scanners(root.path(), &mut sys, &[dev("A", "ipp://broken")]);
-        assert!(!out[0].ok);
-        assert_eq!(
-            std::fs::read_to_string(&f).unwrap(),
-            render_airscan(&[dev("A", "http://a/eSCL")])
-        );
-        // 从没写过的不合格项：没有可保留的行。
-        let out = apply_scanners(root.path(), &mut sys, &[dev("C", "ipp://x")]);
-        assert!(!out[0].ok);
-        assert!(!f.exists());
-    }
-
     #[test]
     fn printers_step_is_not_fast() {
         assert!(!printers_step().fast);
-        assert!(printers_step().without_bundle.is_none());
+        assert!(printers_step().free.is_some() && scanners_step().free.is_some());
         assert!(scanners_step().fast);
         let names: Vec<&str> = super::super::steps().iter().map(|s| s.name).collect();
         assert!(names.contains(&"printers") && names.contains(&"scanners"));
         assert!(super::super::WRITE_ROOTS.contains(&"/etc/sane.d/airscan.d"));
+    }
+
+    #[test]
+    fn the_computers_printers_and_scanners_come_from_the_settings() {
+        let fx = crate::testutil::Fixture::new(
+            "[device_defaults]\nprinters = [{ name = \"Office\", uri = \"ipp://a/ipp/print\" }]\n\
+             scanners = [{ name = \"Scan\", uri = \"http://s/eSCL\" }]\n",
+        );
+        let root = tmp_root();
+        let p = paths(root.path());
+        let r = Rec::new();
+        let mut sys = SysState::default();
+        let (pr, sc) = super::super::tests::with_ctx(&fx, crate::apply::Phase::Full, |c| {
+            let mut env = Env {
+                paths: &p,
+                runner: &r,
+                sys: &mut sys,
+            };
+            (run_printers(c, &mut env), run_scanners(c, &mut env))
+        });
+        assert_eq!(pr, vec![ok("printer:Office")]);
+        assert_eq!(sc, vec![ok("scanner:Scan")]);
+        assert_eq!(r.adds(), vec![add_line("Office", "ipp://a/ipp/print")]);
+        let conf =
+            std::fs::read_to_string(root.path().join(AIRSCAN_DIR).join(AIRSCAN_FILE)).unwrap();
+        assert!(
+            conf.contains("\"Scan\" = \"http://s/eSCL\", eSCL"),
+            "{conf}"
+        );
+    }
+
+    #[test]
+    fn a_free_computer_keeps_none_of_ours() {
+        let root = tmp_root();
+        let p = paths(root.path());
+        let r = Rec::new();
+        let mut sys = recorded(&[("Office", "ipp://a/ipp/print")]);
+        sys.scanners = BTreeMap::from([("Scan".to_string(), "http://s/eSCL".to_string())]);
+        let dir = root.path().join(AIRSCAN_DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(AIRSCAN_FILE), "x").unwrap();
+        lpstat(&r, &[("Office", "ipp://a/ipp/print")]);
+        let d = crate::testutil::descriptor();
+        let mut env = Env {
+            paths: &p,
+            runner: &r,
+            sys: &mut sys,
+        };
+        let _ = (printers_step().free.unwrap())(&d, &mut env);
+        let _ = (scanners_step().free.unwrap())(&d, &mut env);
+        assert_eq!(
+            r.with(&format!("{LPADMIN} -x")),
+            vec![format!("{LPADMIN} -x Office")]
+        );
+        assert!(sys.printers.is_empty() && sys.scanners.is_empty());
+        assert!(!dir.join(AIRSCAN_FILE).exists());
     }
 
     #[test]

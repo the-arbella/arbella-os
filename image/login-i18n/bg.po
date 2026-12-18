@@ -32,17 +32,11 @@ msgstr "Страницата за вход не можа да се отвори.
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Няма връзка с училището. Свържете се с Wi-Fi от горната лента и опитайте отново."
 
-msgid "IT maintenance sign-in"
-msgstr "Вход за ИТ поддръжка"
-
 msgid "Username"
 msgstr "Потребителско име"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Този акаунт не може да влиза на този компютър."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Този акаунт не може да влиза на този компютър. Използвайте училищната си електронна поща (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Този акаунт не може да влиза на този компютър. Имейл адресът му не е потвърден."

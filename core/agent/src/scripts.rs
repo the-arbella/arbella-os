@@ -1,5 +1,6 @@
-//! `when = "apply"` 的脚本：以 agent 的身份（root）运行，同一份内容只成功跑一次（spec §5.5）。
-//! `when = "login"` 的脚本不在这里跑：由 [`crate::login_queue`] 在用户登录时以该用户的身份运行。
+//! The scripts of a computer's settings (`scripts` of `[device_defaults]` and `[[device_group]]`): run as the agent
+//! (root) when settings are applied, each content successfully once. A person's sign-in scripts are not run here: the
+//! [`crate::login_queue`] runs them as that person at sign-in.
 
 use std::fs;
 use std::os::unix::process::CommandExt;
@@ -7,7 +8,8 @@ use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
-use bundle::{Config, ItemResult, When, MAX_SCRIPT_TIMEOUT_SECS};
+use bundle::settings::{Script, MAX_SCRIPT_TIMEOUT_SECS};
+use bundle::ItemResult;
 
 use crate::apply::sha256_hex;
 use crate::config::DEFAULT_SCRIPT_TIMEOUT_SECS;
@@ -19,19 +21,20 @@ const TAIL_LINES: usize = 20;
 /// 输出只留最后这么多字节来取尾部。
 const TAIL_BYTES: usize = 16 * 1024;
 
-/// 运行分组里所有 `when = "apply"` 的脚本。脚本内容的 sha256 与 `state.script_hashes`
-/// 里记录的一致就跳过；只有退出码为 0 才记录哈希，失败的下次还会再跑。
+/// Runs every script of `scripts` (the computer's, all run at apply). A script whose content's sha256 equals the one
+/// in `state.script_hashes` is skipped; the hash is recorded only on exit code 0, so a failed script runs again.
 ///
-/// 记下的哈希就是实际执行的字节：脚本从包目录读出一次、算哈希，再把**同一份字节**写到
-/// `work_dir`（root 0700 的私有目录）里执行，工作目录仍是 `bundle_dir`。
+/// The recorded hash is of the executed bytes: the script is read from the package directory once, hashed, and the
+/// same bytes are written to `work_dir` (a private root 0700 directory) and executed there, with `bundle_dir` as the
+/// working directory.
 pub fn run_apply(
-    config: &Config,
+    scripts: &[Script],
     bundle_dir: &Path,
     work_dir: &Path,
     state: &mut State,
 ) -> Vec<ItemResult> {
     let mut results = Vec::new();
-    for s in config.scripts.iter().filter(|s| s.when == When::Apply) {
+    for s in scripts {
         let path = bundle_dir.join(&s.path);
         let (bytes, hash) = match fs::read(&path) {
             Ok(b) => {
@@ -55,7 +58,7 @@ pub fn run_apply(
             });
             continue;
         }
-        // validate 已拒收超过上限的值；这里再夹一次，计算截止时间不会溢出。
+        // The checker refuses values over the limit; clamp again so that the deadline cannot overflow.
         let secs = s
             .timeout_secs
             .unwrap_or(DEFAULT_SCRIPT_TIMEOUT_SECS)
@@ -165,21 +168,18 @@ fn run_one(path: &Path, cwd: &Path, timeout: Duration) -> std::io::Result<Outcom
 mod tests {
     use super::*;
     use crate::runner::TERM_GRACE;
-    use bundle::Manifest;
     use std::os::unix::fs::PermissionsExt;
     use std::time::Instant;
 
-    /// 每个 (path, when, timeout) 生成一条 `[[group.scripts]]`。
-    fn config(scripts: &[(&str, &str, Option<u64>)]) -> Config {
-        let mut s = String::from("version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n");
-        for (p, when, t) in scripts {
-            s += &format!("[[group.scripts]]\npath = \"{p}\"\nwhen = \"{when}\"\n");
-            if let Some(t) = t {
-                s += &format!("timeout_secs = {t}\n");
-            }
-        }
-        let m = Manifest::parse(&s).unwrap();
-        bundle::effective_config(&m, &m.configs[0])
+    /// One script per (path, timeout).
+    fn config(scripts: &[(&str, Option<u64>)]) -> Vec<Script> {
+        scripts
+            .iter()
+            .map(|(p, t)| Script {
+                path: (*p).to_string(),
+                timeout_secs: *t,
+            })
+            .collect()
     }
 
     fn write_script(dir: &Path, rel: &str, body: &str) {
@@ -198,7 +198,7 @@ mod tests {
             "scripts/a.sh",
             &format!("echo ran >> {}", log.display()),
         );
-        let g = config(&[("scripts/a.sh", "apply", None)]);
+        let g = config(&[("scripts/a.sh", None)]);
         let mut st = State::default();
         for _ in 0..2 {
             let r = run_apply(&g, d.path(), d.path(), &mut st);
@@ -227,7 +227,7 @@ mod tests {
             "scripts/f.sh",
             &format!("echo try >> {}\necho 打印机没连上\nexit 1", log.display()),
         );
-        let g = config(&[("scripts/f.sh", "apply", None)]);
+        let g = config(&[("scripts/f.sh", None)]);
         let mut st = State::default();
         let r = run_apply(&g, d.path(), d.path(), &mut st);
         assert!(!r[0].ok);
@@ -241,10 +241,10 @@ mod tests {
 
     #[test]
     fn huge_timeout_does_not_panic() {
-        // 没经过 validate 的清单（比如旧版 agent 收下的）也不会让计算截止时间溢出。
+        // A value the checker never saw does not overflow the deadline either.
         let d = tempfile::tempdir().unwrap();
         write_script(d.path(), "scripts/ok.sh", "exit 0");
-        let g = config(&[("scripts/ok.sh", "apply", Some(i64::MAX as u64))]);
+        let g = config(&[("scripts/ok.sh", Some(i64::MAX as u64))]);
         let mut st = State::default();
         let r = run_apply(&g, d.path(), d.path(), &mut st);
         assert!(r[0].ok, "{r:?}");
@@ -254,7 +254,7 @@ mod tests {
     fn script_timeout_is_reported() {
         let d = tempfile::tempdir().unwrap();
         write_script(d.path(), "scripts/slow.sh", "echo start\nsleep 30");
-        let g = config(&[("scripts/slow.sh", "apply", Some(1))]);
+        let g = config(&[("scripts/slow.sh", Some(1))]);
         let mut st = State::default();
         let t0 = Instant::now();
         let r = run_apply(&g, d.path(), d.path(), &mut st);
@@ -271,7 +271,7 @@ mod tests {
     fn script_ignoring_sigterm_is_killed_after_grace() {
         let d = tempfile::tempdir().unwrap();
         write_script(d.path(), "scripts/stubborn.sh", "trap '' TERM\nsleep 30");
-        let g = config(&[("scripts/stubborn.sh", "apply", Some(1))]);
+        let g = config(&[("scripts/stubborn.sh", Some(1))]);
         let t0 = Instant::now();
         let r = run_apply(&g, d.path(), d.path(), &mut State::default());
         let took = t0.elapsed();
@@ -298,7 +298,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, &old).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        let g = config(&[("scripts/a.sh", "apply", None)]);
+        let g = config(&[("scripts/a.sh", None)]);
         let mut st = State::default();
         run_apply(&g, d.path(), work.path(), &mut st);
         assert_eq!(fs::read_to_string(&log).unwrap(), "old\n");
@@ -316,22 +316,6 @@ mod tests {
     }
 
     #[test]
-    fn login_scripts_not_run_by_agent() {
-        let d = tempfile::tempdir().unwrap();
-        let log = d.path().join("log");
-        write_script(
-            d.path(),
-            "scripts/login.sh",
-            &format!("echo ran >> {}", log.display()),
-        );
-        let g = config(&[("scripts/login.sh", "login", None)]);
-        let mut st = State::default();
-        assert!(run_apply(&g, d.path(), d.path(), &mut st).is_empty());
-        assert!(!log.exists());
-        assert!(st.script_hashes.is_empty());
-    }
-
-    #[test]
     fn detail_keeps_last_20_lines() {
         let d = tempfile::tempdir().unwrap();
         write_script(
@@ -339,7 +323,7 @@ mod tests {
             "scripts/many.sh",
             "i=1; while [ $i -le 50 ]; do echo line$i; i=$((i+1)); done",
         );
-        let g = config(&[("scripts/many.sh", "apply", None)]);
+        let g = config(&[("scripts/many.sh", None)]);
         let r = run_apply(&g, d.path(), d.path(), &mut State::default());
         let detail = r[0].detail.as_deref().unwrap();
         let lines: Vec<&str> = detail.lines().collect();

@@ -32,17 +32,11 @@ msgstr "La saluta paĝo ne povis esti malfermita."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Ne eblas atingi la lernejon. Konektu al Wi-Fi per la supra breto kaj reprovu."
 
-msgid "IT maintenance sign-in"
-msgstr "Ensaluto por IT-prizorgado"
-
 msgid "Username"
 msgstr "Uzantnomo"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ĉi tiu konto ne povas saluti en ĉi tiu komputilo."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ĉi tiu konto ne povas saluti en ĉi tiu komputilo. Uzu vian lernejan retpoŝton (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ĉi tiu konto ne povas saluti en ĉi tiu komputilo. Ĝia retpoŝtadreso ne estas kontrolita."

@@ -32,17 +32,11 @@ msgstr "လော့ဂ်အင်စာမျက်နှာကို ဖွ�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "ကျောင်းနှင့် ဆက်သွယ်၍ မရပါ။ အပေါ်ဘားမှ Wi-Fi ကို ချိတ်ဆက်ပြီး ထပ်ကြိုးစားပါ။"
 
-msgid "IT maintenance sign-in"
-msgstr "IT ပြုပြင်ထိန်းသိမ်းရေး ဝင်ရောက်ရန်"
-
 msgid "Username"
 msgstr "အသုံးပြုသူအမည်"
 
 msgid "This account cannot sign in on this computer."
 msgstr "ဤအကောင့်ဖြင့် ဤကွန်ပျူတာတွင် လော့ဂ်အင်ဝင်၍ မရပါ။"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ဤအကောင့်ဖြင့် ဤကွန်ပျူတာတွင် လော့ဂ်အင်ဝင်၍ မရပါ။ သင့်ကျောင်းအီးမေးလ် (%s) ကို အသုံးပြုပါ။"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ဤအကောင့်ဖြင့် ဤကွန်ပျူတာတွင် လော့ဂ်အင်ဝင်၍ မရပါ။ ၎င်း၏ အီးမေးလ်လိပ်စာကို အတည်မပြုရသေးပါ။"

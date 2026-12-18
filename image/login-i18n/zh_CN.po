@@ -32,17 +32,11 @@ msgstr "无法打开登录页面。"
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "无法连接到学校。请从顶部栏连接 Wi-Fi，然后重试。"
 
-msgid "IT maintenance sign-in"
-msgstr "IT 维护登录"
-
 msgid "Username"
 msgstr "用户名"
 
 msgid "This account cannot sign in on this computer."
 msgstr "此账号无法在这台电脑上登录。"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "此账号无法在这台电脑上登录。请使用你的学校邮箱（%s）。"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "此账号无法在这台电脑上登录。该账号的邮箱地址尚未验证。"

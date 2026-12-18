@@ -7,13 +7,13 @@
 //   changed or have their password read from a session.
 // - The guest's and kiosk accounts' private networks are removed when their session is cleaned up (agent
 //   ephemeral cleanup), so the next person does not get them.
-// - IT keeps the usual rights: root, the IT account and members of sudo or netdev (unmanaged personal computers, where
-//   the owner is in sudo) fall through to the other rules.
+// - IT keeps the usual rights: root and members of sudo or netdev (unmanaged personal computers, where the owner is in
+//   sudo) fall through to the other rules.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.NetworkManager.settings.modify.system") {
         return polkit.Result.NOT_HANDLED;
     }
-    if (subject.user === "root" || subject.user === "itadmin" ||
+    if (subject.user === "root" ||
         subject.isInGroup("gdm") || subject.isInGroup("sudo") || subject.isInGroup("netdev")) {
         return polkit.Result.NOT_HANDLED;
     }

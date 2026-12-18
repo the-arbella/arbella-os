@@ -32,17 +32,11 @@ msgstr "ไม่สามารถเปิดหน้าลงชื่อเ
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "ไม่สามารถเชื่อมต่อกับโรงเรียนได้ เชื่อมต่อ Wi-Fi จากแถบด้านบน แล้วลองอีกครั้ง"
 
-msgid "IT maintenance sign-in"
-msgstr "ลงชื่อเข้าใช้สำหรับการดูแลระบบ IT"
-
 msgid "Username"
 msgstr "ชื่อผู้ใช้"
 
 msgid "This account cannot sign in on this computer."
 msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้ โปรดใช้อีเมลโรงเรียนของคุณ (%s)"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้ ที่อยู่อีเมลของบัญชีนี้ยังไม่ได้รับการยืนยัน"

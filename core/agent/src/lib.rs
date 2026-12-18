@@ -39,6 +39,8 @@ pub mod status;
 pub mod support;
 pub mod sysext;
 pub mod system;
+#[cfg(test)]
+pub mod testutil;
 pub mod token;
 pub mod tpm;
 pub mod upload;

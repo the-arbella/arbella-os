@@ -32,17 +32,11 @@ msgstr "Doedd dim modd agor y dudalen mewngofnodi."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Methu cyrraedd yr ysgol. Cysylltwch â Wi-Fi o'r bar uchaf, yna ceisiwch eto."
 
-msgid "IT maintenance sign-in"
-msgstr "Mewngofnodi cynnal a chadw TG"
-
 msgid "Username"
 msgstr "Enw defnyddiwr"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Does dim modd i'r cyfrif hwn fewngofnodi ar y cyfrifiadur hwn."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Does dim modd i'r cyfrif hwn fewngofnodi ar y cyfrifiadur hwn. Defnyddiwch e-bost eich ysgol (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Does dim modd i'r cyfrif hwn fewngofnodi ar y cyfrifiadur hwn. Nid yw ei gyfeiriad e-bost wedi'i wirio."

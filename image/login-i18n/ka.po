@@ -32,17 +32,11 @@ msgstr "შესვლის გვერდის გახსნა ვერ
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "სკოლასთან დაკავშირება ვერ ხერხდება. ზედა პანელიდან დაუკავშირდით Wi-Fi-ს და სცადეთ ხელახლა."
 
-msgid "IT maintenance sign-in"
-msgstr "IT მომსახურების შესვლა"
-
 msgid "Username"
 msgstr "მომხმარებლის სახელი"
 
 msgid "This account cannot sign in on this computer."
 msgstr "ამ ანგარიშით ამ კომპიუტერზე შესვლა შეუძლებელია."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ამ ანგარიშით ამ კომპიუტერზე შესვლა შეუძლებელია. გამოიყენეთ თქვენი სკოლის ელფოსტა (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ამ ანგარიშით ამ კომპიუტერზე შესვლა შეუძლებელია. მისი ელფოსტის მისამართი დადასტურებული არ არის."

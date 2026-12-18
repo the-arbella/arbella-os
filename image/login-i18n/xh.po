@@ -33,17 +33,11 @@ msgstr "Iphepha lokungena alikwazanga ukuvulwa."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Akukwazeki ukufikelela isikolo. Qhagamshela kwi-Wi-Fi ukusuka kwibha ephezulu, uze uzame kwakhona."
 
-msgid "IT maintenance sign-in"
-msgstr "Ukungena kolondolozo lwe-IT"
-
 msgid "Username"
 msgstr "Igama lomsebenzisi"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Le akhawunti ayikwazi ukungena kule khompyutha."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Le akhawunti ayikwazi ukungena kule khompyutha. Sebenzisa i-imeyile yakho yesikolo (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Le akhawunti ayikwazi ukungena kule khompyutha. Idilesi yayo ye-imeyile ayikaqinisekiswa."

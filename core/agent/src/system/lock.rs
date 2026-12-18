@@ -1,8 +1,9 @@
-//! 挂失锁定（Ruling 11）：设置包里这台机器的 `[[device]].locked`。
+//! Locking a lost computer: this computer's `[[device]] locked` in the settings.
 //!
-//! `lock` 是 [`super::steps`] 的第一步（fast，开机在 GDM 之前也跑），按序：
-//! 1. 用 [`login::write_policy`] 写整份登录策略（与 `login` 步骤写的相同，`locked`、`lock_message` 在里面）——
-//!    **先**写策略、**再**结束会话：否则被踢下去的学生在 `login` 步骤跑到之前还能再登录；
+//! `lock` is the first of [`super::steps`] (fast, also at boot before GDM), in order:
+//! 1. writes the whole login policy with [`login::write_policy`] (the same one the `login` step writes, `locked` and
+//!    `lock_message` in it): the policy **first**, the sessions **after**, or a student sent out could sign in again
+//!    before the `login` step runs;
 //! 2. 经 [`banner::update`] 写或删 GDM 的横幅片段（锁定消息优先于离线状态；片段归 `banner` 模块），变了就 `dconf update`。
 //!    原因只能经横幅告诉学生：GDM 的 `gdm-authd` 流程不显示 PAM 的文字消息，`pam-check` 打的拒绝原因学生看不到；
 //! 3. 锁定时对 [`sessions_to_end`] 的每个 uid 先 `loginctl disable-linger`（否则学生自己开的 linger 让他的
@@ -36,7 +37,7 @@ pub fn step() -> Step {
         name: "lock",
         fast: true,
         run,
-        without_bundle: None,
+        free: None,
     }
 }
 
@@ -103,16 +104,12 @@ fn login_cmd(program: &str, args: &[&str]) -> Cmd {
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     let mut problems = Vec::new();
-    // 与 `login` 步骤写的同一份；写不下时同样改写为锁定的策略（超限的原因由 `login` 步骤回报）。
-    let want = login::bundle_policy(ctx, env);
-    let policy = match login::policy_json(&want) {
-        Ok(_) => want,
-        Err(_) => login::fail_closed(&want),
-    };
+    // The same policy the `login` step writes.
+    let policy = login::policy_from_settings(ctx.settings, ctx.device);
     if let Err(e) = login::write_policy(env.paths, &policy) {
         problems.push(format!("writing the login policy failed: {e:#}"));
     }
-    // 策略锁定（挂失，或设置太大）就在登录界面说明原因：被拒的人看不到 pam-check 打的文字。
+    // A locked computer says why on the sign-in screen: the people refused do not see pam-check's text.
     match banner::update(env.paths, banner::lock_text(&policy)) {
         Ok(changed) => env.sys.dconf_update_pending |= changed,
         Err(e) => problems.push(format!("login screen banner: {e:#}")),
@@ -124,8 +121,7 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
             Err(e) => problems.push(format!("dconf update: {e:#}")),
         }
     }
-    // 只有挂失才结束会话；设置太大而改写的锁定只挡新的登录。
-    if ctx.lock.is_some() {
+    if ctx.device.locked.is_some() {
         if let Err(e) = end_sessions(env.runner, &policy.admin_users, &pause) {
             problems.push(format!("end sessions: {e:#}"));
         }
@@ -200,22 +196,20 @@ fn end_sessions(runner: &dyn Runner, admins: &[String], pause: &dyn Fn(Duration)
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{config, group, paths, tmp_root};
+    use super::super::tests::{paths, tmp_root};
     use super::super::{steps, SysPaths, SysState};
     use super::banner::{BANNER_FILE, GDM_DCONF_DIR};
     use super::login::DENY_LOCKED;
     use super::*;
-    use crate::apply::Phase;
     use crate::runner::{FakeRunner, Output};
-    use bundle::{Lock, LoginMethod, School};
+    use crate::testutil::Fixture;
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::AtomicBool;
     use std::sync::Mutex;
 
     const LIST: &str = "loginctl list-users --no-legend --json=short";
     const ADMIN: &str = "Boss@School.ac.th";
 
-    /// root、gdm、动态的 gdm-greeter、学生、管理员（名字大小写与 admin_users 不同）、访客。
+    /// root, gdm, the dynamic gdm-greeter, a student, an administrator (the name's case differs from `admins`), the guest.
     const USERS: &str = r#"[
         {"uid":0,"user":"root","linger":false,"state":"online"},
         {"uid":120,"user":"gdm","linger":false,"state":"online"},
@@ -225,41 +219,28 @@ mod tests {
         {"uid":1999,"user":"guest","linger":false,"state":"online"}
     ]"#;
 
-    fn school() -> School {
-        School {
-            admin_users: vec![ADMIN.into()],
-            ..School::default()
-        }
+    /// The settings with the administrator and, when `lock` is a message, this computer's `[[device]]` locked.
+    fn fixture(lock: Option<&str>) -> Fixture {
+        let device = match lock {
+            Some(m) => format!(
+                "[[device]]\nserial = \"TEST0001\"\nlocked = {{ message = {} }}\n",
+                toml::Value::String(m.into())
+            ),
+            None => String::new(),
+        };
+        Fixture::with_school(&format!("admins = [\"{ADMIN}\"]\n"), &device)
     }
 
     fn run_lock(
         p: &SysPaths,
         runner: &dyn Runner,
         sys: &mut SysState,
-        lock: Option<&Lock>,
+        lock: Option<&str>,
     ) -> Vec<ItemResult> {
-        let s = school();
-        let mut g = config();
-        g.login_methods = vec![LoginMethod::Sso];
+        let fx = fixture(lock);
         let dir = tempfile::tempdir().unwrap();
-        let flag = AtomicBool::new(false);
-        let ctx = ApplyContext {
-            seed: &crate::system::tests::test_seed(),
-            school: &s,
-            group: &group(),
-            config: &g,
-            lock,
-            bundle_dir: dir.path(),
-            phase: Phase::Full,
-            superseded: &flag,
-            quiet: &std::sync::atomic::AtomicBool::new(false),
-            device: None,
-            ident: &crate::system::tests::test_ident(),
-            manifest: None,
-            fetch_token: None,
-        };
         run(
-            &ctx,
+            &fx.ctx(dir.path()),
             &mut Env {
                 paths: p,
                 runner,
@@ -268,11 +249,7 @@ mod tests {
         )
     }
 
-    fn lost() -> Lock {
-        Lock {
-            message: "本机已挂失，请交回 IT 办公室".into(),
-        }
-    }
+    const LOST: &str = "This computer was reported lost; return it to the IT office";
 
     fn banner_path(root: &Path) -> PathBuf {
         root.join(GDM_DCONF_DIR).join(BANNER_FILE)
@@ -292,7 +269,7 @@ mod tests {
         let r = FakeRunner::new();
         r.respond(LIST, Output::ok(USERS));
         let mut sys = SysState::default();
-        let out = run_lock(&p, &r, &mut sys, Some(&lost()));
+        let out = run_lock(&p, &r, &mut sys, Some(LOST));
         assert_eq!(out, vec![ok(ITEM)]);
         assert_eq!(
             terminated(&r),
@@ -320,7 +297,7 @@ mod tests {
         );
         // 横幅写好、编译过。
         let text = std::fs::read_to_string(banner_path(root.path())).unwrap();
-        assert_eq!(text, banner::render_gdm_banner(Some(&lost().message)));
+        assert_eq!(text, banner::render_gdm_banner(Some(LOST)));
         assert!(r.calls().contains(&"dconf update".to_string()));
         assert!(!sys.dconf_update_pending);
     }
@@ -354,13 +331,13 @@ mod tests {
         };
         probe.inner.respond(LIST, Output::ok(USERS));
         let mut sys = SysState::default();
-        run_lock(&p, &probe, &mut sys, Some(&lost()));
+        run_lock(&p, &probe, &mut sys, Some(LOST));
         let seen = probe.seen.lock().unwrap().clone();
         assert!(!seen.is_empty());
         assert!(seen.iter().all(|s| *s == Some(true)), "{seen:?}");
         let pol: login::LoginPolicy =
             serde_json::from_slice(&std::fs::read(&probe.policy).unwrap()).unwrap();
-        assert_eq!(pol.lock_message.as_deref(), Some(lost().message.as_str()));
+        assert_eq!(pol.lock_message.as_deref(), Some(LOST));
         assert_eq!(pol.admin_users, vec![ADMIN.to_ascii_lowercase()]);
     }
 
@@ -438,7 +415,7 @@ mod tests {
         let late = r#"[{"uid":10001,"user":"student@school.ac.th","linger":false,"state":"closing"},
             {"uid":10003,"user":"late@school.ac.th","linger":false,"state":"active"}]"#;
         r.respond(LIST, Output::ok(late));
-        let out = run_lock(&p, &r, &mut SysState::default(), Some(&lost()));
+        let out = run_lock(&p, &r, &mut SysState::default(), Some(LOST));
         assert_eq!(out, vec![ok(ITEM)]);
         assert_eq!(
             terminated(&r),
@@ -529,7 +506,7 @@ mod tests {
                 Output::ok(&format!(r#"[{{"uid":{},"user":"s{i}@x.th"}}]"#, 20000 + i)),
             );
         }
-        let out = run_lock(&p, &r, &mut SysState::default(), Some(&lost()));
+        let out = run_lock(&p, &r, &mut SysState::default(), Some(LOST));
         assert!(!out[0].ok);
         assert!(
             out[0]
@@ -540,53 +517,6 @@ mod tests {
             "{out:?}"
         );
         assert_eq!(terminated(&r).len(), END_ROUNDS);
-    }
-
-    /// 复审 m5：设置太大而改写的锁定，横幅是「设置太大」的原因而不是「已被学校锁定」，也不结束会话。
-    #[test]
-    fn oversize_policy_banner_says_why_and_ends_nothing() {
-        let root = tmp_root();
-        let p = paths(root.path());
-        let r = FakeRunner::new();
-        r.respond(LIST, Output::ok(USERS));
-        let mut s = school();
-        s.admin_users = (0..6000)
-            .map(|i| format!("{}{i}@school.ac.th", "a".repeat(200)))
-            .collect();
-        let g = config();
-        let dir = tempfile::tempdir().unwrap();
-        let flag = AtomicBool::new(false);
-        let ctx = ApplyContext {
-            seed: &crate::system::tests::test_seed(),
-            school: &s,
-            group: &group(),
-            config: &g,
-            lock: None,
-            bundle_dir: dir.path(),
-            phase: Phase::Full,
-            superseded: &flag,
-            quiet: &std::sync::atomic::AtomicBool::new(false),
-            device: None,
-            ident: &crate::system::tests::test_ident(),
-            manifest: None,
-            fetch_token: None,
-        };
-        let out = run(
-            &ctx,
-            &mut Env {
-                paths: &p,
-                runner: &r,
-                sys: &mut SysState::default(),
-            },
-        );
-        assert_eq!(out, vec![ok(ITEM)]);
-        let text = std::fs::read_to_string(banner_path(root.path())).unwrap();
-        assert_eq!(
-            text,
-            banner::render_gdm_banner(Some(login::OVERSIZE_LOCK_MESSAGE))
-        );
-        assert!(!text.contains(DENY_LOCKED));
-        assert!(terminated(&r).is_empty());
     }
 
     /// systemd 259（26.04）上 `--json=short` 的原样输出；`--output=json` 打的是表格，解析失败要回报出来、不结束任何会话。
@@ -603,7 +533,7 @@ mod tests {
         let p = paths(root.path());
         let r = FakeRunner::new();
         r.respond(LIST, Output::ok("garbage"));
-        let out = run_lock(&p, &r, &mut SysState::default(), Some(&lost()));
+        let out = run_lock(&p, &r, &mut SysState::default(), Some(LOST));
         assert_eq!(out.len(), 1);
         assert!(!out[0].ok);
         assert!(terminated(&r).is_empty());
@@ -616,7 +546,7 @@ mod tests {
         let r = FakeRunner::new();
         r.respond(LIST, Output::ok(USERS));
         let mut sys = SysState::default();
-        run_lock(&p, &r, &mut sys, Some(&lost()));
+        run_lock(&p, &r, &mut sys, Some(LOST));
         assert!(banner_path(root.path()).exists());
         // 别人放在 gdm.d 里的片段不动。
         std::fs::write(root.path().join(GDM_DCONF_DIR).join("00-other"), b"x").unwrap();
@@ -649,11 +579,11 @@ mod tests {
         let r = FakeRunner::new();
         r.respond("dconf update", Output::fail(1, "boom"));
         let mut sys = SysState::default();
-        let out = run_lock(&p, &r, &mut sys, Some(&lost()));
+        let out = run_lock(&p, &r, &mut sys, Some(LOST));
         assert!(!out[0].ok);
         assert!(sys.dconf_update_pending);
         let r = FakeRunner::new();
-        assert_eq!(run_lock(&p, &r, &mut sys, Some(&lost())), vec![ok(ITEM)]);
+        assert_eq!(run_lock(&p, &r, &mut sys, Some(LOST)), vec![ok(ITEM)]);
         assert!(r.calls().contains(&"dconf update".to_string()));
         assert!(!sys.dconf_update_pending);
     }
@@ -663,14 +593,7 @@ mod tests {
         let root = tmp_root();
         let p = paths(root.path());
         let r = FakeRunner::new();
-        run_lock(
-            &p,
-            &r,
-            &mut SysState::default(),
-            Some(&Lock {
-                message: "  ".into(),
-            }),
-        );
+        run_lock(&p, &r, &mut SysState::default(), Some("  "));
         let text = std::fs::read_to_string(banner_path(root.path())).unwrap();
         assert_eq!(text, banner::render_gdm_banner(Some(DENY_LOCKED)));
     }

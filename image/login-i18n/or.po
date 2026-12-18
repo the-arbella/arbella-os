@@ -32,17 +32,11 @@ msgstr "ସାଇନ୍-ଇନ୍ ପୃଷ୍ଠା ଖୋଲାଯାଇପା
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "ବିଦ୍ୟାଳୟକୁ ସଂଯୋଗ ହୋଇପାରୁନାହିଁ। ଉପର ବାରରୁ Wi-Fi ସହିତ ସଂଯୋଗ କରନ୍ତୁ, ତାପରେ ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।"
 
-msgid "IT maintenance sign-in"
-msgstr "IT ରକ୍ଷଣାବେକ୍ଷଣ ସାଇନ୍-ଇନ୍"
-
 msgid "Username"
 msgstr "ଉପଯୋଗକର୍ତ୍ତା ନାମ"
 
 msgid "This account cannot sign in on this computer."
 msgstr "ଏହି ଆକାଉଣ୍ଟ ଏହି କମ୍ପ୍ୟୁଟରରେ ସାଇନ୍ ଇନ୍ କରିପାରିବ ନାହିଁ।"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ଏହି ଆକାଉଣ୍ଟ ଏହି କମ୍ପ୍ୟୁଟରରେ ସାଇନ୍ ଇନ୍ କରିପାରିବ ନାହିଁ। ଆପଣଙ୍କ ବିଦ୍ୟାଳୟ ଇମେଲ୍ (%s) ବ୍ୟବହାର କରନ୍ତୁ।"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ଏହି ଆକାଉଣ୍ଟ ଏହି କମ୍ପ୍ୟୁଟରରେ ସାଇନ୍ ଇନ୍ କରିପାରିବ ନାହିଁ। ଏହାର ଇମେଲ ଠିକଣା ଯାଞ୍ଚ କରାଯାଇନାହିଁ।"

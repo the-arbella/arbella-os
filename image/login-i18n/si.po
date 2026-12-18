@@ -32,17 +32,11 @@ msgstr "පිවිසුම් පිටුව විවෘත කිරීම
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "පාසලට සම්බන්ධ විය නොහැක. ඉහළ තීරුවෙන් Wi-Fi වෙත සම්බන්ධ වී නැවත උත්සාහ කරන්න."
 
-msgid "IT maintenance sign-in"
-msgstr "IT නඩත්තු පිවිසුම"
-
 msgid "Username"
 msgstr "පරිශීලක නාමය"
 
 msgid "This account cannot sign in on this computer."
 msgstr "මෙම ගිණුමට මෙම පරිගණකයේ පිවිසිය නොහැක."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "මෙම ගිණුමට මෙම පරිගණකයේ පිවිසිය නොහැක. ඔබේ පාසල් විද්‍යුත් තැපෑල (%s) භාවිත කරන්න."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "මෙම ගිණුමට මෙම පරිගණකයේ පිවිසිය නොහැක. එහි ඊමේල් ලිපිනය තහවුරු කර නොමැත."

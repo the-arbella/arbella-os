@@ -32,17 +32,11 @@ msgstr "Strani za prijavo ni bilo mogoče odpreti."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Šole ni mogoče doseči. Povežite se z omrežjem Wi-Fi v zgornji vrstici in poskusite znova."
 
-msgid "IT maintenance sign-in"
-msgstr "Prijava za vzdrževanje IT"
-
 msgid "Username"
 msgstr "Uporabniško ime"
 
 msgid "This account cannot sign in on this computer."
 msgstr "S tem računom se v tem računalniku ni mogoče prijaviti."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "S tem računom se v tem računalniku ni mogoče prijaviti. Uporabite šolski e-poštni naslov (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "S tem računom se v tem računalniku ni mogoče prijaviti. Njegov e-poštni naslov ni bil preverjen."

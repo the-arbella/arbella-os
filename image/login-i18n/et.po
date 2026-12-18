@@ -32,17 +32,11 @@ msgstr "Sisselogimislehte ei õnnestunud avada."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Kooliga ei saa ühendust. Looge ülariba kaudu Wi-Fi-ühendus ja proovige uuesti."
 
-msgid "IT maintenance sign-in"
-msgstr "IT-hoolduse sisselogimine"
-
 msgid "Username"
 msgstr "Kasutajanimi"
 
 msgid "This account cannot sign in on this computer."
 msgstr "See konto ei saa selles arvutis sisse logida."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "See konto ei saa selles arvutis sisse logida. Kasutage oma kooli e-posti (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "See konto ei saa selles arvutis sisse logida. Selle e-posti aadressi pole kinnitatud."

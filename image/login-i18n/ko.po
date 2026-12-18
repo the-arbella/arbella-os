@@ -32,17 +32,11 @@ msgstr "로그인 페이지를 열 수 없습니다."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "학교에 연결할 수 없습니다. 상단 막대에서 Wi-Fi에 연결한 후 다시 시도하세요."
 
-msgid "IT maintenance sign-in"
-msgstr "IT 유지 관리 로그인"
-
 msgid "Username"
 msgstr "사용자 이름"
 
 msgid "This account cannot sign in on this computer."
 msgstr "이 계정은 이 컴퓨터에 로그인할 수 없습니다."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "이 계정은 이 컴퓨터에 로그인할 수 없습니다. 학교 이메일(%s)을 사용하세요."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "이 계정은 이 컴퓨터에 로그인할 수 없습니다. 이 계정의 이메일 주소가 인증되지 않았습니다."

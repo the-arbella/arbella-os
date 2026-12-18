@@ -32,17 +32,11 @@ msgstr "Саҳифаи воридшавӣ кушода нашуд."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Бо мактаб алоқа барқарор нашуд. Аз навори боло ба Wi-Fi пайваст шавед ва бори дигар кӯшиш кунед."
 
-msgid "IT maintenance sign-in"
-msgstr "Воридшавӣ барои хизматрасонии IT"
-
 msgid "Username"
 msgstr "Номи корбар"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ин ҳисоб дар ин компютер ворид шуда наметавонад."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ин ҳисоб дар ин компютер ворид шуда наметавонад. Почтаи электронии мактаби худро (%s) истифода баред."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ин ҳисоб дар ин компютер ворид шуда наметавонад. Нишонии почтаи электронии он тасдиқ нашудааст."

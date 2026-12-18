@@ -32,17 +32,11 @@ msgstr "Impossible de dobrir la pagina de connexion."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Impossible de contactar l'escòla. Connectatz-vos al Wi-Fi dempuèi la barra de dessús, puèi tornatz ensajar."
 
-msgid "IT maintenance sign-in"
-msgstr "Connexion per la mantenença informatica"
-
 msgid "Username"
 msgstr "Nom d'utilizaire"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Aqueste compte se pòt pas connectar a aqueste ordenador."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Aqueste compte se pòt pas connectar a aqueste ordenador. Utilizatz vòstre corrièr electronic de l'escòla (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Aqueste compte se pòt pas connectar a aqueste ordenador. Son adreça electronica es pas estada verificada."

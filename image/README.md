@@ -202,8 +202,7 @@ agent 的 `branding` 步骤（快步骤，开机 GDM 之前也跑，但开机时
 - `logo.png`：登录界面的 Logo，管理台在浏览器里做好的 PNG，高 96 px、宽 ≤ 480（GDM 按 48 px 高显示，高分屏 96 px）。GDM 的 dconf 片段
   `/etc/dconf/db/gdm.d/80-os-branding` 只有 `[org/gnome/login-screen] logo=` 一个键，指向它；登录界面横幅只由 `90-os-lock`（锁定提示）写。
 - `logo-icon.png`：快捷菜单那一行的图标，40×40（按 20 px 显示）。用户会话里的 `os-managed@` 扩展读 `logo_icon`；`os-login@`
-  只读 `school_name` 与 `domains`，「Managed by …」放在左下角那排按钮上方；在用户名那一步它也是 IT 维护账号（`itadmin`）的入口，
-  平时看着是普通文字，鼠标移上去或键盘聚焦才显出可点。
+  只读 `school_name` 与 `domains`，「Managed by …」放在左下角那排按钮上方，是普通文字。
 
 两张图各自按设置包里的 `[school] logo_sha256` / `logo_icon_sha256` 从 `<服务端>/logos/<sha256>.png` 下载（≤ 128 KiB、20 秒），sha256 对得上才用；
 缓存里已有对得上的就不再下载，设置里没有了就删掉文件。下载失败或不匹配：那一处不显示 Logo、本项报失败、下一轮再试。旧 agent 缓存的 `logo.webp` 见到就删。
@@ -454,10 +453,6 @@ ssh mastersos@198.51.100.21 'cd ~/os-image && ./build.sh 20261012.1 --profile la
   one that had has no usable bundle for the older agent and runs on the seed defaults until it runs a user-layer OS again.
 - Logo 改成两份 PNG（设计 §14.1）之前的 B 期 agent（9895f79）不认 `[school] logo_icon_sha256`，把带它的包当未知字段拒收；那一版镜像没有进 beta，
   进 beta 的镜像要含这次改动。
-- **当前设置包读不出来时，IT 维修账号登不进去**：开机复验 `current.bundle` 失败、手上没有能用的设置包的机器按种子的默认值
-  写登录策略，而应用过设置包的机器上种子不再开 IT 登录例外（`it_account::seed_gated`：防止装机时的旧口令哈希把换掉的口令带回来）。
-  这时 `itadmin` 不能登录（访客照常，SSO 看种子带不带 `oidc`）；机器拉到并应用一份能读的设置包就恢复，必要时发布一个新版本。
-  现场要进管理员桌面，先让机器联网拿到设置包。
 - 回滚到早于离线状态（2026-10-30）的镜像、且机器上还没有设置包时，登录界面可能留着一条过时的状态横幅（旧 agent 没有包时不跑
   `lock` 步骤）：在机器上以 root `rm /etc/dconf/db/gdm.d/90-os-lock && dconf update`。有包的机器下一次应用就自己清掉。
 - 新版本的 UKI 带 `+3` 启动计数；`os-health.service`（只看显示管理器、`/usr` 的 verity、agent 二进制）过了，

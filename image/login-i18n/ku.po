@@ -32,17 +32,11 @@ msgstr "Rûpela têketinê nehat vekirin."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Gihîştina dibistanê pêk nehat. Ji darika jorîn bi Wi-Fi ve girêbide, paşê dîsa biceribîne."
 
-msgid "IT maintenance sign-in"
-msgstr "Têketina parastina IT"
-
 msgid "Username"
 msgstr "Navê bikarhêner"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ev hesab nikare li ser vî komputerî têkeve."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ev hesab nikare li ser vî komputerî têkeve. E-peyama dibistana xwe (%s) bi kar bîne."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ev hesab nikare li ser vî komputerî têkeve. Navnîşana wê ya e-nameyê nehatiye piştrastkirin."

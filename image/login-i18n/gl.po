@@ -32,17 +32,11 @@ msgstr "Non se puido abrir a páxina de inicio de sesión."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Non se pode contactar coa escola. Conecta á Wi-Fi desde a barra superior e volve tentalo."
 
-msgid "IT maintenance sign-in"
-msgstr "Inicio de sesión de mantemento informático"
-
 msgid "Username"
 msgstr "Nome de usuario"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Esta conta non pode iniciar sesión neste ordenador."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Esta conta non pode iniciar sesión neste ordenador. Usa o teu correo electrónico da escola (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Esta conta non pode iniciar sesión neste ordenador. O seu enderezo de correo electrónico non se verificou."

@@ -32,17 +32,11 @@ msgstr "Nun se pudo abrir la páxina d'aniciu de sesión."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nun se pue acceder a la escuela. Conéctate a una rede Wi-Fi dende la barra de riba y volvi intentalo."
 
-msgid "IT maintenance sign-in"
-msgstr "Aniciu de sesión de mantenimientu informáticu"
-
 msgid "Username"
 msgstr "Nome d'usuariu"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador. Usa'l corréu de la escuela (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador. La so direición de corréu nun ta verificada."

@@ -32,17 +32,11 @@ msgstr "Oturum açma sayfası açılamadı."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Okula ulaşılamıyor. Üst çubuktan Wi-Fi'ye bağlanın ve yeniden deneyin."
 
-msgid "IT maintenance sign-in"
-msgstr "BT bakım oturumu açma"
-
 msgid "Username"
 msgstr "Kullanıcı adı"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Bu hesap bu bilgisayarda oturum açamaz."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Bu hesap bu bilgisayarda oturum açamaz. Okul e-postanızı (%s) kullanın."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Bu hesap bu bilgisayarda oturum açamaz. E-posta adresi doğrulanmamış."
