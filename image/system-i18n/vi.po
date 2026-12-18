@@ -43,3 +43,24 @@ msgstr "Vẫn còn người đang đăng nhập trên thiết bị này. Họ c�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Thiết bị này không thể chuẩn bị phiên của bạn. Hãy thử lại sau giây lát, hoặc khởi động lại thiết bị."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Tài khoản này không thuộc về trường nào. Hãy đăng nhập bằng tài khoản trường của bạn."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Trường của bạn chưa sử dụng hệ thống này. Hãy hỏi nhóm CNTT của trường."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Trường của bạn chưa công bố cài đặt cho các máy tính của trường. Hãy hỏi nhóm CNTT của trường."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Máy tính này thuộc về trường khác. Trường đó phải gỡ nó ra trước."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Máy tính này không kết nối được tới trường của bạn. Hãy kiểm tra mạng và thử lại."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Máy tính này không tham gia được vào trường của bạn. Hãy thử lại hoặc hỏi nhóm CNTT của trường."

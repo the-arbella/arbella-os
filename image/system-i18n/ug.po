@@ -43,3 +43,24 @@ msgstr "بۇ ئۈسكۈنىگە يەنىلا بىرسى كىرگەن. ئۇ ئا�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "بۇ ئۈسكۈنە سۆزلىشىشىڭىزنى تەييارلىيالمىدى. بىردەمدىن كېيىن قايتا سىناڭ، ياكى ئۈسكۈنىنى قايتا قوزغىتىڭ."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "بۇ ھېسابات مەكتەپكە تەۋە ئەمەس. مەكتەپ ھېساباتىڭىز بىلەن كىرىڭ."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "مەكتىپىڭىز بۇ سىستېمىنى تېخى ئىشلەتمەيدۇ. مەكتىپىڭىزنىڭ IT گۇرۇپپىسىدىن سوراڭ."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "مەكتىپىڭىز كومپيۇتېرلىرىنىڭ تەڭشەكلىرىنى تېخى ئېلان قىلمىدى. مەكتىپىڭىزنىڭ IT گۇرۇپپىسىدىن سوراڭ."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "بۇ كومپيۇتېر باشقا بىر مەكتەپكە تەۋە. ئاۋۋال شۇ مەكتەپ ئۇنى چىقىرىۋېتىشى كېرەك."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "كىرىشىڭىزنىڭ ۋاقتى ئاخىرلاشتى. قايتا كىرىڭ."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "بۇ كومپيۇتېر مەكتىپىڭىزگە ئۇلىنالمىدى. تورنى تەكشۈرۈپ قايتا سىناپ بېقىڭ."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "بۇ كومپيۇتېر مەكتىپىڭىزگە قوشۇلالمىدى. قايتا سىناپ بېقىڭ ياكى مەكتىپىڭىزنىڭ IT گۇرۇپپىسىدىن سوراڭ."

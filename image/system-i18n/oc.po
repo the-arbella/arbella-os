@@ -43,3 +43,24 @@ msgstr "Qualqu'un es encara connectat sus aqueste periferic. Cal que se desconn�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Aqueste periferic a pas pogut preparar vòstra session. Tornatz ensajar dins un moment, o tornatz amodar lo periferic."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Aqueste compte aparten pas a cap d'escòla. Connectatz-vos amb lo compte de vòstra escòla."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Vòstra escòla utiliza pas encara aqueste sistèma. Demandatz a l'equipa informatica de vòstra escòla."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Vòstra escòla a pas encara publicat los paramètres de sos ordenadors. Demandatz a l'equipa informatica de vòstra escòla."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Aqueste ordenador aparten a una autra escòla. Aquela escòla lo deu levar d'en primièr."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Vòstra connexion a expirat. Tornatz vos connectar."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Aqueste ordenador a pas pogut contactar vòstra escòla. Verificatz lo malhum e tornatz ensajar."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Aqueste ordenador a pas pogut rejónher vòstra escòla. Tornatz ensajar o demandatz a l'equipa informatica de vòstra escòla."

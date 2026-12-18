@@ -43,3 +43,24 @@ msgstr "Seseorang masih masuk di perangkat ini. Orang tersebut harus keluar terl
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Perangkat ini tidak dapat menyiapkan sesi Anda. Coba lagi sebentar lagi, atau mulai ulang perangkat."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Akun ini bukan milik sekolah. Masuk dengan akun sekolah Anda."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Sekolah Anda belum menggunakan sistem ini. Tanyakan kepada tim TI sekolah Anda."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Sekolah Anda belum menerbitkan pengaturan untuk komputernya. Tanyakan kepada tim TI sekolah Anda."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Komputer ini milik sekolah lain. Sekolah itu harus menghapusnya terlebih dahulu."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Sesi masuk Anda telah berakhir. Silakan masuk lagi."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Komputer ini tidak dapat menjangkau sekolah Anda. Periksa jaringan dan coba lagi."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Komputer ini tidak dapat bergabung dengan sekolah Anda. Coba lagi, atau tanyakan kepada tim TI sekolah Anda."

@@ -43,3 +43,24 @@ msgstr "Daquién entá tien la sesión aniciada nesti preséu. Tien de zarrar la
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Esti preséu nun pudo preparar la to sesión. Volvi tentalo nun momentu o reanicia'l preséu."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Esta cuenta nun pertenez a una escuela. Anicia sesión cola cuenta de la to escuela."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "La to escuela entá nun usa esti sistema. Pregunta al equipu informáticu de la escuela."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "La to escuela entá nun publicó la configuración de los sos ordenadores. Pregunta al equipu informáticu de la escuela."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Esti ordenador ye d'otra escuela. Esa escuela tien de lu quitar primero."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "La to sesión caducó. Anicia sesión otra vegada."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Esti ordenador nun pudo conectar cola to escuela. Revisa la rede y volvi tentalo."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Esti ordenador nun pudo xunise a la to escuela. Volvi tentalo o pregunta al equipu informáticu de la escuela."

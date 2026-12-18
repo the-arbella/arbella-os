@@ -43,3 +43,24 @@ msgstr "ಯಾರೋ ಇನ್ನೂ ಈ ಸಾಧನದಲ್ಲಿ ಸೈನ�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ಈ ಸಾಧನಕ್ಕೆ ನಿಮ್ಮ ಸೆಷನ್ ಅನ್ನು ಸಿದ್ಧಪಡಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ಸಾಧನವನ್ನು ಮರುಪ್ರಾರಂಭಿಸಿ."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "ಈ ಖಾತೆ ಯಾವುದೇ ಶಾಲೆಗೆ ಸೇರಿಲ್ಲ. ನಿಮ್ಮ ಶಾಲೆಯ ಖಾತೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "ನಿಮ್ಮ ಶಾಲೆ ಇನ್ನೂ ಈ ವ್ಯವಸ್ಥೆಯನ್ನು ಬಳಸುತ್ತಿಲ್ಲ. ನಿಮ್ಮ ಶಾಲೆಯ ಐಟಿ ತಂಡವನ್ನು ಕೇಳಿ."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "ನಿಮ್ಮ ಶಾಲೆ ತನ್ನ ಕಂಪ್ಯೂಟರ್‌ಗಳ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಇನ್ನೂ ಪ್ರಕಟಿಸಿಲ್ಲ. ನಿಮ್ಮ ಶಾಲೆಯ ಐಟಿ ತಂಡವನ್ನು ಕೇಳಿ."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ಬೇರೊಂದು ಶಾಲೆಗೆ ಸೇರಿದೆ. ಆ ಶಾಲೆ ಮೊದಲು ಇದನ್ನು ತೆಗೆದುಹಾಕಬೇಕು."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "ನಿಮ್ಮ ಸೈನ್-ಇನ್ ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ನಿಮ್ಮ ಶಾಲೆಯನ್ನು ತಲುಪಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನೆಟ್‌ವರ್ಕ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ನಿಮ್ಮ ಶಾಲೆಗೆ ಸೇರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ನಿಮ್ಮ ಶಾಲೆಯ ಐಟಿ ತಂಡವನ್ನು ಕೇಳಿ."

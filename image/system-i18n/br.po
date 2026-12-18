@@ -43,3 +43,24 @@ msgstr "Unan bennak a zo c'hoazh kevreet war an trevnad-mañ. Rankout a ra digev
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "N'eo ket deuet an trevnad-mañ a-benn da brientiñ hoc'h estez. Klaskit en-dro a-benn ur pennadig, pe adloc'hit an trevnad."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "N'eo ket ar gont-mañ eus ur skol. Kevreit gant ho kont skol."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Ho skol ne implij ket ar reizhiad-mañ c'hoazh. Goulennit digant skipailh IT ho skol."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Ho skol n'he deus ket embannet c'hoazh arventennoù he reizhiaderioù. Goulennit digant skipailh IT ho skol."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "An urzhiataer-mañ a zo eus ur skol all. Ar skol-se a rank e lemel da gentañ."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Echu eo ho kevreadenn. Kevreit en-dro, mar plij."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "An urzhiataer-mañ n'eo ket deuet a-benn da dizhout ho skol. Gwiriit ar rouedad hag klaskit en-dro."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "An urzhiataer-mañ n'eo ket deuet a-benn da zont e-barzh ho skol. Klaskit en-dro, pe c'houlennit digant skipailh IT ho skol."

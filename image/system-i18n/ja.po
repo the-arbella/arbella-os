@@ -43,3 +43,24 @@ msgstr "このデバイスにはまだ誰かがサインインしています。
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "このデバイスでセッションを準備できませんでした。しばらくしてからもう一度お試しいただくか、デバイスを再起動してください。"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "このアカウントは学校のものではありません。学校のアカウントでサインインしてください。"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "お使いの学校はまだこのシステムを使っていません。学校のIT担当者に問い合わせてください。"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "お使いの学校はまだコンピューターの設定を公開していません。学校のIT担当者に問い合わせてください。"
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "このコンピューターは別の学校のものです。先にその学校が削除する必要があります。"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "サインインの有効期限が切れました。もう一度サインインしてください。"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "このコンピューターは学校に接続できませんでした。ネットワークを確認して、もう一度お試しください。"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "このコンピューターは学校に参加できませんでした。もう一度お試しいただくか、学校のIT担当者に問い合わせてください。"

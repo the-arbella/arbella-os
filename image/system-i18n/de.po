@@ -43,3 +43,24 @@ msgstr "Auf diesem Gerät ist noch jemand angemeldet. Die Person muss sich zuers
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Dieses Gerät konnte Ihre Sitzung nicht vorbereiten. Versuchen Sie es gleich noch einmal, oder starten Sie das Gerät neu."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Dieses Konto gehört zu keiner Schule. Melden Sie sich mit Ihrem Schulkonto an."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Ihre Schule nutzt dieses System noch nicht. Fragen Sie das IT-Team Ihrer Schule."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Ihre Schule hat noch keine Einstellungen für ihre Computer veröffentlicht. Fragen Sie das IT-Team Ihrer Schule."
+
+msgid "This computer belongs to another school. That school has to remove it first."
+msgstr "Dieser Computer gehört zu einer anderen Schule. Diese Schule muss ihn zuerst entfernen."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich erneut an."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Dieser Computer konnte Ihre Schule nicht erreichen. Prüfen Sie das Netzwerk und versuchen Sie es erneut."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Dieser Computer konnte Ihrer Schule nicht beitreten. Versuchen Sie es erneut oder fragen Sie das IT-Team Ihrer Schule."
