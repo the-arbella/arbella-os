@@ -9,6 +9,10 @@
 //! - `{"op":"status","client_id":"…"}` → `{"ok":true,"state":"queued|sent|failed|disabled","ticket":"1042"?}`, only
 //!   for the uid that submitted it; any other client id is `invalid`.
 //! - `{"op":"enabled"}` → `{"ok":true,"enabled":bool}`.
+//! - `{"op":"erase_allowed"}` → `{"ok":true,"erase":bool}` and `{"op":"erase"}` → `{"ok":true}` or
+//!   `{"ok":false,"error":"invalid|locked|failed"}`: the sign-in screen's erase shortcut (settings design §6.6). Only
+//!   the login screen may ask (`invalid` for anyone else); a locked computer says no. `erase` starts
+//!   [`crate::erase::UNIT`] (this service is sandboxed and cannot set the EFI variable itself) and does not wait.
 //!
 //! Each op takes exactly its fields (`deny_unknown_fields`): a request naming a user is refused, who sent it comes from
 //! the peer credentials only ([`super::identity`]). The session the dialog sends must look like one but is replaced by
@@ -40,7 +44,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use super::identity::{identify, Peer, Who};
 use super::store::{Item, ItemState, Store};
 use super::{kick_sender, MAX_REQUEST_BYTES, MAX_SCREENSHOT_BYTES, SUPPORT_JSON};
-use crate::runner::Runner;
+use crate::runner::{Cmd, Runner};
+use crate::system::SysPaths;
 use crate::upload::queue::Queue;
 
 /// The service exits after this long without a connection.
@@ -58,6 +63,7 @@ const ERR_INVALID: &str = "invalid";
 const ERR_DISABLED: &str = "disabled";
 const ERR_RATE_LIMITED: &str = "rate_limited";
 const ERR_FAILED: &str = "failed";
+const ERR_LOCKED: &str = "locked";
 
 /// One reply line.
 #[derive(Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -73,6 +79,8 @@ pub struct Reply {
     pub ticket: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub erase: Option<bool>,
 }
 
 impl Reply {
@@ -130,6 +138,8 @@ enum Request {
     Submit(SubmitReq),
     Status(StatusReq),
     Enabled,
+    EraseAllowed,
+    Erase,
 }
 
 /// Just the op (other fields are skipped, not kept).
@@ -155,6 +165,12 @@ fn parse(line: &[u8]) -> Option<Request> {
         "enabled" => serde_json::from_slice::<EnabledReq>(line)
             .ok()
             .map(|_| Request::Enabled),
+        "erase_allowed" => serde_json::from_slice::<EnabledReq>(line)
+            .ok()
+            .map(|_| Request::EraseAllowed),
+        "erase" => serde_json::from_slice::<EnabledReq>(line)
+            .ok()
+            .map(|_| Request::Erase),
         _ => None,
     }
 }
@@ -204,6 +220,8 @@ pub struct Host {
     pub os_release: PathBuf,
     pub who: Box<dyn Who>,
     pub runner: Arc<dyn Runner>,
+    /// Where the login policy lives (`var_dir`), for the erase's lock check.
+    pub paths: SysPaths,
 }
 
 impl Host {
@@ -240,6 +258,13 @@ impl Host {
                 ..Reply::ok()
             },
             Some(Request::Status(r)) => self.status(&r.client_id, peer),
+            Some(Request::EraseAllowed) if !self.is_login_screen(peer) => Reply::err(ERR_INVALID),
+            Some(Request::EraseAllowed) => Reply {
+                erase: Some(matches!(crate::erase::locked(&self.paths), Ok(false))),
+                ..Reply::ok()
+            },
+            Some(Request::Erase) if !self.is_login_screen(peer) => Reply::err(ERR_INVALID),
+            Some(Request::Erase) => self.erase(),
             Some(Request::Submit(r)) => match self.submit(r, peer, now) {
                 Ok(reply) => reply,
                 Err(e) => {
@@ -261,6 +286,29 @@ impl Host {
             );
         }
         Ok(rate && room)
+    }
+
+    fn is_login_screen(&self, peer: Peer) -> bool {
+        identify(&peer, self.who.as_ref()).session == "login"
+    }
+
+    /// Starts the erase unit unless the computer is locked (the unit checks again: it is the one that acts).
+    fn erase(&self) -> Reply {
+        if !matches!(crate::erase::locked(&self.paths), Ok(false)) {
+            return Reply::err(ERR_LOCKED);
+        }
+        let cmd = Cmd::new("systemctl", &["start", "--no-block", crate::erase::UNIT]);
+        match self.runner.run(&cmd) {
+            Ok(o) if o.code == 0 => Reply::ok(),
+            Ok(o) => {
+                log::error!("support: starting the erase failed (exit code {})", o.code);
+                Reply::err(ERR_FAILED)
+            }
+            Err(e) => {
+                log::error!("support: starting the erase failed: {e:#}");
+                Reply::err(ERR_FAILED)
+            }
+        }
     }
 
     fn status(&self, client_id: &str, peer: Peer) -> Reply {
@@ -570,6 +618,7 @@ pub fn main() -> Result<()> {
         os_release: crate::AgentConfig::default().os_release,
         who: Box::new(super::identity::SystemWho::new(runner.clone(), "/".into())),
         runner,
+        paths: crate::system::SysPaths::default(),
     };
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()

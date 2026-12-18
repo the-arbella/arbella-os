@@ -51,8 +51,19 @@ pub async fn precheck(cx: &ResetCtx<'_>) -> Result<OwnedFd, String> {
             "the seed partition is not writable, the command could not be recorded: {e:#}"
         ));
     }
-    match probe_tpm(cx).await {
-        TpmVerdict::Usable => Ok(dir),
+    tpm_usable(cx.runner.clone(), cx.sysfs.clone(), cx.dev.clone()).await?;
+    Ok(dir)
+}
+
+/// The TPM is usable: without one repart cannot create the new data partition after deleting the old one.
+/// Shared by the remote reset ([`precheck`]) and the local erase ([`crate::erase`]).
+pub async fn tpm_usable(
+    runner: Arc<dyn Runner>,
+    sysfs: PathBuf,
+    dev: PathBuf,
+) -> Result<(), String> {
+    match probe_tpm(runner, sysfs, dev).await {
+        TpmVerdict::Usable => Ok(()),
         TpmVerdict::Unusable(u) => Err(format!(
             "the TPM is unusable ({}), no new data partition could be created after the reset",
             u.text()
@@ -79,7 +90,11 @@ pub async fn reboot(cx: &ResetCtx<'_>) -> Result<(), String> {
 }
 
 async fn step(cx: &ResetCtx<'_>, c: Cmd, what: &str) -> Result<(), String> {
-    let r = cx.runner.clone();
+    run_step(cx.runner.clone(), c, what).await
+}
+
+/// One command of the reset, off the async thread. Err: what failed.
+pub async fn run_step(r: Arc<dyn Runner>, c: Cmd, what: &str) -> Result<(), String> {
     let out = tokio::task::spawn_blocking(move || r.run(&c))
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
@@ -119,8 +134,7 @@ pub fn open_seed(dir: &Path, requires_mount: bool) -> Result<OwnedFd, String> {
 }
 
 /// `tpm::probe` is synchronous and may take over 30 s: run it on a blocking thread.
-async fn probe_tpm(cx: &ResetCtx<'_>) -> TpmVerdict {
-    let (runner, sysfs, dev) = (cx.runner.clone(), cx.sysfs.clone(), cx.dev.clone());
+async fn probe_tpm(runner: Arc<dyn Runner>, sysfs: PathBuf, dev: PathBuf) -> TpmVerdict {
     tokio::task::spawn_blocking(move || {
         tpm::probe(&ProbeEnv {
             runner: runner.as_ref(),

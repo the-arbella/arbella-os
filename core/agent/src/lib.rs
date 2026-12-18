@@ -8,6 +8,7 @@ pub mod chrome_sysext;
 pub mod config;
 pub mod deb_apps;
 pub mod diag;
+pub mod erase;
 pub mod fetch;
 pub mod homes;
 pub mod hw;

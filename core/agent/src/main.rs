@@ -238,6 +238,11 @@ fn main() -> ExitCode {
         let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
         return agent::support::main(std::env::args_os().skip(2));
     }
+    // The sign-in screen's erase (settings design §6.6), started by `support host` as os-erase.service; synchronous
+    if sub.as_deref() == Some(OsStr::new("erase")) {
+        let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
+        return agent::erase::main();
+    }
     // systemd-sysext.service 合并或刷新之后（镜像里的 drop-in）：按记下的模式重挂浏览器模式的桩，同步的
     if sub.as_deref() == Some(OsStr::new("exec-block")) {
         return agent::system::exec_block::sync_main();

@@ -124,7 +124,23 @@ impl Rig {
             os_release: self.dir.path().join("os-release"),
             who: Box::new(who()),
             runner: self.runner.clone(),
+            paths: self.sys_paths(),
         }
+    }
+
+    fn sys_paths(&self) -> crate::system::SysPaths {
+        crate::system::SysPaths {
+            root: self.dir.path().to_path_buf(),
+            var_dir: self.dir.path().join("var"),
+            public_dir: self.public(),
+            state_dir: self.dir.path().join("state"),
+        }
+    }
+
+    fn set_policy(&self, json: &str) {
+        let d = self.dir.path().join("var/login");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("policy.json"), json).unwrap();
     }
 
     fn ask(&self, req: Value, uid: u32, at: DateTime<Utc>) -> Value {
@@ -1055,5 +1071,80 @@ fn support_json_is_off_in_phase_1_even_when_enabled() {
     assert_eq!(
         std::fs::read_to_string(p.public_dir.join(SUPPORT_JSON)).unwrap(),
         "{\"enabled\":false}\n"
+    );
+}
+
+const START_ERASE: &str = "systemctl start --no-block os-erase.service";
+
+#[test]
+fn erase_is_for_the_login_screen_only() {
+    let rig = Rig::new();
+    for op in ["erase_allowed", "erase"] {
+        for uid in [ME, KIOSK, SSO] {
+            assert_eq!(
+                rig.ask(json!({ "op": op }), uid, now()),
+                json!({"ok": false, "error": "invalid"}),
+                "{op} from {uid}"
+            );
+        }
+    }
+    assert!(!rig
+        .runner
+        .calls()
+        .iter()
+        .any(|c| c.starts_with(START_ERASE)));
+}
+
+#[test]
+fn the_login_screen_may_erase_a_free_or_unlocked_computer() {
+    let rig = Rig::new();
+    assert_eq!(
+        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
+        json!({"ok": true, "erase": true})
+    );
+    assert_eq!(
+        rig.ask(json!({"op": "erase"}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert_eq!(
+        rig.runner
+            .calls()
+            .iter()
+            .filter(|c| c.starts_with(START_ERASE))
+            .count(),
+        1
+    );
+    rig.set_policy(r#"{"methods":["sso"],"locked":false}"#);
+    assert_eq!(
+        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
+        json!({"ok": true, "erase": true})
+    );
+}
+
+#[test]
+fn a_locked_computer_does_not_erase() {
+    let rig = Rig::new();
+    rig.set_policy(r#"{"methods":["sso"],"locked":true}"#);
+    assert_eq!(
+        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
+        json!({"ok": true, "erase": false})
+    );
+    assert_eq!(
+        rig.ask(json!({"op": "erase"}), GREETER, now()),
+        json!({"ok": false, "error": "locked"})
+    );
+    assert!(!rig
+        .runner
+        .calls()
+        .iter()
+        .any(|c| c.starts_with(START_ERASE)));
+}
+
+#[test]
+fn an_erase_request_names_no_other_field() {
+    let rig = Rig::new();
+    assert_eq!(
+        rig.ask(json!({"op": "erase", "user": "x"}), GREETER, now()),
+        json!({"ok": false, "error": "invalid"})
     );
 }
