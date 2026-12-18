@@ -1,36 +1,46 @@
-# Matrix for tlc-matrix.sh (formal-verify). Two schools, versions 1..2, key numbers 1..2, the four kinds of person.
-# Options: a second fault, the adversary's leaked keys, a null serial, locked settings, a second erase, a second
-# computer. Two computers run with one member, no erase and no fault (with an erase and a fault: past 4.9 million
-# distinct states and growing). The invariant runs turn on at most two options together. VersionNeverDecreases and EraseWins are action
-# properties ([][A]_vars), checked state by state like invariants, so they run in this section.
+# Matrix for tlc-matrix.sh (formal-verify). Two schools, key numbers 1..2, two members (one per school) and a guest,
+# one computer unless named. Options: a second fault, a local removal, an erase, a recovery start, a second version,
+# the adversary's leaked keys, a second computer. Each invariant run turns on one option beside one fault (all of
+# them together: past 4 million distinct states and growing); the leak run has a second version instead of the fault,
+# since a forged envelope is accepted only above the current version. The action properties ([][A]_vars) are checked state by
+# state like invariants, so they run in this section.
 spec Join.tla
-check INVARIANTS TypeOK MemberHasSchoolSettings RemovedLearnsNoNewKey EscrowBeforePcrlock SerialHeldByOneSchool
-check PROPERTIES VersionNeverDecreases EraseWins
+check INVARIANTS TypeOK MemberHasSchoolSettings SessionInSelected SelectedIsJoined PackageOfItsSchool RemovedLearnsNoNewKey EscrowBeforePcrlock KeyAlwaysEscrowed ExpectedOrgNeverFree ExpectedOrgNamesSelected
+check PROPERTIES VersionNeverDecreases EraseWins SchoolKeepsItsOwn RemovalStaysInSchool
 reach MemberSession | base one
-reach SerialHeldRefused | base one
+reach TwoSchoolsJoined | base one
+reach NewPersonJoins | base one
 reach NoSettingsRefused | base one
-reach EraseMidJoin | base one
-reach LowerVersionOffered | base one
 reach PcrlockBound | base one
-reach RemovedRetriesJoin | faults=2 one
-reach CredentialRenewed | faults=2 one
-reach LockedAtScreen | locks one
+reach EscrowedThenFirstRemoved | base one
+reach CrashMidCommit | base one
+reach CrashMidSecondJoin | base one
+reach ForeignEnvelopeOffered | base one
+reach RemovedRetriesJoin | base one
+reach CredentialRenewed | base one
+reach DroppedOneOfTwo | drop one
+reach EraseMidJoin | erase one
+reach LowerVersionOffered | versions one
+reach RecoveryRotating | recovery one
 reach ForgedOffered | leak one
 reach RotatedKeyFetched | two computers
-run base one | Computers={c1} People={"mA","mB","nos","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=1 Leak=FALSE NullSerial=FALSE Locks={FALSE}
-run faults=2 one | Computers={c1} People={"mA","mB","nos","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=2 Leak=FALSE NullSerial=FALSE Locks={FALSE}
-run leak one | Computers={c1} People={"mA","mB","nos","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=1 Leak=TRUE NullSerial=FALSE Locks={FALSE}
-run locks one | Computers={c1} People={"mA","mB","nos","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=1 Leak=FALSE NullSerial=FALSE Locks={FALSE,TRUE}
-run null serial one | Computers={c1} People={"mA","mB","nos","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=1 Leak=FALSE NullSerial=TRUE Locks={FALSE}
-run erase=2 null serial one | Computers={c1} People={"mA","mB"} MaxVer=2 MaxKey=2 MaxErase=2 MaxFaults=1 Leak=FALSE NullSerial=TRUE Locks={FALSE}
-run erase=2 faults=2 one | Computers={c1} People={"mA","mB"} MaxVer=1 MaxKey=2 MaxErase=2 MaxFaults=2 Leak=FALSE NullSerial=FALSE Locks={FALSE}
-run leak locks one | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=1 Leak=TRUE NullSerial=FALSE Locks={FALSE,TRUE}
-run two computers | Computers={c1,c2} People={"mA"} MaxVer=2 MaxKey=2 MaxErase=0 MaxFaults=0 Leak=FALSE NullSerial=FALSE Locks={FALSE}
+run base one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run faults=2 one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=2 Leak=FALSE
+run drop one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=1 MaxRot=0 MaxFaults=1 Leak=FALSE
+run erase one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=1 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run recovery one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=1 MaxFaults=1 Leak=FALSE
+run versions one | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run leak one | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=TRUE
+run two computers | Computers={c1,c2} People={"mA"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
 
 spec Join.tla
-check PROPERTIES MemberCanJoin EscrowsThenBinds
-# One option per run. Faults, erases, removals and publishing stop at their bounds, so the fair steps then finish.
-run live base | Computers={c1} People={"mA","mB","nos","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=0 Leak=FALSE NullSerial=FALSE Locks={FALSE}
-run live faults | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=0 MaxFaults=1 Leak=FALSE NullSerial=FALSE Locks={FALSE}
-run live null serial | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=1 MaxFaults=0 Leak=FALSE NullSerial=TRUE Locks={FALSE}
-run live two computers | Computers={c1,c2} People={"mA"} MaxVer=1 MaxKey=2 MaxErase=0 MaxFaults=0 Leak=FALSE NullSerial=FALSE Locks={FALSE}
+check PROPERTIES MemberCanJoin EscrowsThenBinds RecoveryKeyReplaced
+# One option per run. Faults, erases, removals, recovery starts and publishing stop at their bounds, so the fair steps
+# then finish. The platform's removals (bounded by MaxKey) run in every one but the erase run, which has no free key
+# number and no guest (with both: no verdict after 5 minutes at 1200 MB).
+run live base | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
+run live faults | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run live drop | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=1 MaxRot=0 MaxFaults=0 Leak=FALSE
+run live erase | Computers={c1} People={"mA","mB"} MaxVer=1 MaxKey=1 MaxErase=1 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
+run live recovery | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=1 MaxFaults=0 Leak=FALSE
+run live two computers | Computers={c1,c2} People={"mA"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
