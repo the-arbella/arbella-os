@@ -182,7 +182,7 @@ fn now_secs() -> u64 {
 /// A teacher's facts, in the shape the broker's patch 0007 writes.
 fn teacher_facts(user: &str) -> String {
     format!(
-        r#"{{"version":1,"user":"{user}","granted_at":{},"facts":{{"sub":"s-1","org":"0193a0c2-0000-7000-8000-0000000000aa","org_role":"member","org_nodes":[],"classes":[{{"id":"0193a0c2-0000-7000-8000-0000000000c1","role":"teacher"}}],"age_band":"18+"}}}}"#,
+        r#"{{"version":1,"user":"{user}","granted_at":{},"facts":{{"sub":"s-1","org":"0193a0c2-0000-7000-8000-0000000000aa","org_role":"student","org_nodes":[],"classes":[{{"id":"0193a0c2-0000-7000-8000-0000000000c1","role":"teacher"}}],"age_band":"18+"}}}}"#,
         now_secs()
     )
 }

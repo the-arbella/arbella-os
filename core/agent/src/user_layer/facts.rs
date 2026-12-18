@@ -194,7 +194,7 @@ mod tests {
 
     fn facts_json(user: &str, granted: u64) -> String {
         format!(
-            r#"{{"version":1,"user":"{user}","granted_at":{granted},"facts":{{"sub":"s1","org":"o1","org_role":"member","org_nodes":["n1"],"classes":[{{"id":"c1","role":"student"}}],"extra":1}}}}"#
+            r#"{{"version":1,"user":"{user}","granted_at":{granted},"facts":{{"sub":"s1","org":"o1","org_role":"student","org_nodes":["n1"],"classes":[{{"id":"c1","role":"student"}}],"extra":1}}}}"#
         )
     }
 
@@ -378,10 +378,10 @@ mod tests {
     }
     /// The exact bytes patch 0007's `mastersosWriteFactsFile` writes: Go's `json.Marshal` of `mastersosFactsFile`, fields
     /// in struct order, the `facts` map with sorted keys, compact, a login name with its domain.
-    const BROKER_FACTS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":"13-17","classes":[{"id":"0b6f3c1e-2a4d-4c8b-9e7f-1a2b3c4d5e6f","role":"student"}],"org":"org-1","org_nodes":["node-1","node-2"],"org_role":"member","sub":"alice-id"}}"#;
+    const BROKER_FACTS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":"13-17","classes":[{"id":"0b6f3c1e-2a4d-4c8b-9e7f-1a2b3c4d5e6f","role":"student"}],"org":"org-1","org_nodes":["node-1","node-2"],"org_role":"student","sub":"alice-id"}}"#;
     const BROKER_ERROR: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"error":"the issuer is not reachable"}"#;
     /// The broker passes on what the issuer sent for its keys, `null` included (patch 0007's own test).
-    const BROKER_NULLS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":null,"classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":[],"org_role":"member","sub":"alice-id"}}"#;
+    const BROKER_NULLS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":null,"classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":[],"org_role":"student","sub":"alice-id"}}"#;
 
     #[test]
     fn broker_facts_file_is_read() {
@@ -392,7 +392,7 @@ mod tests {
         };
         assert_eq!(f.sub, "alice-id");
         assert_eq!(f.org, "org-1");
-        assert_eq!(f.org_role, Some(bundle::OrgRole::Member));
+        assert_eq!(f.org_role, Some(bundle::OrgRole::Student));
         assert_eq!(
             f.org_nodes,
             vec!["node-1".to_string(), "node-2".to_string()]
@@ -429,7 +429,7 @@ mod tests {
     /// role reads as absent (empty); only `sub` and `org` must be there.
     #[test]
     fn broker_null_lists_and_role_read_as_absent() {
-        let base = r#"{"age_band":"13-17","classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":["n"],"org_role":"member","sub":"alice-id"}"#;
+        let base = r#"{"age_band":"13-17","classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":["n"],"org_role":"student","sub":"alice-id"}"#;
         let cases = [
             base.replace(r#"[{"id":"c","role":"student"}]"#, "null"),
             base.replace(r#"["n"]"#, "null"),

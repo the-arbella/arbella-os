@@ -255,12 +255,12 @@ pub enum Kind {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum OrgRole {
-    /// Owner of the organization.
+    /// Owner of the school.
     Owner,
-    /// Administrator of the organization.
-    Admin,
-    /// Member of the organization.
-    Member,
+    /// Teacher at the school.
+    Teacher,
+    /// Student at the school.
+    Student,
 }
 
 /// The person's role in at least one class, an issuer fact (rule condition `class_role`).
@@ -1970,10 +1970,14 @@ mod tests {
     fn rule_enums_use_their_written_names() {
         let a: Assign = toml::from_str(
             "user_config = \"x\"\nkind = [\"sso\", \"local\", \"guest\"]\n\
-             org_role = [\"owner\", \"admin\", \"member\"]\nage_band = [\"under13\", \"13-17\", \"18+\"]",
+             org_role = [\"owner\", \"teacher\", \"student\"]\nage_band = [\"under13\", \"13-17\", \"18+\"]",
         )
         .unwrap();
         assert_eq!(a.kind.unwrap(), [Kind::Sso, Kind::Local, Kind::Guest]);
+        assert_eq!(
+            a.org_role.unwrap(),
+            [OrgRole::Owner, OrgRole::Teacher, OrgRole::Student]
+        );
         assert_eq!(
             a.age_band.unwrap(),
             [AgeBand::Under13, AgeBand::Teen, AgeBand::Adult]
@@ -2666,12 +2670,29 @@ mod tests {
     #[test]
     fn issuer_facts_ignore_unknown_claims() {
         let f: IssuerFacts = serde_json::from_str(
-            r#"{"sub":"s","org":"o","org_role":"member","org_nodes":["n"],
+            r#"{"sub":"s","org":"o","org_role":"teacher","org_nodes":["n"],
                 "classes":[{"id":"c","role":"student","extra":1}],"age_band":"13-17","foo":1}"#,
         )
         .unwrap();
-        assert_eq!(f.org_role, Some(OrgRole::Member));
+        assert_eq!(f.org_role, Some(OrgRole::Teacher));
         assert_eq!(f.age_band, Some(AgeBand::Teen));
+        // The platform gives exactly owner, teacher or student (2026-12-18); other values are refused.
+        for (text, role) in [
+            ("owner", OrgRole::Owner),
+            ("teacher", OrgRole::Teacher),
+            ("student", OrgRole::Student),
+        ] {
+            let f: IssuerFacts =
+                serde_json::from_str(&format!(r#"{{"sub":"s","org":"o","org_role":"{text}"}}"#))
+                    .unwrap();
+            assert_eq!(f.org_role, Some(role));
+        }
+        for old in ["admin", "member"] {
+            let r = serde_json::from_str::<IssuerFacts>(&format!(
+                r#"{{"sub":"s","org":"o","org_role":"{old}"}}"#
+            ));
+            assert!(r.is_err(), "{old}");
+        }
         assert_eq!(f.classes[0].role, ClassRole::Student);
         let min: IssuerFacts = serde_json::from_str(r#"{"sub":"s","org":"o"}"#).unwrap();
         assert!(min.org_nodes.is_empty() && min.classes.is_empty() && min.org_role.is_none());

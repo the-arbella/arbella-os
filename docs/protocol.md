@@ -249,8 +249,8 @@ Reported in `status` (§4.4) and pinned by vectors:
 - ID token claims used: `sub`, `org` (the school id, lowercase UUID; absent when the person has no school),
   `login_name` (`^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,253}$`, the local user name).
 - Userinfo (with the access token) gives the facts of the user-layer design
-  (`docs/specs/2026-11-19-user-layer-design.md` §5): `sub`, `org`, `org_role`, `org_nodes`, `classes`, `age_band`;
-  `sub` and `org` must equal the ID token's.
+  (`docs/specs/2026-11-19-user-layer-design.md` §5): `sub`, `org`, `org_role` (`owner`, `teacher` or `student`, as
+  the platform stores it), `org_nodes`, `classes`, `age_band`; `sub` and `org` must equal the ID token's.
 - A joined computer admits only ID tokens whose `org` is the joined school, and guests.
 
 ## 7. Platform operations (no wire format; behaviour the computer relies on)
