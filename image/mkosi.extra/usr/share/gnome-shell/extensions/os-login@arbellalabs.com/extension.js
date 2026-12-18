@@ -41,6 +41,7 @@ import {LoginCard} from './card.js';
 import {EraseDialog} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
 import {FeedbackDialog, FeedbackFab} from './feedback.js';
+import {firstRunStep, shouldAskLanguage} from './first-run.js';
 import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
@@ -86,9 +87,6 @@ function readBranding() {
     return readJson(BRANDING);
 }
 
-// Whether to ask for the language now that nobody has chosen one. A machine with neither file has no school. A machine with a
-// school waits for its first settings: only they can say the school keeps the language (the seed cannot), and the agent's status
-// says "ok" once there are any.
 // NetworkManager says there is none. Anything else, including no answer, lets the app try.
 function noNetwork() {
     try {
@@ -100,12 +98,6 @@ function noNetwork() {
         log(`os-login: connectivity: ${e.message ?? e}`);
         return false;
     }
-}
-
-export function shouldAskLanguage(branding, status) {
-    if (branding?.locale_managed === true)
-        return false;
-    return (branding === null && status === null) || status?.settings === 'ok';
 }
 
 // The school set the language: the agent keeps it, so nothing here may offer to change it.
@@ -674,18 +666,23 @@ export default class OsLoginExtension extends Extension {
     _syncFirstRun() {
         if (!this._firstRun)
             return;
-        if (languageChosen()) {
-            this._firstRun = false;
-            if (!this._card.isOpen)
-                restartGreeter();
-            return;
-        }
         const b = readBranding();
         this._localeManaged = localeManaged(b);
-        if (shouldAskLanguage(b, readJson(STATUS)))
+        const step = firstRunStep({
+            chosen: languageChosen(),
+            ask: shouldAskLanguage(b, readJson(STATUS)),
+            shown: !!this._language,
+            signingIn: this._card.isOpen ||
+                this._dialog._authPrompt.verificationStatus !== AuthPrompt.AuthPromptStatus.NOT_VERIFYING,
+        });
+        if (step === 'restart') {
+            this._firstRun = false;
+            restartGreeter();
+        } else if (step === 'show') {
             this._showLanguageScreen(false);
-        else if (this._language)
+        } else if (step === 'close') {
             this._closeLanguageScreen();
+        }
     }
 
     _showLanguageScreen(mayCancel) {

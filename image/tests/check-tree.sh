@@ -2139,7 +2139,7 @@ fi
 #     the agent's redirect filter equals the patch's redirect, and build.sh pins gnome-shell (the extension patches its private code).
 r=0
 le=$gs/extensions/os-login@arbellalabs.com
-for f in area.js brand.js card.js feedback-model.js feedback.js people.js schools-model.js schools.js setup-focus.js setup.js shelf.js strings.js text.js watch.js; do
+for f in area.js brand.js card.js feedback-model.js feedback.js first-run.js people.js schools-model.js schools.js setup-focus.js setup.js shelf.js strings.js text.js watch.js; do
 	[ -f "$le/$f" ] || {
 		bad 49 "$le/$f is missing"
 		r=1
@@ -2713,7 +2713,17 @@ grep -qxF '      - run: bash image/tests/setup-focus-test.sh' .github/workflows/
 	bad 58 "CI (ci.yml image-lint) does not run image/tests/setup-focus-test.sh"
 	r=1
 }
-[ "$r" = 0 ] && ok 58 "first-run language screen: the login dialog stays hidden when the greeter wakes from idle; Tab goes list, list, buttons"
+# The language screen comes up, and the greeter restarts in the language set, only between sign-ins: its reset cancelled the
+# first sign-in that joined a school while GDM was opening the session (20261218 lab). first-run.js decides; its test is in CI.
+grep -qxF "import {firstRunStep, shouldAskLanguage} from './first-run.js';" "$ld/extension.js" || {
+	bad 58 "extension.js should take the first-run steps from first-run.js (no language screen or restart during a sign-in)"
+	r=1
+}
+grep -qxF '      - run: bash image/tests/first-run-test.sh' .github/workflows/ci.yml || {
+	bad 58 "CI (ci.yml image-lint) does not run image/tests/first-run-test.sh"
+	r=1
+}
+[ "$r" = 0 ] && ok 58 "first-run language screen: the login dialog stays hidden when the greeter wakes from idle; Tab goes list, list, buttons; never during a sign-in"
 
 # 59. GDM builds the login dialog and asks for the user name the stock way ("Username", a back arrow) before the extension is
 #     enabled, so the patched _askForUsernameAndBeginVerification only runs from the next reset on: on 20261104.6 every fresh
@@ -3803,5 +3813,70 @@ if [ -n "$auto" ]; then
 else
 	ok 92 "no profile enables GDM autologin"
 fi
+
+
+# 93. A wrapper of a GNOME Shell method hands back what the method returned. GNOME 50's _updateBanner is async and its callers
+#     write `this._updateBanner().catch(logError)`: the os-login wrapper dropped the promise, and the agent's banner change in
+#     the middle of a sign-in threw "can't access property catch" (20261218 lab). Every call of `original` in the extensions is
+#     returned, or kept in a const that the same function returns; every _patch replacement calls it `original` or takes nothing.
+mapfile -t wrapjs < <(git ls-files -co --exclude-standard -- "$rel/mkosi.extra/usr/share/gnome-shell/extensions" | grep -E '\.js$')
+if ! why=$(python3 -I - "${wrapjs[@]}" <<'WRAP'
+import re, sys
+
+errs = []
+for path in sys.argv[1:]:
+    lines = open(path, encoding="utf-8").read().split("\n")
+    for i, line in enumerate(lines):
+        # The replacement takes the method as `original` (or ignores it): another name would slip past the check below.
+        patch = re.search(r"\._patch\((?!object, name, replacement\))[^,]+, '[^']+', (.*?)=>", line)
+        if "._patch(" in line and "_patch(object, name, replacement)" not in line and (
+                not patch or patch.group(1).strip() not in ("original", "()")):
+            errs.append(f"{path}:{i + 1}: a _patch replacement should take `original` or `()`")
+        if not re.search(r"\boriginal\.(call|apply)\(", line):
+            continue
+        if re.match(r"\s*return (await )?original\.(call|apply)\(", line):
+            continue
+        kept = re.match(r"\s*const (\w+) = (await )?original\.(call|apply)\(", line)
+        if kept:
+            depth = 0
+            for later in lines[i + 1:]:
+                if re.search(rf"\breturn\b.*\b{kept.group(1)}\b", later):
+                    break
+                depth += later.count("{") - later.count("}")
+                if depth < 0:
+                    errs.append(f"{path}:{i + 1}: {kept.group(1)} is never returned")
+                    break
+            continue
+        errs.append(f"{path}:{i + 1}: {line.strip()}")
+if errs:
+    print("; ".join(errs[:6]), f"({len(errs)} in all)")
+    sys.exit(1)
+WRAP
+); then
+	bad 93 "a wrapper drops what the GNOME Shell method returned: $why"
+else
+	ok 93 "every wrapper of a GNOME Shell method returns what the method returned"
+fi
+
+
+# 94. The keyboard reaches everything on the sign-in screen. GNOME moves the focus on Tab only inside a focus group, and the
+#     login dialog is one of its own (loginDialog.js open(): ctrlAltTabManager.addGroup): Tab went between the email field and the
+#     accessibility button, and the shelf and the Feedback button were out of reach (20261218 lab). Each is a group of its own,
+#     reached with Ctrl+Alt+Tab like GNOME's top bar.
+r=0
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+grep -qF 'Main.ctrlAltTabManager.addGroup(this.actor, text.bottomBar,' "$ld/shelf.js" || {
+	bad 94 "shelf.js should register the shelf with Main.ctrlAltTabManager (a focus group of its own)"
+	r=1
+}
+grep -qF 'Main.ctrlAltTabManager.addGroup(this._fab, this._text.feedback,' "$ld/extension.js" || {
+	bad 94 "extension.js should register the Feedback button with Main.ctrlAltTabManager (a focus group of its own)"
+	r=1
+}
+grep -qF "bottomBar: _('Bottom Bar')," "$ld/strings.js" || {
+	bad 94 "strings.js should name the shelf's Ctrl+Alt+Tab entry (Bottom Bar, as GNOME names the top bar)"
+	r=1
+}
+[ "$r" = 0 ] && ok 94 "the shelf and the Feedback button are focus groups reached with Ctrl+Alt+Tab"
 
 exit $fail
