@@ -2798,12 +2798,10 @@ grep -qF 'this._shelf?.refreshApps()' <<<"$changed" || {
 	bad 63 "extension.js _settingsChanged does not apply this._shelf?.refreshApps()"
 	r=1
 }
-for want in 'this._schoolsChanged()' ; do
-	grep -qF "$want" <(awk '/^    _publicChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
-		bad 63 "extension.js _publicChanged does not apply $want"
-		r=1
-	}
-done
+grep -qF 'this._schoolsChanged()' <(awk '/^    _publicChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
+	bad 63 "extension.js _publicChanged does not apply this._schoolsChanged()"
+	r=1
+}
 grep -qF 'this._shelf?.setSchools(' <(awk '/^    _schoolsChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
 	bad 63 "extension.js _schoolsChanged does not apply this._shelf?.setSchools("
 	r=1
