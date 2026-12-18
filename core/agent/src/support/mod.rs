@@ -5,7 +5,7 @@
 //! - [`native_host`]: `agent support native-host`, the kiosk extension's native messaging host, which
 //!   forwards to the same socket.
 //! - [`step`]: the settings step that writes `support.json` (`{"enabled": bool}`, 0644) into the public directory for
-//!   the dialogs and the host (`[config.support] enabled`; no file means off).
+//!   the dialogs and the host (on exactly when the release offers help, [`HELP_AVAILABLE`]; no file means off).
 //!
 //! - [`send`]: sending a queued request to the cloud (`POST /api/device/v1/support`, then the
 //!   attachment), in `os-upload.service` (Task 5b): the host queues a `support` item in the
@@ -48,11 +48,6 @@ pub const ITEM: &str = "support";
 /// sets this to `true`.
 pub const HELP_AVAILABLE: bool = false;
 
-/// Whether the dialogs show "Get help": the school's setting and what this release offers.
-pub fn support_enabled(config_enabled: bool, help_available: bool) -> bool {
-    config_enabled && help_available
-}
-
 /// After a help request is queued (its `support` item is in the upload queue): start the sender without waiting for
 /// it, through [`crate::upload::kick`]. Best effort: when it fails, the sender's timer and the network hook send the
 /// queue later.
@@ -66,22 +61,21 @@ struct SupportJson {
     enabled: bool,
 }
 
-/// Writes `support.json` from the Config (fast: the login screen reads it at boot). Without settings nothing is
-/// written: no file is off.
+/// Writes `support.json` (fast: the login screen reads it at boot). A free computer writes nothing: no file is off.
 pub fn step() -> Step {
     Step {
         name: "support",
         fast: true,
         run,
-        without_bundle: None,
+        free: None,
     }
 }
 
-fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
+fn run(_: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     let write = || -> anyhow::Result<()> {
         let dir = public_dir(env.paths)?;
         let mut bytes = serde_json::to_vec(&SupportJson {
-            enabled: support_enabled(ctx.config.support_enabled, HELP_AVAILABLE),
+            enabled: HELP_AVAILABLE,
         })?;
         bytes.push(b'\n');
         safefs::write_at(&dir, SUPPORT_JSON, &bytes, 0o644)?;
