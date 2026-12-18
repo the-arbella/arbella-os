@@ -3,12 +3,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use agent::runner::Cmd;
-use bundle::{KeyAlg, Seed, TrustKey};
 use installer::disk::*;
-use installer::firstrun::*;
 use installer::mode::*;
 use installer::plan::*;
-use installer::seed::*;
 
 fn fixture(name: &str) -> String {
     fs::read_to_string(
@@ -27,7 +24,6 @@ fn disk(path: &str, size: u64, removable: bool, tran: Option<&str>) -> Disk {
         removable,
         tran: tran.map(Into::into),
         is_installer: false,
-        seed_part: None,
         parts: vec![],
     }
 }
@@ -49,13 +45,19 @@ fn picks_single_internal_nvme() {
 
 #[test]
 fn never_picks_installer_stick() {
-    let disks = parse_lsblk(&fixture("lsblk-only-stick.json")).unwrap();
+    // Nothing in lsblk marks the stick: it is the disk that owns the partition the installer booted from.
+    let mut disks = parse_lsblk(&fixture("lsblk-only-stick.json")).unwrap();
+    assert!(!disks[0].is_installer);
+    mark_installer_disk(&mut disks, "/dev/sdb1").unwrap();
     assert!(disks[0].is_installer);
     assert!(matches!(choose_target(&disks), Target::None));
-    // A stick marked "not removable, not usb" is recognised by its seed partition label alone.
-    let d = parse_lsblk(&fixture("lsblk-single-nvme.json")).unwrap();
+    // A stick that looks like a fixed disk (not removable, not usb) is still left out once it is marked.
+    let mut d = parse_lsblk(&fixture("lsblk-single-nvme.json")).unwrap();
+    mark_installer_disk(&mut d, "/dev/sda1").unwrap();
     let stick = d.iter().find(|x| x.path == "/dev/sda").unwrap();
     assert!(stick.is_installer);
+    assert!(d.iter().filter(|x| x.is_installer).count() == 1);
+    assert!(mark_installer_disk(&mut d, "/dev/sdz9").is_err());
 }
 
 #[test]
@@ -101,134 +103,6 @@ fn two_internal_disks_need_choice() {
     }
 }
 
-fn seed_toml() -> String {
-    Seed {
-        server_url: "https://arbella-os.school.ac.th".into(),
-        trust: vec![TrustKey {
-            id: "k1".into(),
-            alg: KeyAlg::Ed25519,
-            public_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into(),
-            rp_id: None,
-        }],
-        fetch_token: Some("tok-SECRET".into()),
-        group: Some("teacher".into()),
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    }
-    .to_toml()
-}
-
-/// The old single-seed view of a folder (tests that predate several seeds): none, or exactly one file.
-fn read_seed(dir: &Path) -> SeedFound {
-    let mut v = read_seeds(dir).unwrap();
-    match v.len() {
-        0 => SeedFound::None,
-        1 => v.remove(0).found,
-        n => panic!("{n} seeds"),
-    }
-}
-
-/// What a fake `locate_seeds` returns for one seed (or none) on the stick.
-fn as_files(f: SeedFound) -> Result<Vec<SeedFile>, String> {
-    match f {
-        SeedFound::None => Ok(vec![]),
-        found => Ok(vec![SeedFile {
-            name: "seed.toml".into(),
-            found,
-        }]),
-    }
-}
-
-fn invalid_reason(f: SeedFound) -> String {
-    match f {
-        SeedFound::Invalid(r) => r,
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn seed_missing_is_none() {
-    let d = tempfile::tempdir().unwrap();
-    assert!(matches!(read_seed(d.path()), SeedFound::None));
-    assert!(matches!(
-        read_seed(&d.path().join("nonexistent")),
-        SeedFound::None
-    ));
-    fs::write(d.path().join("README.txt"), "x").unwrap();
-    assert!(matches!(read_seed(d.path()), SeedFound::None));
-    fs::write(d.path().join("seed.toml"), seed_toml()).unwrap();
-    match read_seed(d.path()) {
-        SeedFound::Valid { text, seed } => {
-            assert_eq!(text, seed_toml());
-            assert_eq!(seed.group.as_deref(), Some("teacher"));
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-/// Plan 6 Task 24b review M2: a cloud seed (with school_id) without its fetch_token is refused
-/// with the bundle crate's reason, not the generic "missing or unknown fields".
-#[test]
-fn cloud_seed_without_fetch_token_names_the_reason() {
-    let d = tempfile::tempdir().unwrap();
-    let mut seed = Seed::parse(&seed_toml()).unwrap();
-    seed.fetch_token = None;
-    seed.school_id = Some("0192f3a4-5b6c-7d8e-9f00-112233445566".into());
-    fs::write(d.path().join("seed.toml"), seed.to_toml()).unwrap();
-    let r = invalid_reason(read_seed(d.path()));
-    assert!(r.contains("fetch_token") && r.contains("school_id"), "{r}");
-    assert!(!r.contains("missing or unknown fields"), "{r}");
-}
-
-#[test]
-fn seed_invalid_is_refused() {
-    let facts = Facts {
-        secure_boot: true,
-        mok_enrolled: false,
-        image_version: "20261012.1".into(),
-        lab: false,
-        ventoy: false,
-    };
-    let target = disk("/dev/nvme0n1", 512 * GIB, false, Some("nvme"));
-    let cases: Vec<(&str, Vec<u8>)> = vec![
-        (
-            "bad toml",
-            b"server_url = \"x\"\ntrust = [ tok-SECRET".to_vec(),
-        ),
-        (
-            "empty trust",
-            b"server_url = \"https://x\"\ntrust = []\nfetch_token = \"tok-SECRET\"\n".to_vec(),
-        ),
-        ("huge", vec![b'#'; MAX_SEED_BYTES as usize + 1]),
-        ("not utf8", vec![0xff, 0xfe, 0x00, b'x']),
-    ];
-    for (name, bytes) in cases {
-        let d = tempfile::tempdir().unwrap();
-        fs::write(d.path().join("seed.toml"), &bytes).unwrap();
-        let found = read_seed(d.path());
-        let reason = invalid_reason(read_seed(d.path()));
-        assert!(!reason.is_empty(), "{name}");
-        // The text console has no CJK glyphs (Task 11 showed boxes on a VM): the reason must be English only
-        assert!(
-            !reason
-                .chars()
-                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
-                && reason.chars().any(|c| c.is_ascii_alphabetic()),
-            "{name}: the reason must be English only: {reason}"
-        );
-        assert!(
-            !reason.contains("tok-SECRET"),
-            "{name}: the reason must not carry seed content: {reason}"
-        );
-        let err = plan(&target, &found, &facts).unwrap_err();
-        assert!(!format!("{err:#}").contains("tok-SECRET"), "{name}");
-    }
-}
-
 fn facts(secure_boot: bool, mok_enrolled: bool, lab: bool) -> Facts {
     Facts {
         secure_boot,
@@ -248,9 +122,9 @@ fn lines(cmds: &[Cmd]) -> Vec<String> {
 }
 
 #[test]
-fn plan_without_seed_has_no_seed_file() {
-    let l = lines(&plan(&target(), &SeedFound::None, &facts(true, false, false)).unwrap());
-    assert!(l.iter().all(|x| !x.contains("seed.toml")), "{l:?}");
+fn plan_writes_no_seed() {
+    let l = lines(&plan(&target(), &facts(true, false, false)).unwrap());
+    assert!(l.iter().all(|x| !x.contains("seed")), "{l:?}");
     assert_eq!(
         l[0],
         "systemd-repart --dry-run=no --empty=force --definitions=/usr/lib/arbella-os/install.repart.d /dev/nvme0n1"
@@ -261,37 +135,6 @@ fn plan_without_seed_has_no_seed_file() {
     assert_eq!(l.last().unwrap(), "sync");
     let pos = |p: &str| l.iter().position(|x| x.starts_with(p)).unwrap();
     assert!(pos("systemd-repart") < pos("udevadm settle") && pos("udevadm settle") < pos("mount "));
-    // Folder 0700, file 0600; without a seed the folder is empty.
-    let d = tempfile::tempdir().unwrap();
-    let dir = d.path().join("seed");
-    write_seed_dir(&dir, &SeedFound::None).unwrap();
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
-    assert_eq!(
-        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
-        0o700
-    );
-}
-
-#[test]
-fn seed_dir_is_private() {
-    let d = tempfile::tempdir().unwrap();
-    let t = d.path().join("run/seed");
-    let f = SeedFound::Valid {
-        text: seed_toml(),
-        seed: Box::new(Seed::parse(&seed_toml()).unwrap()),
-    };
-    write_seed_dir(&t, &f).unwrap();
-    assert_eq!(
-        fs::metadata(&t).unwrap().permissions().mode() & 0o777,
-        0o700
-    );
-    let p = t.join("seed.toml");
-    assert_eq!(
-        fs::metadata(&p).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    assert_eq!(fs::read_to_string(&p).unwrap(), seed_toml());
-    assert!(write_seed_dir(&d.path().join("x"), &SeedFound::Invalid("x".into())).is_err());
 }
 
 #[test]
@@ -302,7 +145,7 @@ fn plan_imports_mok_only_when_sb_off() {
         (false, true, false),
         (false, false, true),
     ] {
-        let l = lines(&plan(&target(), &SeedFound::None, &facts(sb, enrolled, false)).unwrap());
+        let l = lines(&plan(&target(), &facts(sb, enrolled, false)).unwrap());
         let has = l.iter().any(|x| x.contains("mokutil --import"));
         assert_eq!(has, want, "sb={sb} enrolled={enrolled}: {l:?}");
         assert_eq!(imports_mok(&facts(sb, enrolled, false)), want);
@@ -318,7 +161,7 @@ fn plan_imports_mok_only_when_sb_off() {
 
 #[test]
 fn plan_never_copies_installer_uki() {
-    let l = lines(&plan(&target(), &SeedFound::None, &facts(true, false, true)).unwrap());
+    let l = lines(&plan(&target(), &facts(true, false, true)).unwrap());
     for x in &l {
         let rest = x.replace("/usr/lib/arbella-os/install.loader.conf", "");
         assert!(!rest.to_lowercase().contains("installer"), "{x}");
@@ -330,7 +173,7 @@ fn plan_never_copies_installer_uki() {
 
 #[test]
 fn plan_installs_first_uki_without_counter() {
-    let l = lines(&plan(&target(), &SeedFound::None, &facts(true, false, false)).unwrap());
+    let l = lines(&plan(&target(), &facts(true, false, false)).unwrap());
     let cp: Vec<_> = l.iter().filter(|x| x.contains("ArbellaOS_")).collect();
     assert_eq!(cp.len(), 1, "{l:?}");
     assert!(
@@ -368,9 +211,9 @@ fn formal_esp_has_no_auto_keys() {
     ] {
         assert!(esp_files(false).contains(&f), "{f}");
     }
-    let formal = lines(&plan(&target(), &SeedFound::None, &facts(true, false, false)).unwrap());
+    let formal = lines(&plan(&target(), &facts(true, false, false)).unwrap());
     assert!(formal.iter().all(|x| !x.contains("keys/auto")));
-    let lab = lines(&plan(&target(), &SeedFound::None, &facts(true, false, true)).unwrap());
+    let lab = lines(&plan(&target(), &facts(true, false, true)).unwrap());
     assert!(lab.iter().any(|x| x.contains("keys/auto")));
 }
 
@@ -381,7 +224,7 @@ fn installed_esp_carries_mok_cert() {
     for lab in [false, true] {
         assert!(esp_files(lab).contains(&"mok.der"));
     }
-    let l = lines(&plan(&target(), &SeedFound::None, &facts(true, false, false)).unwrap());
+    let l = lines(&plan(&target(), &facts(true, false, false)).unwrap());
     assert!(
         l.iter()
             .any(|x| x
@@ -411,7 +254,7 @@ fn plan_sets_fat_labels_after_settle_before_mount() {
             path: disk_path.into(),
             ..target()
         };
-        let l = lines(&plan(&t, &SeedFound::None, &facts(true, false, false)).unwrap());
+        let l = lines(&plan(&t, &facts(true, false, false)).unwrap());
         let at = |want: String| {
             l.iter()
                 .position(|c| *c == want)
@@ -443,7 +286,7 @@ fn plan_zeroes_golden_sig() {
             path: disk_path.into(),
             ..target()
         };
-        let l = lines(&plan(&t, &SeedFound::None, &facts(true, false, false)).unwrap());
+        let l = lines(&plan(&t, &facts(true, false, false)).unwrap());
         let want = Cmd::new(
             "dd",
             &[
@@ -474,89 +317,18 @@ fn partition_paths_follow_disk_naming() {
     assert_eq!(esp_partition("/dev/sda"), "/dev/sda1");
 }
 
-const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-daemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n\
-nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin\n\
-guest:x:1999:1999::/home/guest:/bin/bash\n";
-
-#[test]
-fn firstrun_only_when_unmanaged_and_no_humans() {
-    assert!(needs_firstrun(PASSWD, false));
-    assert!(!needs_firstrun(PASSWD, true));
-    let with_user = format!("{PASSWD}alice:x:1000:1000::/home/alice:/bin/bash\n");
-    assert!(!needs_firstrun(&with_user, false));
-    let sso = format!("{PASSWD}bob:x:59999:59999::/home/bob:/bin/bash\n");
-    assert!(!needs_firstrun(&sso, false));
-    let edge = format!("{PASSWD}x:x:60000:60000::/:/bin/false\ny:x:999:999::/:/bin/false\n");
-    assert!(needs_firstrun(&edge, false));
-    assert!(needs_firstrun("garbage\n\n::\n", false));
-}
-
-#[test]
-fn firstrun_rejects_bad_usernames() {
-    for bad in [
-        "Root",
-        "guest",
-        "root",
-        "a b",
-        "",
-        "-x",
-        "1abc",
-        &"a".repeat(33),
-        "a:b",
-        "a\nb",
-    ] {
-        assert!(!valid_username(bad), "{bad:?}");
-    }
-    for ok in ["alice", "_x", "a-b_c9", &"a".repeat(32)] {
-        assert!(valid_username(ok), "{ok:?}");
-    }
-}
-
-#[test]
-fn firstrun_password_only_on_stdin() {
-    let cmds = create_user("alice", "hunter2-PW");
-    assert_eq!(
-        cmds[0].line(),
-        "useradd --create-home --user-group --groups sudo,lpadmin --shell /bin/bash alice"
-    );
-    for c in &cmds {
-        assert!(!c.line().contains("hunter2-PW"), "{c:?}");
-        assert!(!format!("{c:?}").contains("hunter2-PW"));
-    }
-    let ch = cmds.iter().find(|c| c.program == "chpasswd").unwrap();
-    // Computes yescrypt itself, no PAM: the first entry of the image's common-password is authd's pam_authd_exec (default=die),
-    // so a non-interactive chpasswd through PAM always fails (Task 11 saw "Authentication token manipulation error" on VM 168)
-    assert_eq!(
-        ch.args,
-        vec!["--crypt-method".to_string(), "YESCRYPT".to_string()]
-    );
-    assert_eq!(ch.stdin.as_deref(), Some(&b"alice:hunter2-PW\n"[..]));
-}
-
-#[test]
-fn password_pair_checks() {
-    assert!(check_passwords("abc", "abc").is_ok());
-    assert!(check_passwords("abc", "abd").is_err());
-    assert!(check_passwords("", "").is_err());
-    assert!(check_passwords("a\nb", "a\nb").is_err());
-}
-
 #[test]
 fn screens_show_what_the_brief_requires() {
-    let seed = SeedFound::Valid {
-        text: seed_toml(),
-        seed: Box::new(Seed::parse(&seed_toml()).unwrap()),
-    };
-    let t = confirm_text(&target(), &seed);
+    let t = confirm_text(&target());
     assert!(
-        t.contains("M")
-            && t.contains("512")
-            && t.contains("https://arbella-os.school.ac.th")
-            && t.contains("teacher")
+        t.contains("M") && t.contains("512") && t.contains("ERASES"),
+        "{t}"
     );
-    assert!(!t.contains("tok-SECRET"));
-    assert!(confirm_text(&target(), &SeedFound::None).contains("unmanaged"));
+    assert!(!t.contains("seed") && !t.contains("unmanaged"), "{t}");
+    assert!(
+        t.ends_with("Type y to continue, anything else cancels: "),
+        "{t}"
+    );
     assert!(finish_text(MokStep::Import).contains("arbellaos"));
     assert!(!finish_text(MokStep::None).contains("MOK"));
 }
@@ -578,56 +350,12 @@ fn facts_parsing() {
 }
 
 #[test]
-fn installer_disk_must_be_exactly_one() {
-    let disks = parse_lsblk(&fixture("lsblk-single-nvme.json")).unwrap();
-    let inst = installer_disk(&disks).unwrap();
-    assert_eq!(inst.path, "/dev/sda");
-    assert_eq!(inst.seed_part.as_deref(), Some("/dev/sda2"));
-    assert!(disks
-        .iter()
-        .find(|d| d.path == "/dev/nvme0n1")
-        .unwrap()
-        .seed_part
-        .is_none());
-    assert!(installer_disk(&[disks[0].clone()]).is_err());
-    assert!(installer_disk(&[disks[1].clone(), disks[1].clone()]).is_err());
-}
-
-#[test]
-fn seed_mount_check_fails_closed() {
-    assert!(check_seed_mount(None, None, None).is_ok());
-    assert!(check_seed_mount(Some("/dev/sda2"), None, Some(8)).is_err());
-    assert!(check_seed_mount(Some("/dev/sda2"), Some(8), None).is_err());
-    assert!(check_seed_mount(Some("/dev/sda2"), Some(64), Some(8)).is_err());
-    assert!(check_seed_mount(Some("/dev/sda2"), Some(8), Some(8)).is_ok());
-}
-
-#[test]
-fn locate_seeds_refuses_missing_or_unmounted_dir() {
-    let d = tempfile::tempdir().unwrap();
-    let r = locate_seeds(&d.path().join("gone"), Some("/dev/null")).unwrap_err();
-    assert!(r.contains("not mounted"), "{r}");
-    let r = locate_seeds(d.path(), Some("/dev/null")).unwrap_err();
-    assert!(r.contains("not mounted"), "{r}");
-    assert!(locate_seeds(&d.path().join("gone"), None)
-        .unwrap()
-        .is_empty());
-}
-
-#[test]
 fn constants_match_task11_interface() {
-    assert_eq!(USB_SEED_DIR, "/run/os-usb-seed");
     assert_eq!(USB_ESP, "/run/os-usb-esp");
-    let l = lines(&plan(&target(), &SeedFound::None, &facts(true, false, false)).unwrap());
+    let l = lines(&plan(&target(), &facts(true, false, false)).unwrap());
     assert!(l
         .iter()
         .any(|x| x.contains("/run/os-usb-esp/EFI/BOOT/BOOTX64.EFI")));
-}
-
-#[test]
-fn firstrun_needs_mounted_seed_partition() {
-    assert!(is_mountpoint(1, 2));
-    assert!(!is_mountpoint(7, 7));
 }
 
 #[test]
@@ -672,44 +400,6 @@ fn mok_hash_goes_through_runner_not_shell() {
             & 0o777,
         0o700
     );
-}
-
-#[test]
-fn failed_rollback_is_fatal_not_retried() {
-    use agent::runner::{FakeRunner, Output};
-    let r = FakeRunner::new();
-    r.respond("chpasswd", Output::fail(1, ""));
-    r.respond("userdel", Output::fail(8, "user is logged in"));
-    let e = create_user_with(&r, "alice", "pw").unwrap_err();
-    assert!(e.is::<CleanupFailed>());
-    assert!(format!("{e:#}").contains("IT"));
-    // When the cleanup works it is an ordinary error and the questions start over.
-    let r = FakeRunner::new();
-    r.respond("chpasswd", Output::fail(1, ""));
-    assert!(!create_user_with(&r, "alice", "pw")
-        .unwrap_err()
-        .is::<CleanupFailed>());
-}
-
-#[test]
-fn chpasswd_failure_rolls_back_user() {
-    use agent::runner::{FakeRunner, Output};
-    let r = FakeRunner::new();
-    r.respond("chpasswd", Output::fail(1, "echo hunter2-PW"));
-    let e = create_user_with(&r, "alice", "hunter2-PW").unwrap_err();
-    assert!(!format!("{e:#}").contains("hunter2-PW"), "{e:#}");
-    assert!(
-        r.calls().iter().any(|c| c == "userdel -r alice"),
-        "{:?}",
-        r.calls()
-    );
-    let r = FakeRunner::new();
-    r.respond("useradd", Output::fail(9, "name in use"));
-    assert!(create_user_with(&r, "sudo", "pw").is_err());
-    assert_eq!(r.calls().len(), 1);
-    let r = FakeRunner::new();
-    create_user_with(&r, "alice", "pw").unwrap();
-    assert_eq!(r.stdin_of("chpasswd"), Some(b"alice:pw\n".to_vec()));
 }
 
 // ---------- A TPM 2.0 is required (4b Task 3, Ruling 17) ----------
@@ -793,9 +483,6 @@ impl Tty for FakeTty {
         }
         Ok(self.answers.remove(0))
     }
-    fn prompt_secret(&mut self, text: &str) -> anyhow::Result<String> {
-        self.prompt(text)
-    }
     fn flush_input(&mut self) {
         self.flushes += 1;
         self.typed_ahead.clear();
@@ -864,6 +551,17 @@ fn read_only_allowlist_checks_outputs() {
     ));
 }
 
+/// What `os-installer-mount` records for the whole-stick installer: the ESP the machine booted from. The fixtures'
+/// stick is `sda` (`sdb` in the two-internal one); its first partition is the ESP.
+fn write_stick_part(root: &Path, lsblk: &str) {
+    let part = if lsblk == "lsblk-two-internal-stick.json" {
+        "/dev/sdb1"
+    } else {
+        "/dev/sda1"
+    };
+    fs::write(root.join("stick.part"), format!("{part}\n")).unwrap();
+}
+
 fn no_tpm_machine() -> (tempfile::TempDir, FakeRunner) {
     no_tpm_machine_with("lsblk-single-nvme.json")
 }
@@ -872,6 +570,7 @@ fn no_tpm_machine_with(lsblk: &str) -> (tempfile::TempDir, FakeRunner) {
     let tmp = tempfile::tempdir().unwrap();
     fs::create_dir_all(tmp.path().join("sys")).unwrap();
     fs::create_dir_all(tmp.path().join("dev")).unwrap();
+    write_stick_part(tmp.path(), lsblk);
     let r = FakeRunner::new();
     r.respond("lsblk", Output::ok(&fixture(lsblk)));
     r.respond(
@@ -883,74 +582,55 @@ fn no_tpm_machine_with(lsblk: &str) -> (tempfile::TempDir, FakeRunner) {
 
 #[test]
 fn tpm_checked_before_any_disk_write() {
-    // Refused with or without a seed (a personal computer needs a TPM too)
-    let valid = || {
-        let d = tempfile::tempdir().unwrap();
-        fs::write(d.path().join("seed.toml"), seed_toml()).unwrap();
-        read_seed(d.path())
+    // A personal-looking or school computer, it makes no difference: every computer needs a TPM
+    let (tmp, r) = no_tpm_machine();
+    let mut tty = FakeTty {
+        // Should the confirm screen be reached: answer y (so a missed check really carries on and the assertions below catch it)
+        answers: vec!["y".into(), String::new()],
+        ..Default::default()
     };
-    for seed_present in [false, true] {
-        let (tmp, r) = no_tpm_machine();
-        let mut tty = FakeTty {
-            // Should the confirm screen be reached: answer y (so a missed check really carries on and the assertions below catch it)
-            answers: vec!["y".into(), String::new()],
-            ..Default::default()
-        };
-        let seen_part = std::cell::RefCell::new(None);
-        let locate = |src: &SeedSource| {
-            *seen_part.borrow_mut() = src.part.clone();
-            if seed_present {
-                as_files(valid())
-            } else {
-                Ok(vec![])
-            }
-        };
-        let env = InstallEnv {
-            sysfs: &tmp.path().join("sys"),
-            dev: &tmp.path().join("dev"),
-            proc_dir: &tmp.path().join("proc"),
-            restart: Restart {
-                sysrq: &tmp.path().join("sysrq"),
-                sleep: &|_| {},
-            },
+    let env = InstallEnv {
+        sysfs: &tmp.path().join("sys"),
+        dev: &tmp.path().join("dev"),
+        proc_dir: &tmp.path().join("proc"),
+        restart: Restart {
+            sysrq: &tmp.path().join("sysrq"),
             sleep: &|_| {},
-            locate_seeds: &locate,
-            profile: Profile::Release,
-            shim: &tmp.path().join("BOOTX64.EFI"),
-            tmp: tmp.path(),
-            mode: Mode::Stick,
-            ventoy_part_file: Path::new(VENTOY_PART_FILE),
-            ventoy_mount: Path::new(VENTOY_MOUNT),
-        };
-        let e = run_install_with(&r, &mut tty, &env).unwrap_err();
-        let msg = format!("{e:#}");
-        assert!(msg.contains(Unusable::NoTpm.text()), "{msg}");
-        assert!(msg.contains("Security -> TPM 2.0 Security"), "{msg}");
-        // The seed check ran before the TPM (reading the seed partition lsblk found)
-        assert_eq!(seen_part.borrow().as_deref(), Some("/dev/sda2"));
-        let calls = r.calls();
-        for c in &calls {
-            assert!(
-                is_read_only(c),
-                "a command outside the read-only list ran before the refusal: {c} (all: {calls:?})"
-            );
-        }
+        },
+        sleep: &|_| {},
+        profile: Profile::Release,
+        shim: &tmp.path().join("BOOTX64.EFI"),
+        tmp: tmp.path(),
+        mode: Mode::Stick,
+        stick_part_file: &tmp.path().join("stick.part"),
+        ventoy_part_file: Path::new(VENTOY_PART_FILE),
+    };
+    let e = run_install_with(&r, &mut tty, &env).unwrap_err();
+    let msg = format!("{e:#}");
+    assert!(msg.contains(Unusable::NoTpm.text()), "{msg}");
+    assert!(msg.contains("Security -> TPM 2.0 Security"), "{msg}");
+    let calls = r.calls();
+    for c in &calls {
         assert!(
-            calls.iter().any(|c| c == "systemd-analyze has-tpm2"),
-            "{calls:?}"
-        );
-        // The confirm screen was not reached
-        assert!(
-            !tty.shown.iter().any(|s| s.contains("ERASES")),
-            "{:?}",
-            tty.shown
-        );
-        assert_eq!(
-            tty.answers.len(),
-            2,
-            "no input may be read before a refusal"
+            is_read_only(c),
+            "a command outside the read-only list ran before the refusal: {c} (all: {calls:?})"
         );
     }
+    assert!(
+        calls.iter().any(|c| c == "systemd-analyze has-tpm2"),
+        "{calls:?}"
+    );
+    // The confirm screen was not reached
+    assert!(
+        !tty.shown.iter().any(|s| s.contains("ERASES")),
+        "{:?}",
+        tty.shown
+    );
+    assert_eq!(
+        tty.answers.len(),
+        2,
+        "no input may be read before a refusal"
+    );
 }
 
 /// A usable TPM: the confirm screen only comes after the probe; any answer but y cancels, again without a single command that writes a disk.
@@ -961,6 +641,7 @@ fn usable_tpm_reaches_confirm_screen() {
     fs::create_dir_all(tmp.path().join("dev")).unwrap();
     fs::write(tmp.path().join("dev/tpmrm0"), "").unwrap();
     good_hw(tmp.path());
+    write_stick_part(tmp.path(), "lsblk-single-nvme.json");
     let r = FakeRunner::new();
     r.respond("lsblk", Output::ok(&fixture("lsblk-single-nvme.json")));
     r.respond("openssl smime", Output::ok("Verification successful\n"));
@@ -981,13 +662,12 @@ fn usable_tpm_reaches_confirm_screen() {
             sleep: &|_| {},
         },
         sleep: &|_| {},
-        locate_seeds: &|_| Ok(vec![]),
         profile: Profile::Release,
         shim: &tmp.path().join("BOOTX64.EFI"),
         tmp: tmp.path(),
         mode: Mode::Stick,
+        stick_part_file: &tmp.path().join("stick.part"),
         ventoy_part_file: Path::new(VENTOY_PART_FILE),
-        ventoy_mount: Path::new(VENTOY_MOUNT),
     };
     let e = run_install_with(&r, &mut tty, &env).unwrap_err();
     assert!(format!("{e:#}").contains("Cancelled"), "{e:#}");
@@ -1030,13 +710,12 @@ fn tpm_checked_before_disk_picker() {
             sleep: &|_| {},
         },
         sleep: &|_| {},
-        locate_seeds: &|_| Ok(vec![]),
         profile: Profile::Release,
         shim: &tmp.path().join("BOOTX64.EFI"),
         tmp: tmp.path(),
         mode: Mode::Stick,
+        stick_part_file: &tmp.path().join("stick.part"),
         ventoy_part_file: Path::new(VENTOY_PART_FILE),
-        ventoy_mount: Path::new(VENTOY_MOUNT),
     };
     let e = run_install_with(&r, &mut tty, &env).unwrap_err();
     assert!(format!("{e:#}").contains(Unusable::NoTpm.text()), "{e:#}");
@@ -1101,6 +780,7 @@ fn tpm_ok_machine(lsblk: &str) -> (tempfile::TempDir, FakeRunner) {
     fs::create_dir_all(tmp.path().join("sys/class/tpm/tpm0/pcr-sha256")).unwrap();
     fs::create_dir_all(tmp.path().join("dev")).unwrap();
     fs::write(tmp.path().join("dev/tpmrm0"), "").unwrap();
+    write_stick_part(tmp.path(), lsblk);
     let r = FakeRunner::new();
     r.respond("lsblk", Output::ok(&fixture(lsblk)));
     r.respond(
@@ -1122,13 +802,12 @@ fn install(r: &FakeRunner, tty: &mut FakeTty, root: &Path, profile: Profile) -> 
             sleep: &|_| {},
         },
         sleep: &|_| {},
-        locate_seeds: &|_| Ok(vec![]),
         profile,
         shim: &root.join("BOOTX64.EFI"),
         tmp: root,
         mode: Mode::Stick,
+        stick_part_file: &root.join("stick.part"),
         ventoy_part_file: Path::new(VENTOY_PART_FILE),
-        ventoy_mount: Path::new(VENTOY_MOUNT),
     };
     run_install_with(r, tty, &env)
 }
@@ -1265,7 +944,7 @@ fn mok_step_matrix() {
 fn stick_mode_never_gets_enroll_from_disk() {
     // Whole-stick installs keep the pre-Ventoy behaviour: SB on and not enrolled -> no MOK command.
     assert_eq!(mok_step(&facts(true, false, false)), MokStep::None);
-    let l = lines(&plan(&target(), &SeedFound::None, &facts(true, false, false)).unwrap());
+    let l = lines(&plan(&target(), &facts(true, false, false)).unwrap());
     assert!(!l.iter().any(|x| x.contains("mokutil")), "{l:?}");
 }
 
@@ -1274,22 +953,22 @@ fn mok_timeout_is_best_effort_and_nothing_else_is() {
     assert!(is_best_effort(&mok_timeout_cmd()));
     assert!(!is_best_effort(&mok_hash_cmd()));
     assert!(!is_best_effort(&Cmd::new("sync", &[])));
-    let l = plan(&target(), &SeedFound::None, &vfacts(true, false)).unwrap();
+    let l = plan(&target(), &vfacts(true, false)).unwrap();
     assert_eq!(l.iter().filter(|c| is_best_effort(c)).count(), 1);
-    for c in plan(&target(), &SeedFound::None, &vfacts(false, false)).unwrap() {
+    for c in plan(&target(), &vfacts(false, false)).unwrap() {
         assert!(!is_best_effort(&c), "{}", c.line());
     }
 }
 
 #[test]
 fn plan_sets_mok_timeout_only_for_enroll_from_disk() {
-    let l = lines(&plan(&target(), &SeedFound::None, &vfacts(true, false)).unwrap());
+    let l = lines(&plan(&target(), &vfacts(true, false)).unwrap());
     assert!(l.iter().any(|x| x == "mokutil --timeout -1"), "{l:?}");
     assert!(!l.iter().any(|x| x.contains("--import")), "{l:?}");
     let sync = l.iter().position(|x| x == "sync").unwrap();
     let to = l.iter().position(|x| x == "mokutil --timeout -1").unwrap();
     assert!(to < sync);
-    let l = lines(&plan(&target(), &SeedFound::None, &vfacts(true, true)).unwrap());
+    let l = lines(&plan(&target(), &vfacts(true, true)).unwrap());
     assert!(!l.iter().any(|x| x.contains("mokutil")), "{l:?}");
 }
 
@@ -1314,33 +993,9 @@ fn finish_text_none_has_no_blue_screen() {
     assert!(t.contains("Press Enter to restart"), "{t}");
 }
 
-#[test]
-fn ventoy_ignores_raw_efi_readme() {
-    let d = tempfile::tempdir().unwrap();
-    for f in [
-        "seed.toml",
-        "ArbellaOS-system_x.raw",
-        "._ArbellaOS-system_x.raw",
-        "README.txt",
-        ".efi",
-    ] {
-        let body = if f == "seed.toml" {
-            seed_toml()
-        } else {
-            "x".into()
-        };
-        fs::write(d.path().join(f), body).unwrap();
-    }
-    assert!(matches!(read_seed(d.path()), SeedFound::Valid { .. }));
-}
-
-/// Run `run_install_with` in Ventoy mode; the seed step comes first, so these refusals happen
+/// Run `run_install_with` in Ventoy mode with this part file; the stick is looked up first, so these refusals happen
 /// before any non-read-only command.
-fn ventoy_run(
-    part_file: &Path,
-    mount: &Path,
-    locate: &dyn Fn(&SeedSource) -> Result<Vec<SeedFile>, String>,
-) -> (anyhow::Result<()>, FakeRunner) {
+fn ventoy_run(part_file: &Path) -> (anyhow::Result<()>, FakeRunner) {
     let (tmp, r) = no_tpm_machine_with("lsblk-ventoy.json");
     let mut tty = FakeTty::default();
     let env = InstallEnv {
@@ -1352,38 +1007,17 @@ fn ventoy_run(
             sleep: &|_| {},
         },
         sleep: &|_| {},
-        locate_seeds: locate,
         profile: Profile::Release,
         shim: &tmp.path().join("BOOTX64.EFI"),
         tmp: tmp.path(),
         mode: Mode::Ventoy {
             version: "20261028.4".into(),
         },
+        stick_part_file: Path::new(STICK_PART_FILE),
         ventoy_part_file: part_file,
-        ventoy_mount: mount,
     };
     let res = run_install_with(&r, &mut tty, &env);
     (res, r)
-}
-
-#[test]
-fn ventoy_seed_dir_not_mounted_refused() {
-    let d = tempfile::tempdir().unwrap();
-    let pf = d.path().join("part");
-    fs::write(&pf, "/dev/sdb1\n").unwrap();
-    // The real locate_seed: the folder sits on the temp fs, not on a mount of /dev/null's rdev.
-    fs::create_dir(d.path().join("ArbellaOS")).unwrap();
-    let seen = std::cell::RefCell::new(None);
-    let (res, r) = ventoy_run(&pf, d.path(), &|s| {
-        *seen.borrow_mut() = Some(s.clone());
-        locate_seeds(&s.dir, s.part.as_deref())
-    });
-    let msg = format!("{:#}", res.unwrap_err());
-    assert!(msg.contains("The seed is invalid"), "{msg}");
-    let s = seen.borrow().clone().unwrap();
-    assert_eq!(s.dir, d.path().join("ArbellaOS"));
-    assert_eq!(s.part.as_deref(), Some("/dev/sdb1"));
-    assert!(r.calls().iter().all(|c| !c.contains("repart")));
 }
 
 #[test]
@@ -1395,10 +1029,47 @@ fn ventoy_missing_part_file_refused() {
         if let Some(c) = content {
             fs::write(&pf, c).unwrap();
         }
-        let (res, r) = ventoy_run(&pf, d.path(), &|_| panic!("must not read the seed"));
+        let (res, r) = ventoy_run(&pf);
         let msg = failure_text(&res.unwrap_err());
         assert!(
             msg.contains("ArbellaOS folder on the Ventoy stick not found")
+                && msg.contains("The disk has not been touched."),
+            "{msg}"
+        );
+        assert!(r.calls().iter().all(|c| !c.contains("repart")));
+    }
+}
+
+#[test]
+fn stick_missing_part_file_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    for content in [None, Some("  \n")] {
+        let (_t, r) = no_tpm_machine();
+        let pf = tmp.path().join("stick.part");
+        let _ = fs::remove_file(&pf);
+        if let Some(c) = content {
+            fs::write(&pf, c).unwrap();
+        }
+        let mut tty = FakeTty::default();
+        let env = InstallEnv {
+            sysfs: &tmp.path().join("sys"),
+            dev: &tmp.path().join("dev"),
+            proc_dir: &tmp.path().join("proc"),
+            restart: Restart {
+                sysrq: &tmp.path().join("sysrq"),
+                sleep: &|_| {},
+            },
+            sleep: &|_| {},
+            profile: Profile::Release,
+            shim: &tmp.path().join("BOOTX64.EFI"),
+            tmp: tmp.path(),
+            mode: Mode::Stick,
+            stick_part_file: &pf,
+            ventoy_part_file: Path::new(VENTOY_PART_FILE),
+        };
+        let msg = failure_text(&run_install_with(&r, &mut tty, &env).unwrap_err());
+        assert!(
+            msg.contains("Installer stick not found")
                 && msg.contains("The disk has not been touched."),
             "{msg}"
         );
@@ -1412,6 +1083,7 @@ fn usable_tpm_machine(lsblk: &str) -> (tempfile::TempDir, FakeRunner) {
     fs::create_dir_all(tmp.path().join("dev")).unwrap();
     fs::write(tmp.path().join("dev/tpmrm0"), "").unwrap();
     good_hw(tmp.path());
+    write_stick_part(tmp.path(), lsblk);
     let r = FakeRunner::new();
     r.respond("lsblk", Output::ok(&fixture(lsblk)));
     r.respond("openssl smime", Output::ok("Verification successful\n"));
@@ -1422,21 +1094,16 @@ fn usable_tpm_machine(lsblk: &str) -> (tempfile::TempDir, FakeRunner) {
     (tmp, r)
 }
 
-/// Run to the confirm screen (answer "n") in Ventoy mode; returns the error, the screens and the SeedSource seen.
-fn ventoy_to_confirm(
-    seed: impl Fn() -> SeedFound,
-) -> (String, Vec<String>, Option<SeedSource>, FakeRunner) {
+/// The Ventoy stick looks internal to lsblk (rm=0, no tran, 64 GiB) and carries no marker of its own: the partition the
+/// initrd attached marks it, so it is never a target.
+#[test]
+fn ventoy_disk_is_never_a_target() {
     let (tmp, r) = usable_tpm_machine("lsblk-ventoy.json");
     let pf = tmp.path().join("part");
     fs::write(&pf, "/dev/sdb1\n").unwrap();
     let mut tty = FakeTty {
         answers: vec!["n".into()],
         ..Default::default()
-    };
-    let seen = std::cell::RefCell::new(None);
-    let locate = |s: &SeedSource| {
-        *seen.borrow_mut() = Some(s.clone());
-        as_files(seed())
     };
     let env = InstallEnv {
         sysfs: &tmp.path().join("sys"),
@@ -1447,28 +1114,19 @@ fn ventoy_to_confirm(
             sleep: &|_| {},
         },
         sleep: &|_| {},
-        locate_seeds: &locate,
         profile: Profile::Release,
         shim: &tmp.path().join("BOOTX64.EFI"),
         tmp: tmp.path(),
         mode: Mode::Ventoy {
             version: "20261028.4".into(),
         },
+        stick_part_file: Path::new(STICK_PART_FILE),
         ventoy_part_file: &pf,
-        ventoy_mount: Path::new("/run/os-ventoy"),
     };
-    let e = run_install_with(&r, &mut tty, &env).unwrap_err();
-    let s = seen.borrow().clone();
-    (format!("{e:#}"), tty.shown.clone(), s, r)
-}
-
-/// The Ventoy stick looks internal to lsblk (rm=0, no tran, 64 GiB) and has no seed partition label:
-/// it must still never be a target, and installer_disk() must not be needed.
-#[test]
-fn ventoy_disk_is_never_a_target() {
-    let (e, shown, seen, r) = ventoy_to_confirm(|| SeedFound::None);
+    let e = format!("{:#}", run_install_with(&r, &mut tty, &env).unwrap_err());
     assert!(e.contains("Cancelled"), "{e}");
-    let confirm = shown
+    let confirm = tty
+        .shown
         .iter()
         .find(|s| s.contains("ERASES"))
         .expect("confirm screen");
@@ -1478,29 +1136,11 @@ fn ventoy_disk_is_never_a_target() {
     );
     // No disk picker was shown: the Ventoy disk was not a second choice.
     assert!(
-        !shown.iter().any(|s| s.contains("Several disks")),
-        "{shown:?}"
+        !tty.shown.iter().any(|s| s.contains("Several disks")),
+        "{:?}",
+        tty.shown
     );
-    assert_eq!(seen.unwrap().part.as_deref(), Some("/dev/sdb1"));
     assert!(r.calls().iter().all(|c| is_read_only(c)));
-}
-
-#[test]
-fn ventoy_valid_seed_reaches_confirm_screen() {
-    let valid = || {
-        let d = tempfile::tempdir().unwrap();
-        fs::write(d.path().join("seed.toml"), seed_toml()).unwrap();
-        read_seed(d.path())
-    };
-    let (_e, shown, seen, _r) = ventoy_to_confirm(valid);
-    let confirm = shown.iter().find(|s| s.contains("ERASES")).unwrap();
-    assert!(
-        confirm.contains("https://arbella-os.school.ac.th"),
-        "{confirm}"
-    );
-    assert!(!confirm.contains("tok-SECRET"));
-    let s = seen.unwrap();
-    assert_eq!(s.dir, Path::new("/run/os-ventoy/ArbellaOS"));
 }
 
 #[test]
@@ -1508,10 +1148,10 @@ fn ventoy_part_not_in_lsblk_refused() {
     let d = tempfile::tempdir().unwrap();
     let pf = d.path().join("part");
     fs::write(&pf, "/dev/sdz9\n").unwrap();
-    let (res, r) = ventoy_run(&pf, d.path(), &|_| panic!("must not read the seed"));
+    let (res, r) = ventoy_run(&pf);
     let msg = failure_text(&res.unwrap_err());
     assert!(
-        msg.contains("The Ventoy stick is not in the disk list")
+        msg.contains("The installer stick is not in the disk list")
             && msg.contains("The disk has not been touched."),
         "{msg}"
     );
@@ -1802,7 +1442,7 @@ fn disk_report_lists_holders_mounts_and_swaps() {
 }
 
 fn cmds_for(t: &Disk) -> Vec<Cmd> {
-    plan(t, &SeedFound::None, &facts(true, false, false)).unwrap()
+    plan(t, &facts(true, false, false)).unwrap()
 }
 
 /// The target as found on the ChromeOS Flex laptop: 12 old partitions.
@@ -2032,489 +1672,6 @@ fn run_plan_failure_after_the_copy_says_copied() {
         "{text}"
     );
     assert!(!text.contains("was erased"), "{text}");
-}
-
-// ---------- Several seeds on one stick (wifi-seeds Task 4) ----------
-
-fn seed_with(school: Option<&str>, url: &str, wifi: &[&str]) -> String {
-    let mut s = Seed::parse(&seed_toml()).unwrap();
-    s.server_url = url.into();
-    s.school_name = school.map(str::to_string);
-    s.wifi = wifi
-        .iter()
-        .map(|ssid| bundle::Wifi {
-            ssid: (*ssid).into(),
-            open: Some(true),
-            ..Default::default()
-        })
-        .collect();
-    s.to_toml()
-}
-
-fn stick(files: &[(&str, String)]) -> tempfile::TempDir {
-    let d = tempfile::tempdir().unwrap();
-    for (n, body) in files {
-        fs::write(d.path().join(n), body).unwrap();
-    }
-    d
-}
-
-fn valid_text(f: &SeedFound) -> &str {
-    match f {
-        SeedFound::Valid { text, .. } => text,
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn single_valid_seed_is_used_without_question() {
-    let d = stick(&[("seed.toml", seed_toml())]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty::default();
-    let found = choose_seed(&files, &mut tty).unwrap();
-    assert_eq!(valid_text(&found), seed_toml());
-    assert!(tty.shown.is_empty(), "{:?}", tty.shown);
-}
-
-#[test]
-fn no_seed_is_none_and_silent() {
-    let d = tempfile::tempdir().unwrap();
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty::default();
-    assert!(matches!(
-        choose_seed(&files, &mut tty).unwrap(),
-        SeedFound::None
-    ));
-    assert!(tty.shown.is_empty());
-}
-
-#[test]
-fn named_seed_alone_is_used() {
-    let d = stick(&[("seed-eis.toml", seed_toml())]);
-    let files = read_seeds(d.path()).unwrap();
-    assert_eq!(files.len(), 1);
-    assert_eq!(files[0].name, "seed-eis.toml");
-    let mut tty = FakeTty::default();
-    let found = choose_seed(&files, &mut tty).unwrap();
-    assert!(matches!(found, SeedFound::Valid { .. }));
-    assert!(tty.shown.is_empty());
-}
-
-#[test]
-fn two_seeds_prompt_and_pick_second() {
-    let a = seed_with(Some("School A"), "https://a.example", &["wifi-a"]);
-    let b = seed_with(Some("School B"), "https://b.example", &["wifi-b", "wifi-c"]);
-    let d = stick(&[("seed-a.toml", a), ("seed-b.toml", b.clone())]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        answers: vec!["2".into()],
-        ..Default::default()
-    };
-    let found = choose_seed(&files, &mut tty).unwrap();
-    assert_eq!(valid_text(&found), b);
-    let screen = tty.shown.join("\n");
-    assert!(
-        screen.contains("  1) School A  Wi-Fi: wifi-a  (a)"),
-        "{screen}"
-    );
-    assert!(
-        screen.contains("  2) School B  Wi-Fi: wifi-b +1  (b)"),
-        "{screen}"
-    );
-    assert!(screen.contains("Choose a seed (number): "), "{screen}");
-    assert!(!screen.contains("tok-SECRET"));
-}
-
-#[test]
-fn menu_falls_back_to_server_url_and_marks_no_wifi() {
-    let a = seed_with(None, "https://a.example", &[]);
-    let d = stick(&[("seed-a.toml", a), ("seed-b.toml", seed_toml())]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        answers: vec!["1".into()],
-        ..Default::default()
-    };
-    choose_seed(&files, &mut tty).unwrap();
-    let screen = tty.shown.join("\n");
-    assert!(
-        screen.contains("1) https://a.example  Wi-Fi: none"),
-        "{screen}"
-    );
-}
-
-/// Final review M2: names that differ only at the end stay apart — the menu drops `seed-` and
-/// `.toml` and cuts long names from the start.
-#[test]
-fn menu_keeps_the_end_of_long_seed_names() {
-    assert_eq!(seed_label("seed-eis-primary-a.toml"), "eis-primary-a");
-    assert_eq!(seed_label("SEED-EIS.TOML"), "EIS");
-    assert_eq!(seed_label("seed.toml"), "seed");
-    assert_eq!(display_fit_tail("abcdef", 6), "abcdef");
-    assert_eq!(display_fit_tail("abcdefgh", 6), "...fgh");
-    let a = seed_with(Some("EIS"), "https://eis.example", &["Campus"]);
-    let long_a = "seed-eis-primary-campus-building-a.toml";
-    let long_b = "seed-eis-primary-campus-building-b.toml";
-    let d = stick(&[(long_a, a.clone()), (long_b, a)]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        answers: vec!["1".into()],
-        ..Default::default()
-    };
-    choose_seed(&files, &mut tty).unwrap();
-    let screen = tty.shown.join("\n");
-    assert!(screen.contains("(...campus-building-a)"), "{screen}");
-    assert!(screen.contains("(...campus-building-b)"), "{screen}");
-    assert!(screen.is_ascii(), "{screen}");
-}
-
-/// Final review I1: a seed whose Wi-Fi entry fails the rules parses (an installed agent keeps
-/// starting) but the installer lists it as invalid, naming the SSID and never the secret.
-#[test]
-fn seed_with_bad_wifi_is_invalid_in_the_menu() {
-    let mut s = Seed::parse(&seed_toml()).unwrap();
-    s.wifi = vec![bundle::Wifi {
-        ssid: "Campus".into(),
-        psk: Some("SHORT-X".into()),
-        ..Default::default()
-    }];
-    let text = s.to_toml();
-    // The agent side: parsing succeeds.
-    assert!(Seed::parse(&text).is_ok());
-    let d = stick(&[("seed-a.toml", text), ("seed-b.toml", seed_toml())]);
-    let files = read_seeds(d.path()).unwrap();
-    let why = match &files[0].found {
-        SeedFound::Invalid(why) => why.clone(),
-        other => panic!("{other:?}"),
-    };
-    assert!(
-        why.contains("seed-a.toml") && why.contains("Campus"),
-        "{why}"
-    );
-    assert!(
-        !why.contains("SHORT-X") && !why.contains("tok-SECRET"),
-        "{why}"
-    );
-    // The same SSID twice is invalid too.
-    let mut s = Seed::parse(&seed_toml()).unwrap();
-    let open = bundle::Wifi {
-        ssid: "Campus".into(),
-        open: Some(true),
-        ..Default::default()
-    };
-    s.wifi = vec![open.clone(), open];
-    let d = stick(&[("seed.toml", s.to_toml())]);
-    assert!(matches!(
-        read_seeds(d.path()).unwrap()[0].found,
-        SeedFound::Invalid(_)
-    ));
-}
-
-#[test]
-fn lists_invalid_seed_unselectable() {
-    let d = stick(&[
-        (
-            "seed-a.toml",
-            "server_url = \"x\"\ntrust = [ tok-SECRET".into(),
-        ),
-        ("seed-b.toml", seed_toml()),
-    ]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        // 2 is the bad file's position in the list but has no number: asked again
-        answers: vec!["2".into(), "0".into(), "x".into(), "1".into()],
-        ..Default::default()
-    };
-    let found = choose_seed(&files, &mut tty).unwrap();
-    assert_eq!(valid_text(&found), seed_toml());
-    let screen = tty.shown.join("\n");
-    assert!(screen.contains("  -  seed-a.toml"), "{screen}");
-    assert!(screen.contains("not valid TOML"), "{screen}");
-    assert!(!screen.contains("tok-SECRET"), "{screen}");
-    assert_eq!(
-        tty.shown
-            .iter()
-            .filter(|s| s.contains("Choose a seed"))
-            .count(),
-        4
-    );
-}
-
-#[test]
-fn valid_seed_beside_an_invalid_one_still_asks() {
-    let d = stick(&[("seed.toml", seed_toml()), ("seed (1).toml", seed_toml())]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        answers: vec!["1".into()],
-        ..Default::default()
-    };
-    choose_seed(&files, &mut tty).unwrap();
-    assert!(tty.shown.iter().any(|s| s.contains("seed (1).toml")));
-}
-
-#[test]
-fn all_invalid_refuses() {
-    let d = stick(&[
-        ("seed.toml", "garbage = [".into()),
-        (
-            "seed-b.toml",
-            "server_url = \"x\"\ntrust = []\nfetch_token = \"tok-SECRET\"\n".into(),
-        ),
-    ]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty::default();
-    let e = choose_seed(&files, &mut tty).unwrap_err();
-    let msg = format!("{e:#}");
-    assert!(
-        msg.contains("seed.toml") && msg.contains("seed-b.toml"),
-        "{msg}"
-    );
-    assert!(!msg.contains("tok-SECRET"), "{msg}");
-    assert!(tty.shown.is_empty());
-}
-
-#[test]
-fn ignores_appledouble() {
-    let d = stick(&[
-        ("seed-eis.toml", seed_toml()),
-        ("._seed-eis.toml", "x".into()),
-        ("._seed.toml", "x".into()),
-    ]);
-    let files = read_seeds(d.path()).unwrap();
-    assert_eq!(files.len(), 1);
-    assert_eq!(files[0].name, "seed-eis.toml");
-}
-
-#[test]
-fn bad_seed_name_is_invalid() {
-    for name in [
-        "seed_MIS.toml",
-        "seed (1).toml",
-        "seed-.toml",
-        "seed-a_b.toml",
-        "my.toml",
-    ] {
-        let d = stick(&[(name, seed_toml())]);
-        let files = read_seeds(d.path()).unwrap();
-        assert_eq!(files.len(), 1, "{name}");
-        let r = match &files[0].found {
-            SeedFound::Invalid(r) => r.clone(),
-            other => panic!("{name}: {other:?}"),
-        };
-        assert!(r.contains(name), "{r}");
-        assert!(
-            r.contains("seed.toml") && r.contains("seed-<name>.toml"),
-            "{r}"
-        );
-    }
-    // Case is ignored, like the old seed.toml check.
-    let d = stick(&[("SEED-EIS.TOML", seed_toml())]);
-    assert!(matches!(
-        read_seeds(d.path()).unwrap()[0].found,
-        SeedFound::Valid { .. }
-    ));
-}
-
-#[test]
-fn seeds_are_sorted_by_name() {
-    let d = stick(&[
-        ("seed-b.toml", seed_toml()),
-        ("seed.toml", seed_toml()),
-        ("seed-a.toml", seed_toml()),
-    ]);
-    let names: Vec<String> = read_seeds(d.path())
-        .unwrap()
-        .into_iter()
-        .map(|f| f.name)
-        .collect();
-    assert_eq!(names, ["seed-a.toml", "seed-b.toml", "seed.toml"]);
-}
-
-#[test]
-fn unreadable_seed_folder_is_an_error() {
-    let d = tempfile::tempdir().unwrap();
-    let f = d.path().join("file");
-    fs::write(&f, "x").unwrap();
-    assert!(read_seeds(&f).is_err());
-    assert!(read_seeds(&d.path().join("gone")).unwrap().is_empty());
-}
-
-#[test]
-fn confirm_screen_shows_school_and_wifi() {
-    let text = seed_with(Some("EIS"), "https://eis.example", &["Campus", "Guest"]);
-    let seed = SeedFound::Valid {
-        seed: Box::new(Seed::parse(&text).unwrap()),
-        text,
-    };
-    let t = confirm_text(&target(), &seed);
-    assert!(t.contains("School: EIS"), "{t}");
-    assert!(t.contains("Wi-Fi: Campus +1"), "{t}");
-    let text = seed_with(None, "https://eis.example", &[]);
-    let seed = SeedFound::Valid {
-        seed: Box::new(Seed::parse(&text).unwrap()),
-        text,
-    };
-    let t = confirm_text(&target(), &seed);
-    assert!(
-        t.contains("Wi-Fi: none (connect a cable or set it up after install)"),
-        "{t}"
-    );
-    assert!(t.contains("School: -"), "{t}");
-}
-
-#[test]
-fn confirm_screen_names_the_default_group_for_a_seed_without_one() {
-    // `arbella-os seed make` writes no group: the Device starts in the default Group
-    let mut s = Seed::parse(&seed_toml()).unwrap();
-    s.group = None;
-    let text = s.to_toml();
-    let seed = SeedFound::Valid {
-        seed: Box::new(Seed::parse(&text).unwrap()),
-        text,
-    };
-    let t = confirm_text(&target(), &seed);
-    assert!(t.contains("Group: default\n"), "{t}");
-}
-
-#[test]
-fn screen_text_is_ascii_only() {
-    // A hand-edited seed may carry anything in these fields; the console has no glyphs for it.
-    let text = seed_with(
-        Some("\u{5b66}\u{6821} \u{1b}[31mMIS"),
-        "https://eis.example",
-        &["\u{5496}\u{5561}Wi\u{7684}"],
-    );
-    let d = stick(&[
-        ("seed-a.toml", text.clone()),
-        ("seed-b.toml", seed_toml()),
-        ("seed-\u{5b66}.toml", "x".into()),
-    ]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        answers: vec!["1".into()],
-        ..Default::default()
-    };
-    let found = choose_seed(&files, &mut tty).unwrap();
-    let mut screen = tty.shown.join("\n");
-    screen.push_str(&confirm_text(&target(), &found));
-    assert!(screen.is_ascii(), "{screen:?}");
-    assert!(
-        !screen.chars().any(|c| c.is_control() && c != '\n'),
-        "{screen:?}"
-    );
-    assert!(screen.contains('?'));
-    // The seed must stay valid, or the sanitising of its name and SSID goes untested.
-    assert!(screen.contains("eis.example"), "{screen:?}");
-}
-
-#[test]
-fn long_fields_fit_in_80_columns() {
-    let long = "x".repeat(200);
-    let label = "x".repeat(50);
-    let a = seed_with(
-        Some(&long),
-        &format!("https://{label}.{label}.{label}.{label}"),
-        &[&"s".repeat(32), "b"],
-    );
-    let name = format!("seed-{}.toml", "n".repeat(100));
-    let d = stick(&[(name.as_str(), a), ("seed-b.toml", "oops".into())]);
-    let files = read_seeds(d.path()).unwrap();
-    let mut tty = FakeTty {
-        answers: vec!["1".into()],
-        ..Default::default()
-    };
-    choose_seed(&files, &mut tty).unwrap();
-    for line in &tty.shown {
-        for l in line.lines() {
-            assert!(l.len() <= 79, "{} cols: {l}", l.len());
-        }
-    }
-    let t = confirm_text(
-        &target(),
-        &choose_seed(&files[1..], &mut FakeTty::default()).unwrap(),
-    );
-    for l in t.lines() {
-        assert!(l.len() <= 79, "{} cols: {l}", l.len());
-    }
-}
-
-/// Run `run_install_with` (Stick mode, usable TPM, one internal disk) with these seeds and answers.
-fn run_with_seeds(
-    seeds: Result<Vec<SeedFile>, String>,
-    answers: &[&str],
-) -> (anyhow::Result<()>, Vec<String>, FakeRunner) {
-    let (tmp, r) = usable_tpm_machine("lsblk-single-nvme.json");
-    let mut tty = FakeTty {
-        answers: answers.iter().map(|a| a.to_string()).collect(),
-        ..Default::default()
-    };
-    let env = InstallEnv {
-        sysfs: &tmp.path().join("sys"),
-        dev: &tmp.path().join("dev"),
-        proc_dir: &tmp.path().join("proc"),
-        restart: Restart {
-            sysrq: &tmp.path().join("sysrq"),
-            sleep: &|_| {},
-        },
-        sleep: &|_| {},
-        locate_seeds: &|_| seeds.clone(),
-        profile: Profile::Release,
-        shim: &tmp.path().join("BOOTX64.EFI"),
-        tmp: tmp.path(),
-        mode: Mode::Stick,
-        ventoy_part_file: Path::new(VENTOY_PART_FILE),
-        ventoy_mount: Path::new(VENTOY_MOUNT),
-    };
-    let res = run_install_with(&r, &mut tty, &env);
-    (res, tty.shown.clone(), r)
-}
-
-fn valid_file(name: &str, text: String) -> SeedFile {
-    SeedFile {
-        name: name.into(),
-        found: SeedFound::Valid {
-            seed: Box::new(Seed::parse(&text).unwrap()),
-            text,
-        },
-    }
-}
-
-#[test]
-fn menu_comes_after_hardware_checks_and_before_the_confirm_screen() {
-    let a = seed_with(Some("School A"), "https://a.example", &["wifi-a"]);
-    let b = seed_with(Some("School B"), "https://b.example", &[]);
-    let seeds = vec![valid_file("seed-a.toml", a), valid_file("seed-b.toml", b)];
-    let (res, shown, _r) = run_with_seeds(Ok(seeds), &["2", "n"]);
-    assert!(format!("{:#}", res.unwrap_err()).contains("Cancelled"));
-    let at = |p: &str| {
-        shown
-            .iter()
-            .position(|s| s.contains(p))
-            .unwrap_or_else(|| panic!("{p}: {shown:?}"))
-    };
-    assert!(at("Checking TPM") < at("Checking hardware"));
-    assert!(at("Checking hardware") < at("Choose a seed"));
-    assert!(at("Choose a seed") < at("ERASES"));
-    let confirm = &shown[at("ERASES")];
-    assert!(confirm.contains("School: School B"), "{confirm}");
-}
-
-#[test]
-fn all_invalid_seeds_refuse_before_the_tpm_check() {
-    let seeds = vec![SeedFile {
-        name: "seed-a.toml".into(),
-        found: SeedFound::Invalid("seed-a.toml is not valid TOML near line 1".into()),
-    }];
-    let (res, shown, r) = run_with_seeds(Ok(seeds), &[]);
-    let msg = format!("{:#}", res.unwrap_err());
-    assert!(
-        msg.contains("The seed is invalid") && msg.contains("seed-a.toml"),
-        "{msg}"
-    );
-    assert!(
-        !shown.iter().any(|s| s.contains("Checking TPM")),
-        "{shown:?}"
-    );
-    assert!(r.calls().iter().all(|c| is_read_only(c)));
 }
 
 /// A key held at power-on: the characters typed ahead must not answer the warnings prompt (or any later one).

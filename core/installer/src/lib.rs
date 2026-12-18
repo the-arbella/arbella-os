@@ -1,16 +1,13 @@
-//! installer: the decision logic of the installer (`installer`) and of the first-boot program for
-//! unmanaged machines (`firstrun`). The two binaries only do I/O; choosing the disk, reading the seed and
-//! ordering the commands all happen here, testable on the host.
+//! installer: the decision logic of the installer. The binary only does I/O; choosing the disk and
+//! ordering the commands happen here, testable on the host.
 //!
 //! Everything the installer shows is English only: the console font has no CJK glyphs.
 #![forbid(unsafe_code)]
 
 pub mod disk;
-pub mod firstrun;
 pub mod mode;
 pub mod plan;
 pub mod precheck;
-pub mod seed;
 pub mod tty;
 
 use std::collections::BTreeSet;
@@ -21,16 +18,13 @@ use agent::runner::{run_ok, Cmd, Runner};
 use agent::tpm::{self, ProbeEnv};
 use anyhow::{bail, Result};
 
-use disk::{choose_target, installer_disk, mark_ventoy_disk, parse_lsblk, Disk, Target};
-use mode::{mode_from_cmdline, Mode, VENTOY_FOLDER, VENTOY_MOUNT, VENTOY_PART_FILE};
+use disk::{choose_target, mark_installer_disk, parse_lsblk, Disk, Target};
+use mode::{mode_from_cmdline, Mode, STICK_PART_FILE, VENTOY_PART_FILE};
 use plan::{
     confirm_text, finish_text, is_best_effort, missing_sources, mok_hash_cmd, mok_step, plan,
-    tpm_refusal_text, write_mok_hash, Facts, MokStep, MOK_HASH_FILE, SEED_DIR, USB_SEED_DIR,
+    tpm_refusal_text, write_mok_hash, Facts, MokStep, MOK_HASH_FILE,
 };
 use precheck::{precheck, Level, PrecheckEnv, Profile};
-use seed::{
-    choose_seed, locate_seeds, refuse_if_all_invalid, write_seed_dir, SeedFile, SeedSource,
-};
 use tty::Tty;
 
 /// The error text when the technician answers anything but `y`.
@@ -39,7 +33,7 @@ pub const CANCELLED: &str = "Cancelled";
 /// The line the failure screen ends with; Enter then reboots.
 pub const RESTART_PROMPT: &str = "Press Enter to restart.";
 
-/// The external state the install flow reads (tests swap in temporary directories and fake seeds).
+/// The external state the install flow reads (tests swap in temporary directories).
 pub struct InstallEnv<'a> {
     /// Usually `/sys`.
     pub sysfs: &'a Path,
@@ -48,15 +42,12 @@ pub struct InstallEnv<'a> {
     /// Usually `/proc` (mounts and swaps for the disk report before and after `systemd-repart`).
     pub proc_dir: &'a Path,
     pub sleep: &'a dyn Fn(Duration),
-    /// Reads the seeds on the stick; the arguments are the seed folder and the partition it must be mounted from (usually
-    /// [`locate_seeds`], which first checks that the folder really is that partition's mount). `Err` is a refusal reason.
-    pub locate_seeds: &'a dyn Fn(&SeedSource) -> Result<Vec<SeedFile>, String>,
     /// Stick (whole-stick installer) or Ventoy, from the kernel command line.
     pub mode: Mode,
+    /// Stick mode: file `os-installer-mount` wrote with the ESP the machine booted from (usually [`STICK_PART_FILE`]).
+    pub stick_part_file: &'a Path,
     /// Ventoy mode: file the initrd wrote with the exFAT partition's device (usually [`VENTOY_PART_FILE`]).
     pub ventoy_part_file: &'a Path,
-    /// Ventoy mode: where the initrd mounted that partition (usually [`VENTOY_MOUNT`]).
-    pub ventoy_mount: &'a Path,
     /// Release or lab (the pre-install Secure Boot certificate check: release refuses, lab warns).
     pub profile: Profile,
     /// The shim to be installed (usually [`precheck::SHIM`]).
@@ -184,11 +175,10 @@ pub fn run_install(r: &dyn Runner, tty: &mut dyn Tty, sysfs: &Path, dev: &Path) 
             dev,
             proc_dir: Path::new("/proc"),
             sleep: &std::thread::sleep,
-            locate_seeds: &|src| locate_seeds(&src.dir, src.part.as_deref()),
             // An unreadable /proc/cmdline falls back to Stick mode.
             mode: mode_from_cmdline(&std::fs::read_to_string("/proc/cmdline").unwrap_or_default()),
+            stick_part_file: Path::new(STICK_PART_FILE),
             ventoy_part_file: Path::new(VENTOY_PART_FILE),
-            ventoy_mount: Path::new(VENTOY_MOUNT),
             profile: Profile::detect(Path::new("/")),
             shim: Path::new(precheck::SHIM),
             tmp: Path::new("/run"),
@@ -236,32 +226,27 @@ pub fn run_install_with(r: &dyn Runner, tty: &mut dyn Tty, env: &InstallEnv) -> 
         ),
     )?;
     let mut disks = parse_lsblk(&lsblk)?;
-    // The seed must come from this installer stick's seed partition; when it is not mounted the install is refused, never treated as "no seed".
-    let source = match &env.mode {
-        Mode::Stick => SeedSource {
-            dir: USB_SEED_DIR.into(),
-            part: installer_disk(&disks)?.seed_part.clone(),
-        },
-        // Ventoy: the initrd recorded the exFAT partition it attached; the seed folder must be its mount.
-        Mode::Ventoy { .. } => {
-            let part = std::fs::read_to_string(env.ventoy_part_file)
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default();
-            if part.is_empty() {
-                bail!("ArbellaOS folder on the Ventoy stick not found\nUnzip the download to the root of the Ventoy stick");
-            }
-            mark_ventoy_disk(&mut disks, &part)?;
-            SeedSource {
-                dir: env.ventoy_mount.join(VENTOY_FOLDER),
-                part: Some(part),
-            }
-        }
+    // The installer stick is the disk that owns the partition this boot came from. When that is not known the install is
+    // refused: the stick must never be offered as the target.
+    let (part_file, missing) = match &env.mode {
+        Mode::Stick => (
+            env.stick_part_file,
+            "Installer stick not found\nThe installer could not tell which disk it started from",
+        ),
+        // Ventoy: the initrd recorded the exFAT partition it attached.
+        Mode::Ventoy { .. } => (
+            env.ventoy_part_file,
+            "ArbellaOS folder on the Ventoy stick not found\nUnzip the download to the root of the Ventoy stick",
+        ),
     };
-    // Read and validate early: a stick with only bad seeds refuses before anything else. Which seed to use is asked later.
-    let seeds = (env.locate_seeds)(&source)
-        .map_err(|why| anyhow::anyhow!("The seed is invalid, refusing to install: {why}"))?;
-    refuse_if_all_invalid(&seeds)?;
-    // A TPM 2.0 (with a SHA-256 PCR bank) is required (Ruling 17): before choosing the disk, the confirm screen and any command that writes a disk, seed or not.
+    let part = std::fs::read_to_string(part_file)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    if part.is_empty() {
+        bail!("{missing}");
+    }
+    mark_installer_disk(&mut disks, &part)?;
+    // A TPM 2.0 (with a SHA-256 PCR bank) is required (Ruling 17): before choosing the disk, the confirm screen and any command that writes a disk.
     tty.say("Checking TPM 2.0 ...");
     let verdict = tpm::probe(&ProbeEnv {
         runner: r,
@@ -322,8 +307,6 @@ pub fn run_install_with(r: &dyn Runner, tty: &mut dyn Tty, env: &InstallEnv) -> 
             bail!(CANCELLED);
         }
     }
-    // After the TPM and hardware checks, before the disk: several seeds are chosen from a list (one valid seed is used silently).
-    let seed = choose_seed(&seeds, tty)?;
     // The disk is chosen after the TPM check: a machine without a TPM should not have someone pick a disk only to be refused
     let target = match choose_target(&disks) {
         Target::One(d) => d,
@@ -331,7 +314,7 @@ pub fn run_install_with(r: &dyn Runner, tty: &mut dyn Tty, env: &InstallEnv) -> 
         Target::None => bail!("No suitable internal disk (>= 48 GiB, not USB)"),
     };
     tty.flush_input();
-    if tty.prompt(&confirm_text(&target, &seed))?.trim() != "y" {
+    if tty.prompt(&confirm_text(&target))?.trim() != "y" {
         bail!(CANCELLED);
     }
     let mut facts = Facts::detect(r)?;
@@ -345,11 +328,10 @@ pub fn run_install_with(r: &dyn Runner, tty: &mut dyn Tty, env: &InstallEnv) -> 
         let hash = run_ok(r, mok_hash_cmd())?;
         write_mok_hash(Path::new(MOK_HASH_FILE), &hash)?;
     }
-    write_seed_dir(Path::new(SEED_DIR), &seed)?;
     run_plan(
         r,
         tty,
-        plan(&target, &seed, &facts)?,
+        plan(&target, &facts)?,
         &target,
         env.sysfs,
         env.proc_dir,

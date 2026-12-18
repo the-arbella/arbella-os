@@ -94,7 +94,6 @@ VENTOY_MOUNTED=1 LOOP_PART=1 run 'quiet arbella-os.ventoy=20261028.1 ro'
 check ventoy_ok_rc 0 "$rc"
 check ventoy_mounts_part1 yes "$(has "$T/mount.log" "$T/part1 $T/esp/os-usb-esp")"
 check ventoy_mount_option_ro yes "$(has "$T/mount.log" "-o ro,")"
-check ventoy_no_seed_mount no "$(has "$T/mount.log" os-usb-seed)"
 
 # the check that the mount is read-only still applies: a mount that comes out rw is refused
 export T=$tmp/w2

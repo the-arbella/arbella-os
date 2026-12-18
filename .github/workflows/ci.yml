@@ -141,7 +141,7 @@ jobs:
       - run: bash image/tests/usr-repair-test.sh
       # ventoy-attach: finds the one ArbellaOS folder, checks version and size of the system file (no hash: the copy is trusted; a damaged one shows up later as I/O errors on the installed machine), attaches it; every refusal waits for Enter, then restarts (Ventoy installer Task 2)
       - run: bash image/tests/ventoy-attach-test.sh
-      # installer-mount: stick mode needs LoaderDevicePartUUID and mounts ESP + seed; Ventoy mode mounts only the loop disk's partition 1 read-only (Ventoy installer Task 3)
+      # installer-mount: stick mode needs LoaderDevicePartUUID and mounts the ESP and records it in /run/os-usb-esp.part; Ventoy mode mounts only the loop disk's partition 1 read-only (Ventoy installer Task 3)
       - run: bash image/tests/installer-mount-test.sh
       - run: bash image/tests/luks-bootstrap-test.sh
       # /etc/.updated 在 sysext 合并之前记、比 /usr 新的旧记录删掉（4b Task 12 复审 F3、N1）

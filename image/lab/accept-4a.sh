@@ -3,16 +3,15 @@
 #   accept-4a.sh <vmid> <check…|all>
 # 每个 check 是下面的一个函数，打印「PASS <名字>」或「FAIL <名字>：<原因>」；全部输出 tee 到
 # results/<日期>-4a/<vmid>.txt，截图放同一目录；退出码 = 失败个数。
-#   165 all = install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted rollback
+#   165 all = install etc_policy install_state luks_sealed channel_beta update_interrupted rollback
 #             bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome
-#   168 all = offline_first_boot online_first_boot unmanaged local_password_change
+#   168 all = offline_first_boot online_first_boot
 #   （4a 在 VM 166 上验的「没有 TPM 装成空口令」已去掉：4b 起 TPM 2.0 是前提，没有 TPM 的机器安装器拒装，
 #    这条验收换成 4b Task 20 的 no_tpm_refused。）
 # Commands go through gx.sh, shot.sh, keys.sh, serial.sh and the protocol v1 `arbella-os` command line on VM 161 (accept-cli.sh).
 # Required environment: LAB_SERVER_URL, LAB_SCHOOL_ID, LAB_CONTROL_URL, LAB_ARBELLA_STUB (the server team's lab harness).
 # The school key file reaches the build VM over stdin only (0600) and never appears on a command line or in a log; recovery
-# keys also go over stdin only (qm guest exec --pass-stdin, the serial console). The seed (it holds the fetch_token) is only
-# put on PVE for a moment and deleted once the USB stick is made.
+# keys also go over stdin only (qm guest exec --pass-stdin, the serial console). The USB stick carries no seed and no secret.
 #
 # 构建与发布（在 VM 161 上，ARBELLA_OS_SNAPSHOT 固定为 A4_SNAPSHOT）：check 需要的版本没构建过就先构建；只发 lab 根的
 # beta（坏版本也只进 beta，不进 stable）；发布之后删掉构建产物，只留装机的那一版。版本号（都可用环境变量改）：
@@ -76,8 +75,8 @@ done
 # checks
 # ==================================================================================
 
-c_install() { # 165：从带种子的 U 盘重装（其余 check 的前提）
-	install_from seeded "install" || {
+c_install() { # 165：从 U 盘重装（其余 check 的前提）
+	install_from "install" || {
 		fail install "安装器没有走到结束屏"
 		return
 	}
@@ -106,14 +105,7 @@ test -L /etc/os-release || echo "os-release 不是链接"
 for p in pam.d nsswitch.conf issue fstab; do [ ! -e /usr/share/factory/etc/$p ] || [ -L /etc/$p ] || echo "/etc/$p 应是指回 factory 的链接"; done
 test -f /etc/passwd -a ! -L /etc/passwd || echo "passwd 不是真实文件"
 for d in /etc/NetworkManager/system-connections /etc/opt/chrome/policies/managed; do test -d $d -a ! -L $d || echo "$d 不是真实目录"; done
-src=$(findmnt -no SOURCE /var/lib/os-seed); fs=$(findmnt -no FSTYPE /var/lib/os-seed); opt=$(findmnt -no OPTIONS /var/lib/os-seed)
-echo "  种子：$src $fs $opt" >&2
-[ "$fs" = ext4 ] || echo "种子分区不是 ext4"
-for x in nosuid nodev noexec; do case ",$opt," in *",$x,"*) ;; *) echo "种子挂载没有 $x";; esac; done
-ls "$(bootctl -p)" >/dev/null # ESP 是 automount，先碰一下
-boot=$(lsblk -no PKNAME "$(findmnt -nr -o SOURCE,FSTYPE "$(bootctl -p)" | awk "\$2 == \"vfat\" {print \$1}")")
-[ "$(lsblk -no PKNAME "$src")" = "$boot" ] || echo "种子分区不在启动盘 $boot 上"
-for d in /var/lib/arbella-os /var/lib/os-seed /var/lib/os-system; do [ "$(stat -c %a $d)" = 700 ] || echo "$d 不是 700"; done
+for d in /var/lib/arbella-os /var/lib/os-system; do [ "$(stat -c %a $d)" = 700 ] || echo "$d 不是 700"; done
 [ -z "$(findmnt -no SOURCE /var/lib/arbella-os)" ] || echo "/var/lib/arbella-os 是单独的挂载"
 [ "$(systemctl is-active display-manager)" = active ] || echo "display-manager 不是 active"
 test ! -e /usr/share/applications/gnome-initial-setup.desktop || echo "有 gnome-initial-setup"
@@ -126,64 +118,26 @@ cd /etc; for e in * .[!.]*; do [ -e "$e" ] || continue; [ -L "$e" ] && continue;
 [ -z "$o" ] || bad="$bad${o//$'\n'/；}；"
 log "常规项：${o:-全部成立}"
 
-# 冒名的种子分区：第二块盘上 PARTLABEL=os-seed、内容不同
-local imp=$lab/a4-impostor.raw
-pve "test -f $imp || { set -e; d=\$(mktemp -d); mkdir \$d/fs; echo 'server = \"http://impostor.invalid\"' > \$d/fs/seed.toml; truncate -s 62M \$d/p.img; mkfs.ext4 -q -d \$d/fs -L os-seed \$d/p.img; truncate -s 64M $imp; printf 'label: gpt\nstart=2048, size=126976, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=os-seed\n' | sfdisk -q $imp; dd if=\$d/p.img of=$imp bs=512 seek=2048 conv=notrunc status=none; rm -rf \$d; }"
-# 第二块盘：local-lvm 上 1 GiB 的卷，写进冒名的分区表与 ext4（local 存储不收虚拟盘）
-pve "set -e; qm set $vmid --scsi1 local-lvm:1 >/dev/null; v=\$(qm config $vmid | sed -n 's/^scsi1: \([^,]*\),.*/\1/p'); dev=\$(pvesm path \$v); [ -b \$dev ] || lvchange -ay \$dev; dd if=$imp of=\$dev bs=1M conv=fsync status=none"
-reboot_wait || bad="${bad}挂冒名盘后起不来；"
-o=$(gx 'lsblk -no NAME,PARTLABEL | grep os-seed; echo "挂载：$(findmnt -no SOURCE /var/lib/os-seed)"; cat /run/arbella-os/seed-generator.log 2>/dev/null')
-echo "$o" | sed 's/^/  冒名盘：/'
-gx 'ls "$(bootctl -p)" >/dev/null; boot=$(lsblk -no PKNAME "$(findmnt -nr -o SOURCE,FSTYPE "$(bootctl -p)" | awk "\$2 == \"vfat\" {print \$1}")"); s=$(findmnt -no SOURCE /var/lib/os-seed) && [ "$(lsblk -no PKNAME "$s")" = "$boot" ] && grep -q "忽略" /run/arbella-os/seed-generator.log' || bad="${bad}冒名盘时种子挂载不对或生成器没记下忽略；"
-stop_vm
-pve "v=\$(qm config $vmid | sed -n 's/^scsi1: \([^,]*\),.*/\1/p'); qm set $vmid --delete scsi1; u=\$(qm config $vmid | sed -n \"s|^\(unused[0-9]*\): \$v\$|\1|p\"); [ -z \"\$u\" ] || qm set $vmid --delete \$u" >/dev/null
-
-# 种子分区坏了：快照 → wipefs → 重启照常进 GDM → 回滚
-start_wait || true
-snap a4-etc "accept-4a etc_policy: before wiping the seed partition"
-gx 'p=$(findmnt -no SOURCE /var/lib/os-seed); umount /var/lib/os-seed && wipefs -a "$p" && blkid "$p"; echo "（blkid 之后）"' || bad="${bad}wipefs 失败；"
-if reboot_wait 400; then
-	o=$(gx 'echo "种子挂载：$(findmnt -no SOURCE /var/lib/os-seed || echo 无)；is-system-running：$(systemctl is-system-running)"; systemctl is-active emergency.target rescue.target 2>/dev/null | tr "\n" " "')
-	log "种子坏了：$o"
-	shot etc-seed-wiped-gdm
-else
-	bad="${bad}种子分区坏了起不来；"
-fi
-stop_vm
-rollback a4-etc
-delsnap a4-etc
-start_wait || bad="${bad}回滚后起不来；"
 [ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
-c_seed_and_agent() {
-	local name=seed_and_agent bad="" o id want
+c_install_state() {
+	local name=install_state bad="" o
 	start_wait || {
 		fail "$name" "起不来"
 		return
 	}
-	want=$(cat "$state/seed.sha256" 2>/dev/null || echo "?")
 	o=$(gxm "
 e=\$(bootctl -p)
 ls \$e/EFI/Linux | grep -q '+' && echo 'ESP 的主 UKI 带启动计数（刚装好不该带）: '\$(ls \$e/EFI/Linux)
-for f in /var/lib/os-seed/seed.toml /var/lib/arbella-os/seed.toml; do
-  [ \"\$(sha256sum < \$f | cut -d' ' -f1)\" = '$want' ] || echo \"\$f 与 U 盘上的种子不同\"
-  [ \"\$(stat -c '%a %U' \$f)\" = '600 root' ] || echo \"\$f 不是 600 root\"
-done
-for d in /var/lib/arbella-os /var/lib/os-seed; do [ \"\$(stat -c %a \$d)\" = 700 ] || echo \"\$d 不是 700\"; done
 runuser -u student -- cat /var/lib/arbella-os/current/manifest.toml >/dev/null 2>&1 && echo 'student 读得到 manifest'
 [ \"\$(systemctl is-active os-agent)\" = active ] || echo 'agent 不是 active'
-[ \"\$(systemctl show -p ConditionResult --value os-firstrun)\" = no ] || echo 'firstrun 在带种子的机器上跑了'
 test ! -e /usr/libexec/gnome-initial-setup || echo '有 gnome-initial-setup'
 mokutil --test-key /usr/share/arbella-os/mok.der 2>&1 | grep -q 'already enrolled' || echo 'MOK 没登记'
 [ -z \"\$(mokutil --list-new 2>/dev/null)\" ] || echo '还有待登记的 MOK（安装器 mokutil --import 了？）'
 bootctl list --no-pager 2>/dev/null | grep -qi installer && echo '启动菜单里有安装器'
 ") || o="远端检查块没有跑完（guest agent），一条都不算通过"
 [ -z "$o" ] || bad="$bad${o//$'\n'/；}；"
-id=$(device_id)
-o=$(device_json "$id")
-log "服务端：$(jq -c '{device_id, group, bundle_version, os_version: .os_version}' <<<"$o" 2>/dev/null)"
-[ "$(jq -r .group <<<"$o" 2>/dev/null)" = default ] || bad="${bad}服务端机器列表里没有 ${id}（或组不是 default）；"
 gx 'bootctl list --no-pager | grep -E "title|id:"' | sed 's/^/  /'
 [ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
@@ -502,7 +456,7 @@ agent_local_report() {
 }
 c_offline_first_boot() {
 	local name=offline_first_boot bad="" o g s e t0
-	install_from seeded "offline" down || {
+	install_from "offline" down || {
 		fail "$name" "安装器没有走到结束屏"
 		return
 	}
@@ -547,7 +501,7 @@ c_offline_first_boot() {
 
 c_online_first_boot() {
 	local name=online_first_boot bad="" o
-	install_from seeded "online" up || {
+	install_from "online" up || {
 		fail "$name" "安装器没有走到结束屏"
 		return
 	}
@@ -566,46 +520,10 @@ c_online_first_boot() {
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
-c_unmanaged() {
-	local name=unmanaged bad="" o pw
-	install_from plain "unmanaged" up || {
-		fail "$name" "安装器没有走到结束屏"
-		return
-	}
-	grep -q 'unmanaged personal computer' "$state/confirm-$vmid.txt" || bad="${bad}确认屏没写「unmanaged personal computer」；"
-	pve "qm start $vmid" >/dev/null
-	wait_vcs 'Username:' 300 || bad="${bad}tty1 上没有 firstrun 的提示；"
-	shot unmanaged-firstrun
-	o=$(gx 'systemctl show -p ConditionResult --value os-agent; test -e /usr/libexec/gnome-initial-setup && echo has-gis || echo no-gis')
-	log "agent ConditionResult=$(head -1 <<<"$o")；$(tail -1 <<<"$o")"
-	[ "$(head -1 <<<"$o")" = no ] || bad="${bad}agent 在未受管的机器上启动了；"
-	[ "$(tail -1 <<<"$o")" = no-gis ] || bad="${bad}有 gnome-initial-setup；"
-	# 试验口令：只在本机 state 里（不入库，见 .gitignore 外的 state/ 由提交前删掉）
-	pw=$(LC_ALL=C tr -dc 'a-km-z2-9' </dev/urandom | head -c 10)
-	printf '%s' "$pw" >"$state/owner.pw"
-	chmod 600 "$state/owner.pw"
-	local pwkeys=()
-	local i
-	for ((i = 0; i < ${#pw}; i++)); do pwkeys+=("${pw:i:1}"); done
-	keys o w n e r ret wait:1 "${pwkeys[@]}" ret wait:1 "${pwkeys[@]}" ret wait:3
-	wait_up 120 || bad="${bad}建好用户后没有 GDM；"
-	sleep 5
-	shot unmanaged-gdm
-	# 以 owner 登录 GDM：用户列表只有 owner，回车选中再输口令
-	keys ret wait:2 "${pwkeys[@]}" ret wait:15
-	shot unmanaged-owner-desktop
-	o=$(gx 'id owner; loginctl list-sessions --no-legend | grep owner')
-	echo "$o" | sed 's/^/  /'
-	grep -q '(sudo)' <<<"$o" || bad="${bad}owner 不在 sudo 组；"
-	grep -q 'seat0' <<<"$o" || bad="${bad}owner 没有登进图形会话；"
-	printf '%s\n' "$pw" | gx_stdin 'runuser -u owner -- sudo -S -v -p ""' && log "owner 的 sudo -S -v 成功" || bad="${bad}owner sudo -v 失败；"
-	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
-}
-
 # ==================================================================================
 case "$vmid" in
-165) all="install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted rollback bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome" ;;
-168) all="offline_first_boot online_first_boot unmanaged local_password_change" ;;
+165) all="install etc_policy install_state luks_sealed channel_beta update_interrupted rollback bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome" ;;
+168) all="offline_first_boot online_first_boot" ;;
 esac
 checks=()
 for c in "$@"; do

@@ -233,7 +233,7 @@ refused two_folders_refuse
 new_case missing_raw_refuse
 add_part sdb1 exfat
 mkdir -p "$case_dir/content/sdb1/ArbellaOS"
-echo x >"$case_dir/content/sdb1/ArbellaOS/seed.toml"
+echo x >"$case_dir/content/sdb1/ArbellaOS/README.txt"
 run_va
 check "missing_raw_refuse: says the system file is missing" yes "$(has "$case_dir/out" "ArbellaOS-system_${V}_x86-64.raw is missing")"
 check "missing_raw_refuse: the final mount is released" yes "$(has "$case_dir/mount.log" "umount $case_dir/run/os-ventoy")"

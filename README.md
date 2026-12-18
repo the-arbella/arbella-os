@@ -10,7 +10,7 @@
 - `bundle`：设置包的清单、打包、签名与验签（Ed25519；旧的 WebAuthn 签名只验不产）、每月确认（心跳）、发布前 lint。
 - `agent`：机器上拉取、验签、应用设置的服务；另有恢复密钥托管与 TPM 槽（`luks`）、Chrome sysext（`agent chrome`）、开机快速应用（`apply-local`）。
 - `cli`: the `arbella-os` command line. It has one command, `check`, which validates a settings package against the settings format. Settings are edited and published on the platform.
-- `installer`：U 盘安装器（tty 上的纯文本流程）与未受管机器的首次开机建用户（`firstrun`）。
+- `installer`: the USB installer (a plain text flow on the tty).
 
 系统镜像在 `image/`（mkosi），见 `image/README.md`；给 IT 的装机说明在 `image/docs/install.md`。
 

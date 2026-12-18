@@ -216,73 +216,56 @@ publish() { # publish <v> beta；发完删掉构建产物（装机版本除外�
 	in_channel "$1" "$2" || return 1
 	[ "$1" = "$V_BASE" ] || b161 "rm -rf os-image/mkosi.output/$1 && sudo fstrim / >/dev/null"
 }
-# Publish a first settings version (stable channel) when the lab school has none: a seeded machine's first boot needs a bundle to fetch
-ensure_bundle() {
-	local rc=0
-	lab_has_bundle || rc=$?
-	case "$rc" in 0) return 0 ;; 1) publish_manifest "$(manifest stable)" ;; *) return 1 ;; esac
-}
-# Make the USB stick: <lab>/a4-<v>-<seeded|plain>.img. A seeded one gets the school-level seed from `arbella-os seed make` (no
-# group: new machines start in default; another group is a [[device]] entry in the settings); its sha256 goes to
-# state/seed.sha256 and the seed file is deleted at once
-make_stick() { # make_stick <seeded|plain>
-	local kind=$1 img
-	img=$lab/a4-$V_BASE-$1.img
+# Make the USB stick: <lab>/a4-<v>.img (the installer image as it is: the stick carries no seed)
+make_stick() {
+	local img
+	img=$lab/a4-$V_BASE.img
 	if pve "test -f $img"; then
 		echo "$img"
 		return 0
 	fi
 	built "$V_BASE" || build "$V_BASE" >&2
 	pve "mkdir -p $lab && cd $lab && scp -q $bhost:os-image/mkosi.output/$V_BASE/ArbellaOS-installer_${V_BASE}_x86-64.img.zst a4-tmp.img.zst && zstd -qdf --rm a4-tmp.img.zst -o $img.part && mv $img.part $img"
-	if [ "$kind" = seeded ]; then
-		ensure_bundle >&2
-		cli seed make --out seed.tmp >/dev/null
-		lab_run "cat $(lab_dir)/seed.tmp; rc=\$?; rm -f $(lab_dir)/seed.tmp; exit \$rc" >"$state/seed.toml.tmp"
-		shasum -a 256 "$state/seed.toml.tmp" | awk '{print $1}' >"$state/seed.sha256"
-		pve "off=\$(sfdisk -d $img | sed -n '/os-usb-seed/s/.*start= *\([0-9]*\),.*/\1/p'); umask 077; cat > /run/a4-seed.toml && mcopy -o -i $img@@\$((off*512)) /run/a4-seed.toml ::seed.toml; rc=\$?; rm -f /run/a4-seed.toml; exit \$rc" <"$state/seed.toml.tmp"
-		rm -f "$state/seed.toml.tmp"
-		log "U 盘 $img 放了种子（sha256 $(cat "$state/seed.sha256")；fetch_token 不入记录）" >&2
-	fi
 	echo "$img"
 }
 # 从 U 盘重装这台：插 U 盘（bootindex=1，盘上已有系统）→［安装前检查的警告 → y］→ 安装器确认屏 → y → 结束屏 → 拔盘。
 # 4b Task 22 起 VM 没有无线网卡，每次都先有一屏「No Wi-Fi card」的警告（There are warnings above, type y to continue）；
 # 警告的文字记进 state/warnings-<vmid>.txt。
-install_from() { # install_from <seeded|plain> <截图前缀> [first-boot-link: up|down]
+install_from() { # install_from <截图前缀> [first-boot-link: up|down]
 	local img
-	img=$(make_stick "$1")
+	img=$(make_stick)
 	stop_vm
 	pve "qm set $vmid --args '-device qemu-xhci -drive if=none,id=stick,format=raw,file=$img -device usb-storage,drive=stick,removable=on,bootindex=1'" >/dev/null
 	link 0
 	pve "qm start $vmid" >/dev/null
 	log "从 U 盘（$(basename "$img")）启动"
 	wait_vcs '[Tt]ype y to continue' 240 || {
-		shot "$2-noprompt"
+		shot "$1-noprompt"
 		return 1
 	}
 	: >"$state/warnings-$vmid.txt"
 	if gx 'fold -w 160 /dev/vcs1 | grep -aq "There are warnings above"' 2>/dev/null; then
 		gx 'fold -w 160 /dev/vcs1 | grep -aE "Warning|warning|Wi-Fi|certificate|Reason"' | tee "$state/warnings-$vmid.txt" | sed 's/^/  警告：/'
-		shot "$2-warnings"
+		shot "$1-warnings"
 		keys y ret
 		sleep 3
 	fi
 	wait_vcs 'Type y to continue' 240 || {
-		shot "$2-noconfirm"
+		shot "$1-noconfirm"
 		return 1
 	}
-	shot "$2-confirm"
-	gx 'fold -w 160 /dev/vcs1 | grep -aE "ERASES|seed|Seed|Managed|managed|Server|Group|/dev/"' | tee "$state/confirm-$vmid.txt" | sed 's/^/  屏幕：/'
+	shot "$1-confirm"
+	gx 'fold -w 160 /dev/vcs1 | grep -aE "ERASES|/dev/"' | tee "$state/confirm-$vmid.txt" | sed 's/^/  屏幕：/'
 	keys y ret
 	wait_vcs 'Installation complete' 600 || {
-		shot "$2-nofinish"
+		shot "$1-nofinish"
 		return 1
 	}
-	shot "$2-finish"
+	shot "$1-finish"
 	pve "qm stop $vmid" >/dev/null
 	pve "qm set $vmid --delete args" >/dev/null
 	log "拔掉 U 盘"
-	[ "${3:-up}" = down ] && link 1
+	[ "${2:-up}" = down ] && link 1
 	return 0
 }
 
@@ -386,7 +369,7 @@ tpm_unlocked() {
 c_local_password_change() {
 	local name=local_password_change bad="" o pw new pwl
 	pw=$(cat "$state/owner.pw" 2>/dev/null) || {
-		fail "$name" "没有 owner 的口令（先跑 unmanaged）"
+		fail "$name" "no owner password in state/owner.pw (make one with newpw owner first)"
 		return
 	}
 	new=$(LC_ALL=C tr -dc 'a-km-z2-9' </dev/urandom | head -c 11)

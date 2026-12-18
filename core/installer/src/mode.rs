@@ -1,17 +1,15 @@
 //! Which kind of installer stick this boot came from, read from the kernel command line.
 
-/// Mount point of the Ventoy stick's data partition (exFAT), set up by the initrd.
-pub const VENTOY_MOUNT: &str = "/run/os-ventoy";
+/// File `os-installer-mount` writes (whole-stick installer) with the device path of the ESP the machine booted from.
+pub const STICK_PART_FILE: &str = "/run/os-usb-esp.part";
 /// File the initrd writes with the device path of that exFAT partition.
 pub const VENTOY_PART_FILE: &str = "/run/os-ventoy.part";
-/// Folder on the Ventoy stick that holds `seed.toml` and the system file.
-pub const VENTOY_FOLDER: &str = "ArbellaOS";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
-    /// Whole-stick installer: the seed lives on the GPT partition labelled `os-usb-seed`.
+    /// Whole-stick installer: the stick is the disk of the ESP it booted from.
     Stick,
-    /// Ventoy stick: the seed lives in the `Arbella OS` folder of the exFAT partition.
+    /// Ventoy stick: the stick is the disk of the exFAT partition the initrd attached.
     Ventoy { version: String },
 }
 
