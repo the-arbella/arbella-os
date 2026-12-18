@@ -249,7 +249,7 @@ fn at(s: &str) -> chrono::DateTime<chrono::FixedOffset> {
 
 struct Lab {
     _dir: tempfile::TempDir,
-    /// 主 agent 的 `SysState` 放在这里（`chrome_window`、`chrome_pause_until`）。
+    /// The main agent's `SysState` lives here (`chrome_pause_until`).
     sys: SysPaths,
     work: PathBuf,
     ext: PathBuf,
@@ -351,10 +351,9 @@ impl Lab {
         fs::write(self.ext.join("opt/google/chrome/chrome"), b"old").unwrap();
     }
 
-    /// 主 agent 应用设置时写下的 Chrome 更新时段与暂停。
-    fn settings(&self, window: Option<&str>, pause: Option<&str>) {
+    /// The Chrome pause the main agent wrote when it applied the settings.
+    fn settings(&self, pause: Option<&str>) {
         crate::system::SysState {
-            chrome_window: window.map(Into::into),
             chrome_pause_until: pause.map(Into::into),
             ..Default::default()
         }
@@ -371,12 +370,6 @@ impl Lab {
 
     fn checked_at(&self) -> Option<i64> {
         fs::read_to_string(self.work.join("checked-at"))
-            .ok()
-            .map(|s| s.trim().parse().unwrap())
-    }
-
-    fn window_clock(&self) -> Option<i64> {
-        fs::read_to_string(self.work.join("window-clock"))
             .ok()
             .map(|s| s.trim().parse().unwrap())
     }
@@ -1262,35 +1255,11 @@ async fn index_fetch_is_retried() {
 // ---- Task 23：更新时段与暂停 ----
 
 #[tokio::test]
-async fn outside_window_skips_download_and_reports_ok() {
-    let lab = Lab::new(b"new deb", b"new deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.settings(Some("16:00-07:00"), None);
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    let d = r.detail.as_deref().unwrap();
-    assert!(
-        d.contains("waiting for the update window") && d.contains("16:00-07:00"),
-        "{d}"
-    );
-    assert!(d.contains("154.0.1-1"), "带上当前版本：{d}");
-    assert!(
-        lab.paths_requested().await.is_empty(),
-        "不发 InRelease 请求：{:?}",
-        lab.paths_requested().await
-    );
-    assert!(!lab.ran("gpgv") && !lab.ran("dpkg"));
-    lab.old_untouched();
-    // 结果照样写进 result.json（ChromeStatus 回报它）
-    assert!(lab.work.join("result.json").exists());
-}
-
-#[tokio::test]
 async fn paused_skips_download() {
     let lab = Lab::new(b"new deb", b"new deb", true).await;
     lab.installed("154.0.1-1");
     // 暂停到今天（含）：今天也不换
-    lab.settings(Some("11:00-14:00"), Some("2026-11-10"));
+    lab.settings(Some("2026-11-10"));
     let r = lab.run().await;
     assert!(r.ok, "{r:?}");
     let d = r.detail.as_deref().unwrap();
@@ -1301,7 +1270,7 @@ async fn paused_skips_download() {
     assert!(lab.paths_requested().await.is_empty());
     lab.old_untouched();
     // 暂停已过（昨天为止）、又在时段内：照常查源
-    lab.settings(Some("11:00-14:00"), Some("2026-11-09"));
+    lab.settings(Some("2026-11-09"));
     let r = lab.run().await;
     assert!(
         lab.paths_requested()
@@ -1313,9 +1282,9 @@ async fn paused_skips_download() {
 }
 
 #[tokio::test]
-async fn first_install_ignores_window_and_pause() {
+async fn first_install_ignores_the_pause() {
     let lab = Lab::new(b"good deb", b"good deb", true).await;
-    lab.settings(Some("16:00-07:00"), Some("2026-11-20"));
+    lab.settings(Some("2026-11-20"));
     let r = lab.run().await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
@@ -1326,10 +1295,10 @@ async fn first_install_ignores_window_and_pause() {
 }
 
 #[tokio::test]
-async fn no_downgrade_unchanged_when_window_opens() {
+async fn no_downgrade_unchanged_when_the_pause_ends() {
     let lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("160.0");
-    lab.settings(Some("11:00-14:00"), Some("2026-11-01"));
+    lab.settings(Some("2026-11-01"));
     lab.fake.respond("dpkg --compare-versions", Output::ok(""));
     let r = lab.run().await;
     assert!(!r.ok, "{r:?}");
@@ -1373,7 +1342,7 @@ async fn unmanaged_machine_unaffected() {
         assert!(lab.paths_requested().await.len() > before);
     }
     // 设了、但值读不懂（只可能是手改的）：不限制
-    lab.settings(Some("bad"), Some("bad"));
+    lab.settings(Some("bad"));
     let before = lab.paths_requested().await.len();
     assert!(lab.run().await.ok);
     assert!(lab.paths_requested().await.len() > before);
@@ -1384,60 +1353,12 @@ async fn unmanaged_machine_unaffected() {
 const DAY: Duration = Duration::from_secs(86_400);
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// 复审 I1：只因时段被挡、而上一次真的查源已超过 7 天（例如推车夜里都关机）——不再等，这一轮照常查，detail 里说明。
-#[tokio::test]
-async fn window_is_overridden_after_7_days_without_a_check() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    lab.settings(Some("16:00-07:00"), None);
-    lab.checked_ago(8 * DAY);
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert!(lab.asked_source().await);
-    let d = r.detail.unwrap();
-    assert!(
-        d.contains("155.0.8059.39-1") && d.contains("超过 7 天"),
-        "{d}"
-    );
-    assert_eq!(
-        lab.checked_at(),
-        Some(lab_noon().timestamp()),
-        "真查过源：记下时刻"
-    );
-}
-
-/// 7 天以内照样等；还没有记录（升级上来的机器）时从现在开始算，不立刻破例。
-#[tokio::test]
-async fn window_holds_within_7_days_and_starts_the_clock() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.settings(Some("16:00-07:00"), None);
-    let r = lab.run().await;
-    assert!(r.detail.unwrap().contains("waiting for the update window"));
-    assert!(!lab.asked_source().await);
-    assert_eq!(lab.checked_at(), None, "没查源就不写 checked-at（复审 N3）");
-    assert_eq!(
-        lab.window_clock(),
-        Some(lab_noon().timestamp()),
-        "从现在开始算 7 天"
-    );
-    lab.checked_ago(6 * DAY);
-    let r = lab.run().await;
-    assert!(r.detail.unwrap().contains("waiting for the update window"));
-    assert!(!lab.asked_source().await);
-    assert_eq!(
-        lab.checked_at(),
-        Some(lab_noon().timestamp() - (6 * DAY).as_secs() as i64),
-        "被挡下的一轮不改记录"
-    );
-}
-
 /// 暂停不破例（它本来最多 14 天）。
 #[tokio::test]
 async fn pause_is_never_overridden() {
     let lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("154.0.1-1");
-    lab.settings(Some("16:00-07:00"), Some("2026-11-12"));
+    lab.settings(Some("2026-11-12"));
     lab.checked_ago(30 * DAY);
     let r = lab.run().await;
     assert!(r.detail.unwrap().contains("paused until 2026-11-12"));
@@ -1447,7 +1368,7 @@ async fn pause_is_never_overridden() {
 /// 定时器触发（`--scheduled`）、没设时段：上一次查源不到 6 小时就不联网；手动跑（不带 --scheduled）照查；
 /// 设了时段的机器在时段内每小时都查。
 #[tokio::test]
-async fn scheduled_round_without_window_checks_at_most_every_6_hours() {
+async fn scheduled_round_checks_at_most_every_6_hours() {
     let mut lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("155.0.8059.39-1");
     lab.job = lab.job.scheduled(true);
@@ -1456,11 +1377,7 @@ async fn scheduled_round_without_window_checks_at_most_every_6_hours() {
     assert!(r.ok, "{r:?}");
     assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
     assert!(!lab.asked_source().await, "不到 6 小时：不联网");
-    // 设了时段、正在时段内：每小时都查
-    lab.settings(Some("11:00-14:00"), None);
-    assert!(lab.run().await.ok);
-    assert!(lab.asked_source().await);
-    // 没设时段、上一次查过 7 小时：查
+    // Last checked 7 hours ago: check.
     let mut lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("155.0.8059.39-1");
     lab.job = lab.job.scheduled(true);
@@ -1475,42 +1392,22 @@ async fn scheduled_round_without_window_checks_at_most_every_6_hours() {
     assert!(lab.asked_source().await);
 }
 
-/// 时段与暂停的判断（纯函数）：跨午夜的两端、写进 SysState 的离谱日期（复审 M1、M8）。
+/// The pause judgment (a pure function): the last day is inclusive, and an absurd date written into SysState is not
+/// believed.
 #[test]
 fn hold_reason_edges() {
-    let sys = |w: Option<&str>, p: Option<&str>| crate::system::SysState {
-        chrome_window: w.map(Into::into),
+    let sys = |p: Option<&str>| crate::system::SysState {
         chrome_pause_until: p.map(Into::into),
         ..Default::default()
     };
-    let w = sys(Some("16:00-07:00"), None);
-    assert!(hold_reason(&w, at("2026-11-10 06:59")).is_none());
-    assert!(matches!(
-        hold_reason(&w, at("2026-11-10 07:00")),
-        Some(Hold::Window(_))
-    ));
-    assert!(matches!(
-        hold_reason(&w, at("2026-11-10 15:59")),
-        Some(Hold::Window(_))
-    ));
-    assert!(hold_reason(&w, at("2026-11-10 16:00")).is_none());
-    match hold_reason(&w, at("2026-11-10 12:00")) {
-        Some(Hold::Window(d)) => assert!(d.contains("UTC+7"), "{d}"),
-        other => panic!("{other:?}"),
-    }
-    // 暂停到今天（含）在暂停；离今天超过 14 天（+1 天余量）的不当真
-    assert!(matches!(
-        hold_reason(&sys(None, Some("2026-11-10")), at("2026-11-10 23:59")),
-        Some(Hold::Pause(_))
-    ));
-    assert!(hold_reason(&sys(None, Some("2026-11-09")), at("2026-11-10 00:00")).is_none());
-    assert!(matches!(
-        hold_reason(&sys(None, Some("2026-11-25")), at("2026-11-10 12:00")),
-        Some(Hold::Pause(_))
-    ));
-    assert!(hold_reason(&sys(None, Some("2027-01-01")), at("2026-11-10 12:00")).is_none());
-    // 太短的时段（只可能是手改的）：不限
-    assert!(hold_reason(&sys(Some("16:30-17:00"), None), at("2026-11-10 12:00")).is_none());
+    assert!(hold_reason(&sys(None), at("2026-11-10 12:00")).is_none());
+    assert!(
+        hold_reason(&sys(Some("2026-11-10")), at("2026-11-10 23:59"))
+            .is_some_and(|d| d.contains("paused until 2026-11-10"))
+    );
+    assert!(hold_reason(&sys(Some("2026-11-09")), at("2026-11-10 00:00")).is_none());
+    assert!(hold_reason(&sys(Some("2026-11-25")), at("2026-11-10 12:00")).is_some());
+    assert!(hold_reason(&sys(Some("2027-01-01")), at("2026-11-10 12:00")).is_none());
 }
 
 // ---- Task 23 复审修复 2 ----
@@ -1564,73 +1461,14 @@ async fn held_round_keeps_a_previous_failure() {
     lab.installed("160.0");
     lab.fake.respond("dpkg --compare-versions", Output::ok(""));
     assert!(!lab.run().await.ok, "refusing to downgrade");
-    lab.settings(Some("16:00-07:00"), None);
+    lab.settings(Some("2026-11-12"));
     let r = lab.run().await;
     assert!(!r.ok, "{r:?}");
     let d = r.detail.unwrap();
     assert!(
-        d.contains("refusing to downgrade") && d.contains("waiting for the update window"),
+        d.contains("refusing to downgrade") && d.contains("paused until 2026-11-12"),
         "{d}"
     );
     let again = lab.run().await;
     assert_eq!(again.detail.unwrap(), d, "连着被挡下不越接越长");
-}
-
-fn nov21_0740() -> chrono::DateTime<chrono::FixedOffset> {
-    at("2026-11-21 07:40")
-}
-fn nov28_0740() -> chrono::DateTime<chrono::FixedOffset> {
-    at("2026-11-28 07:40")
-}
-
-/// 复审 N2：brief 的例子——放学后的时段加考试周暂停。暂停期间不算进 7 天，暂停结束后的第一个早上不在上课时更新；
-/// 暂停结束 7 天以后仍没查过源才破例。
-#[tokio::test]
-async fn pause_days_do_not_count_toward_the_window_override() {
-    let mut lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    lab.settings(Some("16:00-07:00"), Some("2026-11-20"));
-    fs::create_dir_all(&lab.work).unwrap();
-    let t = at("2026-11-11 16:30").timestamp();
-    fs::write(lab.work.join("checked-at"), format!("{t}\n")).unwrap();
-    lab.job = lab.job.with_now(nov21_0740);
-    let r = lab.run().await;
-    assert!(
-        r.detail.unwrap().contains("waiting for the update window"),
-        "暂停刚结束：照样等时段"
-    );
-    assert!(!lab.asked_source().await);
-    lab.job = lab.job.with_now(nov28_0740);
-    let r = lab.run().await;
-    assert!(
-        r.detail.unwrap().contains("超过 7 天"),
-        "暂停结束 7 天后破例"
-    );
-    assert!(lab.asked_source().await);
-}
-
-/// 复审 N4：checked-at 读不懂、或在将来超过一天（时钟被往回拨过）：当作没有记录，时段照样等、从现在开始算。
-#[tokio::test]
-async fn corrupt_or_future_checked_at_holds_and_restarts_the_clock() {
-    for content in [
-        "garbage".to_string(),
-        format!("{}", lab_noon().timestamp() + 30 * 86_400),
-    ] {
-        let lab = Lab::new(b"deb", b"deb", true).await;
-        lab.installed("155.0.8059.39-1");
-        lab.settings(Some("16:00-07:00"), None);
-        fs::create_dir_all(&lab.work).unwrap();
-        fs::write(lab.work.join("checked-at"), &content).unwrap();
-        let r = lab.run().await;
-        assert!(
-            r.ok && r.detail.unwrap().contains("waiting for the update window"),
-            "{content}"
-        );
-        assert!(!lab.asked_source().await);
-        assert_eq!(
-            lab.window_clock(),
-            Some(lab_noon().timestamp()),
-            "{content}"
-        );
-    }
 }

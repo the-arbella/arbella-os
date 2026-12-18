@@ -1,14 +1,15 @@
 //! Update channel (Ruling 5) and school cache (plan 5 Task 12).
 //!
-//! The channel is the Device's Config's `update_channel`, else the Defaults', else `[school] update_channel`
-//! ([`bundle::Config::channel`]): a Group of test Devices can run beta while the school stays on stable.
+//! The channel is the computer's `update_channel` (`ctx.device.settings.update_channel`, `stable` unless the settings
+//! say otherwise): a group of test computers can run beta while the school stays on stable. The cache is
+//! `[school] update_mirror`. The settings parser has already refused any other channel and an invalid cache address.
+//! A free computer (no settings) is on stable with no cache: [`free`] removes the overrides.
 //!
 //! The image's `/usr/lib/sysupdate.d/` is stable and points at the official update source. When the manifest
 //! picks `beta` or sets `update_mirror`, the templates in `/usr/lib/arbella-os/sysupdate.d.in/` get the channel
 //! (`@CHANNEL@`) filled in, optionally with the `[Source]` root replaced by the school cache, and are written
 //! as same-named files under `/etc/sysupdate.d/`, which override the originals. With neither, the overrides
-//! are removed. Any other channel value is treated as `stable` and reported as a failure (the pre-publish
-//! lint already rejects it; this is a backstop). Going from beta back to stable does not downgrade: the
+//! are removed. Going from beta back to stable does not downgrade: the
 //! machine stays on the beta version until stable has a higher one.
 //!
 //! The cache is not trusted: `Verify=yes`, `SHA256SUMS.gpg`, per-file sha256, dm-verity and the signed UKI are
@@ -28,7 +29,7 @@
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use bundle::{checks, ItemResult};
+use bundle::{Descriptor, ItemResult};
 
 use super::{failed, ok, var_dir, Env, Step, SysPaths};
 use crate::apply::{is_not_found, ApplyContext};
@@ -52,11 +53,11 @@ pub fn step() -> Step {
         name: "update_channel",
         fast: true,
         run,
-        without_bundle: None,
+        free: Some(free),
     }
 }
 
-/// 把模板里的 `@CHANNEL@` 换成 `channel`。
+/// Replaces `@CHANNEL@` in the template with `channel`.
 pub fn render(template: &str, channel: &str) -> String {
     template.replace(PLACEHOLDER, channel)
 }
@@ -87,35 +88,32 @@ pub fn with_mirror(template: &str, mirror: &str) -> Result<String> {
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    let channel = ctx.config.channel(ctx.school);
+    converge(
+        env,
+        &ctx.device.settings.update_channel,
+        ctx.settings.school.update_mirror.as_deref(),
+    )
+}
+
+/// A free computer is on the stable channel with no cache.
+fn free(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    converge(env, "stable", None)
+}
+
+fn converge(env: &mut Env, channel: &str, mirror: Option<&str>) -> Vec<ItemResult> {
     let root = &env.paths.root;
     let beta = channel == "beta";
     let eff_channel = if beta { "beta" } else { "stable" };
     let mut out = Vec::new();
-    // Invalid cache address: do not use it, report a failure (lint already rejects it; this is a backstop).
-    let mirror = match ctx.school.update_mirror.as_deref() {
-        Some(m) => match checks::update_mirror(m) {
-            Ok(()) => Some(m),
-            Err(e) => {
-                out.push(failed(MIRROR_ITEM, e));
-                None
-            }
-        },
-        None => None,
-    };
     let r = if beta || mirror.is_some() {
         write_overrides(root, eff_channel, mirror)
     } else {
         remove_overrides(root)
     };
-    // 覆盖文件在不在，以这一次实际做成的为准；失败时保持原记录。
+    // Whether the overrides exist is what was actually done this time; a failure keeps the old record.
     if r.is_ok() {
         env.sys.channel_override = beta || mirror.is_some();
     }
-    let r = r.and_then(|()| match channel {
-        "beta" | "stable" => Ok(()),
-        other => bail!("unknown update channel {other}; treating it as stable"),
-    });
     out.push(match r {
         Ok(()) => ok(ITEM),
         Err(e) => failed(ITEM, format!("{e:#}")),
@@ -132,7 +130,7 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     out
 }
 
-/// 模板目录里的 `*.transfer`：(文件名, 内容)。
+/// The `*.transfer` files of the template directory: (file name, content).
 fn templates(root: &Path) -> Result<Vec<(String, String)>> {
     let dir = safefs::open_dir(root, Path::new(TEMPLATES), false)
         .with_context(|| format!("open /{TEMPLATES}"))?;
@@ -233,10 +231,9 @@ mod tests {
     use super::*;
     use crate::apply::Phase;
     use crate::runner::FakeRunner;
-    use bundle::School;
+    use crate::testutil::Fixture;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
-    use std::sync::atomic::AtomicBool;
 
     const NAMES: [&str; 4] = [
         "10-usr-verity-sig.transfer",
@@ -271,13 +268,15 @@ mod tests {
     ) -> Vec<ItemResult> {
         let p = paths(root);
         let runner = FakeRunner::new();
-        let school = School {
-            update_channel: channel.into(),
-            update_mirror: mirror.map(String::from),
-            ..School::default()
-        };
-        let flag = AtomicBool::new(false);
-        with_ctx(&school, Phase::Boot, &flag, |ctx| {
+        let mut school_keys = String::new();
+        if let Some(m) = mirror {
+            school_keys = format!("update_mirror = \"{m}\"\n");
+        }
+        let fx = Fixture::with_school(
+            &school_keys,
+            &format!("[device_defaults]\nupdate_channel = \"{channel}\"\n"),
+        );
+        with_ctx(&fx, Phase::Boot, |ctx| {
             run(
                 ctx,
                 &mut Env {
@@ -289,53 +288,58 @@ mod tests {
         })
     }
 
-    /// The Config's channel wins over the school's, both ways.
+    /// A computer's group channel wins over the default, both ways.
     #[test]
-    fn config_channel_overrides_school() {
-        for (school_ch, config_ch, beta) in [("stable", "beta", true), ("beta", "stable", false)] {
+    fn group_channel_overrides_default() {
+        for (default_ch, group_ch, beta) in [("stable", "beta", true), ("beta", "stable", false)] {
             let root = root_with_templates();
             let p = paths(root.path());
             let runner = FakeRunner::new();
-            let school = School {
-                update_channel: school_ch.into(),
-                ..School::default()
-            };
-            let mut config = super::super::tests::config();
-            config.update_channel = Some(config_ch.into());
-            let group = super::super::tests::group();
-            let dir = tempfile::tempdir().unwrap();
-            let flag = AtomicBool::new(false);
+            let fx = Fixture::new(&format!(
+                "[device_defaults]\nupdate_channel = \"{default_ch}\"\n\
+                 [[device_group]]\nid = \"g\"\nname = \"G\"\nupdate_channel = \"{group_ch}\"\n\
+                 [[device]]\ndevice_id = \"test-device\"\ngroup = \"g\"\n"
+            ));
             let mut sys = SysState::default();
-            let ctx = ApplyContext {
-                seed: &super::super::tests::test_seed(),
-                school: &school,
-                group: &group,
-                config: &config,
-                lock: None,
-                bundle_dir: dir.path(),
-                phase: Phase::Boot,
-                superseded: &flag,
-                quiet: &std::sync::atomic::AtomicBool::new(false),
-                device: None,
-                ident: &crate::system::tests::test_ident(),
-                manifest: None,
-                fetch_token: None,
-            };
-            let r = run(
-                &ctx,
-                &mut Env {
-                    paths: &p,
-                    runner: &runner,
-                    sys: &mut sys,
-                },
-            );
-            assert_eq!(r, vec![ok(ITEM)], "school {school_ch}, config {config_ch}");
+            let r = with_ctx(&fx, Phase::Boot, |ctx| {
+                run(
+                    ctx,
+                    &mut Env {
+                        paths: &p,
+                        runner: &runner,
+                        sys: &mut sys,
+                    },
+                )
+            });
+            assert_eq!(r, vec![ok(ITEM)], "default {default_ch}, group {group_ch}");
             assert_eq!(
                 sys.channel_override, beta,
-                "school {school_ch}, config {config_ch}"
+                "default {default_ch}, group {group_ch}"
             );
             assert_eq!(etc(root.path()).join("12-usr.transfer").exists(), beta);
         }
+    }
+
+    #[test]
+    fn a_free_computer_has_no_overrides() {
+        let root = root_with_templates();
+        let mut sys = SysState::default();
+        apply_with(root.path(), "beta", Some("https://cache.lan/os"), &mut sys);
+        assert!(etc(root.path()).join("12-usr.transfer").exists());
+        let p = paths(root.path());
+        let runner = FakeRunner::new();
+        let r = free(
+            &crate::testutil::descriptor(),
+            &mut Env {
+                paths: &p,
+                runner: &runner,
+                sys: &mut sys,
+            },
+        );
+        assert_eq!(r, vec![ok(ITEM)]);
+        assert!(!etc(root.path()).join("12-usr.transfer").exists());
+        assert!(!sys.channel_override);
+        assert!(step().free.is_some());
     }
 
     fn etc(root: &Path) -> std::path::PathBuf {
@@ -392,25 +396,6 @@ mod tests {
             vec![ok(ITEM)]
         );
         assert!(!etc(fresh.path()).exists());
-    }
-
-    #[test]
-    fn unknown_channel_falls_back_to_stable_and_reports() {
-        let root = root_with_templates();
-        let mut sys = SysState::default();
-        apply_channel(root.path(), "beta", &mut sys);
-        let r = apply_channel(root.path(), "nightly", &mut sys);
-        assert_eq!(r.len(), 1);
-        assert_eq!(r[0].item, ITEM);
-        assert!(!r[0].ok);
-        assert_eq!(
-            r[0].detail.as_deref(),
-            Some("unknown update channel nightly; treating it as stable")
-        );
-        for n in NAMES {
-            assert!(!etc(root.path()).join(n).exists(), "{n}");
-        }
-        assert!(!sys.channel_override);
     }
 
     #[test]
@@ -546,26 +531,6 @@ mod tests {
         for n in NAMES {
             let fb = read(&fallback(root.path()).join(n));
             assert_eq!(fb, render(&template(root.path(), n), "beta"), "{n}");
-        }
-    }
-
-    #[test]
-    fn invalid_mirror_is_refused_and_reported() {
-        for bad in [
-            "file:///srv/os",
-            "https://cache.lan/os?x=1",
-            "https://user:pw@cache.lan/os",
-        ] {
-            let root = root_with_templates();
-            let mut sys = SysState::default();
-            let r = apply_with(root.path(), "stable", Some(bad), &mut sys);
-            assert_eq!(r.len(), 2, "{bad}: {r:?}");
-            assert_eq!(r[0].item, MIRROR_ITEM);
-            assert!(!r[0].ok, "{bad}");
-            assert_eq!(r[1], ok(ITEM));
-            assert!(!etc(root.path()).exists(), "{bad}");
-            assert!(!fallback(root.path()).exists(), "{bad}");
-            assert!(!sys.channel_override);
         }
     }
 

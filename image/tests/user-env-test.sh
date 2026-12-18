@@ -176,7 +176,7 @@ as_user() { # as_user <name> <XDG_DATA_DIRS>
 	env -i HOME="$home" PATH="$tmp/bin:/usr/bin:/bin" XDG_DATA_DIRS="$2" bash "$school"
 }
 check "a school account gets the school dir first" "XDG_DATA_DIRS=/var/lib/os-public/school-xdg:/a:/b" "$(as_user alice@school.ac.th /a:/b)"
-for u in student kiosk-campus itadmin; do
+for u in student kiosk-campus; do
 	check "$u gets no school dir" "" "$(as_user "$u" /a:/b)"
 done
 if [ -x "$school" ]; then check "61-os-school is executable" yes yes; else check "61-os-school is executable" yes no; fi

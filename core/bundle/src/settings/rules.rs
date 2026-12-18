@@ -310,7 +310,7 @@ pub(super) fn device_name(n: &str) -> R {
 
 /// The CUPS queue name of a printer name: whitespace, control characters and `/ \ ? ' " # @`
 /// become `_`, cut to 127 bytes. Two printers with the same queue name (ignoring case) clash.
-pub(super) fn printer_queue(name: &str) -> String {
+pub fn printer_queue(name: &str) -> String {
     let mut q = String::with_capacity(name.len());
     for c in name.chars() {
         let c = if c.is_whitespace()

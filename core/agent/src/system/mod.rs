@@ -20,7 +20,6 @@ pub mod exec_block;
 pub mod flatpak;
 pub mod guest;
 pub mod home_tidy;
-pub mod it_account;
 pub mod kiosk;
 pub mod locale;
 pub mod lock;
@@ -68,9 +67,6 @@ pub const WRITE_ROOTS: &[&str] = &[
     "/var/lib/os-public/xdg",
     "/etc/NetworkManager/system-connections",
     "/etc/netplan",
-    // Wi-Fi `tls` private keys: one root 0700 directory per connection, outside NetworkManager's
-    // settings so no user can read them over D-Bus.
-    "/etc/arbella-os/wifi",
     "/etc/sane.d/airscan.d",
     "/etc/dconf/db/gdm.d",
     "/var/lib/os-public/login-scripts",
@@ -144,10 +140,8 @@ pub struct SysState {
     /// `scanners` 步骤上次写进 `airscan.d/arbella-os.conf` 的扫描仪：名称 → URI。清单里某一项改坏了，照这里保留它原来那一行。
     #[serde(default)]
     pub scanners: std::collections::BTreeMap<String, String>,
-    /// 生效中的 Chrome 更新时段（`HH:MM-HH:MM`）与暂停日期（`YYYY-MM-DD`）：`chrome_update` 步骤写，
-    /// `agent chrome` 用 [`SysState::peek`] 读（它可能在 agent 之前跑，不读设置包）。
-    #[serde(default)]
-    pub chrome_window: Option<String>,
+    /// The Chrome version pause date (`YYYY-MM-DD`): the `chrome_update` step writes it, `agent chrome` reads it with
+    /// [`SysState::peek`] (it may run before the agent and does not read the settings package).
     #[serde(default)]
     pub chrome_pause_until: Option<String>,
     /// `kiosk` 步骤建过的锁定应用账号：id → uid 与名字（[`kiosk::KioskAccountState`]）。应用从清单里删掉时凭它结束会话、
@@ -169,15 +163,6 @@ pub struct SysState {
     /// 下载失败过、换一轮也不会好的锁定应用图标地址；清单里不再用的地址去掉。
     #[serde(default)]
     pub kiosk_icon_failures: std::collections::BTreeSet<String>,
-    /// The uid of the `itadmin` the `it_account` step created (recorded right after `useradd`). Only an `itadmin` with this
-    /// uid is managed (and made an administrator); one with another uid was made by somebody else and is left alone.
-    #[serde(default)]
-    pub it_account_uid: Option<u32>,
-    /// A bundle has been applied on this device (set by the `it_account` step on the bundle path, saved at once). From then
-    /// on the seed path leaves the IT account, its admin entries and its login exception alone: the agent falls back to the
-    /// seed when the current bundle cannot be loaded, and the install-time hash must not undo what the school changed since.
-    #[serde(default)]
-    pub bundle_applied: bool,
     /// 这一轮 `system-state.json` 读失败、用的是默认值（不存盘）：上面的记录可能丢了，
     /// 步骤按「可能有未完成的事」处理（例如 `login` 在 broker 配置存在时再重启一次）。
     #[serde(skip)]
@@ -273,15 +258,12 @@ pub fn steps() -> Vec<Step> {
         locale::timezone_step(),
         locale::locale_step(),
         guest::step(),
-        // The IT maintenance account: before `admins`, which grants it sudo and polkit only once it exists and is ours.
-        it_account::step(),
         // 锁定应用的账号：排在 guest 之后（设计 §4.1），在 login 之后（登录策略的名单先写好，清理单元才认得新账号）
         kiosk::step(),
         admins::step(),
         desktop::step(),
         // Format 3: every reachable user config pre-rendered; runs the round's one `dconf update` (after desktop).
         crate::user_layer::render::step(),
-        chrome_policy::step(),
         chrome_policy::update_step(),
         update_channel::step(),
         // login 脚本导出到用户读得到的地方（Task 18）；快，开机在 GDM 之前也跑
@@ -415,7 +397,6 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
-    use std::sync::atomic::AtomicBool;
 
     pub(crate) fn paths(root: &Path) -> SysPaths {
         SysPaths {
