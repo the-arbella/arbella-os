@@ -3103,17 +3103,15 @@ grep -qF '.enqueue_support(' "$core/agent/src/support/host.rs" || {
 }
 [ "$r" = 0 ] && ok 70 "Get help: the support host may write the upload queue, and queues each request there"
 
-# 72. Restart prompt (2026-11-06, docs/update-channels.md): update-run writes /run/os-update-pending after a successful
-#     round and has the --remind mode the user unit runs; the agent reads the same path (report.rs UPDATE_PENDING_REL) for
-#     StatusReport.os_pending_version; tests/update-run-test.sh (in CI) covers both modes; the user unit runs as the user,
-#     only when the file is there, and is pulled in only by the regular desktop sessions' targets through plain-file drop-ins.
+# 72. Pending record (2026-11-06, settings design 6.9): update-run writes /run/os-update-pending after a successful round; the
+#     agent reads the same path (report.rs UPDATE_PENDING_REL) for StatusReport.os_pending_version (the platform shows it);
+#     tests/update-run-test.sh (in CI) covers it. Nobody is told about it: no notification, no reminder unit.
 r=0
 upr=$rel/mkosi.extra/usr/lib/arbella-os/update-run
 su=$ex/usr/lib/systemd/user
-ru=$su/os-update-reminder.service
 # shellcheck disable=SC2016 # literal text of update-run
-for want in 'pending=${ARBELLA_OS_UPDATE_PENDING:-/run/os-update-pending}' '	elif [ "${1:-}" = --remind ]; then' \
-	'			(update_pending) || echo "update-run: the restart prompt failed" >&2'; do
+for want in 'pending=${ARBELLA_OS_UPDATE_PENDING:-/run/os-update-pending}' \
+	'			(update_pending) || echo "update-run: the pending record failed" >&2'; do
 	grep -qxF -- "$want" "$upr" 2>/dev/null || {
 		bad 72 "$upr should have the line: $want"
 		r=1
@@ -3127,32 +3125,11 @@ grep -qxF '      - run: bash image/tests/update-run-test.sh' .github/workflows/c
 	bad 72 "CI (ci.yml image-lint) does not run image/tests/update-run-test.sh"
 	r=1
 }
-for l in 'PartOf=gnome-session.target' 'After=gnome-session.target' 'ConditionUser=!@system' \
-	'ConditionPathExists=/run/os-update-pending' 'Type=oneshot' 'ExecStart=/usr/lib/arbella-os/update-run --remind' \
-	'TimeoutStartSec=30' 'Restart=no'; do
-	grep -qxF -- "$l" "$ru" 2>/dev/null || {
-		bad 72 "$ru should have the line: $l"
-		r=1
-	}
-done
-if grep -qxF '[Install]' "$ru" 2>/dev/null; then
-	bad 72 "$ru must have no [Install] (drop-ins pull it in)"
+if grep -nE 'notify|--remind|notice_text|notice-lib' "$upr" >/dev/null || grep -rlE 'os-update-reminder|update-run --remind' "$su" "$rel/mkosi.extra/usr/share/wayland-sessions" 2>/dev/null | grep -q .; then
+	bad 72 "update-run must not notify anyone, and no os-update-reminder unit or drop-in may exist: an update is never noticed"
 	r=1
 fi
-# shellcheck disable=SC2043 # one desktop session target since the arbella-os session (2026-11-10)
-for s in gnome; do
-	d=$su/gnome-session@$s.target.d/os-update-reminder.conf
-	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=os-update-reminder.service' "$d"; then
-		bad 72 "$d should be a plain file with Wants=os-update-reminder.service"
-		r=1
-	fi
-done
-if grep -rlF 'os-update-reminder.service' "$su" | grep -vE '/(os-update-reminder\.service|gnome-session@gnome\.target\.d/os-update-reminder\.conf)$' | grep -q . ||
-	find "$ex" -name 'os-update-reminder.service' -type l | grep -q .; then
-	bad 72 "os-update-reminder.service is pulled in by something other than the two desktop session drop-ins"
-	r=1
-fi
-[ "$r" = 0 ] && ok 72 "restart prompt: update-run writes the pending file and reminds, the agent reads the same path, user unit only in desktop sessions"
+[ "$r" = 0 ] && ok 72 "pending record: update-run writes the pending file, the agent reads the same path, nobody is notified"
 
 # 73. System notices go through i18n (system-i18n/README.md): the catalogues of os-system are exactly login-i18n's set,
 #     each has every msgid of the template with the same %s; every notice_text '...' of the scripts and every AGENT_MSGIDS entry
@@ -3162,7 +3139,7 @@ fi
 r=0
 si=$rel/system-i18n
 ml=$rel/mkosi.extra/usr/lib/arbella-os
-notice_scripts=("$ml/notice-lib" "$ml/update-run" "$ml/integrity" "$ml/browser-wait" "$ml/interface-denied")
+notice_scripts=("$ml/notice-lib" "$ml/integrity" "$ml/browser-wait" "$ml/interface-denied")
 if ! why=$(python3 -I - "$si" "$rel/login-i18n" "$core/agent/src" "${notice_scripts[@]}" <<'SYSTEM_I18N'
 import glob, os, re, sys
 

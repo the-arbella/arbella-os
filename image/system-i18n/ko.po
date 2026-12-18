@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "시스템 업데이트가 준비되었습니다. 설치를 마치려면 컴퓨터를 다시 시작하세요."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "시스템 파일을 복구해야 합니다. 다음에 컴퓨터를 다시 시작할 때 자동으로 복구됩니다."
 

@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "系統更新已準備好。重新啟動電腦即可完成安裝。"
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "系統檔案需要修復。下次重新啟動電腦時會自動修復。"
 

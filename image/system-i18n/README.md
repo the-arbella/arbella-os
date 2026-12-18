@@ -1,6 +1,6 @@
 # System notice text
 
-`os-system.pot` lists the sentences that the system itself shows on the laptop screen outside the login screen: desktop notifications and dialogs from the scripts in `mkosi.extra/usr/lib/arbella-os/` (`update-run`, `integrity`, `browser-wait`, `interface-denied`) and from `agent` (the locked-app dialogs, the stale-settings and diagnostics notices; `core/agent/src/i18n.rs` lists its msgids in `AGENT_MSGIDS`). English is the source, the msgid and the fallback.
+`os-system.pot` lists the sentences that the system itself shows on the laptop screen outside the login screen: desktop notifications and dialogs from the scripts in `mkosi.extra/usr/lib/arbella-os/` (`integrity`, `browser-wait`, `interface-denied`) and from `agent` (the locked-app dialogs, the stale-settings and diagnostics notices; `core/agent/src/i18n.rs` lists its msgids in `AGENT_MSGIDS`). English is the source, the msgid and the fallback.
 
 There is one `<language>.po` per language pack in `mkosi.conf`, the same set as `../login-i18n/` (`zh-hans` is `zh_CN.po`, `zh-hant` is `zh_TW.po`), machine-translated in one pass with no human review (design 2026-11-01). A `%s` stands for a value filled in after translation (an app name, a number of days) and must stay in every translation. `mkosi.build` compiles each catalogue to `/usr/share/locale/<language>/LC_MESSAGES/os-system.mo`.
 
