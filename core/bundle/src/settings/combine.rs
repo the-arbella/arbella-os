@@ -212,6 +212,11 @@ pub fn user_views(s: &Settings, device_group: Option<&str>) -> Vec<UserView> {
             .is_none_or(|ids| device_group.is_some_and(|d| ids.iter().any(|i| i == d)))
     };
     std::iter::once(view_of(s, None))
-        .chain(s.user_group.iter().filter(reachable).map(|g| view_of(s, Some(g))))
+        .chain(
+            s.user_group
+                .iter()
+                .filter(reachable)
+                .map(|g| view_of(s, Some(g))),
+        )
         .collect()
 }

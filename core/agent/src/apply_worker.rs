@@ -317,14 +317,13 @@ impl Worker {
         let phase = req.phase;
         let root = self.cfg.root.clone();
         let Some(bundle) = req.bundle.clone() else {
-            let results = tokio::task::spawn_blocking(move || {
-                match crate::apply::load_descriptor(&root) {
+            let results =
+                tokio::task::spawn_blocking(move || match crate::apply::load_descriptor(&root) {
                     Ok(d) => applier.apply_free(&d, phase),
                     Err(e) => vec![failed("descriptor", format!("{e:#}"))],
-                }
-            })
-            .await
-            .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
+                })
+                .await
+                .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
             return Round::Applied(outcome(results, managed, hashes));
         };
         // 这一轮从头到尾只用这个包自己的目录（解好之后不再改动）；登记为正在用，主循环不会删它。
@@ -446,19 +445,26 @@ mod tests {
         bundle_with("")
     }
 
-    /// 同 [`bundle`]，清单末尾再接上 `extra`（例如一条 `[[device]]`）。
-    fn bundle_with(extra: &str) -> Arc<Bundle> {
-        let s = Ed25519Signer::from_pkcs8("k1", &Ed25519Signer::generate_pkcs8()).unwrap();
-        let k = s.trust_key();
-        let manifest_text = format!(
-            "version = 1\n\n[[trust]]\nid = \"{}\"\nalg = \"ed25519\"\npublic_key = \"{}\"\n\n[[group]]\nid = \"default\"\nname = \"x\"\n{extra}",
-            k.id, k.public_key
-        );
-        let c = Contents {
-            manifest_text,
-            files: Default::default(),
-        };
-        Arc::new(accept(&pack(&c, &s).unwrap(), &[k], None).unwrap())
+    /// A package of the settings format whose text is the default `[school]` followed by `rest`. The package is
+    /// built directly: the fetch path still verifies the previous format, so `manifest` is a stand-in.
+    fn bundle_with(rest: &str) -> Arc<Bundle> {
+        bundle_files(rest, &[])
+    }
+
+    fn bundle_files(rest: &str, files: &[(&str, &[u8])]) -> Arc<Bundle> {
+        Arc::new(Bundle {
+            manifest: bundle::Manifest::parse(
+                "version = 1\n[[group]]\nid = \"default\"\nname = \"x\"\n",
+            )
+            .unwrap(),
+            contents: Contents {
+                manifest_text: crate::testutil::text("", rest),
+                files: files
+                    .iter()
+                    .map(|(n, b)| ((*n).to_string(), b.to_vec()))
+                    .collect(),
+            },
+        })
     }
 
     fn seed() -> Seed {
