@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use bundle::DeviceIdent;
+use bundle::settings::DeviceIdent;
 
 use crate::config::AgentConfig;
 

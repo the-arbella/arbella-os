@@ -27,7 +27,7 @@
 //! [`prepare`] builds it in memory (and makes the key); [`place`] writes `platform.crx`, `updates.xml` and
 //! `source.sha256` into `PUBLIC_DIR/<id>/`[`EXT_DIR`] when the content changed. ECDSA signatures differ every time, so
 //! the content is compared by the digest of what goes in, not by the CRX. All of it is 0644 and world-readable on the
-//! Device, the inject script included (manifest-spec: no secrets in it), and so are `managed.js`'s values: with
+//! Device, the inject script included (no secrets in it), and so are `managed.js`'s values: with
 //! `device_attributes = true` the serial number, device id and hostname are in a 0644 CRX any
 //! local account can read, and the managed configuration always is (it is not secret either).
 

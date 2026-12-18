@@ -37,7 +37,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use bundle::push::Doorbell;
-use bundle::{Descriptor, DeviceIdent, ItemResult};
+use bundle::settings::DeviceIdent;
+use bundle::{Descriptor, ItemResult};
 use chrono::{DateTime, Utc};
 use tokio::signal::unix::{signal, SignalKind};
 use tokio::sync::{mpsc, Notify};

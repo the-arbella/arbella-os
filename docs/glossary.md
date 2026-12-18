@@ -17,13 +17,6 @@ TOML keys and API paths are never translated or renamed.
 | Version | 版本 | One published, signed, numbered snapshot of the settings (v1, v2, ...). | revision, build |
 | Settings | 设置 | What a school configures for its devices (the TOML document). | manifest, bundle |
 | Settings reference | 设置规范 | The public specification of every settings key. | manifest spec, schema page |
-| School key | 学校钥匙 | A small file (plus a printed copy) that approves settings for every device and can unlock their disks. Made on the command line with `arbella-os key new`; keep it on a USB stick. | recovery kit, recovery package, recovery key, kit, signing key, master key |
-| Key code | 钥匙码 | The first 8 hex digits of a school key's id, grouped 4-4 (`11d9-03eb`): on the printed copy, in the file name and on the School keys page. Full fingerprints still appear where trusted keys change. | fingerprint, key id |
-| Check code | 核对码 | The first 8 hex digits of an upload's digest (`a1b2c3d4`), printed by `arbella-os publish`; equal means "this is what you uploaded". | digest, hash |
-| Trusted keys | 受信钥匙 | The school keys whose approval devices accept, carried in each version (`[[trust]]` in `manifest.toml`, written by `arbella-os init` and `arbella-os key`). Shown only in `manifest.toml` comments and review screens. | trust, allow-list, key ring |
-| Disk unlocking | 磁盘解锁 | What a school key does for a device's encrypted disk: the device stores its recovery code so that the school key can open it (`[school].escrow_recipients`). | escrow, escrow recipient, backup key |
-| Monthly check-in | 每月确认 | Tells every device "nothing new; what you have is current". `arbella-os publish --key-file` does it with every publish; otherwise the admin site reminds IT. | heartbeat, heartbeat renewal, keep-alive |
-| Install file | 装机文件 | The file that goes on the installation USB stick so a new device knows its school. | seed |
 | Issue | 问题 | One finding from checking settings, with a level: error, warning or info. | lint, diagnostic |
 | Error / Warning / Info | 错误 / 警告 / 提示 | Issue levels. Errors block publishing; warnings and info do not. | fatal, note |
 | Problems | 问题列表 | The panel that lists the issues of the settings being edited. | diagnostics, output |

@@ -31,9 +31,9 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::user_layer::Caps;
 use anyhow::{bail, Context, Result};
 use bundle::settings::{user_effective, HomeMode, Person};
-use bundle::Caps;
 
 use super::facts::{take_facts, FactsOutcome};
 use super::render::{

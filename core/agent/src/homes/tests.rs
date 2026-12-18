@@ -1,6 +1,6 @@
 use super::*;
 use crate::runner::{FakeRunner, Output};
-use bundle::DeviceIdent;
+use bundle::settings::DeviceIdent;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::watch;
 

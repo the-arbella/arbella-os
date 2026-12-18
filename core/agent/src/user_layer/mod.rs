@@ -6,6 +6,7 @@
 //! or `[user_defaults]` alone ([`bundle::settings::UserView`]). Every view a person on this computer can get is
 //! rendered at apply; a view is keyed by [`view_key`] (`defaults` or `g:<group id>`).
 
+pub mod caps;
 pub mod facts;
 pub mod render;
 pub mod session;
@@ -15,7 +16,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use bundle::settings::{Allow, Preset, UserView};
-use bundle::{Capability, Caps, ALL_CAPS};
+pub use caps::{Capability, Caps, ALL_CAPS};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

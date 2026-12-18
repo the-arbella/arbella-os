@@ -7,7 +7,7 @@ use std::time::Duration;
 pub const FALLBACK_SECS: u64 = 15 * 60;
 /// This many days without a successful fetch and the report says `stale` (protocol §4.4); the platform uses the
 /// same number.
-pub use bundle::STALE_WARN_DAYS;
+pub const STALE_WARN_DAYS: i64 = 7;
 /// `apply` 脚本没写 `timeout_secs` 时的超时（spec §5.5）。
 pub const DEFAULT_SCRIPT_TIMEOUT_SECS: u64 = 300;
 

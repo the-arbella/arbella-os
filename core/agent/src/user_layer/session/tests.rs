@@ -5,8 +5,8 @@ use crate::system::exec_block::{self, read_lifted};
 use crate::user_layer::render::Index;
 use crate::user_layer::switch::tests::{assert_switched_to, rendered, session_uid};
 use crate::user_layer::switch::{switch_to, write_active};
+use crate::user_layer::Capability;
 use crate::user_layer::{config_dir_name, read_active, ACTIVE_FILE, RUN_DIR};
-use bundle::Capability;
 use std::fs;
 use std::time::{Duration, UNIX_EPOCH};
 

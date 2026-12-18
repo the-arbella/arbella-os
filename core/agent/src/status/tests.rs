@@ -516,7 +516,7 @@ mod job {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use bundle::DeviceIdent;
+    use bundle::settings::DeviceIdent;
     use tokio::sync::watch;
 
     use super::super::*;

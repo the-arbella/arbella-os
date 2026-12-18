@@ -20,7 +20,8 @@ use std::path::Path;
 
 use anyhow::Result;
 use bundle::package::{self, ContentKey, Opened, PackageError};
-use bundle::{Descriptor, DeviceIdent};
+use bundle::settings::DeviceIdent;
+use bundle::Descriptor;
 use sha2::{Digest, Sha256};
 
 use crate::client::Client;

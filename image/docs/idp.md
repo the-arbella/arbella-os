@@ -6,7 +6,7 @@
 
 - 学校账号在本机**没有密码**，没有离线登录，也不用手机扫码或设备码。每次登录、每次解锁都走完整验证；学校开了两步验证就每次都要做。
 - 卡片里的 Chrome 每次都是一次性配置，不留登录状态。没有地址栏和标签页，登录界面关掉它开出的任何别的窗口；3 分钟没有操作或打开满 10 分钟就自动关闭。
-- 默认（`card_navigation = "open"`）卡片能打开登录页链接或跳转到的任何 `https` 页面（上游身份系统、人机验证、CDN 都不用配置），设备 Config 的 `chrome_policy` `URLBlocklist` 在卡片里同样生效；`"listed"` 时只放行 issuer 和 `card_hosts`。
+- 卡片能打开登录页链接或跳转到的任何 `https` 页面（上游身份系统、人机验证、CDN 都不用配置），设备的 `chrome_policy` `URLBlocklist` 在卡片里同样生效。
 - Camera, microphone and sound (2026-11-27): the issuer's own pages, and only they, get the camera and the microphone without a question and may play sound without a click, so the sign-in page can read a QR code or speak. Chrome's policy names the issuer's origin (`VideoCaptureAllowedUrls`, `AudioCaptureAllowedUrls`, `AutoplayAllowlist`: this host and port, no subdomain); every other page the card reaches is refused, an open card's included, and an issuer on plain http gets none. The sign-in page learns what the machine has from the browser itself (`navigator.mediaDevices.enumerateDevices()`); there is no Arbella OS-specific interface. Bluetooth is not opened.
 - The card closes after 9 minutes 30 seconds (2026-11-25), half a minute before the sign-in service's own limit.
 - 设计：`docs/superpowers/specs/2026-11-01-mastersos-login-screen-design.md`。
@@ -20,146 +20,15 @@ Arbella OS 只认标准 OIDC，判断账号一律看 `email`，不写任何一�
 | 要求 | 为什么 |
 |---|---|
 | **授权码 + PKCE，允许回环回调** `http://127.0.0.1:48123/callback` | 回调地址写死在补丁 0003，身份系统要逐字登记。broker 只在本机回环上监听 |
-| **ID token 里有 `email` 与 `email_verified = true`** | broker 用 `email` 当本机用户名，`email_verified` 不是 `true` 就拒绝（authd-oidc 的 genericprovider）。**`admin_users` 按这个名字认**（Ruling 6）：身份系统若允许用户把邮箱改成别人的、又标成已验证，他就成了管理员。身份系统一侧必须保证 `email` 只能由管理员设，或改了之后要重新验证 |
+| **ID token 里有 `email` 与 `email_verified = true`** | broker 用 `email` 当本机用户名，`email_verified` 不是 `true` 就拒绝（authd-oidc 的 genericprovider） |
 | **A `login_name` and an `org` claim in the ID token** | The user name comes from `login_name`; the email is not read and `email_verified` is not needed. See "Issuer profile (patch 0007)" |
-| **返回的邮箱就是学校主邮箱** | 学校返回的邮箱必须等于请求的账号，否则拒绝。这条防止在学校页面换账号回到别人的桌面，代价是用别名登录也被拒：要告诉学生用学校主邮箱 |
+| **返回的邮箱就是学校主邮箱** | 学校返回的邮箱必须等于请求的账号，否则拒绝。这条防止在学校页面换账号回到别人的桌面 |
 | **公网信任的证书**（见下） | 镜像不带、agent 也不下发任何额外的 CA（Ruling 3） |
-| **登录页能在卡片里打开** | 卡片的 Chrome 只放行 issuer 的主机和 `card_hosts`。页面要用别的主机（CDN、上游身份系统）就写进 `card_hosts` |
 
 不需要的：
 
 - **设备码端点**：卡片模式下 broker 不再检查 `device_authorization_endpoint`（补丁 0004）。
 - **refresh token**：broker 配置不再申请 `offline_access`，没有刷新令牌时登录不受影响。升级前存在盘上的 refresh token 在下一次卡片登录时被新令牌覆盖。
-
-用户名是全小写的邮箱；`admin_users`、`pam-check` 都按小写比。
-
-### 以前留下的记录（IT 手动处理）
-
-修好之前被拒的账号仍在 authd 的数据库里（有 uid）。镜像里的 authd 是 0.6.1：`authctl user` 只有 `lock`、`unlock`、`set-uid`，**没有删除用户的命令**（`authctl user delete` 从 authd 0.7.0 起才有），所以 agent 不自动清理。不要手改 `/var/lib/authd/authd.sqlite3`。IT 在机器上（IT 账号，`sudo`）：
-
-1. 找出 authd 的学校账号：`getent passwd | awk -F: '$1 ~ /@/ {print $1, $3, $6}'`。若列不出来（NSS 不枚举），按面板或学生报告的邮箱逐个查：`getent passwd <邮箱>`。
-2. 只处理域名不在学校 `allowed_domains`、也不在 `admin_users` 里的账号。确认它没有登录：`loginctl list-users` 里没有它；确认家目录不存在或为空：`sudo ls -A <家目录>` 没有输出。有文件的不动，交给学校决定。
-3. 锁定：`sudo authctl user lock <邮箱>`。锁定的账号即使 broker 放行，authd 也拒绝；记录和 uid 仍在。
-4. 升级到带 authd 0.7 的镜像之后，再用 `sudo authctl user delete <邮箱>` 真正删掉。
-
-只许哪几种登录方式、锁定、管理员豁免仍由 PAM 里的 `agent pam-check` 决定（spec §6.10 S1）。身份系统一侧也限制（例如 Zitadel 的项目授权）会更干净，两边都做。
-
-`admin_users` 里的管理员（Task 10 的 `pam-check`）：
-
-- **不受登录方式、挂失锁定与域名限制约束**：账号是点名写进去的，例如 `allowed_domains = ["school.ac.th"]` 时 `it@vendor.th` 写进 `admin_users` 照样能登录。只把信得过的账号写进去。
-- **管理员都是学校账号（SSO），分组的登录方式里必须有 `sso`**：方式里没有 `sso` 时 agent 删掉 broker 配置，登录界面上根本没有学校账号的入口，管理员也登录不了。发布时会有警告 `admins_without_sso`。
-- 名单最多 200 个、`allowed_domains` 最多 200 个（发布时报错）。机器上的登录策略文件放不下时，机器按锁定处理、只放行管理员，面板上 `login` 回报失败。
-
-## 设置里的 `[school.oidc]`
-
-```toml
-[school.oidc]
-issuer = "https://auth.school.ac.th"
-client_id = "394475630609104899"
-# 下面两项可选，用到时机器要认得 oidc_card（feature_unsupported 会拦）
-client_secret = "..."
-card_hosts = ["cdn.school.ac.th"]
-# 可选，用到时机器要认得 oidc_idp_hint
-idp_hint = "school-sso"
-# 可选，默认 "open"；用到时机器要认得 oidc_card_navigation
-card_navigation = "listed"
-```
-
-| 键 | 说明 |
-|---|---|
-| `issuer`、`client_id` | 必填，agent 写进 `/etc/authd/oidc/broker.conf.d/10-arbella-os.conf`（0600），broker 读镜像自带的骨架 `/etc/authd/oidc/broker.conf` 再叠这个 drop-in |
-| `client_secret` | 只给桌面应用也要求带 secret 的身份系统。每台机器都有一份，它不算机密，不要拿真正的机密来填。1 到 512 个可打印 ASCII 字符，不含空格与 `% # ; " ' ` \` |
-| `card_hosts` | 只在 `card_navigation = "listed"` 时有用：issuer 之外卡片能打开的主机，逐个写完整主机名，最多 20 个。没有通配符，子域名不算在内。留空表示只放行 issuer。`"open"` 时写了也不起作用 |
-| `card_navigation` | `"open"`（默认）：卡片能打开任何 `https` 页面，其他协议都挡（issuer 本身和回调地址按名字放行），设备自己的 `URLBlocklist` 照样挡；设备的 `URLBlocklist` 含 `"*"` 时卡片按 `listed`。`"listed"`：只放行 issuer、`card_hosts` 和回调地址。旧镜像不认得这个键，会拒绝整个版本，自己的卡片始终按 `listed` |
-| `idp_hint` | 只在 issuer 是身份代理（例如 Rauthy）、背后接着学校自己的 SSO 时用：填代理里那个上游身份系统的 id，1 到 64 个 `A-Z a-z 0-9 _ -`。卡片在授权地址后加 `idp_hint=<值>`，代理直接跳到上游、不显示选择页；代理不认得的值照常显示选择页。`listed` 时上游的主机要写进 `card_hosts` |
-
-写进机器的 broker 配置只有这几行（没有 `extra_scopes`）：
-
-```ini
-[oidc]
-issuer = https://auth.school.ac.th
-client_id = 394475630609104899
-
-[users]
-allowed_users = ALL
-```
-
-卡片 Chrome 的策略由 agent 写：`/var/lib/os-public/login-browser/policies/os-login.json`。`URLBlocklist` 总以 `"*"`、`"chrome://*"` 开头（`CARD_BLOCKLIST`：不认得的协议一律打不开；Chrome 的 `"*"` 不覆盖 `chrome://` 页面，要单独写）。`open` 时 `URLAllowlist` 是 `"https://*"`（`OPEN_CARD_FILTER`）、issuer 和回调地址，`URLBlocklist` 再追加设备 Config 的 `chrome_policy` `URLBlocklist`（更具体的过滤器优先，所以设备屏蔽的网站照样打不开）；`listed` 时名单是 issuer、`card_hosts` 和回调地址，其余全部挡掉。两种都关掉默认搜索引擎（右键菜单里没有“用 Google 搜索”）。这些规则在真 Chrome 里有测试：`image/tests/card-policy-chrome-test.sh` 把 `image/tests/fixtures/card-policy/` 下的策略（agent 的测试保证它们与代码逐字一致）逐份装进 Chrome，按旁边的 `.cases` 逐条导航，看是被挡（`ERR_BLOCKED_BY_ADMINISTRATOR`）还是放行；CI 与维护者的远程测试（`.labtest.yml` 的 `card-chrome`）都跑。登录后的交接（`signin-import`）按同一份策略判断交哪些 cookie：`URLAllowlist` 里有 `"https://*"` 就是 open 卡片，交全部（公共后缀上的域 cookie 除外），每条最长 12 小时；否则只交名单里的主机。过滤器钉死协议、主机（前导点关掉子域名匹配）与端口，默认端口也写出来，例如 `https://.sso.school.ac.th:443`；`card_hosts` 一律是 `https` 的 443。没配 SSO 就删掉策略文件，单元（`ConditionPathExists=`）也就起不来。
-
-`idp_hint` 不进 Chrome 的策略目录：agent 把它写到旁边的 `/var/lib/os-public/login-browser/card.json`（`{"idp_hint": "..."}`，没有这个键或没配 SSO 就删掉），登录界面扩展的 `card.js` 每次打开卡片时读它，经 `card-url.js` 把参数加到 authd 给的授权地址末尾（只加给 `https` 地址、只加一次，`state`、PKCE、`login_hint` 原样不动），再写进 `os-login-url`。authd 不用改。
-
-## 证书：只认公网信任的
-
-- 身份系统（以及前面的 Dex）必须用公网 CA 签的证书（Let's Encrypt 之类）。**镜像不带私有 CA**：正式 profile 的树里没有任何额外的 CA（`tests/check-tree.sh` 第 16 条）；只有 lab profile 带试验 CA。
-- 只在校内网的服务器：在我们的域名下给每校一个子域，用 Let's Encrypt 的 **DNS-01** 签证书（不要求服务器能从公网访问）。每校的 `_acme-challenge.<学校>.<我们的域名>` 用 **CNAME 委派**到只能改这一条记录的地方（acme-dns 一类），学校的服务器拿不到我们整个域的改写权。
-- `router/idm` 的 Kanidm 现在用 fleetd 自管的 CA 签证书：**换成公网证书之前不能给生产的 Arbella OS 机器当身份系统**（换证书是单独的项目）。
-
-## 接入：Zitadel
-
-EIS 的实例 2026-10-31 按下面配置，VM 121 走通过卡片登录（当时 broker 还申请 `offline_access`，去掉之后的真实 Zitadel 登录尚未实测，只有 broker 的单元测试）。
-
-1. 在 Zitadel 的项目里新建应用，类型 **Native**。
-2. 授权方式（Grant Types）勾 **Authorization Code**；设备码和 Refresh Token 不需要。认证方式选 **None**（没有 client secret）。
-3. Redirect URIs 加 `http://127.0.0.1:48123/callback`。回调是 http，Zitadel 要把应用的 **Development Mode** 打开才收。
-4. **不要**开「用户同意」之类的确认页：卡片里看到的应当只有邮箱、密码与学校的两步验证。
-5. 默认登录策略会在第一次登录时弹「2-Factor Setup」：在策略里关掉强制，或让用户事先设置好。
-6. 用户要有邮箱且已验证；被停用的用户（Deactivate）下一次登录就进不来。
-7. 记下 client id；issuer 是实例的根地址（例如 `https://auth.<学校域名>`）。在设置里填 `[school.oidc]` 的 `issuer` 与 `client_id`。`client_secret`、`card_hosts` 都留空：Zitadel 的登录页在 issuer 自己的主机上。配了外部身份提供商并且要跳过去时，把对方的主机写进 `card_hosts`。
-
-待实测：Zitadel 收到 `login_hint` 后是否真的跳过邮箱输入。
-
-## 接入：Google Workspace（未测）
-
-> **这一节完全没有实测，不能照着给学校上线。** 裁定（2026-11-05，David）：笔记本**可以**用 Google 账号登录，`[school.oidc] issuer` 可以直接指向 `https://accounts.google.com`。2026-10-14 的「笔记本永不用 Google 账号登录」裁定作废（11-01 已部分撤销，11-05 完全撤销）。发布检查不再拒绝 `accounts.google.com` 本身（`oidc_issuer_google` 已删），配了 `allowed_domains` 就可以发布出去；`allowed_domains` 为空时发布检查报错 `public_idp_without_allowed_domains` 并拒绝发布（否则全世界任何 Google 账号都能登录）。但 Google 这条路在笔记本上一次都没有跑过：`card_hosts`、`login_hint`、`prompt` 的行为都还要实测。下面只来自对 Google 官方行为的了解。
-
-长期计划：我们托管的服务以后由一个中心签发方（Rauthy）给笔记本发令牌，Google 作为它的上游登录方式之一。这不改变系统本身的中立：学校仍然可以把笔记本直接指向任何 OIDC 签发方，包括 Google、Zitadel、Dex 或自己的服务。
-
-接入时要做的事：
-
-1. 实测下面的待验证项，确定 `card_hosts`。
-2. 走通验收后把这一节改成正式步骤。
-
-预计的配置：
-
-1. 在学校的 Google Cloud 项目里配 OAuth 同意屏幕，用户类型 **Internal**（只许本校账号）。
-2. 新建 OAuth 客户端，类型 **桌面应用**（Desktop app）。
-3. `issuer = "https://accounts.google.com"`，`client_id` 与 `client_secret` 都填。broker 走通用 OIDC，不启用 `withgoogle` 编译选项。
-4. `card_hosts` 写实测得到的主机。
-
-待验证：
-
-- 是否必须带 client secret，桌面应用类型是否接受 `http://127.0.0.1:48123/callback` 这个固定端口的回环地址。
-- `card_hosts` 到底要哪些主机（静态资源、两步验证、学校自己的 SAML 跳转都可能用到别的主机）。
-- Google 是否接受卡片这个受策略限制的 Chrome，还是当作不安全的浏览器拒绝。
-- `login_hint` 是否跳过邮箱输入，`ui_locales` 是否生效。
-- 卡片发出的 `prompt` 在 Google 上的表现（会不会每次都弹账号选择或同意页）。
-- 不带 `offline_access` 时 broker 的行为（Google 不接受这个 scope 写法；单元测试已覆盖没有刷新令牌的情形）。
-
-`allowed_domains` 必须配（发布检查 `public_idp_without_allowed_domains` 强制）：Internal 只限制同意屏幕，机器上的域名限制由 `pam-check` 判。
-
-后续（未做）：`pam-check` 现在只比对邮箱 `@` 之后的后缀。用 Google 时，笔记本还可以再核对 ID 令牌里的 `hd` 声明（Workspace 主域），只认 `hd` 属于 `allowed_domains` 的账号，比只看邮箱后缀更可靠。
-
-Microsoft Entra 不在范围内：镜像编的是通用 provider，它要求 `email_verified`，Entra 默认不发这个声明，接入时要单独设计。
-
-## Kanidm：前面放 Dex
-
-Kanidm 经 Dex 的组合在设备码时代验过（Task 20，`lab/idp/dex/`）；**卡片的授权码回环没有在这个组合上验过**，`lab/idp/dex/config.yaml` 也还是设备码的配置。Kanidm 本身没有设备码端点（上游 kanidm#1523），现在这已不是直接接 Kanidm 的障碍，但直接接也没有验过。
-
-结构不变：Dex 作笔记本面对的 OIDC 提供者，Kanidm 作 Dex 的上游 OIDC 连接器（Dex 在 Kanidm 那边是一个普通的 OAuth2 客户端，可以有 secret，它在服务器上）。broker 的 issuer 是 Dex 的地址，Dex 也必须是公网信任的证书。
-
-1. **Kanidm 里给 Dex 建 OAuth2 客户端**：`kanidm system oauth2 create os-dex "Arbella OS Dex" https://<dex 的地址>/`，回调 `https://<dex 的地址>/callback`，scope 映射给允许登录的组：`openid profile email`。**PKCE 保持打开**。Dex 启动时读上游 discovery：要在 Kanidm 打开 PKCE 之后再重启 Dex，顺序反了 Kanidm 会拒绝授权（网页上 `Error Code: InvalidState`，试验网 10-20 实测）。
-2. **Dex 的配置**：`issuer` 是笔记本看到的地址；连接器 `type: oidc`、`issuer` 是 Kanidm 的 `https://<kanidm>/oauth2/openid/os-dex`、`insecureSkipEmailVerified: false`（Kanidm 的 `email_verified` 原样传下去）；静态客户端 `os-authd`：`public: true`，`redirectURIs` 要有 `http://127.0.0.1:48123/callback`。
-3. **设置**：`[school.oidc] issuer = "https://<dex 的地址>"`、`client_id = "os-authd"`。Kanidm 的登录页在另一个主机上，所以要把 Kanidm 的主机写进 `card_hosts`。
-
-### Dex 的版本
-
-- **用 v2.45.1**。
-- **不用 v2.46.x，直到上游 dexidp/dex#5017 修好**：用 SQLite 存储时刷新会把 `/token` 卡死。
-- **永远不开 `DEX_SESSIONS_ENABLED`**（v2.46 起的功能开关）：开了之后 Dex 用缓存的身份、不再问 Kanidm，已停用的账号也能通过。
-
-### 会话期限（已不适用于笔记本）
-
-Kanidm 的 `authsession_expiry`、`oauth2_refresh_token_expiry`、Dex 的 `expiry.refreshTokens` 曾经决定笔记本多久要重新登录，因为 broker 每次登录都要刷新令牌。卡片模式下笔记本不用刷新令牌，这些期限不再影响笔记本登录。`lab/idp/` 下的实验脚本与当时的完整分析留在 git 历史里（2026-11-01 之前的这份文档），Kanidm 的行为本身没有变；router 一侧 fleetd 的设定不受影响。
 
 ## broker 的补丁
 
@@ -197,7 +66,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 **Claims and scopes**
 
 - The authorization request always carries the scope `arbella.facts`. When the computer has joined a school it also carries `org:<school id>`; a free computer asks for no organisation.
-- The ID token must carry `login_name`: lowercase, exactly one `@`, local part `[a-z0-9._-]{1,64}`, domain `[a-z0-9.-]{1,253}`. It is the local user name. The broker reads no `email` and does not need `email_verified`. The "returned account = requested account" check compares `login_name`, and the login hint is the `login_name`. Everything keyed on the name (`admin_users`, and `signin-import`, which hands the card's cookies to the new session) works as before.
+- The ID token must carry `login_name`: lowercase, exactly one `@`, local part `[a-z0-9._-]{1,64}`, domain `[a-z0-9.-]{1,253}`. It is the local user name. The broker reads no `email` and does not need `email_verified`. The "returned account = requested account" check compares `login_name`, and the login hint is the `login_name`. Everything keyed on the name (such as `signin-import`, which hands the card's cookies to the new session) works as before.
 - The ID token's `org` (a lowercase UUID) is checked against the computer's state, see below.
 - Denied before grant, so authd registers nobody (the refusal texts are shown on the login screen): no `sub`, no ID token, a missing or wrongly shaped `login_name` (`this account has no valid login name`), and, by state: on a joined computer an `org` that is not the school's (`this account is not a member of this school`); on a free computer no `org` (`Sign in with a school account to use this computer, or use Guest.`) or one that is not a lowercase UUID.
 
@@ -220,7 +89,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 2. 绘制区域打开学校的登录页，邮箱已带上（`login_hint`），语言跟系统。验证方式由学校决定。
 3. 验证通过进桌面，第一次登录时自动建账号。
 
-取消或 3 分钟无操作回到用户列表。断网时提示连不上学校，带「重试」；Wi-Fi 在顶部可以连。本地 IT 账号从邮箱输入屏的 IT 入口进，密码照旧。
+取消或 3 分钟无操作回到用户列表。断网时提示连不上学校，带「重试」；Wi-Fi 在顶部可以连。
 
 ## 卡片的登录交给桌面浏览器
 
@@ -229,7 +98,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 
 - 只交给刚用卡片登录的那个学校账号（`gdm-authd` 上名字带 `@`，邮箱等于卡片 URL 的 `login_hint`），并且只在两分钟内。
   每开一次卡片先作废上一次留下的一切；取消、登录被拒、换人、解锁、访客、锁定应用、本机账号都拿不到。
-- 只交卡片策略放行的主机（issuer、`card_hosts` 以及往上到可注册域名为止的域 cookie，按公共后缀表，绝不收 `.ac.th`、`.co.th` 这类公共后缀）的 cookie。会话 cookie 改成**交接后 12 小时过期**，
+- 只交卡片策略放行的主机（issuer 以及往上到可注册域名为止的域 cookie，按公共后缀表，绝不收 `.ac.th`、`.co.th` 这类公共后缀）的 cookie。会话 cookie 改成**交接后 12 小时过期**，
   所以桌面上的学校登录最多维持一个上学日；持久 cookie 保留身份系统自己定的期限。学校想让桌面上的登录更短，在身份系统里缩短会话。
 - 桌面 Chrome 已经开着时这次不交（Chrome 占着 cookie 库）：学生在桌面上照常登录一次即可。第一次登录（还没有 Chrome 配置）也交。
 - 怎么查：卡片单元的日志 `journalctl -u 'os-login-browser@*'`（`signin-handoff: handed to uid …`）、用户的
@@ -241,7 +110,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 - **没有网就进不去**：学校账号没有离线登录。已经在用的桌面不受断网影响；屏幕回到登录页之后要联网才能回到桌面。
 - **每次登录和解锁**都要走学校的验证，这正是公用电脑要的行为。
 - **需要网页认证的网络**（酒店、机场）：登录页的 Chrome 打不开认证页，只能进 Guest 完成认证后再回来登录。
-- **被停用的账号**下一次登录时被身份系统拒绝。已经开着的会话不会被踢出；挂失的机器用设置里的锁定（Ruling 11），不靠身份系统。
+- **被停用的账号**下一次登录时被身份系统拒绝。已经开着的会话不会被踢出。
 - **没有本机密码**：`passwd`、GNOME 设置都改不了学校账号的密码，改密码在学校的系统里做。
 - 别校的账号由 broker 在授权之前拒绝（补丁 0007），不留记录。只在 PAM 里被拒的人（锁定的机器上不是管理员的本校账号）仍会在 authd 的数据库里留下一条记录（S1）。
 
@@ -250,7 +119,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 | 路径 | 内容 |
 |---|---|
 | `/usr/libexec/authd-oidc` | broker（authd 仓库 `authd-oidc-brokers/`，tag 与 commit 写死在 `mkosi.build`，带 `patches/authd-oidc/` 的补丁、`authd-oidc version` 报 `0.5.2+arbella-os`；构建来源（含 `authd_oidc_patches=` 每个补丁的 sha256）在 `/usr/lib/arbella-os/authd-oidc.build-info` 与 `build-info.txt`） |
-| `/etc/authd/brokers.d/oidc.conf`（镜像里是 `/usr/lib/arbella-os/authd/oidc-broker.conf`，agent 只在学校配好 SSO 时拷过去） | 向 authd 注册 broker（总线名 `com.ubuntu.authd.Oidc`、对象 `/com/ubuntu/authd/Oidc`，照上游 snap） |
+| `/etc/authd/brokers.d/oidc.conf`（镜像里是 `/usr/lib/arbella-os/authd/oidc-broker.conf`） | 向 authd 注册 broker（总线名 `com.ubuntu.authd.Oidc`、对象 `/com/ubuntu/authd/Oidc`，照上游 snap） |
 | `/etc/authd/oidc/broker.conf` | 骨架（0600，跟着镜像走）：没有 issuer，`allowed_users = ALL` |
 | `/etc/authd/oidc/broker.conf.d/` | 0700，agent 写 `10-arbella-os.conf`（0600）。目录空时 broker 不启动（`ConditionDirectoryNotEmpty=`） |
 | `/etc/authd/oidc/os-expected-org` | 0644, written by the agent when the computer joins a school (the school's id, one lowercase UUID line); absent on a free computer. The broker (patch 0007) reads it at the start of every authentication |

@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use bundle::DeviceIdent;
+use bundle::settings::DeviceIdent;
 use chrono::TimeDelta;
 use serde_json::{json, Value};
 use wiremock::matchers::{method, path};
