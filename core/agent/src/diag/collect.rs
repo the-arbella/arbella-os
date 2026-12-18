@@ -127,7 +127,7 @@ pub struct CollectOpts {
     pub journal_window: Option<(DateTime<Utc>, DateTime<Utc>)>,
     /// A PNG the student chose to attach (read through `root` too).
     pub screenshot: Option<PathBuf>,
-    /// The archive never exceeds this (`DIAG_INBOX_MAX_BYTES` / `DIAG_TICKET_MAX_BYTES`).
+    /// The archive never exceeds this (`DIAG_INBOX_MAX_BYTES` / `SUPPORT_LOGS_MAX_BYTES`).
     pub max_bytes: u64,
 }
 

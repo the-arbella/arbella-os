@@ -113,30 +113,6 @@ msgstr "Emri ose email-i i shkollës"
 msgid "Keep typing to narrow down"
 msgstr "Vazhdoni të shkruani për të ngushtuar listën"
 
-msgid "Get help"
-msgstr "Merr ndihmë"
-
-msgid "Get help from IT"
-msgstr "Merr ndihmë nga IT-ja"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nuk mund të hyj"
-
-msgid "An app"
-msgstr "Një aplikacion"
-
-msgid "Screen, keys or sound"
-msgstr "Ekrani, tastet ose zëri"
-
-msgid "Battery"
-msgstr "Bateria"
-
-msgid "Other"
-msgstr "Tjetër"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Çfarë ndodhi? Mos shkruaj fjalëkalime ose të dhëna personale."
 
@@ -152,14 +128,8 @@ msgstr "Mbyll"
 msgid "Sending…"
 msgstr "Po dërgohet…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "U dërgua. Kërkesa #%s. IT-ja u njoftua."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "U ruajt. Do të dërgohet kur ky kompjuter të jetë në linjë."
-
-msgid "Help requests are turned off at this school."
-msgstr "Kërkesat për ndihmë janë çaktivizuar në këtë shkollë."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Ke dërguar 3 kërkesa këtë orë. Provo përsëri më vonë."
@@ -205,3 +175,18 @@ msgstr "Hiq"
 
 msgid "Couldn't remove %s."
 msgstr "Nuk u hoq dot %s."
+
+msgid "Feedback"
+msgstr "Koment"
+
+msgid "Send feedback"
+msgstr "Dërgo koment"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Adresa juaj e emailit, nëse dëshironi një përgjigje (opsionale)"
+
+msgid "This email address doesn't look right."
+msgstr "Kjo adresë emaili nuk duket e saktë."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "U dërgua. Kërkesa #%s. Mbështetja u njoftua."

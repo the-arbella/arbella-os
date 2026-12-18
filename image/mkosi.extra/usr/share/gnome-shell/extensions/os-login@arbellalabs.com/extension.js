@@ -1,10 +1,11 @@
 // Arbella OS login-screen extension. Runs only in the GDM greeter session mode (os-gdm).
 //   - one entry, no user list: typing finds the people of this computer below it, a new school email signs someone new in
-//   - bottom shelf: Shut down, Browse as Guest, Apps, Get help (shelf.js, help.js), and the school line, a menu that selects a
+//   - bottom shelf: Shut down, Browse as Guest, Apps (shelf.js), and the school line, a menu that selects a
 //     school and removes one (schools.json, schools.js); above it a line while IT collects diagnostics (status.json
 //     diag_collecting_until)
 //   - several schools: a person of another school than the selected one selects it first, a person new to this computer
 //     marks the card open for the agent (new_person), a free computer says it has not joined a school (design 6.10)
+//   - a small round Feedback button at the bottom right (FeedbackFab in feedback.js), the one way to the Feedback dialog
 //   - sign-in card: the school's page in a locked-down Chrome instead of the login code dialog (card.js)
 //   - a school account has no password on this computer: its only way in is that card, online
 //   - hides what a student should not see: kiosk accounts and guest in the user list, Not listed?, the broker and
@@ -39,12 +40,12 @@ import {addBrandMark} from './brand.js';
 import {LoginCard} from './card.js';
 import {EraseDialog} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
-import {HelpDialog, readSupportEnabled} from './help.js';
-import {collectingFor} from './help-model.js';
+import {FeedbackDialog, FeedbackFab} from './feedback.js';
+import {collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
 import {COPY as SCHOOL_COPY, newPersonRequest, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
-import {RemoveDialog, ask, askOk, loadSchools} from './schools.js';
+import {RemoveDialog, SLOW_OP_S, ask, askOk, loadSchools} from './schools.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
 import {agentRefusal, bannerText, brokerText, fmt, strings, tr} from './strings.js';
 import {Watch} from './watch.js';
@@ -148,7 +149,8 @@ export default class OsLoginExtension extends Extension {
         this._language = null;
         this._firstRun = false;
         this._firstRunTicks = 0;
-        this._helpDialog = null;
+        this._feedbackDialog = null;
+        this._fab = null;
         this._eraseDialog = null;
         this._removeDialog = null;
         this._collectingId = 0;
@@ -179,7 +181,7 @@ export default class OsLoginExtension extends Extension {
         });
         // The agent may apply new settings while this screen is up (a new settings version on a computer left at login).
         this._watch = new Watch([BRANDING_DIR, KIOSK_DIR], () => this._settingsChanged());
-        // support.json (Get help on or off) and status.json (IT collecting) sit in the public directory itself.
+        // status.json (IT collecting) sits in the public directory itself.
         this._publicWatch = new Watch([PUBLIC_DIR], () => this._publicChanged());
         // The login dialog and the username entry appear later: poll until they do.
         this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
@@ -212,7 +214,7 @@ export default class OsLoginExtension extends Extension {
             this._renderMatches();
     }
 
-    // Get help shows when the school allows it; the collecting line shows until diag_collecting_until, then goes by itself.
+    // The collecting line shows until diag_collecting_until, then goes by itself.
     _publicChanged() {
         this._schoolsChanged();
         if (this._collectingId) {
@@ -221,7 +223,6 @@ export default class OsLoginExtension extends Extension {
         }
         if (!this._shelf)
             return;
-        this._shelf.setHelpAvailable(readSupportEnabled());
         const ms = collectingFor(readJson(STATUS), Date.now());
         this._shelf.setCollecting(ms > 0);
         if (ms > 0) {
@@ -261,7 +262,7 @@ export default class OsLoginExtension extends Extension {
             return false;
         this._switching = true;
         this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switching), school.name), null);
-        const ok = await askOk(selectRequest(school.id));
+        const ok = await askOk(selectRequest(school.id), SLOW_OP_S);
         this._switching = false;
         if (ok)
             this._shelf?.hideNotice();
@@ -307,14 +308,14 @@ export default class OsLoginExtension extends Extension {
         }
     }
 
-    _openHelp() {
-        if (this._helpDialog)
+    _openFeedback() {
+        if (this._feedbackDialog)
             return;
-        this._helpDialog = new HelpDialog({session: 'login', gettext: tr});
-        this._helpDialog.connect('destroy', () => {
-            this._helpDialog = null;
+        this._feedbackDialog = new FeedbackDialog({session: 'login', gettext: tr});
+        this._feedbackDialog.connect('destroy', () => {
+            this._feedbackDialog = null;
         });
-        this._helpDialog.open();
+        this._feedbackDialog.open();
     }
 
     _tick() {
@@ -631,7 +632,6 @@ export default class OsLoginExtension extends Extension {
             shutDown: () => SystemActions.getDefault().activatePowerOff(),
             guest: () => this._signInAs(GUEST),
             openApp: app => this._openApp(app),
-            help: () => this._openHelp(),
             selectSchool: id => {
                 const school = this._schools?.schools.find(x => x.id === id);
                 if (school && id !== this._schools.selected)
@@ -639,6 +639,7 @@ export default class OsLoginExtension extends Extension {
             },
             removeSchool: school => this._openRemove(school),
         });
+        this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup);
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.
@@ -1007,8 +1008,8 @@ export default class OsLoginExtension extends Extension {
             GLib.source_remove(this._collectingId);
             this._collectingId = 0;
         }
-        this._helpDialog?.destroy();
-        this._helpDialog = null;
+        this._feedbackDialog?.destroy();
+        this._feedbackDialog = null;
         this._eraseDialog?.destroy();
         this._eraseDialog = null;
         this._removeDialog?.destroy();
@@ -1039,6 +1040,8 @@ export default class OsLoginExtension extends Extension {
         this._card = null;
         this._shelf?.destroy();
         this._shelf = null;
+        this._fab?.destroy();
+        this._fab = null;
         const prompt = this._dialog?._authPrompt;
         for (const id of this._dialogIds)
             prompt?.disconnect(id);

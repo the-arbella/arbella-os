@@ -210,10 +210,12 @@ fn cred() -> crate::credential::DeviceCred {
 async fn pass(m: &Machine, c: &Cloud, runner: Arc<dyn Runner>, now: &str) -> Pass {
     let client = Client::new(&c.srv.uri(), cred());
     let now = t(now);
+    let support = SupportClient::new(&c.srv.uri());
     let clock = move || now;
     let cx = DrainCtx {
         queue: &m.queue,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner,
         paths: m.paths(),
         clock: &clock,
@@ -602,10 +604,12 @@ async fn queue_over_cap_drops_oldest_archive() {
     }
     let c = cloud(None, 200, 204).await;
     let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &m.queue,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner: spy(&m),
         paths: m.paths(),
         clock: &clock,
@@ -634,10 +638,12 @@ async fn item_queued_during_a_pass_is_drained_by_the_same_run() {
             .unwrap();
     }));
     let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &m.queue,
-        client: &client,
+        client: Some(&client),
+        support: &support,
         runner: r.clone(),
         paths: m.paths(),
         clock: &clock,
@@ -729,19 +735,15 @@ fn join_school(m: &Machine) {
     .unwrap();
 }
 
-/// Phase 1: the drain entry point sends nothing and leaves the queue as it is. The same machine
-/// with help available does send, with the credential of `credential.json` to the descriptor's
-/// origin, so the test fails when the guard is gone.
+/// The drain entry point of a joined computer sends with the credential of `credential.json` to the descriptor's
+/// origin.
 #[tokio::test]
-async fn drain_main_sends_nothing_in_phase_1() {
+async fn drain_main_sends_with_the_stored_credential() {
     let m = Machine::new();
     join_school(&m);
     let c = cloud(None, 200, 204).await;
     let cfg = sendable_cfg(&m, &c.srv.uri());
-    drain_main_with(&cfg, false).await.unwrap();
-    assert!(c.srv.received_requests().await.unwrap().is_empty());
-    assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
-    drain_main_with(&cfg, true).await.unwrap();
+    drain_main(&cfg).await.unwrap();
     assert_eq!(
         acks(&c),
         [(9, InboxResultState::Done, "diag:abc123".to_string())]
@@ -759,7 +761,7 @@ async fn drain_main_on_a_free_computer_sends_nothing() {
     let m = Machine::new();
     let c = cloud(None, 200, 204).await;
     let cfg = sendable_cfg(&m, &c.srv.uri());
-    drain_main_with(&cfg, true).await.unwrap();
+    drain_main(&cfg).await.unwrap();
     assert!(c.srv.received_requests().await.unwrap().is_empty());
     assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
 }

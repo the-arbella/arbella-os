@@ -11,7 +11,7 @@
 // extension has none of its permissions. Its {cmd:"exit"} (start page Exit, or the inject script's mastersos.exit()) comes
 // here as an external message, and is taken only from the id the agent's policy puts in this extension's managed storage
 // (platform_extension, schema.json); from any other extension it is refused.
-// Get help (plan 2026-11-05 Task 7): the content script's {cmd:"help-enabled" | "help-submit" | "help-status"} become
+// Feedback (plan 2026-11-05 Task 7; design 2026-12-18 §6.11): the content script's {cmd:"feedback-submit" | "feedback-status"} become
 // one native message each to com.arbellalabs.os.support (/usr/lib/arbella-os/support-host → agent
 // support native-host, which forwards one JSON line to /run/os-support/support.sock and answers one line). The host
 // decides who is asking and fills in the real kiosk:<app id> session; "kiosk" here is only a placeholder. No
@@ -20,8 +20,6 @@
 
 const EXIT_HOST = "com.arbellalabs.os.kiosk_exit";
 const SUPPORT_HOST = "com.arbellalabs.os.support";
-// SupportCategory's wire names (bundle diag.rs)
-const CATEGORIES = ["wifi", "sign_in", "app", "hardware", "battery", "other"];
 const TEXT_MAX = 1000; // UTF-16 units: never more characters than that
 const ID_MAX = 128;
 const CODE_RE = /^[a-z_]{1,32}$/;
@@ -70,15 +68,14 @@ function requestExit(respond) {
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hasKeys = (o, keys) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 
-/** The native request for a well-formed help message, or null (then it is ignored). */
-function helpRequest(msg) {
+/** The native request for a well-formed feedback message, or null (then it is ignored). */
+function feedbackRequest(msg) {
   if (!isObj(msg)) return null;
-  if (msg.cmd === "help-enabled" && hasKeys(msg, ["cmd"])) return { op: "enabled" };
-  if (msg.cmd === "help-submit" && hasKeys(msg, ["cmd", "category", "text"])) {
-    if (!CATEGORIES.includes(msg.category) || typeof msg.text !== "string" || msg.text.length > TEXT_MAX) return null;
-    return { op: "submit", category: msg.category, text: msg.text, session: "kiosk", screenshot_png_b64: null };
+  if (msg.cmd === "feedback-submit" && hasKeys(msg, ["cmd", "text"])) {
+    if (typeof msg.text !== "string" || msg.text.trim() === "" || msg.text.length > TEXT_MAX) return null;
+    return { op: "submit", text: msg.text, session: "kiosk", reply_email: null, screenshot_png_b64: null };
   }
-  if (msg.cmd === "help-status" && hasKeys(msg, ["cmd", "client_id"])) {
+  if (msg.cmd === "feedback-status" && hasKeys(msg, ["cmd", "client_id"])) {
     const id = msg.client_id;
     if (typeof id !== "string" || id.length === 0 || id.length > ID_MAX) return null;
     return { op: "status", client_id: id };
@@ -87,14 +84,13 @@ function helpRequest(msg) {
 }
 
 /** Only the fields the content script uses, with the right types. */
-function helpReply(r) {
+function feedbackReply(r) {
   if (!isObj(r) || typeof r.ok !== "boolean") return { ok: false, error: "unreachable" };
   const out = { ok: r.ok };
   if (!r.ok) {
     if (typeof r.error === "string" && CODE_RE.test(r.error)) out.error = r.error;
     return out;
   }
-  if (typeof r.enabled === "boolean") out.enabled = r.enabled;
   if (typeof r.client_id === "string" && r.client_id.length > 0 && r.client_id.length <= ID_MAX) {
     out.client_id = r.client_id;
   }
@@ -110,7 +106,7 @@ function askSupport(req, respond) {
     chrome.runtime.sendNativeMessage(SUPPORT_HOST, req, (reply) => {
       // host not installed, forbidden by policy, crashed or exited without answering
       if (chrome.runtime.lastError) respond({ ok: false, error: "unreachable" });
-      else respond(helpReply(reply));
+      else respond(feedbackReply(reply));
     });
   } catch {
     respond({ ok: false, error: "unreachable" });
@@ -156,7 +152,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     requestExit(sendResponse);
     return true; // 异步回答
   }
-  const req = helpRequest(msg);
+  const req = feedbackRequest(msg);
   if (!req) return false;
   askSupport(req, sendResponse);
   return true;

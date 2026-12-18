@@ -254,7 +254,7 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 | `admin_users` written by IT, `[school] admins`, `match.admin` | Owner, 2026-12-18: nobody administers a computer from it; the platform maintains it (§6.11). |
 | `login_methods`, `local_users_admin`, `it_account` | Only platform sign-in and guest exist; guest is always on (owner); no IT account (owner). |
 | Wi-Fi `open`, `wpa3_only`, `eap`, `identity`, `password` (EAP), `phase2`, `anonymous_identity`, `server_domain`, `ca_cert`, `check_server`, `client_cert`, `client_key`, `client_key_password`, `psk` (renamed `password`) | Personal Wi-Fi only (owner). |
-| `support.enabled` | The help button is off in the code (`HELP_AVAILABLE = false`) whatever it says; help belongs to the platform's services. |
+| `support.enabled` | The Feedback button is always shown; whether tickets are accepted is the platform's (`404 not_available` on `POST support`). |
 | `[[device]].reset` | Ignored by computers today; remote reset is a platform service (inbox). |
 | `apps.kiosk.android` | A reserved key that only produces an error. |
 | `[[device]] locked`, `asset_id`, `location` | Owner, 2026-12-18: hardware is managed offline; no lost-computer lock, no asset records. |

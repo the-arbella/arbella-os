@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::Router;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -238,12 +238,15 @@ pub fn router(config: Config) -> Result<Router, String> {
         .route(&d("key"), get(device::key))
         .route(&d("status"), post(device::status))
         .route(&d("escrow"), post(device::escrow))
+        .route(&d("support"), post(device::support))
+        .route("/standin/upload/{ticket}", put(device::upload))
         .route("/standin/schools", post(admin::create_school))
         .route("/standin/publish", post(admin::publish))
         .route("/standin/tokens", post(admin::issue_token))
         .route("/standin/remove", post(admin::remove))
         .route("/standin/devices", get(admin::devices))
         .route("/standin/escrows", get(admin::escrows))
+        .route("/standin/tickets", get(admin::tickets))
         .fallback(no_route)
         .method_not_allowed_fallback(wrong_method)
         .layer(axum::middleware::map_response(no_store))
@@ -253,5 +256,9 @@ pub fn router(config: Config) -> Result<Router, String> {
 /// Serves the stand-in on `listener` until the task is dropped.
 pub async fn serve(listener: tokio::net::TcpListener, config: Config) -> std::io::Result<()> {
     let r = router(config).map_err(std::io::Error::other)?;
-    axum::serve(listener, r).await
+    axum::serve(
+        listener,
+        r.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
 }

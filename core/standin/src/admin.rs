@@ -259,3 +259,21 @@ pub(crate) async fn escrows(State(app): State<App>, req: Request) -> Result<Resp
         Ok(Json(list).into_response())
     })
 }
+
+pub(crate) async fn tickets(State(app): State<App>, req: Request) -> Result<Response, ApiError> {
+    authorize(&app, req.headers())?;
+    app.read(|s| {
+        let list: Vec<_> = s
+            .tickets
+            .iter()
+            .map(|k| {
+                json!({
+                    "ticket": k.ticket, "device_id": k.device_id, "school_id": k.school_id,
+                    "person": k.person, "request": k.request, "source": k.source,
+                    "created_at": k.created_at, "logs_received": k.logs_received,
+                })
+            })
+            .collect();
+        Ok(Json(list).into_response())
+    })
+}

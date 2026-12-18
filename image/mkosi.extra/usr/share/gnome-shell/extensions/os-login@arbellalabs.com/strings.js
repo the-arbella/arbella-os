@@ -3,13 +3,13 @@
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {COPY} from './help-model.js';
+import {COPY} from './feedback-model.js';
 import {COPY as SCHOOLS} from './schools-model.js';
 import {cleanText, fmt} from './text.js';
 
 export {cleanText, fmt};
 
-// The extension's gettext as a plain function, for help.js (which is shared with the desktop and takes the gettext it is given).
+// The extension's gettext as a plain function, for feedback.js (which is shared with the desktop and takes the gettext it is given).
 export function tr(msgid) {
     return _(msgid);
 }
@@ -37,7 +37,7 @@ export function strings() {
         keyboard: _('Keyboard'),
         continueLabel: _('Continue'),
         settingsFailed: _('The setting could not be saved. Try again.'),
-        help: _(COPY.entry),
+        feedback: _(COPY.entry),
         collecting: _(COPY.collecting),
     };
 }

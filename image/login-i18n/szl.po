@@ -114,30 +114,6 @@ msgstr "Miano abo szkolny e-mejl"
 msgid "Keep typing to narrow down"
 msgstr "Pisz dalij, coby zawynżić lista"
 
-msgid "Get help"
-msgstr "Poproś ô pōmoc"
-
-msgid "Get help from IT"
-msgstr "Poproś IT ô pōmoc"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Niy idzie sie zalogować"
-
-msgid "An app"
-msgstr "Aplikacyjo"
-
-msgid "Screen, keys or sound"
-msgstr "Ekran, klawisze abo zwuk"
-
-msgid "Battery"
-msgstr "Batryjo"
-
-msgid "Other"
-msgstr "Inksze"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Co sie stało? Niy wpisuj haseł ani ôsobistych danych."
 
@@ -153,14 +129,8 @@ msgstr "Zawrzij"
 msgid "Sending…"
 msgstr "Posyłanie…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Posłane. Zgłoszynie #%s. IT ôstało powiadōmiōne."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Zapisane. Ôstanie posłane, kej tyn kōmputer bydzie online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Proszynia ô pōmoc sōm wyłōnczōne w tyj szkole."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "W tyj godzinie ôstały posłane już 3 proszynia. Sprōbuj zaś niyskorzij."
@@ -206,3 +176,18 @@ msgstr "Wychrōń"
 
 msgid "Couldn't remove %s."
 msgstr "Niy szło wychrōnić %s."
+
+msgid "Feedback"
+msgstr "Ôpinijŏ"
+
+msgid "Send feedback"
+msgstr "Wyślij ôpinijã"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Twōj adres e-mail, jeźli chcesz dostać ôdpowiedź (ôpcjonalnie)"
+
+msgid "This email address doesn't look right."
+msgstr "Tyn adres e-mail niy wyglōnda richtich."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Posłane. Zgłoszynie #%s. Pōmoc techniczno ôstała powiadōmiōnŏ."

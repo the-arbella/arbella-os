@@ -113,30 +113,6 @@ msgstr "Имя или школьная электронная почта"
 msgid "Keep typing to narrow down"
 msgstr "Продолжайте вводить, чтобы сузить список"
 
-msgid "Get help"
-msgstr "Попросить помощи"
-
-msgid "Get help from IT"
-msgstr "Обратиться в ИТ-отдел"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не удаётся войти"
-
-msgid "An app"
-msgstr "Приложение"
-
-msgid "Screen, keys or sound"
-msgstr "Экран, клавиши или звук"
-
-msgid "Battery"
-msgstr "Аккумулятор"
-
-msgid "Other"
-msgstr "Другое"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Что случилось? Не указывайте пароли и личные данные."
 
@@ -152,14 +128,8 @@ msgstr "Закрыть"
 msgid "Sending…"
 msgstr "Отправка…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Отправлено. Заявка #%s. ИТ-отдел уведомлён."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Сохранено. Будет отправлено, когда компьютер подключится к сети."
-
-msgid "Help requests are turned off at this school."
-msgstr "В этой школе запросы о помощи отключены."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Вы отправили 3 запроса за этот час. Повторите попытку позже."
@@ -205,3 +175,18 @@ msgstr "Удалить"
 
 msgid "Couldn't remove %s."
 msgstr "Не удалось удалить %s."
+
+msgid "Feedback"
+msgstr "Обратная связь"
+
+msgid "Send feedback"
+msgstr "Отправить отзыв"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ваш адрес электронной почты, если хотите получить ответ (необязательно)"
+
+msgid "This email address doesn't look right."
+msgstr "Этот адрес электронной почты выглядит неверным."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Отправлено. Заявка #%s. Служба поддержки уведомлена."

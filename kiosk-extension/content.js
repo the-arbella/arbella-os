@@ -1,13 +1,13 @@
 // Content script of the Arbella OS exam extension (plan 9 Task 7, design §4.7): every page of a locked session gets a
 // small icon-only "Options" handle docked to the middle of the right edge (exam pages keep Next / Submit bottom right
-// and status top right). It opens a small menu of actions ("Get help", "Exit"); Exit asks to confirm in a dialog, then
+// and status top right). It opens a small menu of actions (just "Exit" now); Exit asks to confirm in a dialog, then
 // asks the background (background.js) to end the locked session over native messaging. Exiting and failure show in
 // that same dialog. Actions are the ACTIONS list below: adding one is one more entry there.
-// Get help (plan 2026-11-05 Task 7) opens a second dialog: a topic (required), an optional description, Send. The
-// background passes it to the local support service, which queues it and sends it to the school's IT; this script
+// Feedback (plan 2026-11-05 Task 7; design 2026-12-18 §6.11) is its own small round button, always on screen at the bottom
+// (left: Next / Submit are bottom right), not in the menu. It opens a second dialog: a description (required), Send. The
+// background passes it to the local support service, which queues it and sends it to the platform's support; this script
 // then asks for its status every 3 s for up to 60 s and shows the ticket number, or that it is saved for later. No
-// screenshot here (Ruling P1). The item is shown only after the service says help requests are on (asked once, when
-// the menu first opens; any error keeps it hidden).
+// screenshot and no answer email here (Ruling P1).
 //
 // It must not break the exam page:
 //   - The handle, menu and dialog live in a closed shadow root (page scripts cannot reach it, page style sheets do not
@@ -39,8 +39,8 @@
   const HANDLE_H = 48; // px, keep in step with .fab in STYLE
   const DRAG_PX = 6; // a press only becomes a drag after moving this far
   const EXIT_TIMEOUT_MS = 20000; // session still there this long after "requested": treat as not exited
-  const ASK_TIMEOUT_MS = 15000; // a help message the background never answers counts as failed
-  const POLL_MS = 3000; // help status: every 3 s ...
+  const ASK_TIMEOUT_MS = 15000; // a feedback message the background never answers counts as failed
+  const POLL_MS = 3000; // feedback status: every 3 s ...
   const POLL_FOR_MS = 60000; // ... for up to 60 s, then "saved, sent later"
   const TEXT_MAX = 1000; // the support service's limit on the description
 
@@ -56,33 +56,20 @@
     failedTitle: "Could not exit",
     failedBody: "Could not leave. Please ask a teacher.",
     ok: "OK",
-    help: "Get help",
-    helpTitle: "Get help from IT",
-    helpTopic: "What is it about?",
-    helpDetails: "Details (optional)",
-    helpPlaceholder: "What happened? Please don't include passwords or personal details.",
-    helpNeedTopic: "Choose a topic first.",
+    feedback: "Feedback",
+    feedbackTitle: "Send feedback",
+    feedbackDetails: "What happened?",
+    feedbackPlaceholder: "What happened? Please don't include passwords or personal details.",
     send: "Send",
     close: "Close",
     sendingTitle: "Sending…",
-    sendingBody: "Telling IT. This can take up to a minute.",
+    sendingBody: "Telling support. This can take up to a minute.",
     // the ticket part is bold: [before, bold, after]
-    helpSent: (ticket) => ["Sent. ", `Ticket #${ticket}`, ". IT has been told."],
-    helpQueued: "Saved. It will be sent when this computer is online.",
-    helpLimited: "You've sent 3 requests this hour. Please try again later.",
-    helpOff: "Help requests are turned off at this school.",
-    helpFailed: "Couldn't send. Please tell a teacher.",
+    feedbackSent: (ticket) => ["Sent. ", `Ticket #${ticket}`, ". Support has been told."],
+    feedbackQueued: "Saved. It will be sent when this computer is online.",
+    feedbackLimited: "You've sent 3 requests this hour. Please try again later.",
+    feedbackFailed: "Couldn't send. Please tell a teacher.",
   };
-
-  /** Help topics: [wire id (SupportCategory in bundle), label]. */
-  const TOPICS = [
-    ["wifi", "Wi-Fi"],
-    ["sign_in", "Can't sign in"],
-    ["app", "An app"],
-    ["hardware", "Screen, keys or sound"],
-    ["battery", "Battery"],
-    ["other", "Other"],
-  ];
 
   // Icons as [tag, attributes] lists, drawn on a 24x24 grid (built with createElementNS: no innerHTML).
   const ICONS = {
@@ -97,7 +84,7 @@
       ["path", { d: "M15 8l4 4-4 4" }],
       ["path", { d: "M19 12H9" }],
     ],
-    // result states of Get help, each a circle with a mark
+    // result states of Feedback, each a circle with a mark
     statusSent: [
       ["circle", { cx: 12, cy: 12, r: 9 }],
       ["path", { d: "M8 12.4l2.7 2.7L16 9.6" }],
@@ -117,7 +104,7 @@
       ["path", { d: "M12 16.2h.01" }],
     ],
     // a question mark in a circle
-    help: [
+    feedback: [
       ["circle", { cx: 12, cy: 12, r: 9 }],
       ["path", { d: "M9.6 9.2a2.5 2.5 0 0 1 4.85.8c0 1.7-2.45 2.2-2.45 3.6" }],
       ["path", { d: "M12 17.2h.01" }],
@@ -149,6 +136,15 @@ button::-moz-focus-inner { border: 0; }
 .fab:hover, .fab:focus-visible, .fab[aria-expanded="true"] { width: 44px; background: #1b1d2a; }
 .dock.dragging .fab { cursor: grabbing; border-radius: 12px; }
 .fab svg { width: 20px; height: 20px; display: block; pointer-events: none; }
+.feedback-fab {
+  position: fixed; z-index: 2147483647; left: 16px; bottom: 16px; box-sizing: border-box; display: flex;
+  align-items: center; justify-content: center; margin: 0; padding: 0; width: 40px; height: 40px; border-radius: 50%;
+  color: #fff; background: rgba(27, 29, 42, .85); border: 1px solid rgba(255, 255, 255, .55);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .3); cursor: pointer; user-select: none; visibility: visible;
+  transition: background-color .12s ease;
+}
+.feedback-fab:hover, .feedback-fab:focus-visible { background: #1b1d2a; }
+.feedback-fab svg { width: 20px; height: 20px; display: block; pointer-events: none; }
 .menu {
   position: absolute; top: 50%; transform: translateY(-50%); box-sizing: border-box; min-width: 11rem; margin: 0;
   padding: 6px; display: block; background: #fff; color: #1b1d2a; border-radius: 12px;
@@ -202,19 +198,10 @@ button::-moz-focus-inner { border: 0; }
 .actions button:disabled { opacity: .5; cursor: default; }
 .actions button.send { border-color: #1b1d2a; background: #1b1d2a; color: #fff; }
 .actions button.send:hover { background: #33364a; }
-.help-dialog { max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; }
-.body[hidden], .form[hidden], .error[hidden] { display: none; }
+.feedback-dialog { max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.body[hidden], .form[hidden] { display: none; }
 .form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .field-label { display: block; margin: 0; font: 600 14px/1.3 ${FONT}; color: #1b1d2a; }
-.field-label.next { margin-top: 10px; }
-.pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.pills button {
-  box-sizing: border-box; height: 36px; margin: 0; padding: 0 14px; font: 500 14px/1 ${FONT}; color: #1b1d2a;
-  background: #fff; border: 1px solid #c9ccd6; border-radius: 18px; cursor: pointer; white-space: nowrap;
-}
-.pills button:hover { background: #f1f2f6; }
-.pills button[aria-checked="true"] { background: #1b1d2a; border-color: #1b1d2a; color: #fff; }
-.error { margin: 0; font: 500 14px/1.4 ${FONT}; color: #b3261e; }
 textarea {
   box-sizing: border-box; display: block; width: 100%; height: 104px; min-height: 64px; max-height: 40vh; margin: 0;
   padding: 10px 12px; resize: vertical; font: 400 15px/1.45 ${FONT}; color: #1b1d2a; background: #fff;
@@ -335,6 +322,12 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   menu.hidden = true;
   dock.append(fab, menu);
 
+  // The Feedback button: separate from the handle and its menu, fixed at the bottom left, opens the feedback dialog.
+  const feedbackFab = button("feedback-fab");
+  feedbackFab.append(svgIcon(ICONS.feedback));
+  feedbackFab.setAttribute("aria-label", TEXT.feedback);
+  feedbackFab.title = TEXT.feedback;
+
   // ---- Exit dialog: confirm, then exiting / failed in the same card ------------
   const overlay = el("div", "overlay");
   overlay.hidden = true;
@@ -363,64 +356,48 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   dialog.append(text, actions);
   overlay.append(dialog);
 
-  // ---- Get help dialog: form, then sending / result in the same card ----------
-  const helpOverlay = el("div", "overlay");
-  helpOverlay.hidden = true;
-  const helpDialog = el("div", "dialog help-dialog");
-  helpDialog.setAttribute("role", "dialog");
-  helpDialog.setAttribute("aria-modal", "true");
-  helpDialog.setAttribute("aria-labelledby", "os-help-title");
-  helpDialog.setAttribute("aria-describedby", "os-help-body");
-  const helpText = el("div", "text");
-  helpText.setAttribute("aria-live", "polite");
-  const helpHead = el("div", "head");
-  const helpSpinner = el("span", "spinner");
-  helpSpinner.setAttribute("aria-hidden", "true");
-  helpSpinner.hidden = true;
-  const helpTitle = el("h2", "title", TEXT.helpTitle);
-  helpTitle.id = "os-help-title";
-  helpHead.append(helpSpinner, helpTitle);
-  const helpBody = el("p", "body");
-  helpBody.id = "os-help-body";
-  helpBody.hidden = true;
-  helpText.append(helpHead, helpBody);
+  // ---- Feedback dialog: form, then sending / result in the same card ----------
+  const feedbackOverlay = el("div", "overlay");
+  feedbackOverlay.hidden = true;
+  const feedbackDialog = el("div", "dialog feedback-dialog");
+  feedbackDialog.setAttribute("role", "dialog");
+  feedbackDialog.setAttribute("aria-modal", "true");
+  feedbackDialog.setAttribute("aria-labelledby", "os-feedback-title");
+  feedbackDialog.setAttribute("aria-describedby", "os-feedback-body");
+  const feedbackText = el("div", "text");
+  feedbackText.setAttribute("aria-live", "polite");
+  const feedbackHead = el("div", "head");
+  const feedbackSpinner = el("span", "spinner");
+  feedbackSpinner.setAttribute("aria-hidden", "true");
+  feedbackSpinner.hidden = true;
+  const feedbackTitle = el("h2", "title", TEXT.feedbackTitle);
+  feedbackTitle.id = "os-feedback-title";
+  feedbackHead.append(feedbackSpinner, feedbackTitle);
+  const feedbackBody = el("p", "body");
+  feedbackBody.id = "os-feedback-body";
+  feedbackBody.hidden = true;
+  feedbackText.append(feedbackHead, feedbackBody);
   const form = el("div", "form");
-  const topicLabel = el("p", "field-label", TEXT.helpTopic);
-  topicLabel.id = "os-help-topic";
-  const pillBox = el("div", "pills");
-  pillBox.setAttribute("role", "radiogroup");
-  pillBox.setAttribute("aria-labelledby", "os-help-topic");
-  pillBox.setAttribute("aria-required", "true");
-  const pills = TOPICS.map(([id, label]) => {
-    const b = button("", label);
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", "false");
-    b.dataset.topic = id;
-    return b;
-  });
-  pillBox.append(...pills);
-  const helpError = el("p", "error", TEXT.helpNeedTopic);
-  helpError.setAttribute("role", "alert");
-  helpError.hidden = true;
-  const detailsLabel = el("label", "field-label next", TEXT.helpDetails);
-  detailsLabel.htmlFor = "os-help-text";
+  const detailsLabel = el("label", "field-label", TEXT.feedbackDetails);
+  detailsLabel.htmlFor = "os-feedback-text";
   const area = doc.createElement("textarea");
-  area.id = "os-help-text";
+  area.id = "os-feedback-text";
   area.maxLength = TEXT_MAX;
   area.rows = 4;
-  area.placeholder = TEXT.helpPlaceholder;
+  area.required = true;
+  area.placeholder = TEXT.feedbackPlaceholder;
   area.spellcheck = true;
-  form.append(topicLabel, pillBox, helpError, detailsLabel, area);
-  const helpActions = el("div", "actions");
-  const helpCancel = button("help-cancel", TEXT.cancel);
-  const helpSend = button("send", TEXT.send);
-  const helpClose = button("help-close", TEXT.close);
-  const helpOk = button("help-ok", TEXT.ok);
-  const helpButtons = [helpCancel, helpSend, helpClose, helpOk];
-  helpActions.append(...helpButtons);
-  helpDialog.append(helpText, form, helpActions);
-  helpOverlay.append(helpDialog);
-  root.append(style, dock, overlay, helpOverlay);
+  form.append(detailsLabel, area);
+  const feedbackActions = el("div", "actions");
+  const feedbackCancel = button("feedback-cancel", TEXT.cancel);
+  const feedbackSend = button("send", TEXT.send);
+  const feedbackClose = button("feedback-close", TEXT.close);
+  const feedbackOk = button("feedback-ok", TEXT.ok);
+  const feedbackButtons = [feedbackCancel, feedbackSend, feedbackClose, feedbackOk];
+  feedbackActions.append(...feedbackButtons);
+  feedbackDialog.append(feedbackText, form, feedbackActions);
+  feedbackOverlay.append(feedbackDialog);
+  root.append(style, dock, feedbackFab, overlay, feedbackOverlay);
 
   // Events on our own elements end at the shadow root and are not seen by page handlers (only ours are stopped; the
   // page's events are left alone).
@@ -444,10 +421,9 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   // ---- menu -------------------------------------------------------------------
   /**
    * The menu's actions, in order. `icon` is a key of ICONS; `danger` paints the item red; `hidden` keeps it out of the
-   * menu until something shows it (Get help: when the support service says it is on).
+   * menu until something shows it (none now).
    */
   const ACTIONS = [
-    { id: "help", label: TEXT.help, icon: "help", hidden: true, run: openHelp },
     { id: "exit", label: TEXT.exit, icon: "exit", danger: true, run: openConfirm },
   ];
 
@@ -465,7 +441,6 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     return b;
   });
   menu.append(...allItems);
-  const helpItem = allItems[0];
   /** The items shown right now (keyboard moves only between these). */
   const visibleItems = () => allItems.filter((b) => !b.hidden);
 
@@ -480,7 +455,6 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
       menu.hidden = false;
       fab.setAttribute("aria-expanded", "true");
       doc.addEventListener("pointerdown", onOutsidePress, true);
-      askHelpEnabled();
     }
     const items = visibleItems();
     items[(focusIndex + items.length) % items.length].focus();
@@ -665,7 +639,7 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     }
   });
 
-  // ---- Get help -----------------------------------------------------------------
+  // ---- Feedback -----------------------------------------------------------------
   /**
    * One message to the background; resolves with its answer (an object) or null when there is none: no background,
    * lastError, not an object, or no answer within ASK_TIMEOUT_MS.
@@ -691,113 +665,92 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     });
   }
 
-  let helpAsked = false;
-  /** Once per page, when the menu first opens: show Get help only on a clear "on". */
-  function askHelpEnabled() {
-    if (helpAsked) return;
-    helpAsked = true;
-    ask({ cmd: "help-enabled" }).then((r) => {
-      if (r && r.ok === true && r.enabled === true) helpItem.hidden = false;
-    });
-  }
-
-  let helpState = "closed"; // closed | form | sending | result
-  let helpRun = 0; // bumped on every send and close: answers for an older run are dropped
+  let feedbackState = "closed"; // closed | form | sending | result
+  let feedbackRun = 0; // bumped on every send and close: answers for an older run are dropped
   let pollTimer = null;
-  let picked = -1;
 
-  function pick(i, focus) {
-    picked = i;
-    pills.forEach((p, j) => {
-      p.setAttribute("aria-checked", String(j === i));
-      p.tabIndex = j === (i < 0 ? 0 : i) ? 0 : -1; // the group is one Tab stop
-    });
-    if (i >= 0) helpError.hidden = true;
-    if (focus) pills[i < 0 ? 0 : i].focus();
-  }
-  /** Show one state of the help card: title, spinner, body text, form and which buttons. */
-  function helpView(next, bodyText) {
-    helpState = next;
-    const shown = { form: [helpCancel, helpSend], sending: [helpClose], result: [helpOk] }[next];
-    helpTitle.textContent = next === "sending" ? TEXT.sendingTitle : TEXT.helpTitle;
-    helpSpinner.hidden = next !== "sending";
-    helpBody.hidden = next === "form";
-    helpBody.classList.remove("result");
-    helpBody.textContent = bodyText || "";
+  /** Send needs some text after trimming. */
+  const syncSend = () => {
+    feedbackSend.disabled = area.value.trim() === "";
+  };
+  /** Show one state of the feedback card: title, spinner, body text, form and which buttons. */
+  function feedbackView(next, bodyText) {
+    feedbackState = next;
+    const shown = { form: [feedbackCancel, feedbackSend], sending: [feedbackClose], result: [feedbackOk] }[next];
+    feedbackTitle.textContent = next === "sending" ? TEXT.sendingTitle : TEXT.feedbackTitle;
+    feedbackSpinner.hidden = next !== "sending";
+    feedbackBody.hidden = next === "form";
+    feedbackBody.classList.remove("result");
+    feedbackBody.textContent = bodyText || "";
     form.hidden = next !== "form";
-    for (const b of helpButtons) b.hidden = !shown.includes(b);
+    for (const b of feedbackButtons) b.hidden = !shown.includes(b);
   }
   function stopPolling() {
     if (pollTimer !== null) clearTimeout(pollTimer);
     pollTimer = null;
   }
-  function openHelp() {
-    helpRun += 1;
+  function openFeedback() {
+    feedbackRun += 1;
     stopPolling();
     area.value = "";
-    helpError.hidden = true;
-    pick(-1, false);
-    helpOverlay.hidden = false;
-    helpView("form");
-    pills[0].focus();
+    syncSend();
+    feedbackOverlay.hidden = false;
+    feedbackView("form");
+    area.focus();
   }
-  function closeHelp() {
-    helpRun += 1;
+  feedbackFab.addEventListener("click", openFeedback);
+  function closeFeedback() {
+    feedbackRun += 1;
     stopPolling();
-    helpState = "closed";
-    helpOverlay.hidden = true;
-    fab.focus();
+    feedbackState = "closed";
+    feedbackOverlay.hidden = true;
+    feedbackFab.focus();
   }
   const STATUS_ICON = { sent: "statusSent", queued: "statusQueued", info: "statusInfo", failed: "statusFailed" };
   /**
    * The result card: a status icon (sent | queued | info | failed) left of the message. `text` is a string, or
    * [before, bold, after] (the Sent text with its ticket in <strong>); built from DOM nodes only.
    */
-  function helpResult(status, text) {
+  function feedbackResult(status, text) {
     stopPolling();
-    helpView("result");
+    feedbackView("result");
     const icon = svgIcon(ICONS[STATUS_ICON[status]]);
     icon.classList.add("status");
     icon.dataset.status = status;
     const msg = el("span", "message");
     if (Array.isArray(text)) msg.append(text[0], el("strong", "", text[1]), text[2]);
     else msg.textContent = text;
-    helpBody.classList.add("result");
-    helpBody.replaceChildren(icon, msg);
-    helpOk.focus();
+    feedbackBody.classList.add("result");
+    feedbackBody.replaceChildren(icon, msg);
+    feedbackOk.focus();
   }
-  const ERROR_RESULT = { rate_limited: ["info", TEXT.helpLimited], disabled: ["info", TEXT.helpOff] };
+  const ERROR_RESULT = { rate_limited: ["info", TEXT.feedbackLimited] };
 
-  function sendHelp() {
-    if (picked < 0) {
-      helpError.hidden = false;
-      pills[0].focus();
-      return;
-    }
-    const run = ++helpRun;
-    const msg = { cmd: "help-submit", category: TOPICS[picked][0], text: area.value.trim().slice(0, TEXT_MAX) };
-    helpView("sending", TEXT.sendingBody);
-    helpClose.focus();
+  function sendFeedback() {
+    const body = area.value.trim().slice(0, TEXT_MAX);
+    if (body === "") return;
+    const run = ++feedbackRun;
+    const msg = { cmd: "feedback-submit", text: body };
+    feedbackView("sending", TEXT.sendingBody);
+    feedbackClose.focus();
     ask(msg).then((r) => {
-      if (run !== helpRun) return;
+      if (run !== feedbackRun) return;
       if (!r || r.ok !== true || typeof r.client_id !== "string" || r.client_id === "") {
-        helpResult(...((r && ERROR_RESULT[r.error]) || ["failed", TEXT.helpFailed]));
+        feedbackResult(...((r && ERROR_RESULT[r.error]) || ["failed", TEXT.feedbackFailed]));
         return;
       }
       const id = r.client_id;
       const until = Date.now() + POLL_FOR_MS;
       const poll = () => {
         pollTimer = null;
-        ask({ cmd: "help-status", client_id: id }).then((st) => {
-          if (run !== helpRun) return;
+        ask({ cmd: "feedback-status", client_id: id }).then((st) => {
+          if (run !== feedbackRun) return;
           if (st && st.ok === true && st.state === "sent" && typeof st.ticket === "string" && st.ticket !== "") {
-            helpResult("sent", TEXT.helpSent(st.ticket));
-          } else if (st && st.ok === true && st.state === "disabled") {
-            helpResult("info", TEXT.helpOff);
+            feedbackResult("sent", TEXT.feedbackSent(st.ticket));
           } else if (st && st.ok === true && st.state === "failed") {
-            helpResult("failed", TEXT.helpFailed);
+            feedbackResult("failed", TEXT.feedbackFailed);
           } else if (Date.now() >= until) {
-            helpResult("queued", TEXT.helpQueued); // it is in the service's queue: sent when online
+            feedbackResult("queued", TEXT.feedbackQueued); // it is in the service's queue: sent when online
           } else {
             pollTimer = setTimeout(poll, POLL_MS); // still queued, or this one answer got lost: ask again
           }
@@ -807,34 +760,18 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     });
   }
 
-  pills.forEach((p, i) => p.addEventListener("click", () => pick(i, true)));
-  pillBox.addEventListener("keydown", (e) => {
-    const i = pills.indexOf(root.activeElement);
-    if (i < 0) return;
-    const n = pills.length;
-    const next = {
-      ArrowRight: i + 1,
-      ArrowDown: i + 1,
-      ArrowLeft: i - 1 + n,
-      ArrowUp: i - 1 + n,
-      Home: 0,
-      End: n - 1,
-    }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    pick(next % n, true);
-  });
-  helpSend.addEventListener("click", sendHelp);
-  helpCancel.addEventListener("click", closeHelp);
-  helpClose.addEventListener("click", closeHelp); // the request is already with the service: closing loses nothing
-  helpOk.addEventListener("click", closeHelp);
-  helpDialog.addEventListener("keydown", (e) => {
+  area.addEventListener("input", syncSend);
+  feedbackSend.addEventListener("click", sendFeedback);
+  feedbackCancel.addEventListener("click", closeFeedback);
+  feedbackClose.addEventListener("click", closeFeedback); // the request is already with the service: closing loses nothing
+  feedbackOk.addEventListener("click", closeFeedback);
+  feedbackDialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      closeHelp();
+      closeFeedback();
     } else if (e.key === "Tab") {
-      // focus stays in the card: the topic group (one stop), the text, the visible buttons
-      const stops = [...helpDialog.querySelectorAll("button, textarea")].filter(
+      // focus stays in the card: the text, the visible buttons
+      const stops = [...feedbackDialog.querySelectorAll("button, textarea")].filter(
         (x) => x.tabIndex >= 0 && !x.disabled && !x.closest("[hidden]"),
       );
       e.preventDefault();

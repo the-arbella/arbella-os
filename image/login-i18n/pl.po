@@ -113,30 +113,6 @@ msgstr "Imię i nazwisko lub szkolny adres e-mail"
 msgid "Keep typing to narrow down"
 msgstr "Pisz dalej, aby zawęzić listę"
 
-msgid "Get help"
-msgstr "Poproś o pomoc"
-
-msgid "Get help from IT"
-msgstr "Poproś dział IT o pomoc"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nie mogę się zalogować"
-
-msgid "An app"
-msgstr "Aplikacja"
-
-msgid "Screen, keys or sound"
-msgstr "Ekran, klawisze lub dźwięk"
-
-msgid "Battery"
-msgstr "Bateria"
-
-msgid "Other"
-msgstr "Inne"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Co się stało? Nie podawaj haseł ani danych osobowych."
 
@@ -152,14 +128,8 @@ msgstr "Zamknij"
 msgid "Sending…"
 msgstr "Wysyłanie…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Wysłano. Zgłoszenie #%s. Dział IT został powiadomiony."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Zapisano. Zostanie wysłane, gdy ten komputer będzie online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Prośby o pomoc są wyłączone w tej szkole."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "W tej godzinie wysłano już 3 prośby. Spróbuj ponownie później."
@@ -205,3 +175,18 @@ msgstr "Usuń"
 
 msgid "Couldn't remove %s."
 msgstr "Nie udało się usunąć %s."
+
+msgid "Feedback"
+msgstr "Opinia"
+
+msgid "Send feedback"
+msgstr "Wyślij opinię"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Twój adres e-mail, jeśli chcesz otrzymać odpowiedź (opcjonalnie)"
+
+msgid "This email address doesn't look right."
+msgstr "Ten adres e-mail wygląda na nieprawidłowy."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Wysłano. Zgłoszenie #%s. Pomoc techniczna została powiadomiona."

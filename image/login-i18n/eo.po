@@ -113,30 +113,6 @@ msgstr "Nomo aŭ lerneja retpoŝto"
 msgid "Keep typing to narrow down"
 msgstr "Daŭre tajpu por malvastigi la liston"
 
-msgid "Get help"
-msgstr "Peti helpon"
-
-msgid "Get help from IT"
-msgstr "Peti helpon de IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ne eblas saluti"
-
-msgid "An app"
-msgstr "Aplikaĵo"
-
-msgid "Screen, keys or sound"
-msgstr "Ekrano, klavoj aŭ sono"
-
-msgid "Battery"
-msgstr "Baterio"
-
-msgid "Other"
-msgstr "Alia"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kio okazis? Bonvolu ne skribi pasvortojn aŭ personajn informojn."
 
@@ -152,14 +128,8 @@ msgstr "Fermi"
 msgid "Sending…"
 msgstr "Sendado…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sendita. Bileto #%s. IT estas informita."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Konservita. Ĝi estos sendita kiam ĉi tiu komputilo estos konektita."
-
-msgid "Help requests are turned off at this school."
-msgstr "Helppetoj estas malŝaltitaj en ĉi tiu lernejo."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Vi sendis 3 petojn ĉi-hore. Bonvolu reprovi poste."
@@ -205,3 +175,18 @@ msgstr "Forigi"
 
 msgid "Couldn't remove %s."
 msgstr "Ne eblis forigi %s."
+
+msgid "Feedback"
+msgstr "Rimarkoj"
+
+msgid "Send feedback"
+msgstr "Sendi rimarkojn"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Via retpoŝtadreso, se vi volas respondon (nedevige)"
+
+msgid "This email address doesn't look right."
+msgstr "Ĉi tiu retpoŝtadreso ne ŝajnas ĝusta."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sendita. Bileto #%s. La subtena teamo estas informita."

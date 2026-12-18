@@ -113,30 +113,6 @@ msgstr "名前または学校のメールアドレス"
 msgid "Keep typing to narrow down"
 msgstr "入力を続けると候補が絞り込まれます"
 
-msgid "Get help"
-msgstr "ヘルプを依頼"
-
-msgid "Get help from IT"
-msgstr "IT 担当者にヘルプを依頼"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "ログインできない"
-
-msgid "An app"
-msgstr "アプリ"
-
-msgid "Screen, keys or sound"
-msgstr "画面・キー・音"
-
-msgid "Battery"
-msgstr "バッテリー"
-
-msgid "Other"
-msgstr "その他"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "何が起きましたか？パスワードや個人情報は書かないでください。"
 
@@ -152,14 +128,8 @@ msgstr "閉じる"
 msgid "Sending…"
 msgstr "送信中…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "送信しました。チケット番号 #%s。IT 担当者に通知しました。"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "保存しました。このコンピューターがオンラインになったら送信されます。"
-
-msgid "Help requests are turned off at this school."
-msgstr "この学校ではヘルプ依頼は無効になっています。"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "この 1 時間に 3 件の依頼を送信しました。しばらくしてからもう一度お試しください。"
@@ -205,3 +175,18 @@ msgstr "削除"
 
 msgid "Couldn't remove %s."
 msgstr "%s を削除できませんでした。"
+
+msgid "Feedback"
+msgstr "フィードバック"
+
+msgid "Send feedback"
+msgstr "フィードバックを送信"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "返信が必要な場合のメールアドレス（任意）"
+
+msgid "This email address doesn't look right."
+msgstr "このメールアドレスは正しくないようです。"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "送信しました。チケット番号 #%s。サポート担当者に通知しました。"

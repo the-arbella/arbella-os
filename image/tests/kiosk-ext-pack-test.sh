@@ -190,9 +190,9 @@ else
 fi
 if grep -qF 'pub const SUPPORT_HOST: &str = "com.arbellalabs.os.support";' "$core/bundle/src/kiosk.rs" &&
 	[ -x "$img/mkosi.extra/usr/lib/arbella-os/support-host" ]; then
-	pass "求助宿主名 = bundle 的 SUPPORT_HOST，path 指向镜像里可执行的 support-host"
+	pass "反馈宿主名 = bundle 的 SUPPORT_HOST，path 指向镜像里可执行的 support-host"
 else
-	fail "求助宿主名或 path 与 SUPPORT_HOST / mkosi.extra 的包装对不上"
+	fail "反馈宿主名或 path 与 SUPPORT_HOST / mkosi.extra 的包装对不上"
 fi
 
 # 结尾带 / 的 base_url 一样

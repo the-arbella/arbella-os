@@ -117,8 +117,8 @@ jobs:
       - run: bash image/tests/platform-descriptor-test.sh
       # The login screen's person search: matching and order (people.js, design 2026-11-03 login single field)
       - run: bash image/tests/login-people-test.sh
-      # Get help: the request it sends to the support socket, what it accepts, what it says (help-model.js, plan 2026-11-05 Task 6)
-      - run: bash image/tests/help-model-test.sh
+      # Feedback: the request it sends to the support socket, what it accepts, what it says (feedback-model.js, plan 2026-11-05 Task 6)
+      - run: bash image/tests/feedback-model-test.sh
       - run: bash image/tests/erase-model-test.sh
       # The sign-in screen with several schools: schools.json, who needs which school, the school menu, the agent's requests (schools-model.js)
       - run: bash image/tests/schools-model-test.sh

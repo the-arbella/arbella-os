@@ -113,30 +113,6 @@ msgstr "Jméno nebo školní e-mail"
 msgid "Keep typing to narrow down"
 msgstr "Pište dál, abyste výběr zúžili"
 
-msgid "Get help"
-msgstr "Získat pomoc"
-
-msgid "Get help from IT"
-msgstr "Pomoc od IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nemohu se přihlásit"
-
-msgid "An app"
-msgstr "Aplikace"
-
-msgid "Screen, keys or sound"
-msgstr "Obrazovka, klávesy nebo zvuk"
-
-msgid "Battery"
-msgstr "Baterie"
-
-msgid "Other"
-msgstr "Jiné"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Co se stalo? Neuvádějte prosím hesla ani osobní údaje."
 
@@ -152,14 +128,8 @@ msgstr "Zavřít"
 msgid "Sending…"
 msgstr "Odesílání…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Odesláno. Požadavek č. %s. IT bylo informováno."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Uloženo. Odešle se, až bude tento počítač online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Žádosti o pomoc jsou na této škole vypnuté."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Tuto hodinu jste odeslali 3 žádosti. Zkuste to prosím později."
@@ -205,3 +175,18 @@ msgstr "Odebrat"
 
 msgid "Couldn't remove %s."
 msgstr "Nepodařilo se odebrat %s."
+
+msgid "Feedback"
+msgstr "Zpětná vazba"
+
+msgid "Send feedback"
+msgstr "Odeslat zpětnou vazbu"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Vaše e-mailová adresa, pokud chcete odpověď (nepovinné)"
+
+msgid "This email address doesn't look right."
+msgstr "Tato e-mailová adresa nevypadá správně."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Odesláno. Požadavek č. %s. Podpora byla informována."

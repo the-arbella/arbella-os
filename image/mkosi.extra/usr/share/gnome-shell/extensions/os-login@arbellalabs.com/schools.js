@@ -1,5 +1,5 @@
 // The sign-in screen's side of several schools (settings design 6.7, 6.10): reading schools.json, asking the agent over the
-// Get help socket (help.js request), and the dialog that removes a school. The logic is schools-model.js.
+// support socket (feedback.js request), and the dialog that removes a school. The logic is schools-model.js.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -9,7 +9,7 @@ import Pango from 'gi://Pango';
 
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
-import {request} from './help.js';
+import {request} from './feedback.js';
 import {COPY, removeConfirmed, removeRequest, replyOk, schoolsState} from './schools-model.js';
 import {fmt} from './text.js';
 
@@ -28,18 +28,21 @@ export function loadSchools() {
     }
 }
 
-// The agent's answer, or null for no socket or a broken reply.
-export async function ask(req) {
+// How long select and remove may take: applying a school's settings, deleting its people's home folders.
+export const SLOW_OP_S = 300;
+
+// The agent's answer, or null for no socket or a broken reply. timeoutS: as feedback.js request.
+export async function ask(req, timeoutS = undefined) {
     try {
-        return await request(req, null);
+        return await request(req, null, timeoutS);
     } catch (e) {
         log(`os-login: ${req.op}: ${e.message ?? e}`);
         return null;
     }
 }
 
-export async function askOk(req) {
-    return replyOk(await ask(req));
+export async function askOk(req, timeoutS = undefined) {
+    return replyOk(await ask(req, timeoutS));
 }
 
 // Removing a school (design 6.7): the confirmation names the school and the Remove button works only while the entry says
@@ -81,7 +84,7 @@ class RemoveDialog extends ModalDialog.ModalDialog {
         this._busy = true;
         this._entry.reactive = false;
         this._sync();
-        const ok = await askOk(removeRequest(this._school.id));
+        const ok = await askOk(removeRequest(this._school.id), SLOW_OP_S);
         if (ok) {
             this.close();
             return;

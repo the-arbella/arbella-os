@@ -1,5 +1,5 @@
 // The erase confirmation (settings design 6.6): Ctrl+Alt+Shift+R on the sign-in screen opens this dialog (every computer
-// may be erased); the Erase button works only while the entry says ERASE. The request goes over the Get help socket (help.js request); the logic is erase-model.js.
+// may be erased); the Erase button works only while the entry says ERASE. The request goes over the support socket (feedback.js request); the logic is erase-model.js.
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -8,25 +8,25 @@ import Pango from 'gi://Pango';
 
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
-import {request} from './help.js';
+import {request} from './feedback.js';
 import {COPY, ERASE_REQUEST, eraseConfirmed, eraseStarted} from './erase-model.js';
 
 export const EraseDialog = GObject.registerClass(
 class EraseDialog extends ModalDialog.ModalDialog {
     _init({gettext}) {
-        super._init({styleClass: 'os-help os-erase', destroyOnClose: true});
+        super._init({styleClass: 'os-feedback os-erase', destroyOnClose: true});
         const _ = gettext;
         this._busy = false;
-        const body = new St.BoxLayout({style_class: 'os-help-body', orientation: Clutter.Orientation.VERTICAL});
+        const body = new St.BoxLayout({style_class: 'os-feedback-body', orientation: Clutter.Orientation.VERTICAL});
         this.contentLayout.add_child(body);
-        const title = new St.Label({text: _(COPY.title), style_class: 'os-help-title'});
+        const title = new St.Label({text: _(COPY.title), style_class: 'os-feedback-title'});
         body.add_child(title);
         this.accessible_name = title.text;
-        this._message = new St.Label({text: _(COPY.body), style_class: 'os-help-hint'});
+        this._message = new St.Label({text: _(COPY.body), style_class: 'os-feedback-hint'});
         this._message.clutter_text.line_wrap = true;
         this._message.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         body.add_child(this._message);
-        this._entry = new St.Entry({style_class: 'os-help-text', can_focus: true, x_expand: true});
+        this._entry = new St.Entry({style_class: 'os-feedback-text', can_focus: true, x_expand: true});
         this._entry.clutter_text.connect('text-changed', () => this._sync());
         body.add_child(this._entry);
         this._error = _(COPY.error);

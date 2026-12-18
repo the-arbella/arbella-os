@@ -1,8 +1,8 @@
-// The row of pill buttons at the bottom left of the login screen: Shut down, Browse as Guest, Apps, Get help, under the
+// The row of pill buttons at the bottom left of the login screen: Shut down, Browse as Guest, Apps, under the
 // school line (a button whose menu selects a school and removes one, design 6.10). The notice
 // (why a sign-in did not go through, with Retry when trying again can help) sits beside it, outside the login area.
 // Apps lists the locked apps the school shows on the login screen, read from /var/lib/os-public/kiosk/<id>/.
-// Get help (help.js) shows only when the school allows it. Above everything, while IT collects diagnostics, one line says so.
+// Feedback (feedback.js) is always there. Above everything, while IT collects diagnostics, one line says so.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -79,7 +79,7 @@ function pill(iconName, label, onClick) {
 }
 
 export class Shelf {
-    // actions: {shutDown(), guest(), openApp(app), help(), selectSchool(id), removeSchool(school)}
+    // actions: {shutDown(), guest(), openApp(app), selectSchool(id), removeSchool(school)}
     // schoolMenu: schools-model.js schoolMenu(), null on a free computer.
     constructor(text, schoolMenu, actions) {
         this._actions = actions;
@@ -114,9 +114,6 @@ export class Shelf {
         this._appsButton = pill('view-app-grid-symbolic', text.apps, () => this._toggleApps());
         this._appsButton.hide();
         this._row.add_child(this._appsButton);
-        this._help = pill('help-browser-symbolic', text.help, () => actions.help());
-        this._help.hide();
-        this._row.add_child(this._help);
 
         this._noticeBox = new St.BoxLayout({style_class: 'os-notice', visible: false});
         this._notice = new St.Label({
@@ -172,12 +169,6 @@ export class Shelf {
     hideNotice() {
         this._onRetry = null;
         this._noticeBox.hide();
-    }
-
-    // support.json says whether the school takes help requests.
-    setHelpAvailable(available) {
-        this._help.visible = available;
-        this._reposition();
     }
 
     // "IT is collecting diagnostic info from this computer." while status.json says so.

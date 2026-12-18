@@ -1,20 +1,22 @@
 //! The device API of protocol v2 §3-§4.
 
 use axum::body::{to_bytes, Body};
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
+use bundle::diag::PresignedUpload;
 use bundle::wire::{
-    self, code, EscrowRequest, JoinAnswer, JoinRequest, Status, DETAIL_MAX, ESCROW_MAX_BYTES,
-    HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_VERSION, RESULTS_MAX, STATUS_MAX_BYTES,
+    self, code, EscrowRequest, JoinAnswer, JoinRequest, Status, SupportAnswer, SupportRequest,
+    DETAIL_MAX, ESCROW_MAX_BYTES, HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_VERSION, RESULTS_MAX,
+    STATUS_MAX_BYTES, SUPPORT_LOGS_MAX_BYTES,
 };
 use ring::hmac;
 use sha2::{Digest, Sha256};
 
-use crate::state::{Device, Escrow, School, State as Data};
+use crate::state::{Device, Escrow, School, State as Data, Ticket};
 use crate::{now, ApiError, App};
 
 /// The device API's path prefix.
@@ -23,6 +25,12 @@ pub const PREFIX: &str = wire::DEVICE_PREFIX;
 const JOIN_MAX_BYTES: usize = 64 * 1024;
 const ESCROW_PER_WINDOW: usize = 20;
 const ESCROW_WINDOW_SECS: i64 = 30 * 24 * 3600;
+const SUPPORT_MAX_BYTES: usize = 16 * 1024;
+/// Rule 3: more than this many new tickets in the window, from one address, without credential.
+const SUPPORT_FREE_PER_WINDOW: usize = 3;
+const SUPPORT_WINDOW_SECS: i64 = 3600;
+/// How long a logs URL works (§4.7: the computer judges by `expires_in`).
+const UPLOAD_URL_SECS: u64 = 900;
 
 fn server_key(s: &Data) -> hmac::Key {
     let raw = URL_SAFE_NO_PAD
@@ -300,4 +308,181 @@ pub(crate) async fn escrow(State(app): State<App>, req: Request) -> Result<Respo
         Ok(())
     })?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+fn upload_signature(s: &Data, ticket: &str, exp: i64) -> String {
+    tag(s, &format!("upload.{ticket}.{exp}"))
+}
+
+/// The `PUT` the computer sends the logs to: this stand-in's own route, signed and expiring.
+fn presign(s: &Data, host: &str, ticket: &Ticket, t: i64) -> PresignedUpload {
+    let exp = t + UPLOAD_URL_SECS as i64;
+    let sig = upload_signature(s, &ticket.ticket, exp);
+    PresignedUpload {
+        method: "PUT".into(),
+        url: format!(
+            "http://{host}/standin/upload/{}?exp={exp}&sig={sig}",
+            ticket.ticket
+        ),
+        headers: [(
+            "Content-Length".to_string(),
+            ticket.request.logs.bytes.to_string(),
+        )]
+        .into(),
+        expires_at: chrono::DateTime::from_timestamp(exp, 0).expect("a time"),
+        expires_in: UPLOAD_URL_SECS,
+    }
+}
+
+/// `POST support` (§4.7), rules in order. The credential is absent only when both headers are missing or
+/// empty; otherwise it must be valid.
+pub(crate) async fn support(
+    State(app): State<App>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    req: Request,
+) -> Result<Response, ApiError> {
+    let (parts, body) = req.into_parts();
+    let h = &parts.headers;
+    let given = |name: &str| h.get(name).is_some_and(|v| !v.as_bytes().is_empty());
+    let with_credential = given(HEADER_DEVICE) || given(HEADER_DEVICE_SECRET);
+    // 1. A credential that is not valid.
+    if with_credential {
+        app.read(|s| authenticate(s, h).map(|_| ()))?;
+    }
+    // 2. The body and its limits (an over-long body is `invalid` too, not `too_large`).
+    let bytes = read_body(body, SUPPORT_MAX_BYTES)
+        .await
+        .map_err(|_| ApiError::invalid("the body is over 16 KiB"))?;
+    let r: SupportRequest = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::invalid("the body is not a support request"))?;
+    r.validate().map_err(ApiError::invalid)?;
+    if r.login_name.is_some() && !with_credential {
+        return Err(ApiError::invalid("login_name needs the credential headers"));
+    }
+    let host = header_str(h, "host").unwrap_or("localhost").to_string();
+    let source = peer.ip().to_string();
+    let t = now();
+    let (status, answer) = app.write(|s| {
+        // The credential again, under the lock: it may have been removed meanwhile.
+        let device = if with_credential {
+            Some(authenticate(s, h)?.clone())
+        } else {
+            None
+        };
+        let device_id = device.as_ref().map(|d| d.device_id.clone());
+        // 4. The same ticket again (rule 3 counts only new ones, so this comes first).
+        if let Some(i) = s
+            .tickets
+            .iter()
+            .position(|k| k.device_id == device_id && k.request.client_id == r.client_id)
+        {
+            let k = &s.tickets[i];
+            let upload = (!k.logs_received).then(|| presign(s, &host, k, t));
+            return Ok((
+                StatusCode::OK,
+                SupportAnswer {
+                    ticket: k.ticket.clone(),
+                    upload,
+                },
+            ));
+        }
+        // 3. Without credential: at most three new tickets an hour per address.
+        if device.is_none() {
+            let recent: Vec<i64> = s
+                .tickets
+                .iter()
+                .filter(|k| {
+                    k.device_id.is_none()
+                        && k.source == source
+                        && k.created_at > t - SUPPORT_WINDOW_SECS
+                })
+                .map(|k| k.created_at)
+                .collect();
+            if recent.len() >= SUPPORT_FREE_PER_WINDOW {
+                let oldest = recent.iter().min().copied().unwrap_or(t);
+                let mut e = ApiError::new(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    code::TOO_MANY,
+                    "Too many help requests from this address.",
+                );
+                e.retry_after = Some((oldest + SUPPORT_WINDOW_SECS - t).max(1) as u64);
+                return Err(e);
+            }
+        }
+        // 5. Store it: the person is the school's member with that login name, if there is one.
+        let school_id = device.as_ref().map(|d| d.school_id.clone());
+        let person = r.login_name.as_ref().filter(|n| {
+            s.tokens
+                .values()
+                .any(|p| &p.login_name == *n && p.org.is_some() && p.org == school_id)
+        });
+        let ticket = Ticket {
+            ticket: format!("T-{}", 1001 + s.tickets.len()),
+            device_id,
+            school_id,
+            person: person.cloned(),
+            request: r.clone(),
+            source: source.clone(),
+            created_at: t,
+            logs_received: false,
+        };
+        let upload = Some(presign(s, &host, &ticket, t));
+        let answer = SupportAnswer {
+            ticket: ticket.ticket.clone(),
+            upload,
+        };
+        s.tickets.push(ticket);
+        Ok((StatusCode::CREATED, answer))
+    })?;
+    Ok((status, Json(answer)).into_response())
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct UploadQuery {
+    exp: i64,
+    sig: String,
+}
+
+/// The `PUT` of a ticket's logs (not part of the protocol: the URL `POST support` hands out).
+/// `403` when the signature does not hold or the URL has expired, `400` when the bytes are not
+/// the ones the ticket announced.
+pub(crate) async fn upload(
+    State(app): State<App>,
+    Path(ticket): Path<String>,
+    Query(q): Query<UploadQuery>,
+    body: Body,
+) -> Result<Response, ApiError> {
+    let denied = || {
+        ApiError::new(
+            StatusCode::FORBIDDEN,
+            code::UNAUTHORIZED,
+            "The URL is not valid.",
+        )
+    };
+    let want = app.read(|s| {
+        if q.sig != upload_signature(s, &ticket, q.exp) || q.exp <= now() {
+            return Err(denied());
+        }
+        let k = s
+            .tickets
+            .iter()
+            .find(|k| k.ticket == ticket)
+            .ok_or_else(denied)?;
+        Ok(k.request.logs.clone())
+    })?;
+    let data = read_body(body, SUPPORT_LOGS_MAX_BYTES as usize + 1).await?;
+    let sha256: String = Sha256::digest(&data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if data.len() as u64 != want.bytes || sha256 != want.sha256 {
+        return Err(ApiError::invalid("the bytes are not the announced logs"));
+    }
+    app.write(|s| {
+        if let Some(k) = s.tickets.iter_mut().find(|k| k.ticket == ticket) {
+            k.logs_received = true;
+        }
+        Ok(())
+    })?;
+    Ok(StatusCode::OK.into_response())
 }

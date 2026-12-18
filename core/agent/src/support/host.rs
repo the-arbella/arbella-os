@@ -3,12 +3,12 @@
 //! kiosk native host talk to it, one connection per request:
 //!
 //! - in: one JSON line of at most [`MAX_REQUEST_BYTES`]; out: one JSON line.
-//! - `{"op":"submit","category":…,"text":…,"session":…,"screenshot_png_b64":null|"…"}` →
-//!   `{"ok":true,"client_id":"…","state":"queued"}` or `{"ok":false,"error":"rate_limited|invalid|disabled"}`
-//!   (`failed` when the queue cannot be written: the dialog shows its generic error).
-//! - `{"op":"status","client_id":"…"}` → `{"ok":true,"state":"queued|sent|failed|disabled","ticket":"1042"?}`, only
+//! - `{"op":"submit","text":…,"session":…,"reply_email":null|"…","screenshot_png_b64":null|"…"}` →
+//!   `{"ok":true,"client_id":"…","state":"queued"}` or `{"ok":false,"error":"rate_limited|invalid"}`
+//!   (`failed` when the queue cannot be written: the dialog shows its generic error). `reply_email` is only for the
+//!   sign-in screen (anyone else sending one is `invalid`).
+//! - `{"op":"status","client_id":"…"}` → `{"ok":true,"state":"queued|sent|failed","ticket":"T-1042"?}`, only
 //!   for the uid that submitted it; any other client id is `invalid`.
-//! - `{"op":"enabled"}` → `{"ok":true,"enabled":bool}`.
 //! - `{"op":"erase_allowed"}` → `{"ok":true,"erase":bool}` and `{"op":"erase"}` → `{"ok":true}` or
 //!   `{"ok":false,"error":"invalid|failed"}`: the sign-in screen's erase shortcut (settings design §6.6). Only
 //!   the login screen may ask (`invalid` for anyone else); every computer may be erased. `erase` starts
@@ -16,7 +16,8 @@
 //!
 //! Each op takes exactly its fields (`deny_unknown_fields`): a request naming a user is refused, who sent it comes from
 //! the peer credentials only ([`super::identity`]). The session the dialog sends must look like one but is replaced by
-//! the derived one. Only a submit may be longer than [`SMALL_REQUEST_BYTES`].
+//! the derived one; so does the person the ticket names (`login_name`, an SSO account's name). Only a submit may be
+//! longer than [`SMALL_REQUEST_BYTES`].
 //!
 //! Limits (any local user can connect): at most [`ServeOpts::max_open`] connections at once (more are closed at once,
 //! without a reply), at most [`ServeOpts::max_large`] of them reading or handling a request longer than
@@ -34,16 +35,15 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use base64::Engine;
-use bundle::diag::{SupportCategory, SupportRequest, SupportSnapshot, SUPPORT_TEXT_MAX_CHARS};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use super::identity::{identify, Peer, Who};
-use super::store::{Item, ItemState, Store};
-use super::{kick_sender, MAX_REQUEST_BYTES, MAX_SCREENSHOT_BYTES, SUPPORT_JSON};
+use super::identity::{identify, Peer, SupportUserKind, Who};
+use super::store::{Item, ItemState, Store, Ticket};
+use super::{kick_sender, MAX_REQUEST_BYTES, MAX_SCREENSHOT_BYTES};
 use crate::runner::{Cmd, Runner};
 use crate::upload::queue::Queue;
 
@@ -58,8 +58,10 @@ pub const SMALL_REQUEST_BYTES: usize = 4096;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(200);
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
+/// Most characters (Unicode scalar values) of a ticket's text: at most 4000 bytes of UTF-8 (the wire's limit).
+pub const SUPPORT_TEXT_MAX_CHARS: usize = 1000;
+
 const ERR_INVALID: &str = "invalid";
-const ERR_DISABLED: &str = "disabled";
 const ERR_RATE_LIMITED: &str = "rate_limited";
 const ERR_FAILED: &str = "failed";
 
@@ -75,8 +77,6 @@ pub struct Reply {
     pub state: Option<ItemState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ticket: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub erase: Option<bool>,
 }
@@ -110,9 +110,10 @@ impl Reply {
 #[allow(dead_code)]
 struct SubmitReq {
     op: String,
-    category: String,
     text: String,
     session: String,
+    #[serde(default)]
+    reply_email: Option<String>,
     #[serde(default)]
     screenshot_png_b64: Option<String>,
 }
@@ -128,14 +129,13 @@ struct StatusReq {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
-struct EnabledReq {
+struct OpOnly {
     op: String,
 }
 
 enum Request {
     Submit(SubmitReq),
     Status(StatusReq),
-    Enabled,
     EraseAllowed,
     Erase,
 }
@@ -160,31 +160,14 @@ fn parse(line: &[u8]) -> Option<Request> {
     match op.op.as_str() {
         "submit" => serde_json::from_slice(line).ok().map(Request::Submit),
         "status" => serde_json::from_slice(line).ok().map(Request::Status),
-        "enabled" => serde_json::from_slice::<EnabledReq>(line)
-            .ok()
-            .map(|_| Request::Enabled),
-        "erase_allowed" => serde_json::from_slice::<EnabledReq>(line)
+        "erase_allowed" => serde_json::from_slice::<OpOnly>(line)
             .ok()
             .map(|_| Request::EraseAllowed),
-        "erase" => serde_json::from_slice::<EnabledReq>(line)
+        "erase" => serde_json::from_slice::<OpOnly>(line)
             .ok()
             .map(|_| Request::Erase),
         _ => None,
     }
-}
-
-/// The dialogs' category ids: [`SupportCategory`]'s wire names. Unknown ones are refused here (the cloud would read
-/// them as `other`; the dialogs only offer these).
-fn category(s: &str) -> Option<SupportCategory> {
-    Some(match s {
-        "wifi" => SupportCategory::Wifi,
-        "sign_in" => SupportCategory::SignIn,
-        "app" => SupportCategory::App,
-        "hardware" => SupportCategory::Hardware,
-        "battery" => SupportCategory::Battery,
-        "other" => SupportCategory::Other,
-        _ => return None,
-    })
 }
 
 /// What a dialog may claim: `login`, `desktop`, `kiosk` (the kiosk extension's placeholder) or `kiosk:<id>`.
@@ -211,9 +194,7 @@ pub struct Host {
     pub store: Store,
     /// Where the sender looks for work (`/var/lib/arbella-os/upload-queue`): each request gets a `support` item.
     pub upload: Queue,
-    /// Where the agent writes `support.json` (`/var/lib/os-public`).
-    pub public_dir: PathBuf,
-    /// System root for the snapshot (`/sys`, the queue's file system); `/` in production.
+    /// System root for the computer's identity (`/sys/class/dmi/id`); `/` in production.
     pub root: PathBuf,
     pub os_release: PathBuf,
     pub who: Box<dyn Who>,
@@ -221,19 +202,6 @@ pub struct Host {
 }
 
 impl Host {
-    /// `support.json` says `{"enabled": true}`. Missing, unreadable or anything else: off (the dialogs read it the
-    /// same way).
-    pub fn enabled(&self) -> bool {
-        #[derive(Deserialize)]
-        struct Support {
-            enabled: bool,
-        }
-        std::fs::read(self.public_dir.join(SUPPORT_JSON))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Support>(&b).ok())
-            .is_some_and(|s| s.enabled)
-    }
-
     /// One request line from `peer` at `now` → the reply.
     pub fn handle(&self, line: &[u8], peer: Peer, now: DateTime<Utc>) -> Reply {
         self.dispatch(parse(line), peer, now)
@@ -249,10 +217,6 @@ impl Host {
     fn dispatch(&self, req: Option<Request>, peer: Peer, now: DateTime<Utc>) -> Reply {
         match req {
             None => Reply::err(ERR_INVALID),
-            Some(Request::Enabled) => Reply {
-                enabled: Some(self.enabled()),
-                ..Reply::ok()
-            },
             Some(Request::Status(r)) => self.status(&r.client_id, peer),
             Some(Request::EraseAllowed) if !self.is_login_screen(peer) => Reply::err(ERR_INVALID),
             Some(Request::EraseAllowed) => Reply {
@@ -308,7 +272,7 @@ impl Host {
         match self.store.get(client_id) {
             Ok(Some(item)) if item.uid == peer.uid => Reply {
                 state: Some(item.state),
-                ticket: item.ticket,
+                ticket: item.number,
                 ..Reply::ok()
             },
             Ok(_) => Reply::err(ERR_INVALID),
@@ -320,12 +284,6 @@ impl Host {
     }
 
     fn submit(&self, mut r: SubmitReq, peer: Peer, now: DateTime<Utc>) -> Result<Reply> {
-        if !self.enabled() {
-            return Ok(Reply::err(ERR_DISABLED));
-        }
-        let Some(category) = category(&r.category) else {
-            return Ok(Reply::err(ERR_INVALID));
-        };
         let text = r.text.trim().to_string();
         if text.chars().count() > SUPPORT_TEXT_MAX_CHARS
             || !session_shape_ok(&r.session)
@@ -335,7 +293,7 @@ impl Host {
         {
             return Ok(Reply::err(ERR_INVALID));
         }
-        // The budget first: a refused submit costs no decoding, no lookups and no snapshot.
+        // The budget first: a refused submit costs no decoding and no lookups.
         {
             let _lock = self.store.lock()?;
             if !self.budget_allows(peer, now)? {
@@ -357,22 +315,38 @@ impl Host {
                 id.session
             );
         }
-        let request = SupportRequest {
+        // Only the sign-in screen asks for an address to answer: a signed-in person is known by their account.
+        if r.reply_email.is_some() && id.session != "login" {
+            return Ok(Reply::err(ERR_INVALID));
+        }
+        // The broker names the local account from the ID token's `login_name` claim, which it only accepts when
+        // lowercase with one `@`: the account name is the claim byte for byte (the platform compares it as bytes).
+        let login_name = match id.user.kind {
+            SupportUserKind::Sso => id.user.name.clone(),
+            _ => None,
+        };
+        let dmi = self.root.join("sys/class/dmi/id");
+        let cfg = crate::AgentConfig {
+            os_release: self.os_release.clone(),
+            ..crate::AgentConfig::default()
+        };
+        let ticket = Ticket {
             client_id: uuid::Uuid::new_v4().to_string(),
-            category,
+            place: id.session,
             text,
-            user: id.user,
-            session: id.session,
-            created_at: now,
-            snapshot: self.snapshot(),
+            login_name,
+            reply_email: r.reply_email,
+            serial: crate::ident::serial_at(&dmi),
+            model: crate::ident::model_at(&dmi),
+            os_version: crate::ident::os_version(&cfg).filter(|v| bundle::wire::is_ident(v)),
             screenshot: png.is_some(),
         };
-        if let Err(e) = request.validate() {
-            log::warn!("support: refusing a help request: {e}");
+        if let Err(e) = ticket.validate(now) {
+            log::warn!("support: refusing a ticket: {e}");
             return Ok(Reply::err(ERR_INVALID));
         }
         {
-            // Again under the lock: another request may have taken the last place meanwhile.
+            // Again under the lock: another ticket may have taken the last place meanwhile.
             let _lock = self.store.lock()?;
             if !self.budget_allows(peer, now)? {
                 return Ok(Reply::err(ERR_RATE_LIMITED));
@@ -380,76 +354,25 @@ impl Host {
             // The sender's item first: one without its store item is dropped by the sender (which takes this lock
             // to read the store), a store item without it would never be sent.
             self.upload
-                .enqueue_support(&request.client_id, now)
-                .context("queueing the help request for the sender")?;
+                .enqueue_support(&ticket.client_id, now)
+                .context("queueing the ticket for the sender")?;
             self.store
-                .put_new(&Item::new(request.clone(), peer.uid, now), png.as_deref())?;
+                .put_new(&Item::new(ticket.clone(), peer.uid, now), png.as_deref())?;
             self.store.record_submit(now, peer.uid)?;
         }
         log::info!(
-            "support: queued help request {} ({:?}, {})",
-            request.client_id,
-            request.user.kind,
-            request.session
+            "support: queued ticket {} ({:?}, {})",
+            ticket.client_id,
+            id.user.kind,
+            ticket.place
         );
         kick_sender(self.runner.as_ref());
         Ok(Reply {
-            client_id: Some(request.client_id),
+            client_id: Some(ticket.client_id),
             state: Some(ItemState::Queued),
             ..Reply::ok()
         })
     }
-
-    /// The machine when the student pressed Send: system version, battery, free disk. The network and the latest
-    /// status report are left to the sender (Task 5b), which knows them.
-    fn snapshot(&self) -> SupportSnapshot {
-        let cfg = crate::AgentConfig {
-            os_release: self.os_release.clone(),
-            ..crate::AgentConfig::default()
-        };
-        let (battery_percent, on_ac) = power(&self.root.join("sys/class/power_supply"));
-        let disk_free_bytes = rustix::fs::statvfs(self.store.dir().parent().unwrap_or(&self.root))
-            .ok()
-            .map(|s| s.f_bavail.saturating_mul(s.f_frsize));
-        SupportSnapshot {
-            os_version: crate::ident::os_version(&cfg).unwrap_or_else(|| "unknown".into()),
-            network: None,
-            battery_percent,
-            on_ac,
-            disk_free_bytes,
-            status: None,
-        }
-    }
-}
-
-/// The first battery's `capacity`, and whether any `Mains` supply is `online`.
-fn power(dir: &std::path::Path) -> (Option<u8>, Option<bool>) {
-    let read = |p: PathBuf| {
-        std::fs::read_to_string(p)
-            .ok()
-            .map(|s| s.trim().to_string())
-    };
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (None, None);
-    };
-    let mut names: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    names.sort();
-    let mut battery = None;
-    let mut ac = None;
-    for p in names {
-        match read(p.join("type")).as_deref() {
-            Some("Battery") if battery.is_none() => {
-                battery = read(p.join("capacity")).and_then(|c| c.parse::<u8>().ok());
-            }
-            Some("Mains") => {
-                if let Some(o) = read(p.join("online")) {
-                    ac = Some(ac.unwrap_or(false) || o == "1");
-                }
-            }
-            _ => {}
-        }
-    }
-    (battery, ac)
 }
 
 /// How [`serve`] limits its clients.
@@ -606,7 +529,6 @@ pub fn main() -> Result<()> {
     let host = Host {
         store: Store::new(super::QUEUE_DIR),
         upload: Queue::new(&crate::system::SysPaths::default().state_dir),
-        public_dir: crate::system::SysPaths::default().public_dir,
         root: "/".into(),
         os_release: crate::AgentConfig::default().os_release,
         who: Box::new(super::identity::SystemWho::new(runner.clone(), "/".into())),
