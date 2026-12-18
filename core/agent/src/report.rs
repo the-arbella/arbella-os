@@ -474,7 +474,6 @@ mod tests {
             dir: crate::user_layer::config_dir_name("grade-7"),
             caps: bundle::Caps::new(),
             state,
-            reason: None,
             opened_at: 0,
             seen: false,
             held: false,
