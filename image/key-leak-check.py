@@ -3,7 +3,7 @@
 
     python3 -I key-leak-check.py <钥匙目录> <要扫的路径…>
 
-<钥匙目录> 是 keys-load.sh 载入的那份（/run/mastersos-release-keys，在 keys-unload.sh 之前跑）或仪式的 tmpfs 目录：
+<钥匙目录> 是 keys-load.sh 载入的那份（/run/os-release-keys，在 keys-unload.sh 之前跑）或仪式的 tmpfs 目录：
 里面的 db.key、pcr.key、kiosk-ext.pem（PEM，PKCS#8 或 PKCS#1 的 RSA）与 gpg/private-keys-v1.d/*.key。
 
 找什么：

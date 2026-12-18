@@ -1,4 +1,4 @@
-// Unit tests for the language screen's Tab order (mastersos-login@mastersos.org/setup-focus.js). Each list is one Tab stop,
+// Unit tests for the language screen's Tab order (os-login@arbellalabs.com/setup-focus.js). Each list is one Tab stop,
 // so Continue is a few presses away however long the lists are; Up and Down move inside a list.
 // Run with: bash image/tests/setup-focus-test.sh
 
@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // setup-focus-test.sh copies setup-focus.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
-const {nextStop} = await import(process.env.MASTERSOS_SETUP_FOCUS_MJS);
+const {nextStop} = await import(process.env.ARBELLA_OS_SETUP_FOCUS_MJS);
 
 const firstRun = ['languages', 'keyboards', 'continue'];
 const fromMenu = ['languages', 'keyboards', 'cancel', 'continue'];

@@ -3,14 +3,14 @@
 // on the app's hosts only, beside inject.js (the agent's wrapper around the IT script, MAIN world, document_start).
 //
 // Only the inject script may end the session, not any script of the page: the wrapper runs before every page script
-// and posts exactly {type: "MASTERSOS_EXIT_PORT"} with one MessagePort to this window; the wrapper keeps the other end
+// and posts exactly {type: "ARBELLA_OS_EXIT_PORT"} with one MessagePort to this window; the wrapper keeps the other end
 // of the channel to itself and hands the IT script mastersos.exit(), which sends "exit" on it. This script takes the
 // first such message of the document and no other, hides it from the page's own listeners, and turns "exit" on that
 // port, and only that, into the background's {cmd:"exit"} (the same path as the Exit button). A page script can post
 // the same message only later, and it is ignored then; it never holds the wrapper's end of the channel.
 (() => {
   "use strict";
-  const TYPE = "MASTERSOS_EXIT_PORT";
+  const TYPE = "ARBELLA_OS_EXIT_PORT";
   let taken = false;
   window.addEventListener(
     "message",

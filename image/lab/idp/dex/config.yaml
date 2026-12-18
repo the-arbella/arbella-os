@@ -1,9 +1,9 @@
 # Dex configuration (lab): the laptops (authd's OIDC broker) only talk to Dex, which hands the login to Kanidm.
 # Dex v2.45.1's oidc connector does PKCE (S256, detected from Kanidm's discovery since pkceChallenge is unset), so the
-# mastersos-dex client in Kanidm keeps PKCE required (no oauth2_allow_insecure_client_disable_pkce; v2.44 needed it).
+# os-dex client in Kanidm keeps PKCE required (no oauth2_allow_insecure_client_disable_pkce; v2.44 needed it).
 # Do not set DEX_SESSIONS_ENABLED (Dex >= v2.46): with sessions on, a refresh no longer asks Kanidm
 # (server/grants/refresh.go:107-121), so a disabled or re-passworded account keeps logging in online.
-# The broker config is issuer = https://dex.lan:5554, client_id = mastersos-authd (no secret).
+# The broker config is issuer = https://dex.lan:5554, client_id = os-authd (no secret).
 issuer: https://dex.lan:5554
 storage:
   type: sqlite3
@@ -21,7 +21,7 @@ oauth2:
     - refresh_token
     - urn:ietf:params:oauth:grant-type:device_code
 # Refresh tokens (docs/idp.md "会话期限"). Dex calls Kanidm on every refresh outside reuseInterval, so Kanidm decides
-# how long a laptop's online check lives (authsession_expiry from fleetd's routerui.idm.session_days, and mastersos-dex's
+# how long a laptop's online check lives (authsession_expiry from fleetd's routerui.idm.session_days, and os-dex's
 # oauth2_refresh_token_expiry) and whether the account is still allowed (disabled / password changed → refused at
 # once). validIfNotUsedFor / absoluteLifetime are left unset (Dex: no limit) so there is no third value to keep in
 # step; if you set them, they must be no shorter than Kanidm's.
@@ -36,8 +36,8 @@ connectors:
     id: kanidm
     name: Kanidm
     config:
-      issuer: https://idm.lan:8300/oauth2/openid/mastersos-dex
-      clientID: mastersos-dex
+      issuer: https://idm.lan:8300/oauth2/openid/os-dex
+      clientID: os-dex
       clientSecret: $KANIDM_CLIENT_SECRET
       redirectURI: https://dex.lan:5554/callback
       rootCAs: [/certs/kanidm-ca.pem]
@@ -50,8 +50,8 @@ connectors:
       # Refresh keeps working afterwards (lab/idp/kanidm-prompt-login-experiment.py).
       promptType: login
 staticClients:
-  - id: mastersos-authd
-    name: MastersOS laptops
+  - id: os-authd
+    name: Arbella OS laptops
     public: true
     # in the device flow Dex calls back /device/callback itself (required by the Dex docs)
     redirectURIs: [/device/callback]

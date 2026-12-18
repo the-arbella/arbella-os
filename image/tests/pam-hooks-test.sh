@@ -1,5 +1,5 @@
 #!/bin/bash
-# pam-hooks.sh（MASTERSOS_PAM_HOOKS=1 时由 mkosi.postinst.chroot 调）的插行位置（本机与 CI 都跑，不需要 VM）：
+# pam-hooks.sh（ARBELLA_OS_PAM_HOOKS=1 时由 mkosi.postinst.chroot 调）的插行位置（本机与 CI 都跑，不需要 VM）：
 #   bash image/tests/pam-hooks-test.sh
 # 样本 tests/fixtures/pam.d/ 是 VM 165（20261015.5，authd 0.6.1、gdm3 50.1）上的原文件；tests/fixtures/pam.d-vendor/systemd-user
 # 是 resolute 的 systemd 259.5-0ubuntu3 装在 /usr/lib/pam.d 的那一份（user@<uid>.service 的 PAM 栈）。
@@ -12,8 +12,8 @@ fxv=$here/fixtures/pam.d-vendor
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0 n=0
-ACCOUNT='account requisite pam_exec.so quiet stdout /usr/bin/mastersos-agent pam-check'
-SREQ='session requisite pam_exec.so quiet stdout /usr/bin/mastersos-agent pam-session'
+ACCOUNT='account requisite pam_exec.so quiet stdout /usr/lib/arbella-os/agent pam-check'
+SREQ='session requisite pam_exec.so quiet stdout /usr/lib/arbella-os/agent pam-session'
 # 锁定应用（计划 9 Task 8，复审 C1、I1）：名字不是 kiosk-* 的跳过 pam_namespace；kiosk 账号的 /etc/opt/chrome/policies/managed
 # 由 pam_namespace 换成它自己的实例。GDM 的两个服务与 systemd-user（user manager）都有这两行
 GUARD='session [success=1 default=ignore] pam_succeed_if.so quiet user !~ kiosk-*'
@@ -77,11 +77,11 @@ su_inc=$(line_of "$fxv/systemd-user" '^@include[[:space:]]+common-session-nonint
 check "systemd-user：守卫 + pam_namespace 挨着、在 @include common-session-noninteractive（与 pam_systemd）之前" \
 	inserted_at3 "$tmp/v/systemd-user" "" "$fxv/systemd-user" "" "$su_inc"
 check "  systemd-user 在 pam_limits 之后" test "$(line_of "$tmp/v/systemd-user" 'pam_limits')" -lt "$(line_of "$tmp/v/systemd-user" 'pam_succeed_if')"
-check "  systemd-user 里没有 mastersos-agent 的钩子" bash -c "! grep -q mastersos-agent '$tmp/v/systemd-user'"
+check "  systemd-user 里没有 agent 的钩子" bash -c "! grep -q agent '$tmp/v/systemd-user'"
 check "  /etc 那边没有凭空多出 systemd-user" test ! -e "$tmp/d/systemd-user"
-check "没有 optional 的 pam-session 行" bash -c "! grep -rqE 'optional.*mastersos-agent pam-session' '$tmp/d'"
+check "没有 optional 的 pam-session 行" bash -c "! grep -rqE 'optional.*agent pam-session' '$tmp/d'"
 for f in gdm-password gdm-authd; do
-	h=$(line_of "$tmp/d/$f" 'mastersos-agent pam-session')
+	h=$(line_of "$tmp/d/$f" 'agent pam-session')
 	c=$(line_of "$tmp/d/$f" '^@include[[:space:]]+common-session')
 	check "${f}：钩子在 @include common-session 之前" test "$h" -lt "$c"
 	ns=$(line_of "$tmp/d/$f" 'pam_namespace' || echo 0)
@@ -90,11 +90,11 @@ for f in gdm-password gdm-authd; do
 done
 check "common-account 里没有 pam_namespace 与守卫" bash -c "! grep -qE 'pam_namespace|kiosk-' '$tmp/d/common-account'"
 check "其余文件不动（gdm-launch-environment）" diff -q "$tmp/d/gdm-launch-environment" "$fx/gdm-launch-environment"
-check "不挂 close_session、不带 type=" bash -c "! grep -rhE 'mastersos-agent' '$tmp/d' | grep -qE 'type=|close'"
+check "不挂 close_session、不带 type=" bash -c "! grep -rhE 'agent' '$tmp/d' | grep -qE 'type=|close'"
 
 # 2. 已经插过的目录：失败、不再插第二行
 check "重复执行失败" fails_now
-check "重复执行后仍只有一行" test "$(grep -cF 'mastersos-agent pam-check' "$tmp/d/common-account")" = 1
+check "重复执行后仍只有一行" test "$(grep -cF 'agent pam-check' "$tmp/d/common-account")" = 1
 
 # 3. 缺文件：失败、什么都不改
 fresh

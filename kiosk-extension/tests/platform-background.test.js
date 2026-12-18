@@ -55,7 +55,7 @@ function load({ platform = "chromeos", exam = () => ({ ok: true }), updateFails 
   const self = {};
   const importScripts = vi.fn((f) => {
     expect(f).toBe("config.js");
-    self.MASTERSOS_PLATFORM = {
+    self.ARBELLA_OS_PLATFORM = {
       v: 1,
       url: "https://home.testnav.com/",
       hosts: ["testnav.com", "act.org"],

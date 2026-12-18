@@ -1,0 +1,109 @@
+#!/bin/bash
+# Started with every regular desktop session (os-browser-wait.service, offline status design §3) while the web browser
+# is not installed yet. Chrome there, or no status.json (only a managed agent writes it: an unmanaged machine or one
+# not enrolled yet has nothing to say): exits at once, silently. A session that is not locked (session-mode is `full`, or there is
+# no session-mode yet because the machine has no settings bundle): one notification, exit. A locked session: a progress window
+# with no buttons whose text follows status.json (written by agent every 30 s) until Chrome appears; if the user
+# closes the window it is not shown again, a notification is sent instead. Locked-app (kiosk-*) accounts get nothing.
+# When Chrome appears the window's last screen says to sign out and in again before it closes: a sysext merged mid-session
+# does not reach the running GNOME Shell, so the Dock shows Chrome only in the next session (PVE, 2026-10-30).
+# Overridable for tests: ARBELLA_OS_PUBLIC, ARBELLA_OS_CHROME_BIN, ARBELLA_OS_POLL (seconds, default 3),
+# ARBELLA_OS_READY_HOLD (seconds the last screen stays, default 15), ARBELLA_OS_NOTICE_LIB (default /usr/lib/arbella-os/notice-lib)
+# and notice-lib's own.
+set -euo pipefail
+public=${ARBELLA_OS_PUBLIC:-/var/lib/os-public}
+chrome=${ARBELLA_OS_CHROME_BIN:-/usr/bin/google-chrome-stable}
+poll=${ARBELLA_OS_POLL:-3}
+hold=${ARBELLA_OS_READY_HOLD:-15}
+
+[ -x "$chrome" ] && exit 0
+[ -e "$public/status.json" ] || exit 0
+case ${USER:-$(id -un 2>/dev/null || :)} in
+kiosk-*) exit 0 ;;
+esac
+
+# the two sentences of our own, in the session's language (notice-lib; English when the library is missing)
+# shellcheck source-path=SCRIPTDIR source=notice-lib
+. "${ARBELLA_OS_NOTICE_LIB:-/usr/lib/arbella-os/notice-lib}" 2>/dev/null || notice_text() { printf '%s\n' "$1"; }
+title=$(notice_text 'The web browser is not installed yet.')
+ready=$(notice_text 'The web browser is ready. Sign out and sign in again to see it.')
+
+# field <name>: the JSON string value of <name> in status.json, unescaped; empty for null, a missing key or no file.
+# No python3 in the image: sed takes "name": "..." where the value is a run of escapes or non-quote characters. The agent
+# writes it with serde_json::to_vec_pretty (one key per line, `"name": value`, non-ASCII as UTF-8); the match works on either
+# layout. \" \\ \/ and control-character escapes are all serde_json writes.
+field() {
+	sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"((\\\\.|[^\"\\\\])*)\".*/\\1/p" "$public/status.json" 2>/dev/null |
+		head -n1 | sed -e 's/\\\\/\x01/g' -e 's/\\"/"/g' -e 's/\\\//\//g' -e 's/\\[bfnrt]/ /g' -e 's/\x01/\\/g' || :
+}
+# value <name>: a bare enum value ("ok", "waiting", ...)
+value() {
+	sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"([a-z_]*)\".*/\\1/p" "$public/status.json" 2>/dev/null | head -n1 || :
+}
+# The headline sentence and the detail of the first part that is not ok (network > settings > chrome), one per line.
+# A network still "connecting" (or in the agent's grace window) is no headline, as in status.rs.
+status_text() {
+	local part msg detail=''
+	msg=$(field message)
+	for part in network settings chrome; do
+		case "$(value "$part")" in
+		'' | ok | connecting) ;;
+		*)
+			detail=$(field "${part}_detail")
+			break
+			;;
+		esac
+	done
+	printf '%s' "$msg"
+	[ -n "$detail" ] && printf '\n%s' "$detail"
+	return 0
+}
+notify() {
+	local body
+	body=$(field message)
+	notify-send '--app-name=Arbella OS' --icon=dialog-information --expire-time=10000 "$title" ${body:+"$body"} >/dev/null 2>&1 || :
+}
+
+# Locked unless the file is missing or reads `full` (whitespace trimmed, any case): the one rule every reader of session-mode uses
+# Settings format 3 (user layer): with the `session` link, its session-mode applies only when session/uid is this user's
+# uid; anything else is locked. "$public/session-mode" is read only without the link (format 1/2).
+mode=
+if [ -L "$public/session" ] || [ -e "$public/session" ]; then
+	mode=learning
+	owner=$(cat "$public/session/uid" 2>/dev/null) || owner=
+	if [ -n "$owner" ] && [ "$owner" = "$UID" ] && [ -e "$public/session/session-mode" ]; then
+		mode=$(tr -d '[:space:]' <"$public/session/session-mode" | tr '[:upper:]' '[:lower:]') || mode=learning
+		[ -n "$mode" ] || mode=learning
+	fi
+elif [ -e "$public/session-mode" ]; then
+	mode=$(tr -d '[:space:]' <"$public/session-mode" | tr '[:upper:]' '[:lower:]') || mode=learning
+	[ -n "$mode" ] || mode=learning
+fi
+if [ "$mode" = full ] || [ -z "$mode" ]; then
+	notify
+	exit 0
+fi
+
+# zenity reads its stdin: "# text" sets the text (zenity unescapes \n there, so a literal backslash is doubled), "100" ends it
+coproc ZEN { zenity --progress --pulsate --no-cancel --auto-close '--title=Arbella OS' >/dev/null 2>&1; }
+exec 4>&"${ZEN[1]}"
+zen=$ZEN_PID
+trap '' PIPE
+while :; do
+	if [ -x "$chrome" ]; then
+		# the Dock of this session will not show it: say so, then close
+		printf '# %s\n' "$ready" >&4 2>/dev/null && sleep "$hold"
+		printf '100\n' >&4 2>/dev/null || :
+		exit 0
+	fi
+	text=$(status_text)
+	text=${text//\\/\\\\}
+	text=${text//$'\n'/\\n}
+	# no status text yet: the first line alone, no empty second line
+	if ! kill -0 "$zen" 2>/dev/null || ! printf '# %s%s\n' "$title" "${text:+\\n$text}" >&4 2>/dev/null; then
+		# closed by the user: do not open it again
+		notify
+		exit 0
+	fi
+	sleep "$poll"
+done

@@ -3,7 +3,7 @@
 
 Our verification only: the server team's harness runs the real server. This mock stands in for
 it on the remote build runner (tools/e2e/mock/run.sh) so the driving script can be run with our
-real `arbella-os` and `mastersos-agent` binaries. Python 3.11 or later, standard library only;
+real `arbella-os` and `agent` binaries. Python 3.11 or later, standard library only;
 run it with `python3 -I`.
 
     python3 -I tools/e2e/mock/server.py [--ready-file PATH] [--school-id UUID] [--second-school-id UUID]
@@ -18,7 +18,7 @@ Two schools, each with its own admin: a token belongs to the first admin, or to 
 (`403 forbidden`); `GET schools` lists only the admin's own. Device routes pick the school from
 the fetch token. `fetch-token/rotate` and `drop-retired` act on the first school only.
 
-- The server: `/api/cli/v1/` (auth-config, schools, and the school's mastersos routes, with
+- The server: `/api/cli/v1/` (auth-config, schools, and the school's arbella-os routes, with
   `DELETE devices/{id}/escrow-secret`) and
   `/api/device/v1/` (bundle, heartbeat, status, escrow, fetch-token, the reserved routes).
 - The control endpoint: `POST /token[?admin=second]` (`{"step_up":true}` for a fresh sign-in; answers
@@ -661,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
                 200,
                 {
                     "issuer": "https://issuer.example",
-                    "client_id": "mastersos-cli",
+                    "client_id": "cli",
                     "audience": "devices",
                     "scopes": ["openid", "offline_access"],
                     "step_up_acr": "",

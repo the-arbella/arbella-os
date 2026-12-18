@@ -8,12 +8,12 @@
 # USB image, uncompressed) and README.txt. Needs zip and unzip on the build machine.
 #
 # U 盘 = mkosi 的 .raw（ESP + A 槽的 /usr 三个分区）原样，末尾加 64 MiB 的 ARBELLASEED 分区：
-#   - ARBELLASEED：FAT、GPT 类型 Microsoft basic data、GPT 标签 mastersos-usb-seed——Windows 与 Mac 都能直接
+#   - ARBELLASEED：FAT、GPT 类型 Microsoft basic data、GPT 标签 os-usb-seed——Windows 与 Mac 都能直接
 #     打开它、把学校的 seed.toml 拖进去；里面先放一份 README.txt；
 #   - ESP：加上安装器 UKI（EFI/Linux/ArbellaOS-installer_<v>_x86-64.efi：主 UKI 的内核与 initrd、
 #     installer/installer.cmdline，用同一把 Secure Boot 钥匙签），loader.conf 换成 installer/usb-loader.conf
-#     （默认启动安装器），根目录有 mastersos-mok.der（第一次从 U 盘启动时 MokManager「Enroll key from disk」选它）。
-#     主 UKI 挪到 EFI/mastersos/MastersOS_<v>_x86-64.efi：安装器从这里把它复制到内置盘的 EFI/Linux/（Task 10）。
+#     （默认启动安装器），根目录有 mok.der（第一次从 U 盘启动时 MokManager「Enroll key from disk」选它）。
+#     主 UKI 挪到 EFI/arbella-os/ArbellaOS_<v>_x86-64.efi：安装器从这里把它复制到内置盘的 EFI/Linux/（Task 10）。
 #     不留在 EFI/Linux/：systemd-boot 会把那里的每个 UKI 列进 U 盘的启动菜单，选了主系统或「恢复出厂」，
 #     initrd 的 repart 就在 U 盘上建 B 槽、种子与根分区（Task 11 复审 I-1）。EFI/Linux/ 里只许有安装器 UKI。
 # 全程不要 root、不要 loop 设备（sfdisk 改分区表，mtools 写 FAT）。
@@ -23,9 +23,9 @@
 # 写好的 U 盘 ESP 上再查一遍：没有 loader/keys/auto、loader.conf 是 secure-boot-enroll off。不符就不出 U 盘。
 # lab 构建的 U 盘只有显式 --profile lab 才做（ESP 上带 loader/keys/auto，只给 PVE 的试验 VM 用）。
 #
-# 环境变量：db.key / db.crt 签安装器 UKI：正式的只从 tmpfs 读（MASTERSOS_RELEASE_KEYS，先 keys-load.sh），--profile lab 用
-#           MASTERSOS_KEYS（默认 ~/mastersos-keys）的 lab/ 下的那一套（keyset.sh）、
-#           MASTERSOS_OUTPUT_DIR（默认 <本目录>/mkosi.output）
+# 环境变量：db.key / db.crt 签安装器 UKI：正式的只从 tmpfs 读（ARBELLA_OS_RELEASE_KEYS，先 keys-load.sh），--profile lab 用
+#           ARBELLA_OS_KEYS（默认 ~/os-keys）的 lab/ 下的那一套（keyset.sh）、
+#           ARBELLA_OS_OUTPUT_DIR（默认 <本目录>/mkosi.output）
 set -euo pipefail
 
 usage() {
@@ -56,11 +56,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=keyset.sh
 . "$here/keyset.sh"
 priv=$(keyset_priv "$profile")
-mok=$(keyset_pub "$profile")/mastersos-mok.der
-out=${MASTERSOS_OUTPUT_DIR:-$here/mkosi.output}/$version
+mok=$(keyset_pub "$profile")/mok.der
+out=${ARBELLA_OS_OUTPUT_DIR:-$here/mkosi.output}/$version
 info=$out/build-info.txt
-raw=$out/MastersOS_${version}_x86-64.raw
-uki=$out/MastersOS_${version}_x86-64.efi
+raw=$out/ArbellaOS_${version}_x86-64.raw
+uki=$out/ArbellaOS_${version}_x86-64.efi
 name=ArbellaOS-installer_${version}_x86-64
 for t in objcopy objdump python3 ukify sbverify sfdisk mformat mcopy mdir mtype mmd mmove jq zstd zip unzip; do
 	command -v "$t" >/dev/null || die "缺少 $t"
@@ -88,7 +88,7 @@ else
 	[ "$build_profile" = lab ] || die "--profile lab 只用于 profile=lab 的构建，这个是 profile=${build_profile:-?}"
 fi
 echo "make-installer.sh: $version profile=$build_profile"
-# 主 UKI（原样放进 U 盘的 EFI/mastersos/，安装器把它复制到内置盘）：PCR 签名必须只签 enter-initrd、用这一组的当前钥匙
+# 主 UKI（原样放进 U 盘的 EFI/arbella-os/，安装器把它复制到内置盘）：PCR 签名必须只签 enter-initrd、用这一组的当前钥匙
 # （4b Task 4 复审 I1：ukify 包装要是没生效，四阶段签名的 UKI 进了 U 盘就永远有效，§6.12 (a) 重新敞开）
 keyset_check_uki "$uki" "$profile" || die "$uki 的 PCR 签名不合格（见上），不出 U 盘"
 
@@ -174,16 +174,16 @@ cp --sparse=always "$raw" "$img"
 truncate -s +64M "$img"
 # 备份 GPT 先挪到新的末尾，否则追加分区会失败或写坏备份表
 sfdisk -q --relocate gpt-bak-std "$img"
-printf 'type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=mastersos-usb-seed\n' | sfdisk -q --append "$img"
+printf 'type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=os-usb-seed\n' | sfdisk -q --append "$img"
 table=$(sfdisk -J "$img")
 part_of() { # $1 字段（name、type） $2 值 → 每个匹配的分区一行「start size」（扇区）
 	jq -r --arg f "$1" --arg x "$2" '.partitiontable.partitions[] | select(.[$f] == $x) | "\(.start) \(.size)"' <<<"$table"
 }
 [ "$(jq -r .partitiontable.sectorsize <<<"$table")" = 512 ] || die "扇区不是 512 字节"
-read -r seed_start seed_size < <(part_of name mastersos-usb-seed)
+read -r seed_start seed_size < <(part_of name os-usb-seed)
 read -r esp_start _ < <(part_of type C12A7328-F81F-11D2-BA4B-00A0C93EC93B)
-if [ -z "${seed_start:-}" ] || [ -z "${esp_start:-}" ]; then die "新分区表里找不到 ESP 或 mastersos-usb-seed：$table"; fi
-[ "$(part_of name mastersos-usb-seed | wc -l)" = 1 ] || die "mastersos-usb-seed 不止一个"
+if [ -z "${seed_start:-}" ] || [ -z "${esp_start:-}" ]; then die "新分区表里找不到 ESP 或 os-usb-seed：$table"; fi
+[ "$(part_of name os-usb-seed | wc -l)" = 1 ] || die "os-usb-seed 不止一个"
 echo "make-installer.sh: ARBELLASEED 起于扇区 ${seed_start}，$((seed_size / 2048)) MiB"
 seed="$img@@$((seed_start * 512))"
 esp="$img@@$((esp_start * 512))"
@@ -207,20 +207,20 @@ printf '%s\r\n' \
 mcopy -i "$seed" "$work/README.txt" ::/README.txt
 
 # ESP：安装器 UKI、U 盘的 loader.conf、MOK 证书
-mmd -i "$esp" ::/EFI/mastersos
-mmove -i "$esp" "::/EFI/Linux/MastersOS_${version}_x86-64.efi" "::/EFI/mastersos/MastersOS_${version}_x86-64.efi"
+mmd -i "$esp" ::/EFI/arbella-os
+mmove -i "$esp" "::/EFI/Linux/ArbellaOS_${version}_x86-64.efi" "::/EFI/arbella-os/ArbellaOS_${version}_x86-64.efi"
 mcopy -o -i "$esp" "$work/$name.efi" "::/EFI/Linux/$name.efi"
 mcopy -o -i "$esp" "$here/installer/usb-loader.conf" ::/loader/loader.conf
-mcopy -o -i "$esp" "$mok" ::/mastersos-mok.der
+mcopy -o -i "$esp" "$mok" ::/mok.der
 
 # --- 写好的 U 盘 ESP 再查一遍 ------------------------------------------------------------
-mtype -i "$esp" "::/EFI/mastersos/MastersOS_${version}_x86-64.efi" | cmp -s - "$uki" ||
-	die "U 盘 ESP 上没有与 $uki 相同的 EFI/mastersos/MastersOS_${version}_x86-64.efi（安装器从这里复制主 UKI）"
+mtype -i "$esp" "::/EFI/arbella-os/ArbellaOS_${version}_x86-64.efi" | cmp -s - "$uki" ||
+	die "U 盘 ESP 上没有与 $uki 相同的 EFI/arbella-os/ArbellaOS_${version}_x86-64.efi（安装器从这里复制主 UKI）"
 # 启动菜单只该有安装器：EFI/Linux/ 里除了它什么都不许有
 linux_dir=$(mdir -a -b -i "$esp" ::/EFI/Linux | sed 's|^::/EFI/Linux/||' | sort)
 [ "$linux_dir" = "$name.efi" ] || die "U 盘 ESP 的 EFI/Linux/ 里应只有 ${name}.efi，实际：$(tr '\n' ' ' <<<"$linux_dir")"
 mtype -i "$esp" "::/EFI/Linux/$name.efi" | cmp -s - "$work/$name.efi" || die "U 盘 ESP 上的安装器 UKI 不对"
-mtype -i "$esp" ::/mastersos-mok.der | cmp -s - "$mok" || die "U 盘 ESP 根目录的 mastersos-mok.der 不对"
+mtype -i "$esp" ::/mok.der | cmp -s - "$mok" || die "U 盘 ESP 根目录的 mok.der 不对"
 for f in EFI/BOOT/BOOTX64.EFI EFI/BOOT/grubx64.efi EFI/BOOT/mmx64.efi EFI/systemd/systemd-bootx64.efi; do
 	mtype -i "$esp" "::/$f" >/dev/null 2>&1 || die "U 盘 ESP 上没有 $f（安装器要把它复制到内置盘）"
 done
@@ -235,7 +235,7 @@ usb_enroll=${usb_enroll:-unset}
 if [ "$profile" = release ] && { [ "$usb_keys_auto" != absent ] || [ "$usb_enroll" != off ]; }; then
 	die "U 盘 ESP 上 loader/keys/auto ${usb_keys_auto}、secure-boot-enroll ${usb_enroll}：正式 U 盘应为 absent 与 off"
 fi
-echo "make-installer.sh: U 盘 ESP：loader/keys/auto ${usb_keys_auto}，secure-boot-enroll ${usb_enroll}，EFI/Linux/ 只有安装器 UKI，主 UKI 在 EFI/mastersos/，有 mastersos-mok.der"
+echo "make-installer.sh: U 盘 ESP：loader/keys/auto ${usb_keys_auto}，secure-boot-enroll ${usb_enroll}，EFI/Linux/ 只有安装器 UKI，主 UKI 在 EFI/arbella-os/，有 mok.der"
 sfdisk -d "$img" | sed "s|$img|<img>|"
 
 # --- Ventoy package ---------------------------------------------------------------------
@@ -285,15 +285,15 @@ for f in linux initrd; do
 done
 cmp -s "$vsec/osrel" "$work/osrel.installer" || die "Ventoy installer UKI's .osrel differs from the full-disk installer's"
 signed=" $(tr -d '\0' <"$vsec/cmdline" | tr -s '[:space:]' ' ') "
-for want in "usrhash=$usrhash" "mount.usr=/dev/mapper/usr" "mastersos.ventoy=$version" "mastersos.ventoy_size=$sys_size" \
-	"systemd.verity_usr_data=/dev/disk/by-loop-ref/mastersos-ventoy-part4" \
-	"systemd.verity_usr_hash=/dev/disk/by-loop-ref/mastersos-ventoy-part3" "rd.systemd.mask=mastersos-usr-repair.service"; do
+for want in "usrhash=$usrhash" "mount.usr=/dev/mapper/usr" "arbella-os.ventoy=$version" "arbella-os.ventoy_size=$sys_size" \
+	"systemd.verity_usr_data=/dev/disk/by-loop-ref/os-ventoy-part4" \
+	"systemd.verity_usr_hash=/dev/disk/by-loop-ref/os-ventoy-part3" "rd.systemd.mask=os-usr-repair.service"; do
 	[[ $signed == *" $want "* ]] || die "Ventoy installer UKI's command line lacks '$want':$signed"
 done
 [[ $signed != *" mount.usr=dissect "* ]] || die "Ventoy installer UKI's command line has mount.usr=dissect:$signed"
 [ "$(tr ' ' '\n' <<<"$signed" | grep -c '^usrhash=')" = 1 ] || die "Ventoy installer UKI's command line has more than one usrhash=:$signed"
-[[ $signed != *" mastersos.ventoy_sha256="* ]] || die "Ventoy installer UKI's command line still has mastersos.ventoy_sha256=:$signed"
-echo "make-installer.sh: Ventoy installer UKI ok: signed with db.crt and the MOK key, no .pcrsig/.pcrpkey, usrhash=$usrhash, mastersos.ventoy_size=$sys_size, no mount.usr=dissect"
+[[ $signed != *" arbella-os.ventoy_sha256="* ]] || die "Ventoy installer UKI's command line still has arbella-os.ventoy_sha256=:$signed"
+echo "make-installer.sh: Ventoy installer UKI ok: signed with db.crt and the MOK key, no .pcrsig/.pcrpkey, usrhash=$usrhash, arbella-os.ventoy_size=$sys_size, no mount.usr=dissect"
 
 printf '%s\r\n' \
 	'Arbella OS for Ventoy / Arbella OS（Ventoy U 盘用）' \
@@ -318,8 +318,8 @@ printf '%s\r\n' \
 	'1. The first time this computer starts from the Ventoy stick: enroll Ventoy'"'"'s key (Ventoy'"'"'s own steps).' \
 	'   第一次从 Ventoy 盘启动：登记 Ventoy 的钥匙（Ventoy 自己的步骤）。' \
 	'2. After the installation, press Enter to restart and remove the stick when the screen goes dark: "Security Violation" -> Enter -> "Enroll key from disk"' \
-	'   -> ARBELLAOS -> mastersos-mok.der -> "Continue" -> "Yes". The installer'"'"'s last screen shows these steps.' \
-	'   装完回车重启，屏幕黑了再拔盘：「Security Violation」→ 回车 → Enroll key from disk → ARBELLAOS → mastersos-mok.der' \
+	'   -> ARBELLAOS -> mok.der -> "Continue" -> "Yes". The installer'"'"'s last screen shows these steps.' \
+	'   装完回车重启，屏幕黑了再拔盘：「Security Violation」→ 回车 → Enroll key from disk → ARBELLAOS → mok.der' \
 	'   → Continue → Yes。安装器的最后一屏会写出这几步。' \
 	'' \
 	"Image version / 镜像版本: $version" >"$vdir/README.txt"

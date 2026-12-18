@@ -3,8 +3,8 @@
 #   1. 把 /etc 与 dpkg 数据库收进 /usr/share/factory；
 #   2. 按 etc-policy.conf（Ruling 3）生成 tmpfiles：默认 L 链接回 factory，copy 拷一次，dir 建真实目录；
 #   3. 系统用户与组转成 sysusers.d；包在 /etc 里做的「启用」转成 preset。
-#   4. 更新源（@BASE@）、sysupdate 公钥、回滚试验的坏版本（MASTERSOS_BROKEN，只 lab）。
-# 正式 profile 下 MASTERSOS_UPDATE_BASE 必须是 https:// 加域名。
+#   4. 更新源（@BASE@）、sysupdate 公钥、回滚试验的坏版本（ARBELLA_OS_BROKEN，只 lab）。
+# 正式 profile 下 ARBELLA_OS_UPDATE_BASE 必须是 https:// 加域名。
 set -euo pipefail
 
 R=$BUILDROOT
@@ -22,10 +22,10 @@ fi
 echo "finalize: systemd ${have_systemd}（与 initrd drop-in 核对过的版本相同）"
 
 # --- Ubuntu source of this image (deb-apps resolves dependencies against exactly this snapshot) ---------------------
-# build.sh passes the snapshot it gave mkosi as MASTERSOS_SNAPSHOT; mkosi exports RELEASE (Release= in mkosi.conf).
-snapshot=${MASTERSOS_SNAPSHOT:-}
+# build.sh passes the snapshot it gave mkosi as ARBELLA_OS_SNAPSHOT; mkosi exports RELEASE (Release= in mkosi.conf).
+snapshot=${ARBELLA_OS_SNAPSHOT:-}
 if ! [[ $snapshot =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; then
-	echo "finalize: MASTERSOS_SNAPSHOT should look like 20261012T000000Z, got: '${snapshot}'" >&2
+	echo "finalize: ARBELLA_OS_SNAPSHOT should look like 20261012T000000Z, got: '${snapshot}'" >&2
 	exit 1
 fi
 codename=${RELEASE:-}
@@ -33,13 +33,13 @@ if ! [[ $codename =~ ^[a-z]+$ ]]; then
 	echo "finalize: RELEASE (the Ubuntu release from mkosi.conf) should be a codename, got: '${codename}'" >&2
 	exit 1
 fi
-mkdir -p "$R/usr/lib/mastersos"
-printf 'SNAPSHOT=%s\nCODENAME=%s\nCOMPONENTS=main universe restricted\n' "$snapshot" "$codename" >"$R/usr/lib/mastersos/ubuntu-source"
-echo "finalize: usr/lib/mastersos/ubuntu-source: snapshot ${snapshot}, ${codename}"
+mkdir -p "$R/usr/lib/arbella-os"
+printf 'SNAPSHOT=%s\nCODENAME=%s\nCOMPONENTS=main universe restricted\n' "$snapshot" "$codename" >"$R/usr/lib/arbella-os/ubuntu-source"
+echo "finalize: usr/lib/arbella-os/ubuntu-source: snapshot ${snapshot}, ${codename}"
 
 # --- 更新源、构建变体 ------------------------------------------------------------
-# MASTERSOS_UPDATE_BASE 换掉 transfer 里的 @BASE@。正式镜像只收 https:// 加域名（不收 IP、localhost——
-# 试验网那个 IP 上的明文地址永远进不了正式镜像）；lab profile 才收明文的 http。MASTERSOS_BROKEN 只许 lab。
+# ARBELLA_OS_UPDATE_BASE 换掉 transfer 里的 @BASE@。正式镜像只收 https:// 加域名（不收 IP、localhost——
+# 试验网那个 IP 上的明文地址永远进不了正式镜像）；lab profile 才收明文的 http。ARBELLA_OS_BROKEN 只许 lab。
 is_lab=0
 case "$profiles" in *" lab "*) is_lab=1 ;; esac
 # 公钥按 profile 取（keyset.sh，Ruling 19）：lab 镜像只信 lab 的 gpg、PCR 与 MOK，正式镜像只信正式的
@@ -47,33 +47,33 @@ case "$profiles" in *" lab "*) is_lab=1 ;; esac
 . "$SRCDIR/keyset.sh"
 if [ "$is_lab" = 1 ]; then pub=$(keyset_pub lab); else pub=$(keyset_pub release); fi
 echo "finalize: 公钥取自 ${pub#"$SRCDIR"/}"
-base=${MASTERSOS_UPDATE_BASE:-}
+base=${ARBELLA_OS_UPDATE_BASE:-}
 base=${base%/}
-broken=${MASTERSOS_BROKEN:-}
+broken=${ARBELLA_OS_BROKEN:-}
 if ! [[ $base =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$ ]]; then
-	echo "finalize: MASTERSOS_UPDATE_BASE 应形如 https://updates.example.org/mastersos，实际：'${base}'" >&2
+	echo "finalize: ARBELLA_OS_UPDATE_BASE 应形如 https://updates.example.org/arbella-os，实际：'${base}'" >&2
 	exit 1
 fi
 if [ "$is_lab" = 0 ]; then
 	host=${base#*://}
 	host=${host%%[:/]*}
 	if [[ $base != https://* ]] || [[ $host =~ ^[0-9.]+$ ]] || [ "$host" = localhost ]; then
-		echo "finalize: 正式镜像的 MASTERSOS_UPDATE_BASE 必须以 https:// 开头、主机是域名（不是 IP 或 localhost），实际：'${base}'" >&2
+		echo "finalize: 正式镜像的 ARBELLA_OS_UPDATE_BASE 必须以 https:// 开头、主机是域名（不是 IP 或 localhost），实际：'${base}'" >&2
 		exit 1
 	fi
 	if [ -n "$broken" ]; then
-		echo "finalize: MASTERSOS_BROKEN=$broken 只许 lab profile（回滚试验用的坏版本）" >&2
+		echo "finalize: ARBELLA_OS_BROKEN=$broken 只许 lab profile（回滚试验用的坏版本）" >&2
 		exit 1
 	fi
 fi
 case "$broken" in "" | userspace | initrd | bad-shim) ;; *)
-	echo "finalize: MASTERSOS_BROKEN 只能是 userspace、initrd 或 bad-shim，实际：'$broken'" >&2
+	echo "finalize: ARBELLA_OS_BROKEN 只能是 userspace、initrd 或 bad-shim，实际：'$broken'" >&2
 	exit 1
 	;;
 esac
 
 n=0
-for t in "$R"/usr/lib/sysupdate.d/*.transfer "$R"/usr/lib/mastersos/sysupdate.d.in/*.transfer; do
+for t in "$R"/usr/lib/sysupdate.d/*.transfer "$R"/usr/lib/arbella-os/sysupdate.d.in/*.transfer; do
 	sed -i "s|@BASE@|$base|g" "$t"
 	n=$((n + 1))
 	if grep -q '@BASE@' "$t"; then
@@ -102,24 +102,24 @@ install -D -m 0644 "$pub/tpm2-pcr-public-key.pem" "$R/usr/lib/systemd/tpm2-pcr-p
 # 恰好一把主钥、指纹是 Google 公布的那个、子钥都只签名（check-google-keyring.sh，docs/keys.md），否则拒绝构建。
 gkr=$SRCDIR/keys/google-chrome-keyring.gpg
 "$SRCDIR/check-google-keyring.sh" "$gkr"
-install -D -m 0644 "$gkr" "$R/usr/share/mastersos/google-chrome-keyring.gpg"
+install -D -m 0644 "$gkr" "$R/usr/share/arbella-os/google-chrome-keyring.gpg"
 
 # --- Secure Boot：MOK 证书与随镜像更新的引导程序（Task 4，docs/secure-boot.md）----------------------
-# keys/mastersos-mok.der 是签 systemd-boot 与 UKI 的那把钥匙（~/mastersos-keys/db.crt）的 DER；lab 镜像用 keys/lab/ 的
-# （~/mastersos-keys/lab/db.crt，正式机器没登记它，shim 不启动 lab 签的 systemd-boot）。shim 用 MokList
+# keys/mok.der 是签 systemd-boot 与 UKI 的那把钥匙（~/os-keys/db.crt）的 DER；lab 镜像用 keys/lab/ 的
+# （~/os-keys/lab/db.crt，正式机器没登记它，shim 不启动 lab 签的 systemd-boot）。shim 用 MokList
 # 里的它验 grubx64.efi（我们签的 systemd-boot），systemd-boot 再经 shim 验 UKI。两处放一份：
 #   - ESP 根目录：第一次从 U 盘（或这块盘）启动时 MokManager「Enroll key from disk」选它；
-#   - /usr/share/mastersos/：安装器在 Secure Boot 关着的机器上 mokutil --import 用（Task 10/11）。
+#   - /usr/share/arbella-os/：安装器在 Secure Boot 关着的机器上 mokutil --import 用（Task 10/11）。
 # 构建时核对 ESP 上的 systemd-boot 确实由这张证书签的：对不上的镜像发出去，每台机器都会停在 shim 的
 # Security Violation，登记了 MOK 也没用。
-mok=$pub/mastersos-mok.der
-install -D -m 0644 "$mok" "$R/usr/share/mastersos/mastersos-mok.der"
-install -D -m 0644 "$mok" "$R/efi/mastersos-mok.der"
+mok=$pub/mok.der
+install -D -m 0644 "$mok" "$R/usr/share/arbella-os/mok.der"
+install -D -m 0644 "$mok" "$R/efi/mok.der"
 mokpem=$(mktemp)
 openssl x509 -inform DER -in "$mok" -out "$mokpem"
 # mkosi 装好的 ESP（install_systemd_boot / install_shim 在 finalize 之前跑）：
 # EFI/BOOT/BOOTX64.EFI = Ubuntu 的 shim（微软签），grubx64.EFI = 我们签的 systemd-boot，mmx64.efi = MokManager
-esp_src=$R/usr/lib/mastersos/esp
+esp_src=$R/usr/lib/arbella-os/esp
 rm -rf "$esp_src"
 mkdir -p "$esp_src"
 for pair in BOOTX64.EFI:BOOTX64.EFI grubx64.EFI:grubx64.efi mmx64.efi:mmx64.efi; do
@@ -135,14 +135,14 @@ if ! sbverify --cert "$mokpem" "$esp_src/grubx64.efi" >/dev/null 2>&1; then
 	exit 1
 fi
 rm -f "$mokpem"
-# MASTERSOS_BROKEN=bad-shim（只 lab，4b Task 22 Step 7）：/usr 里那份 shim 换成同一个 shim 去掉微软签名、用一次性的测试 CA 重签，
+# ARBELLA_OS_BROKEN=bad-shim（只 lab，4b Task 22 Step 7）：/usr 里那份 shim 换成同一个 shim 去掉微软签名、用一次性的测试 CA 重签，
 # ESP 上的不动。装着旧版本的机器升到它之后，bootloader-update 的 shim-check 链不上本机 db → 三个文件都不换、回报 system:shim-ca。
 # 测试 CA 的私钥只在这个临时目录里，用完即删
 if [ "$broken" = bad-shim ]; then
 	bad=$(mktemp -d)
 	# 中途失败（set -e）也要删掉测试 CA 的私钥（复审 Minor 7）；后面没有别的 EXIT trap
 	trap 'rm -rf "$bad"' EXIT
-	openssl req -x509 -newkey rsa:2048 -nodes -keyout "$bad/k" -out "$bad/c" -days 30 -subj "/CN=MastersOS bad-shim test CA" 2>/dev/null
+	openssl req -x509 -newkey rsa:2048 -nodes -keyout "$bad/k" -out "$bad/c" -days 30 -subj "/CN=Arbella OS bad-shim test CA" 2>/dev/null
 	cp "$esp_src/BOOTX64.EFI" "$bad/shim.efi"
 	for _ in 1 2 3 4; do
 		sbverify --list "$bad/shim.efi" 2>&1 | grep -q '^signature 1' || break
@@ -155,18 +155,18 @@ if [ "$broken" = bad-shim ]; then
 	fi
 	sbsign --key "$bad/k" --cert "$bad/c" --output "$esp_src/BOOTX64.EFI" "$bad/shim.efi"
 	rm -rf "$bad"
-	echo "finalize: MASTERSOS_BROKEN=bad-shim：/usr/lib/mastersos/esp/BOOTX64.EFI 换成测试 CA 重签的 shim（ESP 上的不动）"
+	echo "finalize: ARBELLA_OS_BROKEN=bad-shim：/usr/lib/arbella-os/esp/BOOTX64.EFI 换成测试 CA 重签的 shim（ESP 上的不动）"
 fi
-echo "finalize: 引导程序 → /usr/lib/mastersos/esp/：$(cd "$esp_src" && sha256sum BOOTX64.EFI grubx64.efi mmx64.efi | awk '{printf "%s=%.12s ", $2, $1}')；grubx64.efi 由 ${mok#"$SRCDIR"/} 签"
+echo "finalize: 引导程序 → /usr/lib/arbella-os/esp/：$(cd "$esp_src" && sha256sum BOOTX64.EFI grubx64.efi mmx64.efi | awk '{printf "%s=%.12s ", $2, $1}')；grubx64.efi 由 ${mok#"$SRCDIR"/} 签"
 
 # --- 安装器（Task 11）：安装器 UKI 用的就是这份 /usr ------------------------------------------
-# mastersos-installer 在内置盘上按 /usr/lib/mastersos/install.repart.d 分区（与 /usr/lib/repart.d 相同、去掉根分区，
+# installer 在内置盘上按 /usr/lib/arbella-os/install.repart.d 分区（与 /usr/lib/repart.d 相同、去掉根分区，
 # check-tree 第 5 条），再把这个 profile 的 loader.conf（就是镜像 ESP 上那份：正式镜像 timeout 0、
 # secure-boot-enroll off）写到新 ESP；U 盘自己的 ESP 上是 make-installer.sh 换上的 usb-loader.conf，不能拿来用。
-# /usr/lib/mastersos/profile 让安装器知道 lab 镜像要多拷 loader/keys/auto（Task 10 的 Facts::detect）。
-install -d -m 0755 "$R/usr/lib/mastersos/install.repart.d" "$R/usr/lib/mastersos/installer"
-rm -f "$R"/usr/lib/mastersos/install.repart.d/*.conf
-install -m 0644 "$SRCDIR"/installer/install.repart.d/*.conf "$R/usr/lib/mastersos/install.repart.d/"
+# /usr/lib/arbella-os/profile 让安装器知道 lab 镜像要多拷 loader/keys/auto（Task 10 的 Facts::detect）。
+install -d -m 0755 "$R/usr/lib/arbella-os/install.repart.d"
+rm -f "$R"/usr/lib/arbella-os/install.repart.d/*.conf
+install -m 0644 "$SRCDIR"/installer/install.repart.d/*.conf "$R/usr/lib/arbella-os/install.repart.d/"
 loader_src=""
 for f in "$R/boot/loader/loader.conf" "$R/efi/loader/loader.conf"; do
 	[ -f "$f" ] && loader_src=$f && break
@@ -175,19 +175,19 @@ done
 	echo "finalize: 找不到镜像 ESP 的 loader.conf（/boot/loader 或 /efi/loader）" >&2
 	exit 1
 }
-install -m 0644 "$loader_src" "$R/usr/lib/mastersos/installer/loader.conf"
-if [ "$is_lab" = 1 ]; then echo lab; else echo release; fi >"$R/usr/lib/mastersos/profile"
+install -m 0644 "$loader_src" "$R/usr/lib/arbella-os/install.loader.conf"
+if [ "$is_lab" = 1 ]; then echo lab; else echo release; fi >"$R/usr/lib/arbella-os/profile"
 # 装好的机器的 ESP 拿的是这一份（在签名的 /usr 里），make-installer.sh 查的是 U 盘自己的 loader.conf：
 # 正式镜像在这里直接把关（Task 11 复审 M-1）
 if [ "$is_lab" = 0 ]; then
 	# systemd-boot 取最后一行，所以只看最后一条 secure-boot-enroll
-	if [ "$(grep -E '^[[:space:]]*secure-boot-enroll[[:space:]]' "$R/usr/lib/mastersos/installer/loader.conf" | tail -n1 | awk '{print $2}')" != off ] ||
-		[ "$(cat "$R/usr/lib/mastersos/profile")" != release ]; then
-		echo "finalize: 正式镜像的 /usr/lib/mastersos/installer/loader.conf 应写 secure-boot-enroll off、profile 应为 release" >&2
+	if [ "$(grep -E '^[[:space:]]*secure-boot-enroll[[:space:]]' "$R/usr/lib/arbella-os/install.loader.conf" | tail -n1 | awk '{print $2}')" != off ] ||
+		[ "$(cat "$R/usr/lib/arbella-os/profile")" != release ]; then
+		echo "finalize: 正式镜像的 /usr/lib/arbella-os/install.loader.conf 应写 secure-boot-enroll off、profile 应为 release" >&2
 		exit 1
 	fi
 fi
-echo "finalize: 安装器：$(find "$R/usr/lib/mastersos/install.repart.d" -name '*.conf' | wc -l) 个分区定义，loader.conf 取自 ${loader_src#"$R"}，profile $(cat "$R/usr/lib/mastersos/profile")"
+echo "finalize: 安装器：$(find "$R/usr/lib/arbella-os/install.repart.d" -name '*.conf' | wc -l) 个分区定义，loader.conf 取自 ${loader_src#"$R"}，profile $(cat "$R/usr/lib/arbella-os/profile")"
 
 # NetworkManager 管网络：systemd-networkd 没有要管的接口（89-ethernet.network 已删），它的 wait-online 每次开机
 # 都要等满 2 分钟超时，network-online.target 跟着晚 2 分钟（Task 9 发现）。在 /usr 里屏蔽（链接到 /dev/null
@@ -202,23 +202,23 @@ done
 }
 
 # 上游的自动更新定时器不用：systemd-sysupdate-reboot.timer 会在装好后自动重启，systemd-sysupdate.timer
-# 与 mastersos-update.timer 重复（单元文件由 mkosi.conf 的 RemoveFiles= 删掉，这里删掉包留下的启用链接）
+# 与 os-update.timer 重复（单元文件由 mkosi.conf 的 RemoveFiles= 删掉，这里删掉包留下的启用链接）
 rm -f "$R"/etc/systemd/system/*.wants/systemd-sysupdate*.timer
 
 # 回滚试验用的坏版本（只 lab，见上）
 case "$broken" in
 userspace)
-	echo "MASTERSOS_BROKEN=userspace，${IMAGE_VERSION:-?}" >"$R/usr/lib/mastersos/health-broken"
-	echo "finalize: MASTERSOS_BROKEN=userspace：健康检查一直失败"
+	echo "ARBELLA_OS_BROKEN=userspace，${IMAGE_VERSION:-?}" >"$R/usr/lib/arbella-os/health-broken"
+	echo "finalize: ARBELLA_OS_BROKEN=userspace：健康检查一直失败"
 	;;
 initrd)
 	# 往 initrd 追加一段 cpio：一个 RequiredBy=initrd.target、必然失败的单元
 	d=$(mktemp -d)
 	u=usr/lib/systemd/system
 	mkdir -p "$d/$u/initrd.target.requires"
-	cat >"$d/$u/mastersos-broken-initrd.service" <<'UNIT'
+	cat >"$d/$u/os-broken-initrd.service" <<'UNIT'
 [Unit]
-Description=MastersOS deliberately broken initrd (MASTERSOS_BROKEN=initrd)
+Description=Arbella OS deliberately broken initrd (ARBELLA_OS_BROKEN=initrd)
 DefaultDependencies=no
 Before=initrd.target
 ConditionPathExists=/etc/initrd-release
@@ -226,14 +226,14 @@ ConditionPathExists=/etc/initrd-release
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=sh -c 'echo "mastersos: deliberately broken initrd (MASTERSOS_BROKEN=initrd)"; exit 1'
+ExecStart=sh -c 'echo "arbella-os: deliberately broken initrd (ARBELLA_OS_BROKEN=initrd)"; exit 1'
 UNIT
-	ln -s ../mastersos-broken-initrd.service "$d/$u/initrd.target.requires/mastersos-broken-initrd.service"
+	ln -s ../os-broken-initrd.service "$d/$u/initrd.target.requires/os-broken-initrd.service"
 	chmod -R u=rwX,go=rX "$d"
 	mkdir -p "$ARTIFACTDIR/io.mkosi.initrd"
-	(cd "$d" && find usr | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) >"$ARTIFACTDIR/io.mkosi.initrd/zz-mastersos-broken.cpio"
+	(cd "$d" && find usr | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) >"$ARTIFACTDIR/io.mkosi.initrd/zz-os-broken.cpio"
 	rm -rf "$d"
-	echo "finalize: MASTERSOS_BROKEN=initrd：initrd 里加了必然失败的 mastersos-broken-initrd.service"
+	echo "finalize: ARBELLA_OS_BROKEN=initrd：initrd 里加了必然失败的 os-broken-initrd.service"
 	;;
 esac
 
@@ -268,7 +268,7 @@ for f in "${policy_files[@]}"; do
 	done <"$f"
 done
 
-out=$R/usr/lib/tmpfiles.d/00-mastersos-factory-etc.conf
+out=$R/usr/lib/tmpfiles.d/00-os-factory-etc.conf
 
 # 别的包的 tmpfiles 要建成真实目录的 /etc 路径（例如 systemd 的 /etc/credstore，0700）：
 # 策略表没列的，不再生成 L 去抢（我们的文件排在 00-，会让它们的行被当成重复忽略掉）
@@ -298,9 +298,9 @@ for t in "$R"/usr/lib/tmpfiles.d/*.conf; do
 			exit 1
 		}
 		# 按字段精确比对路径（不把路径塞进正则：nsswitch.conf 的点会匹配任意字符）
-		awk -v p="$pth" '!/^[[:space:]]*#/ && $1 ~ /^C/ && $2 == p {print "# mastersos: 由 00-mastersos-factory-etc.conf 按 etc-policy 决定（Ruling 3）：" $0; next} {print}' "$t" >"$t.mastersos-new"
-		cat "$t.mastersos-new" >"$t"
-		rm -f "$t.mastersos-new"
+		awk -v p="$pth" '!/^[[:space:]]*#/ && $1 ~ /^C/ && $2 == p {print "# arbella-os: 由 00-os-factory-etc.conf 按 etc-policy 决定（Ruling 3）：" $0; next} {print}' "$t" >"$t.os-new"
+		cat "$t.os-new" >"$t"
+		rm -f "$t.os-new"
 		echo "finalize: ${t##*/} 的「$ty ${pth}」注释掉（策略表里不是 copy，由我们的 L/d 决定）"
 		ncopy=$((ncopy + 1))
 	done < <(grep -E '^[[:space:]]*C' "$t")
@@ -312,10 +312,10 @@ done | grep -q .; then
 	exit 1
 fi
 
-dirs_list=$R/usr/lib/mastersos/etc-dirs
-# copy 路径：mastersos-etc-migrate 删掉旧策略的 L 留下的、指回 factory 的链接，tmpfiles 的 C 才拷得出真文件（4b Task 20：
+dirs_list=$R/usr/lib/arbella-os/etc-dirs
+# copy 路径：os-etc-migrate 删掉旧策略的 L 留下的、指回 factory 的链接，tmpfiles 的 C 才拷得出真文件（4b Task 20：
 # 从 base-4b 升上来的机器 /etc/locale.conf 一直是指回 factory 的只读链接）
-copies_list=$R/usr/lib/mastersos/etc-copies
+copies_list=$R/usr/lib/arbella-os/etc-copies
 mkdir -p "$(dirname "$dirs_list")"
 nL=0 nC=0 nd=0 nskip=0
 declare -A done_=()
@@ -399,22 +399,22 @@ LC_ALL=C sort -o "$copies_list" "$copies_list"
 	awk -F: '$3>0 && $3<1000 {printf "u %s %s:%s \"%s\" %s %s\n", $1, $3, $4, ($5==""?"-":$5), $6, $7}' "$R/etc/passwd"
 	awk -F: '$3>0 && $3<1000 && $4!="" {n=split($4,m,","); for(i=1;i<=n;i++) print "m " m[i] " " $1}' "$R/etc/group"
 	# 本机管理员组（4b Task 12）：agent 的 admins 步骤按 local_users_admin 设定成员，sudoers 与 polkit 认它
-	echo "g mastersos-localadmin -"
-} >"$R/usr/lib/sysusers.d/00-mastersos-image-users.conf"
-# 管理员组（sudo、admin、mastersos-localadmin）的成员由 agent 的 admins 步骤管（4b Task 12 复审 F6）：sysusers 的 m 行把人加进
+	echo "g os-localadmin -"
+} >"$R/usr/lib/sysusers.d/00-os-image-users.conf"
+# 管理员组（sudo、admin、os-localadmin）的成员由 agent 的 admins 步骤管（4b Task 12 复审 F6）：sysusers 的 m 行把人加进
 # 管理员组的话，每次镜像更新后 sysusers 都会把他加回来，到下一次应用之前他是管理员。有这样的行就不出镜像
-if grep -HnE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|mastersos-localadmin)([[:space:]]|$)' "$R"/usr/lib/sysusers.d/*.conf >&2; then
+if grep -HnE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|os-localadmin)([[:space:]]|$)' "$R"/usr/lib/sysusers.d/*.conf >&2; then
 	echo "finalize: sysusers 的 m 行把人加进管理员组（上面列出的行），拒绝构建" >&2
 	exit 1
 fi
 
-# /etc/.updated 在 sysext 合并之前记（mastersos-update-done，4b Task 12 复审 F3、N2）。只有排在 mastersos-update-done 之前判条件的
+# /etc/.updated 在 sysext 合并之前记（os-update-done，4b Task 12 复审 F3、N2）。只有排在 os-update-done 之前判条件的
 # ConditionNeedsUpdate 单元（sysusers、hwdb-update）在镜像更新后才跑得到，排在合并之后判的（ldconfig、journal-catalog）看到
 # overlay、每次开机都跑。镜像里出现别的 ConditionNeedsUpdate 单元就要先想清楚它排在哪边、再加进下面的名单
 needs_update_ok='^(systemd-sysusers|systemd-hwdb-update|ldconfig|systemd-journal-catalog-update|systemd-update-done)\.service$'
 needs_update=$(grep -lE '^ConditionNeedsUpdate=' "$R"/usr/lib/systemd/system/*.service 2>/dev/null | xargs -r -n1 basename | grep -vE "$needs_update_ok" || true)
 if [ -n "$needs_update" ]; then
-	echo "finalize: 镜像里有新的 ConditionNeedsUpdate 单元（$needs_update），先确认它在 mastersos-update-done 之前还是 sysext 合并之后判条件" >&2
+	echo "finalize: 镜像里有新的 ConditionNeedsUpdate 单元（$needs_update），先确认它在 os-update-done 之前还是 sysext 合并之后判条件" >&2
 	exit 1
 fi
 
@@ -429,7 +429,7 @@ fi
 	echo "# generated by mkosi.finalize from /etc/systemd/system/*.wants"
 	find "$R/etc/systemd/system" -mindepth 2 -maxdepth 2 -path '*.wants/*' -printf '%f\n' | LC_ALL=C sort -u | sed 's/^/enable /'
 	echo "enable gdm.service"
-	# pcrlock（只锁 PCR 7，见 systemd-pcrlock-make-policy.service.d/50-mastersos.conf）：make-policy 要
+	# pcrlock（只锁 PCR 7，见 systemd-pcrlock-make-policy.service.d/50-arbella-os.conf）：make-policy 要
 	# secureboot-policy 与 secureboot-authority 先生成 PCR 7 的 .pcrlock 才算得出策略。今天包的启用已经带上
 	# 它们，这里写明，不靠包
 	echo "enable systemd-pcrlock-make-policy.service"
@@ -437,13 +437,13 @@ fi
 	echo "enable systemd-pcrlock-secureboot-authority.service"
 	echo "enable NetworkManager.service"
 	# agent（Task 6）：常驻的 run；开机快速应用由 gdm.service.d 的 Wants= 拉起，不经 preset
-	echo "enable mastersos-agent.service"
+	echo "enable os-agent.service"
 	echo "enable systemd-resolved.service"
-} >"$R/usr/lib/systemd/system-preset/10-mastersos.preset"
+} >"$R/usr/lib/systemd/system-preset/10-arbella-os.preset"
 
 # AppArmor（Task 9）：preset 只在首次开机套用一次，已装好的机器更新到带 apparmor 包的版本时它不会被启用——而包带来的
 # kernel.apparmor_restrict_unprivileged_userns=1 照样生效，一条配置都不载时 Chrome 等所有程序都建不了 user namespace
-# （VM 165 从 .14 更新到 .16 实测）。用 /usr/lib 里的 wants 链接启用，与 mastersos 单元同一个办法（check-tree 第 12 条）
+# （VM 165 从 .14 更新到 .16 实测）。用 /usr/lib 里的 wants 链接启用，与 arbella-os 单元同一个办法（check-tree 第 12 条）
 [ -f "$R/usr/lib/systemd/system/apparmor.service" ] || {
 	echo "finalize: 镜像里没有 apparmor.service" >&2
 	exit 1
@@ -451,30 +451,30 @@ fi
 mkdir -p "$R/usr/lib/systemd/system/sysinit.target.wants"
 ln -sfn ../apparmor.service "$R/usr/lib/systemd/system/sysinit.target.wants/apparmor.service"
 
-echo "finalize: /etc tmpfiles: L=$nL C=$nC d=${nd}（$(wc -l <"$dirs_list") 个 dir、$(wc -l <"$copies_list") 个 copy 由 mastersos-etc-migrate 先去掉旧链接；另有 $nskip 项交给包自己的 tmpfiles）"
-echo "finalize: $(grep -c '^[gum] ' "$R/usr/lib/sysusers.d/00-mastersos-image-users.conf") sysusers lines, $(grep -c '^enable ' "$R/usr/lib/systemd/system-preset/10-mastersos.preset") presets"
+echo "finalize: /etc tmpfiles: L=$nL C=$nC d=${nd}（$(wc -l <"$dirs_list") 个 dir、$(wc -l <"$copies_list") 个 copy 由 os-etc-migrate 先去掉旧链接；另有 $nskip 项交给包自己的 tmpfiles）"
+echo "finalize: $(grep -c '^[gum] ' "$R/usr/lib/sysusers.d/00-os-image-users.conf") sysusers lines, $(grep -c '^enable ' "$R/usr/lib/systemd/system-preset/10-arbella-os.preset") presets"
 
 # --- deb-apps: everything the image has in /usr (docs/specs/2026-11-10-deb-apps-design.md §4.3 item 4) -------------------
-# mastersos-agent drops every path of a .deb app or its dependencies that the image has. The factory dpkg lists miss what
-# did not come from a package (mkosi.extra, build.sh's extra tree, mkosi.build, this script) — /usr/bin/mastersos-agent,
+# agent drops every path of a .deb app or its dependencies that the image has. The factory dpkg lists miss what
+# did not come from a package (mkosi.extra, build.sh's extra tree, mkosi.build, this script) — /usr/lib/arbella-os/agent,
 # which runs as root after every merge, among them — so the agent also reads this list and refuses to assemble without
 # it. Written last, after every change to /usr above; it lists itself. One "<type> <path>" line per entry (find %y).
-usr_paths=$R/usr/lib/mastersos/usr-paths
+usr_paths=$R/usr/lib/arbella-os/usr-paths
 if find "$R/usr" -name $'*\n*' -print -quit | grep -q .; then
-	echo "finalize: a name in /usr contains a newline; usr/lib/mastersos/usr-paths cannot list it" >&2
+	echo "finalize: a name in /usr contains a newline; usr/lib/arbella-os/usr-paths cannot list it" >&2
 	exit 1
 fi
 : >"$usr_paths"
 usr_list=$(mktemp)
 (cd "$R" && find usr -printf '%y %p\n') | LC_ALL=C sort >"$usr_list"
-for want in 'd usr' 'f usr/lib/mastersos/usr-paths' 'f usr/bin/mastersos-agent'; do
+for want in 'd usr' 'f usr/lib/arbella-os/usr-paths' 'f usr/lib/arbella-os/agent'; do
 	grep -qxF "$want" "$usr_list" || {
 		rm -f "$usr_list"
-		echo "finalize: usr/lib/mastersos/usr-paths should have the line '$want'" >&2
+		echo "finalize: usr/lib/arbella-os/usr-paths should have the line '$want'" >&2
 		exit 1
 	}
 done
 cat "$usr_list" >"$usr_paths"
 chmod 0644 "$usr_paths"
 rm -f "$usr_list"
-echo "finalize: usr/lib/mastersos/usr-paths: $(wc -l <"$usr_paths") paths of /usr"
+echo "finalize: usr/lib/arbella-os/usr-paths: $(wc -l <"$usr_paths") paths of /usr"

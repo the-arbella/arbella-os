@@ -2,11 +2,11 @@
 # 在 VM 里以 root 跑一条 shell 命令（qemu-guest-agent），打印 stdout/stderr，退出码随命令。
 #   gx.sh <vmid> <cmd…>        GX_TIMEOUT=秒（默认 120）
 # 先等 guest agent 起来（最多 5 分钟）。坑：用它执行 systemctl reboot 会让 agent 卡住，重启用 qm reboot。
-# MASTERSOS_PVE (default root@lab-pve) and MASTERSOS_PVE_SSH_OPTS (default -o HostKeyAlias=198.51.100.5) pick the Proxmox host.
+# ARBELLA_OS_PVE (default root@lab-pve) and ARBELLA_OS_PVE_SSH_OPTS (default -o HostKeyAlias=198.51.100.5) pick the Proxmox host.
 # shellcheck disable=SC2029 # 本机展开是有意的：vmid 等参数先校验再拼进远端命令
 set -euo pipefail
-pve=${MASTERSOS_PVE:-root@lab-pve}
-read -ra pve_opts <<<"${MASTERSOS_PVE_SSH_OPTS:--o HostKeyAlias=198.51.100.5}"
+pve=${ARBELLA_OS_PVE:-root@lab-pve}
+read -ra pve_opts <<<"${ARBELLA_OS_PVE_SSH_OPTS:--o HostKeyAlias=198.51.100.5}"
 [ $# -ge 2 ] || {
 	echo "用法：gx.sh <vmid> <cmd…>" >&2
 	exit 2

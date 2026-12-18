@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The private apt run of the .deb apps (core/mastersos-agent/src/deb_apps/apt.rs, spec §4.2, §4.6) against real apt and the
+# The private apt run of the .deb apps (core/agent/src/deb_apps/apt.rs, spec §4.2, §4.6) against real apt and the
 # real Ubuntu archive: the same environment, apt.conf and -o options as the agent (the Rust test
 # container_test_uses_the_same_options keeps them in step), with a small fake dpkg status instead of the image's factory one.
 #
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 skip() {
-	if [ "${MASTERSOS_DEB_APT_TEST_REQUIRE:-}" = 1 ]; then
+	if [ "${ARBELLA_OS_DEB_APT_TEST_REQUIRE:-}" = 1 ]; then
 		echo "deb-apps-apt-test: FAIL: $*" >&2
 		exit 1
 	fi
@@ -35,7 +35,7 @@ codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
 [ -n "$codename" ] || skip "no VERSION_CODENAME in /etc/os-release"
 
 T=$(mktemp -d)
-canary_conf=/etc/apt/apt.conf.d/99mastersos-deb-apps-canary
+canary_conf=/etc/apt/apt.conf.d/99os-deb-apps-canary
 cleanup() {
 	rm -f "$canary_conf"
 	rm -rf "$T"
@@ -98,7 +98,7 @@ libc_version=$(dpkg-query -W -f='${Version}' libc6)
 write_status() { # libc6 version
 	{
 		stanza libc6 "$1" amd64
-		stanza mastersos-old 1 all
+		stanza os-old 1 all
 	} >"$status"
 }
 
@@ -108,8 +108,8 @@ mkdeb() { # name extra-control-lines
 	printf 'Package: %s\nVersion: 1.0\nArchitecture: amd64\nMaintainer: Arbella OS test <test@invalid>\nDepends: x11-utils\n%sDescription: deb-apps apt test\n' "$1" "$2" >"$d/DEBIAN/control"
 	dpkg-deb --root-owner-group --build "$d" "$T/$1.deb" >/dev/null
 }
-mkdeb mastersos-apt-probe ""
-mkdeb mastersos-apt-conflict "Conflicts: mastersos-old
+mkdeb os-apt-probe ""
+mkdeb os-apt-conflict "Conflicts: os-old
 "
 
 # The agent's sources_list for Source::Archive.
@@ -142,7 +142,7 @@ rm -f "$T/canary"
 if find "$work/lists" -name '*binary-i386*' | grep -q .; then
 	fail "foreign-architecture lists were fetched"
 fi
-apt -s install "$T/mastersos-apt-probe.deb" >"$T/sim1" 2>&1 || {
+apt -s install "$T/os-apt-probe.deb" >"$T/sim1" 2>&1 || {
 	cat "$T/sim1"
 	# What apt knew when it refused: the update's output, the lists it holds and the candidate
 	echo "--- apt-get update said:" >&2
@@ -161,10 +161,10 @@ if grep -qE '^(Inst [^ ]+ \[|Remv )' "$T/sim1"; then
 	cat "$T/sim1"
 	fail "simulation 1 should not upgrade, downgrade or remove anything"
 fi
-echo "deb-apps-apt-test: the main package's plan line: $(grep -E '^Inst mastersos-apt-probe ' "$T/sim1" || echo none)"
+echo "deb-apps-apt-test: the main package's plan line: $(grep -E '^Inst os-apt-probe ' "$T/sim1" || echo none)"
 # The agent's download size (apt.rs PRINT_URIS, download_size): one '<uri>' <file> <size> <hash> line per file to fetch,
 # nothing else; the main package given by path is a file: URI (used in place), every dependency an http one.
-apt install --print-uris -qq -y --no-remove "$T/mastersos-apt-probe.deb" >"$T/uris1" 2>&1 || {
+apt install --print-uris -qq -y --no-remove "$T/os-apt-probe.deb" >"$T/uris1" 2>&1 || {
 	cat "$T/uris1"
 	fail "print-uris 1"
 }
@@ -179,7 +179,7 @@ fi
 uri_bytes=$(grep -vE "^'file:" "$T/uris1" | awk '{s += $3} END {print s + 0}')
 [ "$uri_bytes" -gt 0 ] || fail "print-uris 1 reported no bytes to fetch"
 echo "deb-apps-apt-test: print-uris lists $(grep -c . "$T/uris1") files, $uri_bytes bytes to fetch"
-apt install --download-only -y --no-remove "$T/mastersos-apt-probe.deb" >"$T/dl1" 2>&1 || {
+apt install --download-only -y --no-remove "$T/os-apt-probe.deb" >"$T/dl1" 2>&1 || {
 	cat "$T/dl1"
 	fail "download 1"
 }
@@ -187,7 +187,7 @@ apt install --download-only -y --no-remove "$T/mastersos-apt-probe.deb" >"$T/dl1
 quote() { sed 's/%/%25/g; s/_/%5f/g; s/:/%3a/g'; }
 n=0
 while read -r _ pkg ver; do
-	[ "$pkg" = mastersos-apt-probe ] && continue
+	[ "$pkg" = os-apt-probe ] && continue
 	name="$(printf %s "$pkg" | quote)_$(printf %s "$ver" | quote)"
 	[ -f "$work/archives/${name}_amd64.deb" ] || [ -f "$work/archives/${name}_all.deb" ] ||
 		fail "$pkg $ver was not downloaded as archives/${name}_<arch>.deb"
@@ -201,7 +201,7 @@ echo "deb-apps-apt-test: ok 1: $n new packages downloaded, nothing upgraded, no 
 
 # --- 2. an old libc6 in the image: the plan upgrades it ----------------------------------------------------------------
 write_status 2.0-1
-apt -s install "$T/mastersos-apt-probe.deb" >"$T/sim2" 2>&1 || true
+apt -s install "$T/os-apt-probe.deb" >"$T/sim2" 2>&1 || true
 grep -qE '^Inst libc6 \[2\.0-1\] \([^ ]+ ' "$T/sim2" || {
 	cat "$T/sim2"
 	fail "simulation 2 should show Inst libc6 [2.0-1] (<new> ...)"
@@ -210,10 +210,10 @@ echo "deb-apps-apt-test: ok 2: an upgrade of an image package shows as Inst <pkg
 
 # --- 3. a conflict with an installed package: the plan removes it -----------------------------------------------------
 write_status "$libc_version"
-apt -s install "$T/mastersos-apt-conflict.deb" >"$T/sim3" 2>&1 || true
-grep -qE '^Remv mastersos-old \[1\]' "$T/sim3" || {
+apt -s install "$T/os-apt-conflict.deb" >"$T/sim3" 2>&1 || true
+grep -qE '^Remv os-old \[1\]' "$T/sim3" || {
 	cat "$T/sim3"
-	fail "simulation 3 should show Remv mastersos-old [1]"
+	fail "simulation 3 should show Remv os-old [1]"
 }
 echo "deb-apps-apt-test: ok 3: a removal shows as Remv <pkg> [<version>]"
 
@@ -229,7 +229,7 @@ apt update >"$T/update4.out" 2>&1 || {
 	cat "$T/update4.out"
 	fail "apt-get update from the cache"
 }
-apt -s install "$T/mastersos-apt-probe.deb" >"$T/sim4" 2>&1 || {
+apt -s install "$T/os-apt-probe.deb" >"$T/sim4" 2>&1 || {
 	cat "$T/sim4"
 	fail "simulation 4 (cache)"
 }
@@ -237,7 +237,7 @@ grep -qE '^Inst x11-utils \(' "$T/sim4" || {
 	cat "$T/sim4"
 	fail "simulation 4 should install x11-utils from the cache"
 }
-apt install --print-uris -qq -y --no-remove "$T/mastersos-apt-probe.deb" >"$T/uris4" 2>&1 || {
+apt install --print-uris -qq -y --no-remove "$T/os-apt-probe.deb" >"$T/uris4" 2>&1 || {
 	cat "$T/uris4"
 	fail "print-uris 4 (cache)"
 }
@@ -245,7 +245,7 @@ if grep -vqE "^'file:" "$T/uris4"; then
 	cat "$T/uris4"
 	fail "print-uris 4 should fetch nothing but file: URIs from the cache"
 fi
-apt install --download-only -y --no-remove "$T/mastersos-apt-probe.deb" >"$T/dl4" 2>&1 || {
+apt install --download-only -y --no-remove "$T/os-apt-probe.deb" >"$T/dl4" 2>&1 || {
 	cat "$T/dl4"
 	fail "download 4 (cache)"
 }

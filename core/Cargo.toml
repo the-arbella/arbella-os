@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["mastersos-cli", "mastersos-bundle", "mastersos-agent", "mastersos-installer"]
+members = ["cli", "bundle", "agent", "installer"]
 
 [workspace.package]
 version = "0.2.0"
@@ -55,7 +55,7 @@ rustix = { version = "1", features = ["fs", "process", "time", "termios", "mount
 # The sign-in handoff reads and writes Chrome's cookie database (SQLite built in: no system library to match)
 rusqlite = { version = "0.41", features = ["bundled", "serialize"] }
 schemars = "1"
-# Command lines (agent, mastersos)
+# Command lines (agent, arbella-os)
 clap = { version = "4", features = ["derive"] }
 # Tests
 tempfile = "3"

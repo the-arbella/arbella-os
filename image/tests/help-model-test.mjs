@@ -1,12 +1,12 @@
-// Unit tests for the Get help dialog's pure logic (mastersos-login@mastersos.org/help-model.js, the same file in
-// mastersos-managed@mastersos.org). The wire format is the agent's support socket (plan 2026-11-05 Task 5).
+// Unit tests for the Get help dialog's pure logic (os-login@arbellalabs.com/help-model.js, the same file in
+// os-managed@arbellalabs.com). The wire format is the agent's support socket (plan 2026-11-05 Task 5).
 // Run with: bash image/tests/help-model-test.sh
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // help-model-test.sh copies help-model.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
-const M = await import(process.env.MASTERSOS_HELP_MODEL_MJS);
+const M = await import(process.env.ARBELLA_OS_HELP_MODEL_MJS);
 const {
     CATEGORIES, COPY, MAX_TEXT, MAX_SCREENSHOT_BYTES, POLL_MS, POLL_LIMIT_MS,
     afterStatus, afterSubmit, b64Bytes, buildSubmit, canSend, collectingFor, counterText, encode, message, parseReply,

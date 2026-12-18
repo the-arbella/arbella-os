@@ -3,7 +3,7 @@
 #   here vmid out state snapshot bhost upd root161 lab cfg V_BASE，以及 rollback 用的 V_BROKEN_USER V_BROKEN_INITRD；
 #   ACC_SHOT（截图名前缀，4a-t12 / 4b-t20）。
 # 每个 check 打印「PASS <名字>」或「FAIL <名字>：<原因>」，fails 是失败个数。
-# Settings, devices, recovery keys and seeds go through the protocol v1 `mastersos` command line on the build VM (accept-cli.sh; LAB_* environment).
+# Settings, devices, recovery keys and seeds go through the protocol v1 `arbella-os` command line on the build VM (accept-cli.sh; LAB_* environment).
 # The school key file reaches the VM over stdin only; recovery keys only over stdin and the serial console.
 # shellcheck shell=bash disable=SC2029,SC2016,SC2015,SC2154,SC2001 # 本机展开是有意的；远端命令有意用单引号；pass 不会失败；变量由调用方设；sed 加前缀比参数展开好读
 set -euo pipefail
@@ -38,7 +38,7 @@ is_uint() { [[ ${1:-} =~ ^[0-9]+$ ]]; }
 gx_stdin() {
 	local b64
 	b64=$(printf '%s' "$*" | base64 | tr -d '\n')
-	pve "qm guest exec $vmid --pass-stdin 1 --timeout 120 -- bash -c 'echo $b64 | base64 -d > /run/mastersos-a4.sh; bash /run/mastersos-a4.sh; rc=\$?; rm -f /run/mastersos-a4.sh; exit \$rc'" |
+	pve "qm guest exec $vmid --pass-stdin 1 --timeout 120 -- bash -c 'echo $b64 | base64 -d > /run/os-a4.sh; bash /run/os-a4.sh; rc=\$?; rm -f /run/os-a4.sh; exit \$rc'" |
 		python3 -c 'import json,sys; d=json.load(sys.stdin); fx=lambda t: t.encode("latin-1","replace").decode("utf-8","replace"); sys.stdout.write(fx(d.get("out-data",""))); sys.stderr.write(fx(d.get("err-data",""))); sys.exit(d.get("exitcode",0) or 0)'
 }
 # 截图名：<ACC_SHOT>-<vmid>-<名字>.png（4a 是 4a-t12，4b 是 4b-t20）
@@ -117,7 +117,7 @@ wait_vcs() {
 # 一次写完 71 个字符就断开会丢字（客体的 UART FIFO 满时 QEMU 不读 socket，Task 12 实测），所以逐字敲、连接留着。
 # 打印提示之后串口上的几行（不含答案：恢复密钥关了回显，只显示圆点）。
 serial_answer() {
-	pve "pkill -f '[k]hunos-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
+	pve "pkill -f '[o]s-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
 python3 -c '
 import re, select, socket, sys, time
 ans = sys.stdin.readline().rstrip(\"\\n\")
@@ -145,7 +145,7 @@ print(\"\\n\".join([l for l in txt.splitlines() if l.strip()][:6]))
 }
 serial_wait() { "$here/serial.sh" "$vmid" "$1" "${2:-300}"; }
 # serial.sh 第一次调用时起记录器；serial_answer 停掉它之后要重新起
-serial_logger() { "$here/serial.sh" "$vmid" '^mastersos-a4-never$' 1 >/dev/null 2>&1 || true; }
+serial_logger() { "$here/serial.sh" "$vmid" '^os-a4-never$' 1 >/dev/null 2>&1 || true; }
 serial_mark() {
 	serial_logger
 	pve "wc -l < $lab/serial-$vmid.log 2>/dev/null || echo 0" | tr -d '\n'
@@ -171,7 +171,7 @@ manifest() { # manifest <channel> [with-script] → 本机的文件路径
 	} >"$f"
 	echo "$f"
 }
-device_id() { gx 'jq -r .device_id /var/lib/mastersos-seed/identity.json' | tr -d '\n'; }
+device_id() { gx 'jq -r .device_id /var/lib/os-seed/identity.json' | tr -d '\n'; }
 
 # --- 构建、发布、U 盘 ----------------------------------------------------------
 pool() { pve 'lvs --noheadings -o data_percent pve/data' | tr -d ' \n'; }
@@ -190,31 +190,31 @@ check_pool() {
 	fi
 	return 0
 }
-built() { b161 "test -f mastersos-image/mkosi.output/$1/build-info.txt"; }
+built() { b161 "test -f os-image/mkosi.output/$1/build-info.txt"; }
 build() { # build <v> [userspace|initrd]
 	# 之前手工起的同一版本的构建还在跑（build-info 写在 make-installer 之前）：等它跑完
 	while b161 "pgrep -f '[b]uild.sh $1 ' >/dev/null"; do sleep 15; done
 	built "$1" && return 0
 	check_pool
-	log "VM 161：build.sh $1 --profile lab${2:+ --broken $2}（MASTERSOS_SNAPSHOT=${snapshot}）"
-	b161 "cd mastersos-image && MASTERSOS_SNAPSHOT=$snapshot ./build.sh $1 --profile lab ${2:+--broken $2} > mkosi.output/build-$1.log 2>&1" || built "$1" || {
+	log "VM 161：build.sh $1 --profile lab${2:+ --broken $2}（ARBELLA_OS_SNAPSHOT=${snapshot}）"
+	b161 "cd os-image && ARBELLA_OS_SNAPSHOT=$snapshot ./build.sh $1 --profile lab ${2:+--broken $2} > mkosi.output/build-$1.log 2>&1" || built "$1" || {
 		# （ssh 断了而构建其实跑完的话 build-info 在：build.sh 只在成功时写它）
-		b161 "tail -20 mastersos-image/mkosi.output/build-$1.log"
+		b161 "tail -20 os-image/mkosi.output/build-$1.log"
 		return 1
 	}
-	b161 "grep -E '^(version|profile|broken|git_commit|Snapshot|shim_sha256)=' mastersos-image/mkosi.output/$1/build-info.txt" | tr '\n' ' '
+	b161 "grep -E '^(version|profile|broken|git_commit|Snapshot|shim_sha256)=' os-image/mkosi.output/$1/build-info.txt" | tr '\n' ' '
 	echo
 	# 只发通道的版本用不着整盘镜像与 U 盘镜像（publish 只要 /usr 三个分区、UKI 与 build-info）：先删掉，薄池余量小
-	[ "$1" = "$V_BASE" ] || b161 "cd mastersos-image/mkosi.output/$1 && rm -f MastersOS_$1_x86-64.raw MastersOS_$1_x86-64.esp.raw ArbellaOS-installer_$1_x86-64.* && sudo fstrim / >/dev/null"
+	[ "$1" = "$V_BASE" ] || b161 "cd os-image/mkosi.output/$1 && rm -f ArbellaOS_$1_x86-64.raw ArbellaOS_$1_x86-64.esp.raw ArbellaOS-installer_$1_x86-64.* && sudo fstrim / >/dev/null"
 }
-in_channel() { b161 "test -f $root161/$2/MastersOS_$1_x86-64.efi"; }
+in_channel() { b161 "test -f $root161/$2/ArbellaOS_$1_x86-64.efi"; }
 publish() { # publish <v> beta；发完删掉构建产物（装机版本除外）
 	in_channel "$1" "$2" && return 0
 	# PUBLISH_FLAGS: extra publish.sh flags from the caller (4b sets --allow-bootloader-change: systemd-boot differs on
 	# every build, Task 22 carry)
-	b161 "cd mastersos-image && ./publish.sh $1 $2 ${PUBLISH_FLAGS:-} 2>&1 | grep -E 'publish.sh: (stable|beta) 现有版本|→|闸门|拒绝|systemd-boot' | head -5"
+	b161 "cd os-image && ./publish.sh $1 $2 ${PUBLISH_FLAGS:-} 2>&1 | grep -E 'publish.sh: (stable|beta) 现有版本|→|闸门|拒绝|systemd-boot' | head -5"
 	in_channel "$1" "$2" || return 1
-	[ "$1" = "$V_BASE" ] || b161 "rm -rf mastersos-image/mkosi.output/$1 && sudo fstrim / >/dev/null"
+	[ "$1" = "$V_BASE" ] || b161 "rm -rf os-image/mkosi.output/$1 && sudo fstrim / >/dev/null"
 }
 # Publish a first settings version (stable channel) when the lab school has none: a seeded machine's first boot needs a bundle to fetch
 ensure_bundle() {
@@ -222,7 +222,7 @@ ensure_bundle() {
 	lab_has_bundle || rc=$?
 	case "$rc" in 0) return 0 ;; 1) publish_manifest "$(manifest stable)" ;; *) return 1 ;; esac
 }
-# Make the USB stick: <lab>/a4-<v>-<seeded|plain>.img. A seeded one gets the school-level seed from `mastersos seed make` (no
+# Make the USB stick: <lab>/a4-<v>-<seeded|plain>.img. A seeded one gets the school-level seed from `arbella-os seed make` (no
 # group: new machines start in default; another group is a [[device]] entry in the settings); its sha256 goes to
 # state/seed.sha256 and the seed file is deleted at once
 make_stick() { # make_stick <seeded|plain>
@@ -233,13 +233,13 @@ make_stick() { # make_stick <seeded|plain>
 		return 0
 	fi
 	built "$V_BASE" || build "$V_BASE" >&2
-	pve "mkdir -p $lab && cd $lab && scp -q $bhost:mastersos-image/mkosi.output/$V_BASE/ArbellaOS-installer_${V_BASE}_x86-64.img.zst a4-tmp.img.zst && zstd -qdf --rm a4-tmp.img.zst -o $img.part && mv $img.part $img"
+	pve "mkdir -p $lab && cd $lab && scp -q $bhost:os-image/mkosi.output/$V_BASE/ArbellaOS-installer_${V_BASE}_x86-64.img.zst a4-tmp.img.zst && zstd -qdf --rm a4-tmp.img.zst -o $img.part && mv $img.part $img"
 	if [ "$kind" = seeded ]; then
 		ensure_bundle >&2
 		cli seed make --out seed.tmp >/dev/null
 		lab_run "cat $(lab_dir)/seed.tmp; rc=\$?; rm -f $(lab_dir)/seed.tmp; exit \$rc" >"$state/seed.toml.tmp"
 		shasum -a 256 "$state/seed.toml.tmp" | awk '{print $1}' >"$state/seed.sha256"
-		pve "off=\$(sfdisk -d $img | sed -n '/mastersos-usb-seed/s/.*start= *\([0-9]*\),.*/\1/p'); umask 077; cat > /run/a4-seed.toml && mcopy -o -i $img@@\$((off*512)) /run/a4-seed.toml ::seed.toml; rc=\$?; rm -f /run/a4-seed.toml; exit \$rc" <"$state/seed.toml.tmp"
+		pve "off=\$(sfdisk -d $img | sed -n '/os-usb-seed/s/.*start= *\([0-9]*\),.*/\1/p'); umask 077; cat > /run/a4-seed.toml && mcopy -o -i $img@@\$((off*512)) /run/a4-seed.toml ::seed.toml; rc=\$?; rm -f /run/a4-seed.toml; exit \$rc" <"$state/seed.toml.tmp"
 		rm -f "$state/seed.toml.tmp"
 		log "U 盘 $img 放了种子（sha256 $(cat "$state/seed.sha256")；fetch_token 不入记录）" >&2
 	fi
@@ -286,9 +286,9 @@ install_from() { # install_from <seeded|plain> <截图前缀> [first-boot-link: 
 	return 0
 }
 
-# 发更新：mastersos-update → 等它结束 → 打印 ESP 上的 UKI
+# 发更新：os-update → 等它结束 → 打印 ESP 上的 UKI
 run_update() {
-	gx 'systemctl start mastersos-update.service; systemctl show -p Result --value mastersos-update.service; ls "$(bootctl -p)/EFI/Linux"'
+	gx 'systemctl start os-update.service; systemctl show -p Result --value os-update.service; ls "$(bootctl -p)/EFI/Linux"'
 }
 # 等机器跑在某个版本上（中间几次坏的开机 guest agent 可能起不来或很快重启）
 wait_version() {
@@ -318,21 +318,21 @@ c_rollback() {
 	b=$(gx 'journalctl --list-boots --no-pager | wc -l' | tr -d '\n')
 	pve "qm reboot $vmid --timeout 180" >/dev/null
 	wait_version "$cur" 900 || bad="${bad}用户态坏版本没退回 ${cur}；"
-	o=$(gx "journalctl --list-boots --no-pager | tail -n +$((b + 1)) | wc -l; journalctl --no-pager -o cat -u mastersos-health -b -1 | grep -m1 'health failed'; ls \"\$(bootctl -p)/EFI/Linux\" | tr '\n' ' '")
+	o=$(gx "journalctl --list-boots --no-pager | tail -n +$((b + 1)) | wc -l; journalctl --no-pager -o cat -u os-health -b -1 | grep -m1 'health failed'; ls \"\$(bootctl -p)/EFI/Linux\" | tr '\n' ' '")
 	log "Step 3：$(img_version)；${o//$'\n'/ | }"
-	gx 'ls "$(bootctl -p)/EFI/Linux"' | grep -qx "MastersOS_${V_BROKEN_USER}_x86-64+0-3.efi" || bad="${bad}ESP 上没有 MastersOS_${V_BROKEN_USER}_x86-64+0-3.efi；"
-	# 坏的三次开机里 mastersos-bootloader-update 一次都没跑（Task 4 Step 3 的后半，结果交给 bootloader_update）：
+	gx 'ls "$(bootctl -p)/EFI/Linux"' | grep -qx "ArbellaOS_${V_BROKEN_USER}_x86-64+0-3.efi" || bad="${bad}ESP 上没有 ArbellaOS_${V_BROKEN_USER}_x86-64+0-3.efi；"
+	# 坏的三次开机里 os-bootloader-update 一次都没跑（Task 4 Step 3 的后半，结果交给 bootloader_update）：
 	# 坏的开机几秒内就重启，guest agent 赶不上，改看那三次开机的 journal
-	o=$(gx 'for i in -3 -2 -1; do echo "boot $i: health_failed=$(journalctl -q -b $i -u mastersos-health -o cat --no-pager | grep -c "health failed") marked_good=$(journalctl -q -b $i -u systemd-bless-boot -o cat --no-pager | grep -c "Marked boot") bootloader_update_lines=$(journalctl -q -b $i -u mastersos-bootloader-update -o cat --no-pager | grep -c .)"; done')
+	o=$(gx 'for i in -3 -2 -1; do echo "boot $i: health_failed=$(journalctl -q -b $i -u os-health -o cat --no-pager | grep -c "health failed") marked_good=$(journalctl -q -b $i -u systemd-bless-boot -o cat --no-pager | grep -c "Marked boot") bootloader_update_lines=$(journalctl -q -b $i -u os-bootloader-update -o cat --no-pager | grep -c .)"; done')
 	echo "$o" | tee "$state/bootloader-unblessed.txt" | sed 's/^/  坏版本的开机：/'
 	[ "$(grep -c 'health_failed=[1-9]' <<<"$o")" = 3 ] || bad="${bad}退回之前不是三次 health failed 的开机；"
 
 	# Step 4b：坏版本是唯一的版本时不循环
 	snap a4-rb3 "accept-4a rollback: on $cur after broken userspace $V_BROKEN_USER fell back"
-	gx "e=\$(bootctl -p)/EFI/Linux; mv \$e/MastersOS_${V_BROKEN_USER}_x86-64+0-3.efi \$e/MastersOS_${V_BROKEN_USER}_x86-64+1.efi; rm -f \$e/MastersOS_${cur}_x86-64*.efi; ls \$e"
+	gx "e=\$(bootctl -p)/EFI/Linux; mv \$e/ArbellaOS_${V_BROKEN_USER}_x86-64+0-3.efi \$e/ArbellaOS_${V_BROKEN_USER}_x86-64+1.efi; rm -f \$e/ArbellaOS_${cur}_x86-64*.efi; ls \$e"
 	pve "qm reboot $vmid --timeout 180" >/dev/null
 	sleep 240
-	o=$(gx 'echo "$(. /usr/lib/os-release; echo $IMAGE_VERSION) $(systemctl is-active display-manager) $(systemctl is-system-running) up=$(cut -d. -f1 /proc/uptime)s"; journalctl --list-boots --no-pager | tail -3; journalctl -b -u mastersos-health --no-pager -o cat | grep -m1 "no fallback"' 2>&1)
+	o=$(gx 'echo "$(. /usr/lib/os-release; echo $IMAGE_VERSION) $(systemctl is-active display-manager) $(systemctl is-system-running) up=$(cut -d. -f1 /proc/uptime)s"; journalctl --list-boots --no-pager | tail -3; journalctl -b -u os-health --no-pager -o cat | grep -m1 "no fallback"' 2>&1)
 	log "Step 4b：${o//$'\n'/ | }"
 	grep -q 'no fallback' <<<"$o" || bad="${bad}4b：没有 health failed, no fallback；"
 	grep -q "^$V_BROKEN_USER active" <<<"$o" || bad="${bad}4b：没停在 $V_BROKEN_USER 或 GDM 没起来；"
@@ -363,11 +363,11 @@ c_rollback() {
 	sleep 30
 	wait_version "$cur" 900 || bad="${bad}initrd 坏版本没退回 ${cur}；"
 	log "Step 4：串口里「启动失败（initrd）」$(serial_since "$m" | grep -c '启动失败（initrd）') 次；ESP：$(gx 'ls "$(bootctl -p)/EFI/Linux" | tr "\n" " "')"
-	gx 'ls "$(bootctl -p)/EFI/Linux"' | grep -qx "MastersOS_${V_BROKEN_INITRD}_x86-64+0-3.efi" || bad="${bad}ESP 上没有 MastersOS_${V_BROKEN_INITRD}_x86-64+0-3.efi；"
+	gx 'ls "$(bootctl -p)/EFI/Linux"' | grep -qx "ArbellaOS_${V_BROKEN_INITRD}_x86-64+0-3.efi" || bad="${bad}ESP 上没有 ArbellaOS_${V_BROKEN_INITRD}_x86-64+0-3.efi；"
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
-# Read the current LUKS recovery key with the school key (mastersos recovery read), type it on the serial console（不落盘、不打印）
+# Read the current LUKS recovery key with the school key (arbella-os recovery read), type it on the serial console（不落盘、不打印）
 type_recovery_key() {
 	local id luks key
 	id=$1 luks=$2

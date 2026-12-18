@@ -1,24 +1,24 @@
 #!/bin/bash
-# 真的 `mastersos-agent shim-check` 对真的 sbverify（4b Task 22）：不碰 VM。
+# 真的 `agent shim-check` 对真的 sbverify（4b Task 22）：不碰 VM。
 #   bash image/tests/shim-chain-test.sh
 # 用 openssl 生成两套一次性的测试 CA（A、B）与一套三级的（根 R → 中间 I → 签名者 S，签名里带着 I，像微软签的 shim），
 # 拿 systemd-boot-efi 包里的 systemd-bootx64.efi 当映像，sbsign 出「A 签」「B 签」「A+B 双签」「S 签带 I」与一份改过的
 # （先确认 sbverify --list 对双签那份列出两个签名）；用 printf 拼出 db 变量（4 字节属性 + EFI_SIGNATURE_LIST），
-# 放进临时 sysfs，跑 `mastersos-agent shim-check --sysfs <临时 sysfs> <映像>`：
+# 放进临时 sysfs，跑 `agent shim-check --sysfs <临时 sysfs> <映像>`：
 #   db 只有 A：A 签 → 0、B 签 → 1、双签 → 0、S 签 → 1、改过的 → 1；db 只有 I 或只有 R：S 签 → 0；db 只有冒充的 I → 1；
 #   dbx 有 A（或 A 的签名者、或签名里带着的中间证书）：双签 → 1；dbx 有映像哈希（由 sbverify 另算）→ 1；dbx 空 → 照常；
 #   dbx 有签名里带着的证书的 TBS 哈希（X509_SHA256/384/512，由 openssl asn1parse 另切）→ 1；dbx 读不懂 → 2；db 空（只有属性）或没有 db → 2；SecureBoot 为 0、不在、不是 UEFI 启动 → 0；SecureBoot 读不出、
 #   efivars 没挂上 → 2。
-# mastersos-agent：MASTERSOS_AGENT 指定，否则在 core 里 cargo build。
+# agent：ARBELLA_OS_AGENT 指定，否则在 core 里 cargo build。
 # 要 openssl、sbsign、sbverify、sbattach（sbsigntool）与 /usr/lib/systemd/boot/efi/systemd-bootx64.efi（systemd-boot-efi）：
-# 缺了就跳过；MASTERSOS_SHIM_CHAIN_REQUIRE=1（CI）时缺了算失败。
+# 缺了就跳过；ARBELLA_OS_SHIM_CHAIN_REQUIRE=1（CI）时缺了算失败。
 set -euo pipefail
 
 img=$(cd "$(dirname "$0")/.." && pwd)
 efi=/usr/lib/systemd/boot/efi/systemd-bootx64.efi
 skip() {
-	if [ "${MASTERSOS_SHIM_CHAIN_REQUIRE:-}" = 1 ]; then
-		echo "shim-chain-test: FAIL（$*；MASTERSOS_SHIM_CHAIN_REQUIRE=1 不许跳过）" >&2
+	if [ "${ARBELLA_OS_SHIM_CHAIN_REQUIRE:-}" = 1 ]; then
+		echo "shim-chain-test: FAIL（$*；ARBELLA_OS_SHIM_CHAIN_REQUIRE=1 不许跳过）" >&2
 		exit 1
 	fi
 	echo "shim-chain-test: skip（$*）"
@@ -29,11 +29,11 @@ for t in openssl sbsign sbverify sbattach od; do
 done
 [ -f "$efi" ] || skip "缺少 ${efi}（systemd-boot-efi）"
 
-agent=${MASTERSOS_AGENT:-}
+agent=${ARBELLA_OS_AGENT:-}
 if [ -z "$agent" ]; then
-	command -v cargo >/dev/null || skip "缺少 cargo，也没给 MASTERSOS_AGENT"
-	(cd "$img/../core" && cargo build -q --locked -p mastersos-agent)
-	agent=$img/../core/target/debug/mastersos-agent
+	command -v cargo >/dev/null || skip "缺少 cargo，也没给 ARBELLA_OS_AGENT"
+	(cd "$img/../core" && cargo build -q --locked -p agent)
+	agent=$img/../core/target/debug/agent
 fi
 [ -x "$agent" ] || {
 	echo "shim-chain-test: $agent 不能执行" >&2
@@ -57,7 +57,7 @@ for n in A B; do
 done
 
 # 像微软那样的三级：根 R（不在签名里）→ 中间 I（随签名带上，sbsign --addcert）→ 签名者 S。
-# 这种签名 sbverify --cert <任意一张> 都报 OK（见 mastersos-agent 的 secureboot.rs 模块注释），所以链要另外验
+# 这种签名 sbverify --cert <任意一张> 都报 OK（见 agent 的 secureboot.rs 模块注释），所以链要另外验
 openssl req -x509 -newkey rsa:2048 -nodes -keyout caR.key -out caR.crt -days 3650 -subj "/CN=shim-chain-test root R" \
 	-addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -keyout caI.key -out caI.csr -subj "/CN=shim-chain-test intermediate I" 2>/dev/null
@@ -175,7 +175,7 @@ dbx() {
 		done
 	} >"$d/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 }
-# tbs_hash <证书 PEM> <256|384|512>：TBSCertificate 的哈希，不经 mastersos-agent——openssl asn1parse 报出第二行（d=1）的偏移与
+# tbs_hash <证书 PEM> <256|384|512>：TBSCertificate 的哈希，不经 agent——openssl asn1parse 报出第二行（d=1）的偏移与
 # 长度，按字节切出来再算
 tbs_hash() {
 	local der line off hl l
@@ -188,7 +188,7 @@ tbs_hash() {
 	tail -c +$((off + 1)) "$der" | head -c $((hl + l)) | "sha$2sum" | cut -d' ' -f1
 	rm -f "$der"
 }
-# image_hash <映像>：映像的 Authenticode SHA-256，不经 mastersos-agent——拿别的映像的签名去验它，sbverify 报「expecting: <哈希>」（「got」是签名里记的那个）
+# image_hash <映像>：映像的 Authenticode SHA-256，不经 agent——拿别的映像的签名去验它，sbverify 报「expecting: <哈希>」（「got」是签名里记的那个）
 openssl x509 -in caB.crt -out caB.pem
 cp unsigned.efi other.efi
 head -c 64 /dev/zero >>other.efi
@@ -261,7 +261,7 @@ want "db 有 B、dbx 有 A 的签名者证书（叶子）：A+B 双签" 1 "$dbxL
 dbxI=$(sysfs dbxI 1 caR.der)
 dbx "$dbxI" caI.der
 want "db 有根 R、dbx 有签名里带着的中间 I：S 签" 1 "$dbxI" s.efi "dbx"
-# 映像的哈希在 dbx 里：哈希由 sbverify 另算（不经 mastersos-agent），与 agent 按 EDK2 算的必须一致
+# 映像的哈希在 dbx 里：哈希由 sbverify 另算（不经 agent），与 agent 按 EDK2 算的必须一致
 ha=$(image_hash a.efi)
 hs=$(image_hash s.efi)
 t_n=$((t_n + 1))
@@ -317,11 +317,11 @@ for f in a.efi b.efi ab.efi; do
 done
 want "db 只有 A：A 签，PEM 没留在临时目录" 0 "$onlyA" a.efi
 t_n=$((t_n + 1))
-if find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'mastersos-shim-check.*' 2>/dev/null | grep -q .; then
-	echo "FAIL 临时目录里留下了 mastersos-shim-check.*" >&2
+if find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'os-shim-check.*' 2>/dev/null | grep -q .; then
+	echo "FAIL 临时目录里留下了 os-shim-check.*" >&2
 	t_fail=$((t_fail + 1))
 else
-	echo "ok   临时目录里没有留下 mastersos-shim-check.*"
+	echo "ok   临时目录里没有留下 os-shim-check.*"
 fi
 
 echo "shim-chain-test: $((t_n - t_fail))/$t_n 通过"

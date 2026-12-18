@@ -62,6 +62,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "bundle",
+ "chrono",
+ "clap",
+ "glib",
+ "log",
+ "nix",
+ "psl",
+ "reqwest",
+ "ring",
+ "rumqttc",
+ "rusqlite",
+ "rustix",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml 0.8.23",
+ "uuid",
+ "wiremock",
+ "zstd",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -294,6 +328,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
+name = "bundle"
+version = "0.2.0"
+dependencies = [
+ "age",
+ "base64 0.23.1",
+ "bech32 0.12.0",
+ "bundle",
+ "chrono",
+ "flate2",
+ "hkdf",
+ "ring",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "thiserror 2.0.21",
+ "toml 0.8.23",
+ "toml_edit 0.25.17+spec-1.1.0",
+ "utoipa",
+ "zeroize",
+]
+
+[[package]]
 name = "bytes"
 version = "1.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -443,6 +501,35 @@ name = "clap_lex"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
+
+[[package]]
+name = "cli"
+version = "0.3.0"
+dependencies = [
+ "age",
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "bundle",
+ "chrono",
+ "clap",
+ "nix",
+ "reqwest",
+ "ring",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "similar",
+ "tempfile",
+ "tokio",
+ "toml 0.8.23",
+ "toml_edit 0.25.17+spec-1.1.0",
+ "windows-sys 0.61.2",
+ "wiremock",
+ "yescrypt",
+ "zeroize",
+]
 
 [[package]]
 name = "cmov"
@@ -1393,6 +1480,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "installer"
+version = "0.2.0"
+dependencies = [
+ "agent",
+ "anyhow",
+ "bundle",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "intl-memoizer"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1511,106 +1611,6 @@ name = "lru-slab"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
-
-[[package]]
-name = "mastersos-agent"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.23.1",
- "chrono",
- "clap",
- "glib",
- "log",
- "mastersos-bundle",
- "nix",
- "psl",
- "reqwest",
- "ring",
- "rumqttc",
- "rusqlite",
- "rustix",
- "rustls",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml 0.8.23",
- "uuid",
- "wiremock",
- "zstd",
-]
-
-[[package]]
-name = "mastersos-bundle"
-version = "0.2.0"
-dependencies = [
- "age",
- "base64 0.23.1",
- "bech32 0.12.0",
- "chrono",
- "flate2",
- "hkdf",
- "mastersos-bundle",
- "ring",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "thiserror 2.0.21",
- "toml 0.8.23",
- "toml_edit 0.25.17+spec-1.1.0",
- "utoipa",
- "zeroize",
-]
-
-[[package]]
-name = "mastersos-cli"
-version = "0.3.0"
-dependencies = [
- "age",
- "anyhow",
- "axum",
- "base64 0.23.1",
- "chrono",
- "clap",
- "mastersos-bundle",
- "nix",
- "reqwest",
- "ring",
- "rustix",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "similar",
- "tempfile",
- "tokio",
- "toml 0.8.23",
- "toml_edit 0.25.17+spec-1.1.0",
- "windows-sys 0.61.2",
- "wiremock",
- "yescrypt",
- "zeroize",
-]
-
-[[package]]
-name = "mastersos-installer"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "mastersos-agent",
- "mastersos-bundle",
- "rustix",
- "serde_json",
- "tempfile",
- "toml 0.8.23",
-]
 
 [[package]]
 name = "matchit"

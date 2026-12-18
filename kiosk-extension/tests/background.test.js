@@ -1,5 +1,5 @@
 // 考试扩展后台（service worker）的测试（计划 9 Task 7）：只认自己内容脚本的 {cmd:"exit"}，
-// 经 connectNative("org.mastersos.kiosk_exit") 转给 mastersos-kiosk exit-host；宿主回 {"ok":true} 就是「已请求」
+// 经 connectNative("com.arbellalabs.os.kiosk_exit") 转给 kiosk exit-host；宿主回 {"ok":true} 就是「已请求」
 // （会话可能随即结束，别的什么都等不到了），其余一律算失败。
 // ?raw：vite 把源码当字符串给出（不当模块执行）。
 import SRC from "../background.js?raw";
@@ -69,7 +69,7 @@ describe("后台", () => {
     const { chrome, ports, send } = load();
     const { keep, sendResponse } = send({ cmd: "exit" });
     expect(keep).toBe(true); // 异步回答
-    expect(chrome.runtime.connectNative).toHaveBeenCalledWith("org.mastersos.kiosk_exit");
+    expect(chrome.runtime.connectNative).toHaveBeenCalledWith("com.arbellalabs.os.kiosk_exit");
     expect(ports[0].postMessage).toHaveBeenCalledWith({ cmd: "exit" });
     ports[0].onMessage.fire({ ok: true });
     expect(sendResponse).toHaveBeenCalledWith({ ok: true });
@@ -141,10 +141,10 @@ describe("后台", () => {
 });
 
 // Get help (plan 2026-11-05 Task 7): the content script's {cmd:"help-…"} messages become one native message each to
-// org.mastersos.support (mastersos-agent support native-host, which forwards to /run/mastersos-support/support.sock and fills
+// com.arbellalabs.os.support (agent support native-host, which forwards to /run/os-support/support.sock and fills
 // in the real kiosk:<app id> session). No screenshot in kiosk (Ruling P1). Only known fields go either way.
 describe("Get help", () => {
-  const HOST = "org.mastersos.support";
+  const HOST = "com.arbellalabs.os.support";
   const answer = (reply) => (_h, _m, cb) => cb(reply);
 
   it("help-enabled asks the host {op:\"enabled\"} and passes a boolean back", () => {
@@ -263,7 +263,7 @@ describe("exit from the platform extension", () => {
     const { keep, sendResponse } = external({ cmd: "exit" });
     expect(keep).toBe(true);
     await vi.waitFor(() => expect(ports).toHaveLength(1));
-    expect(chrome.runtime.connectNative).toHaveBeenCalledWith("org.mastersos.kiosk_exit");
+    expect(chrome.runtime.connectNative).toHaveBeenCalledWith("com.arbellalabs.os.kiosk_exit");
     expect(ports[0].postMessage).toHaveBeenCalledWith({ cmd: "exit" });
     ports[0].onMessage.fire({ ok: true });
     expect(sendResponse).toHaveBeenCalledWith({ ok: true });

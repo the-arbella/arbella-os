@@ -1,5 +1,5 @@
 {
- "source": "MastersOS_20261015.4_x86-64.efi（lab 构建 20261015.4，提交 b6499347；取自安装 U 盘 a4-20261015.4-plain.img 的 EFI/mastersos/）",
+ "source": "ArbellaOS_20261015.4_x86-64.efi（lab 构建 20261015.4，提交 b6499347；取自安装 U 盘 a4-20261015.4-plain.img 的 EFI/arbella-os/）",
  "uki_sha256": "cf086e84ccbfaacb343f1c8824c42043b45bfaed8d43ac59459a6568d63c613c",
  "profiles": [
   {

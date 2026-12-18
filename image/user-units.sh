@@ -44,9 +44,9 @@ basic.target.wants/systemd-tmpfiles-setup.service                   systemd-tmpf
 timers.target.wants/systemd-tmpfiles-clean.timer                    systemd-tmpfiles-clean.timer
 default.target.wants/machines.target                                machines.target
 # dbus-broker 的 postinst：用户会话总线由 dbus-broker 跑（系统总线同样，由 preset 的 enable dbus-broker.service 建别名）。
-# 换成 broker 之前核对过浏览器模式的 D-Bus 覆盖（agent 在会话中途写、删 /var/lib/mastersos-public/xdg/dbus-1/services）：
+# 换成 broker 之前核对过浏览器模式的 D-Bus 覆盖（agent 在会话中途写、删 /var/lib/os-public/xdg/dbus-1/services）：
 # dbus-broker-launch 用 inotify 看服务目录（日志「Noticed file-system modification, trigger reload」），会话中途切浏览器 ↔ 桌面
-# 两个方向都即时生效，与 dbus-daemon 相同；两者都只看总线起来时已存在的目录，所以那个目录由 tmpfiles 开机就建（mastersos.conf）。
+# 两个方向都即时生效，与 dbus-daemon 相同；两者都只看总线起来时已存在的目录，所以那个目录由 tmpfiles 开机就建（arbella-os.conf）。
 # VM 165 的记录：lab/results/2026-10-16-4b/t24-user-units.txt「复审修复 1」
 dbus.service                                                        dbus-broker.service
 '

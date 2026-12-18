@@ -58,7 +58,7 @@ describe("NWEA mock env: page.js", () => {
     const { posted } = channels(w);
     run();
     expect(posted).toHaveLength(1);
-    expect(posted[0].data).toEqual({ type: "MASTERSOS_NWEA_EXIT_PORT" });
+    expect(posted[0].data).toEqual({ type: "ARBELLA_OS_NWEA_EXIT_PORT" });
     expect(posted[0].origin).toBe(ORIGIN);
     expect(posted[0].transfer).toHaveLength(1);
     const got = vi.fn();

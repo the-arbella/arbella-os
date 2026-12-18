@@ -20,8 +20,8 @@ from kanidm_lab import DAY, PW, REDIRECT, Browser, Lab, code_from, say  # noqa: 
 
 lab = Lab(sys.argv[1], sys.argv[2])
 lab.policy(90 * DAY, 90 * DAY)
-# Dex v2.44 does not do PKCE: the lab's mastersos-dex has it off (docs/idp.md step 1).
-lab.ok(lab.call("PATCH", "/v1/oauth2/mastersos-dex",
+# Dex v2.44 does not do PKCE: the lab's os-dex has it off (docs/idp.md step 1).
+lab.ok(lab.call("PATCH", "/v1/oauth2/os-dex",
                 {"attrs": {"oauth2_allow_insecure_client_disable_pkce": ["true"]}}, bearer=lab.admin), "pkce off")
 lab.set_pw("s1")
 # The shared browser: s1 logged into Kanidm there earlier.
@@ -31,7 +31,7 @@ say("browser login before:", lab.sessions("s1", t0))
 
 
 def dex_redirect(prompt):
-    q = {"response_type": "code", "client_id": "mastersos-dex", "state": secrets.token_hex(8), "redirect_uri": REDIRECT,
+    q = {"response_type": "code", "client_id": "os-dex", "state": secrets.token_hex(8), "redirect_uri": REDIRECT,
          "scope": "openid email profile offline_access", "access_type": "offline", "prompt": prompt}
     return "/ui/oauth2?" + urllib.parse.urlencode(q)
 

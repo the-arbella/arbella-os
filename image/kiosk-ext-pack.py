@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MastersOS 考试扩展的 crx3 打包（计划 9 Task 7），由 kiosk-ext-pack.sh 调用：
+"""Arbella OS 考试扩展的 crx3 打包（计划 9 Task 7），由 kiosk-ext-pack.sh 调用：
 
     python3 -I kiosk-ext-pack.py <扩展源码目录> <宿主清单模板目录> <钥匙.pem> <输出目录> <base_url>
 
@@ -15,7 +15,7 @@ zip 里是扩展目录里除 tests/、README.md 与点文件之外的全部文�
 字符串（service_worker、content_scripts、icons、default_popup……）都要在其中，否则拒绝。条目排序、时间固定在 1980-01-01，所以同一把钥匙、
 同一份源码打出同样的字节。
 
-写出 mastersos-kiosk-ext.crx、updates.xml、两份宿主清单（org.mastersos.kiosk_exit.json、org.mastersos.support.json，
+写出 kiosk-ext.crx、updates.xml、两份宿主清单（com.arbellalabs.os.kiosk_exit.json、com.arbellalabs.os.support.json，
 由模板目录里的 <名>.in 填上 id）、kiosk-ext.json（先写临时文件再改名），stdout 只打印 id。出错打印原因、退出 1。
 """
 
@@ -31,22 +31,22 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import quoteattr
 
-CRX = "mastersos-kiosk-ext.crx"
+CRX = "kiosk-ext.crx"
 UPDATES = "updates.xml"
-# native messaging 宿主清单：退出（mastersos-kiosk-exit）与求助（mastersos-support-host）
-HOSTS = ("org.mastersos.kiosk_exit.json", "org.mastersos.support.json")
+# native messaging 宿主清单：退出（kiosk-exit）与求助（support-host）
+HOSTS = ("com.arbellalabs.os.kiosk_exit.json", "com.arbellalabs.os.support.json")
 EXT_JSON = "kiosk-ext.json"
 PLACEHOLDER = "__EXAM_EXTENSION_ID__"
 RSA_OID = bytes.fromhex("06092a864886f70d010101")  # rsaEncryption
 SIGN_PREFIX = b"CRX3 SignedData\x00"
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
-# https://主机[:端口][/路径]，主机是小写的域名（与 mastersos-bundle 的 https_host 一致：至少两段、顶级域不是纯数字），
+# https://主机[:端口][/路径]，主机是小写的域名（与 bundle 的 https_host 一致：至少两段、顶级域不是纯数字），
 # 路径只许不需要在 XML / JSON 里转义的字符，不带查询串与片段
 URL_RE = re.compile(
     r"https://(?P<host>[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?"
 )
-# The one local directory: the image carries the crx and updates.xml there (EXAM_LOCAL_UPDATE_URL in mastersos-bundle).
-LOCAL_BASE = "file:///usr/lib/mastersos/kiosk-ext"
+# The one local directory: the image carries the crx and updates.xml there (EXAM_LOCAL_UPDATE_URL in bundle).
+LOCAL_BASE = "file:///usr/lib/arbella-os/kiosk-ext"
 VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){0,3}")
 
 

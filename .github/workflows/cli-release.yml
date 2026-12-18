@@ -59,7 +59,7 @@ jobs:
   # The full regression run on the commit being built, before anything is built
   regression:
     needs: meta
-    uses: ./.github/workflows/mastersos.yml
+    uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.meta.outputs.sha }}
     secrets: inherit
@@ -99,12 +99,12 @@ jobs:
       # The command line's tests on this system (the runner's own architecture only), before anything is built for release
       - name: Test
         if: matrix.test
-        run: cargo test --locked -p mastersos-bundle -p mastersos-cli --no-fail-fast
+        run: cargo test --locked -p bundle -p cli --no-fail-fast
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
           TOOL: ${{ matrix.tool }}
-        run: $TOOL build --locked --release --target "$TARGET" -p mastersos-cli
+        run: $TOOL build --locked --release --target "$TARGET" -p cli
       - name: Package
         env:
           TARGET: ${{ matrix.target }}
@@ -171,7 +171,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # install.sh / install.ps1 against the real assets, served as a release on the runner (MASTERSOS_RELEASE_BASE):
+  # install.sh / install.ps1 against the real assets, served as a release on the runner (ARBELLA_OS_RELEASE_BASE):
   # the installed arbella-os --version runs, and a tampered SHA256SUMS installs nothing
   install-check:
     needs: [meta, sums]
@@ -193,7 +193,7 @@ jobs:
       - if: runner.os != 'Windows'
         env:
           TAG: ${{ needs.meta.outputs.tag }}
-          MASTERSOS_INSTALL_TEST_REQUIRE_SHELLCHECK: ${{ runner.os == 'Linux' && '1' || '' }}
+          ARBELLA_OS_INSTALL_TEST_REQUIRE_SHELLCHECK: ${{ runner.os == 'Linux' && '1' || '' }}
         run: bash tools/install/test-install.sh "$PWD/release" "$TAG"
       - if: runner.os == 'Windows'
         shell: powershell

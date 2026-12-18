@@ -8,21 +8,21 @@
 
 ## 0. 发版（运维在 CI 上做，不在笔记本上）
 
-把一个 beta 版本推到 stable（`mastersos-promote`，docs/update-channels.md「Publishing from CI」）：
+把一个 beta 版本推到 stable（`promote`，docs/update-channels.md「Publishing from CI」）：
 
 1. 先确认 beta 上这个版本在 lab 机器上跑过：OTA 升上去、`Marked boot as 'good'`、登录走通。
 2. 比较两版的 `build-info.txt`（`<更新源>/stable/` 最新的和 `<更新源>/beta/` 要推的）：
    - `shim_sha256` 相同 → 不要勾 `allow_shim_change`；
    - `sdboot_unsigned_sha256` 与 `sdboot_signer_sha256` 都相同 → systemd-boot 只是重签，不要勾 `allow_bootloader_change`。
    - 有不同的，先读 docs/secure-boot.md「引导程序更新与 TPM」，在 lab 虚拟机（Secure Boot + vTPM）上装过、确认能启动再勾。
-3. Actions → mastersos-promote → `version` 填版本号，运行，在 `release` 环境里批准。
+3. Actions → promote → `version` 填版本号，运行，在 `release` 环境里批准。
 4. 推完验证：
    - `curl -fsS <更新源>/stable/SHA256SUMS` 列出这个版本的文件；`SHA256SUMS.gpg` 能下载。
    - `curl -fsS <更新源>/installer/SHA256SUMS` 列出 `ArbellaOS-installer_<版本>_x86-64.img.zst` 与
      `ArbellaOS-ventoy_<版本>_x86-64.zip`；下载其中一个，`sha256sum` 与列表一致（docs/install.md 第 1 节的做法）。
    - 缺文件必须是 404 不是 403：`curl -s -o /dev/null -w '%{http_code}\n' <更新源>/stable/SHA256SUMS.sha256.asc` 应为 404
      （403 会让每台机器的 sysupdate 失败，见 docs/update-channels.md）。
-   - 一台走 stable 的 lab 机器跑 `sudo systemctl start mastersos-update.service`，`journalctl -u mastersos-update` 里看到下载了这个
+   - 一台走 stable 的 lab 机器跑 `sudo systemctl start os-update.service`，`journalctl -u os-update` 里看到下载了这个
      版本；重启后 `grep IMAGE_VERSION /etc/os-release` 是它，`journalctl -b -u systemd-bless-boot` 有 `Marked boot as 'good'`。
    - GitHub Release `image-release-<版本>` 不再是 Pre-release。
 
@@ -79,7 +79,7 @@
 每台每一步截图（编号接着排，不覆盖不删除），出问题时在 tty3 用 IT 账号收：
 
 ```bash
-sudo journalctl -b -u gdm -u authd -u authd-oidc -u mastersos-agent --no-pager > /tmp/login.log
+sudo journalctl -b -u gdm -u authd -u authd-oidc -u os-agent --no-pager > /tmp/login.log
 coredumpctl list
 ```
 
@@ -93,7 +93,7 @@ coredumpctl list
     13 次全部进桌面，没有复现，gdm-session-worker 没有崩。证据在 `image/lab/results/2026-11-06-sso-15/`。真出现时：按一下
     电源键（干净关机），再开机。
 - **20261105.15 上桌面 Chrome 不会自动登录**：卡片的会话交给了用户（日志 `handed to uid …`），但用户这边导入时
-  `signin-import: … mastersos-signin: Permission denied`。修复在 1b3ecb99，之后的镜像才有；.15 上学生进桌面后在 Chrome 里
+  `signin-import: … os-signin: Permission denied`。修复在 1b3ecb99，之后的镜像才有；.15 上学生进桌面后在 Chrome 里
   再登一次学校账号。
 - 登录卡片 3 分钟超时之后，登录页的邮箱框偶尔不再接受输入（2026-11-06 见过 1 次，那个登录页已运行 2.5 小时，复现 0/1）：
   按一下电源键关机再开机。

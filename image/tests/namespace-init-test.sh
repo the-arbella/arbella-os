@@ -54,20 +54,20 @@ ls_of() { (cd "$1" && find . -mindepth 1 -printf '%P %m\n' | LC_ALL=C sort | tr 
 
 # 1. 网页应用：policies/ 里的普通文件拷进来（0644），符号链接与子目录不拷，旧的清掉，实例 0755
 mkdir -p "$pub/nwea/policies/sub"
-printf '{"a":1}\n' >"$pub/nwea/policies/mastersos-kiosk.json"
+printf '{"a":1}\n' >"$pub/nwea/policies/os-kiosk.json"
 printf '{"b":2}\n' >"$pub/nwea/policies/extra.json"
 chmod 0600 "$pub/nwea/policies/extra.json"
 ln -s /etc/passwd "$pub/nwea/policies/link.json"
 fresh_inst kiosk-nwea
 check "网页应用：成功" run "$poly" "${pfx}kiosk-nwea" 1 kiosk-nwea 1 1
-check "  只拷了两个普通文件、都是 0644" test "$(ls_of "${pfx}kiosk-nwea")" = "extra.json 644 mastersos-kiosk.json 644 "
-check "  内容相同" cmp -s "$pub/nwea/policies/mastersos-kiosk.json" "${pfx}kiosk-nwea/mastersos-kiosk.json"
+check "  只拷了两个普通文件、都是 0644" test "$(ls_of "${pfx}kiosk-nwea")" = "extra.json 644 os-kiosk.json 644 "
+check "  内容相同" cmp -s "$pub/nwea/policies/os-kiosk.json" "${pfx}kiosk-nwea/os-kiosk.json"
 check "  实例目录 0755" test "$(stat -c %a "${pfx}kiosk-nwea")" = 755
 fresh_inst kiosk-nwea
 check "已有的实例（\$3 = 0）同样重拷" run "$poly" "${pfx}kiosk-nwea" 0 kiosk-nwea 1 1
-check "  旧的清掉、新的在" test "$(ls_of "${pfx}kiosk-nwea")" = "extra.json 644 mastersos-kiosk.json 644 "
+check "  旧的清掉、新的在" test "$(ls_of "${pfx}kiosk-nwea")" = "extra.json 644 os-kiosk.json 644 "
 
-# 2. 没有 policies/（agent 现在对每种应用都写它，终审 I1；这里只是容忍）：实例是空的，由 mastersos-kiosk run 拒绝
+# 2. 没有 policies/（agent 现在对每种应用都写它，终审 I1；这里只是容忍）：实例是空的，由 kiosk run 拒绝
 mkdir -p "$pub/calc"
 fresh_inst kiosk-calc
 check "没有 policies/：成功" run "$poly" "${pfx}kiosk-calc" 1 kiosk-calc 1 1

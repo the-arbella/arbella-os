@@ -3,11 +3,11 @@
 #   fw-vars.sh <vmid> secureboot on|off     打开 / 关掉 Secure Boot（SecureBootEnable）
 #   fw-vars.sh <vmid> print                 列出 PK/KEK/db 的证书与 Secure Boot、MOK 相关的变量
 # Only VMIDs 121–129 (as vm-create.sh); the VM must be stopped (a running firmware writes its in-memory copy back).
-# MASTERSOS_PVE (default root@lab-pve) and MASTERSOS_PVE_SSH_OPTS (default -o HostKeyAlias=198.51.100.5) pick the Proxmox host.
+# ARBELLA_OS_PVE (default root@lab-pve) and ARBELLA_OS_PVE_SSH_OPTS (default -o HostKeyAlias=198.51.100.5) pick the Proxmox host.
 # shellcheck disable=SC2029 # 本机展开是有意的：参数先校验再拼进远端命令
 set -euo pipefail
-pve=${MASTERSOS_PVE:-root@lab-pve}
-read -ra pve_opts <<<"${MASTERSOS_PVE_SSH_OPTS:--o HostKeyAlias=198.51.100.5}"
+pve=${ARBELLA_OS_PVE:-root@lab-pve}
+read -ra pve_opts <<<"${ARBELLA_OS_PVE_SSH_OPTS:--o HostKeyAlias=198.51.100.5}"
 usage() {
 	echo "用法：fw-vars.sh <vmid> secureboot on|off | print" >&2
 	exit 2

@@ -165,7 +165,7 @@ describe("TestNav mock env: page.js", () => {
     const { posted } = channels(w);
     run();
     expect(posted).toHaveLength(1);
-    expect(posted[0].data).toEqual({ type: "MASTERSOS_EXIT_PORT" });
+    expect(posted[0].data).toEqual({ type: "ARBELLA_OS_EXIT_PORT" });
     expect(posted[0].origin).toBe(ORIGIN);
     const got = vi.fn();
     posted[0].transfer[0].onmessage = got;

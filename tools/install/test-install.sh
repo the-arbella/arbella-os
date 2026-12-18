@@ -18,7 +18,7 @@ pass() { echo "ok: $*"; }
 if command -v shellcheck >/dev/null 2>&1; then
   shellcheck "$installer" "$here/test-install.sh"
   pass "shellcheck"
-elif [ "${MASTERSOS_INSTALL_TEST_REQUIRE_SHELLCHECK:-}" = 1 ]; then
+elif [ "${ARBELLA_OS_INSTALL_TEST_REQUIRE_SHELLCHECK:-}" = 1 ]; then
   fail "shellcheck is not installed"
 else
   echo "note: shellcheck not installed, skipped"
@@ -85,41 +85,27 @@ run_install() {
   local home=$1 log=$2
   shift 2
   mkdir -p "$home"
-  HOME=$home MASTERSOS_RELEASE_BASE=${release_base-$base} MASTERSOS_LATEST_API=${latest_api:-$base/releases/latest} \
+  HOME=$home ARBELLA_OS_RELEASE_BASE=${release_base-$base} ARBELLA_OS_LATEST_API=${latest_api:-$base/releases/latest} \
     sh -s -- "$@" <"$installer" >"$log" 2>&1
 }
 
-# 1. A given version: the program installed, the absolute path and the version printed; a mastersos-sign left in the
-# same folder by an earlier installer is removed, with one line saying so
+# 1. A given version: the program installed, the absolute path and the version printed
 home=$tmp/home1
 mkdir -p "$home/.local/bin"
-printf '#!/bin/sh\necho stale\n' >"$home/.local/bin/mastersos-sign"
-chmod 755 "$home/.local/bin/mastersos-sign"
-printf '#!/bin/sh\necho "mastersos 0.0.0-old-name"\n' >"$home/.local/bin/mastersos"
-chmod 755 "$home/.local/bin/mastersos"
 run_install "$home" "$tmp/1.log" --version "$tag" || { cat "$tmp/1.log"; fail "install --version $tag"; }
 [ -x "$home/.local/bin/arbella-os" ] || { cat "$tmp/1.log"; fail "arbella-os not installed"; }
-[ ! -e "$home/.local/bin/mastersos-sign" ] || { cat "$tmp/1.log"; fail "stale mastersos-sign not removed"; }
-[ "$(grep -c 'mastersos-sign' "$tmp/1.log")" = 1 ] || { cat "$tmp/1.log"; fail "removal not reported in exactly one line"; }
-grep -qF "Removed the old $home/.local/bin/mastersos-sign (now part of arbella-os)" "$tmp/1.log" \
-  || { cat "$tmp/1.log"; fail "removal message missing"; }
-[ ! -e "$home/.local/bin/mastersos" ] || { cat "$tmp/1.log"; fail "the old mastersos program not removed"; }
-grep -qF "Removed the old $home/.local/bin/mastersos (the program is called arbella-os now)" "$tmp/1.log" \
-  || { cat "$tmp/1.log"; fail "removal of mastersos not reported"; }
 "$home/.local/bin/arbella-os" --version | grep -Eq "$expect" || fail "installed arbella-os --version"
 grep -qF "$home/.local/bin/arbella-os" "$tmp/1.log" || { cat "$tmp/1.log"; fail "installed path not printed"; }
 grep -Eq "$expect" "$tmp/1.log" || { cat "$tmp/1.log"; fail "version not printed"; }
 pass "install --version $tag"
 
-# 2. Over an older installed copy (an upgrade): the installed arbella-os is the archive's, never the older one;
-# with nothing stale left, the installer says nothing about mastersos-sign
+# 2. Over an older installed copy (an upgrade): the installed arbella-os is the archive's, never the older one
 printf '#!/bin/sh\necho "arbella-os 0.0.0-old"\n' >"$home/.local/bin/arbella-os"
 chmod 755 "$home/.local/bin/arbella-os"
 run_install "$home" "$tmp/2.log" --version "$tag" || { cat "$tmp/2.log"; fail "reinstall"; }
 installed=$("$home/.local/bin/arbella-os" --version)
 case $installed in *-old*) fail "upgrade left the older arbella-os: $installed" ;; esac
 printf '%s\n' "$installed" | grep -Eq "$expect" || fail "upgrade: installed arbella-os prints: $installed"
-if grep -q 'mastersos-sign' "$tmp/2.log"; then cat "$tmp/2.log"; fail "installer names mastersos-sign with nothing to remove"; fi
 pass "upgrade over an older copy"
 
 # 3. No version: the latest release
@@ -176,7 +162,7 @@ if release_base='' run_install "$home" "$tmp/8.log"; then
   fail "http release list accepted without the override"
 fi
 grep -q 'only https://' "$tmp/8.log" || { cat "$tmp/8.log"; fail "http: no https message"; }
-pass "plain http refused without MASTERSOS_RELEASE_BASE"
+pass "plain http refused without ARBELLA_OS_RELEASE_BASE"
 
 # 9. The latest release cannot be read (GitHub's anonymous rate limit answers 403): a clear message
 home=$tmp/home9

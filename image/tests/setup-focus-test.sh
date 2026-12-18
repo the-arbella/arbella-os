@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-cp image/mkosi.extra/usr/share/gnome-shell/extensions/mastersos-login@mastersos.org/setup-focus.js "$tmp/setup-focus.mjs"
-MASTERSOS_SETUP_FOCUS_MJS="$tmp/setup-focus.mjs" node --test image/tests/setup-focus-test.mjs
+cp image/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/setup-focus.js "$tmp/setup-focus.mjs"
+ARBELLA_OS_SETUP_FOCUS_MJS="$tmp/setup-focus.mjs" node --test image/tests/setup-focus-test.mjs

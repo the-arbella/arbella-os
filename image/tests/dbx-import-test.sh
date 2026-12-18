@@ -4,7 +4,7 @@
 # python 在测试里拼一个假的 DBXUpdate.bin（EFI_TIME、空签名的 WIN_CERTIFICATE_UEFI_GUID、SHA256 列表三项、X509 列表一项、
 # X509_SHA256 列表一项），再用 openssl 的测试 CA 与 sbsign 给一个假 EFI 映像签名，把签名里记的映像摘要放进假 dbx，
 # 导入后跑 keyset_shim_chains 看闸门拒收（返回 3）。最后一例要 openssl、sbsign、sbattach：缺了跳过；
-# MASTERSOS_PUBLISH_TEST_REQUIRE=1（CI）时缺了算失败。
+# ARBELLA_OS_PUBLISH_TEST_REQUIRE=1（CI）时缺了算失败。
 set -euo pipefail
 
 img=$(cd "$(dirname "$0")/.." && pwd)
@@ -82,8 +82,8 @@ if [ "$rc" = 1 ] && [ "$(cat "$tmp/out-keep/sha256.txt")" = keep ]; then ok "tru
 # gate_refuses_hash_from_import
 for t in sbsign sbattach sbverify; do
 	command -v "$t" >/dev/null || {
-		if [ "${MASTERSOS_PUBLISH_TEST_REQUIRE:-}" = 1 ]; then
-			bad "gate_refuses_hash_from_import（缺 ${t}；MASTERSOS_PUBLISH_TEST_REQUIRE=1 不许跳过）"
+		if [ "${ARBELLA_OS_PUBLISH_TEST_REQUIRE:-}" = 1 ]; then
+			bad "gate_refuses_hash_from_import（缺 ${t}；ARBELLA_OS_PUBLISH_TEST_REQUIRE=1 不许跳过）"
 			exit 1
 		fi
 		echo "skip gate_refuses_hash_from_import（缺 ${t}；在 Linux / CI 上跑）"
@@ -92,7 +92,7 @@ for t in sbsign sbattach sbverify; do
 done
 efi=/usr/lib/systemd/boot/efi/systemd-bootx64.efi
 if [ ! -f "$efi" ]; then
-	if [ "${MASTERSOS_PUBLISH_TEST_REQUIRE:-}" = 1 ]; then bad "gate_refuses_hash_from_import（缺 ${efi}）"; exit 1; fi
+	if [ "${ARBELLA_OS_PUBLISH_TEST_REQUIRE:-}" = 1 ]; then bad "gate_refuses_hash_from_import（缺 ${efi}）"; exit 1; fi
 	echo "skip gate_refuses_hash_from_import（缺 ${efi}；装 systemd-boot-efi）"
 	exit $fail
 fi
@@ -110,7 +110,7 @@ keyset_shim_chains "$tmp/shim.efi" "$tmp/ca.der" || rc=$?
 python3 -I "$tmp/build.py" "$tmp/in/with-hash.bin" --hash "$digest" --cert "$tmp/rev.der"
 imp "$tmp/in/with-hash.bin" "$tmp/out-gate" >/dev/null
 rc=0
-MASTERSOS_TEST=1 MASTERSOS_DBX_DIR="$tmp/out-gate" keyset_shim_chains "$tmp/shim.efi" "$tmp/ca.der" "$tmp/out-gate" || rc=$?
+ARBELLA_OS_TEST=1 ARBELLA_OS_DBX_DIR="$tmp/out-gate" keyset_shim_chains "$tmp/shim.efi" "$tmp/ca.der" "$tmp/out-gate" || rc=$?
 if [ "$rc" = 3 ]; then ok "gate_refuses_hash_from_import"; else bad "gate_refuses_hash_from_import（返回 ${rc}，应是 3）"; fi
 # 同一份不含这个哈希的导入结果放行
 rc=0

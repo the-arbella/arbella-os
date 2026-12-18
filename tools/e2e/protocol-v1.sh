@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Protocol v1 end to end: drives the `arbella-os` command line and `mastersos-agent protocol-check`
+# Protocol v1 end to end: drives the `arbella-os` command line and `agent protocol-check`
 # against a running server harness (a throwaway server, test issuer and stub `arbella` started by
 # the server team's harness; this script never starts a server).
 #
@@ -14,7 +14,7 @@
 #   --school-id     the harness's school, a lowercase UUID
 #   --arbella-stub  the folder holding the stub `arbella`; put first on PATH
 #   --control-url   the harness's control endpoint (exported as FLEET_E2E_CONTROL for the stub)
-#   --bin-dir       holds `arbella-os` and `mastersos-agent` (Linux x86_64 builds)
+#   --bin-dir       holds `arbella-os` and `agent` (Linux x86_64 builds)
 #   --work-dir      absent or empty; everything is written under it (HOME, XDG_*, TMPDIR, pin
 #                   folders, school keys, settings folders, seeds, logs/)
 #   --second-school-id  optional: the harness's second school, a lowercase UUID administered only
@@ -94,7 +94,7 @@ Usage: protocol-v1.sh --server-url URL --school-id UUID --arbella-stub DIR --con
                       [--second-school-id UUID]
        protocol-v1.sh --dry-run | --self-test | --help
 
-Drives the mastersos command line and mastersos-agent protocol-check against a running protocol v1
+Drives the arbella-os command line and agent protocol-check against a running protocol v1
 server harness. Prints one JSON summary on stdout; progress on stderr; logs under the work dir.
 Exit 0 when every step is ok, 1 when one failed, 2 on a usage error.
 EOF
@@ -420,20 +420,20 @@ ms() {
 	done
 	shift
 	next_log "$label"
-	log "mastersos $* (pins ${pins##*/}, in ${cwd#"$W"/}${envs[*]:+, ${envs[*]}})"
+	log "arbella-os $* (pins ${pins##*/}, in ${cwd#"$W"/}${envs[*]:+, ${envs[*]}})"
 	(cd "$cwd" && exec env ${envs[@]+"${envs[@]}"} "$BIN/arbella-os" --json --yes \
 		--server "$SERVER" --school "$school" --pin-dir "$pins" "$@") \
 		>"$LOG.out" 2>"$LOG.err" </dev/null && RC=0 || RC=$?
 	json_flat <"$LOG.out" >"$LOG.flat" 2>/dev/null || true
 }
 
-# agent LABEL ARGS...: one `mastersos-agent` call. Sets RC and LOG.
+# agent LABEL ARGS...: one `agent` call. Sets RC and LOG.
 agent() {
 	local label=$1
 	shift
 	next_log "$label"
-	log "mastersos-agent $*"
-	"$BIN/mastersos-agent" "$@" >"$LOG.out" 2>"$LOG.err" </dev/null && RC=0 || RC=$?
+	log "agent $*"
+	"$BIN/agent" "$@" >"$LOG.out" 2>"$LOG.err" </dev/null && RC=0 || RC=$?
 	json_flat <"$LOG.out" >"$LOG.flat" 2>/dev/null || true
 }
 
@@ -546,7 +546,7 @@ s_preflight() {
 		DETAIL="missing commands: ${missing[*]}"
 		return 1
 	fi
-	for c in arbella-os mastersos-agent; do
+	for c in arbella-os agent; do
 		if [[ ! -f $BIN/$c || ! -x $BIN/$c ]]; then
 			DETAIL="$BIN/$c is not an executable file"
 			return 1
@@ -565,8 +565,8 @@ s_preflight() {
 		DETAIL="$BIN/arbella-os --version failed (wrong architecture?): ${v1:0:200}"
 		return 1
 	}
-	v2=$("$BIN/mastersos-agent" --version 2>&1) || {
-		DETAIL="$BIN/mastersos-agent --version failed (wrong architecture?): ${v2:0:200}"
+	v2=$("$BIN/agent" --version 2>&1) || {
+		DETAIL="$BIN/agent --version failed (wrong architecture?): ${v2:0:200}"
 		return 1
 	}
 	if ! curl -fsS --max-time 15 -o /dev/null "$CONTROL/healthz"; then
@@ -1011,8 +1011,8 @@ s_containment() {
 	[[ $XDG_CACHE_HOME == "$W"/* ]] || bad+=("XDG_CACHE_HOME")
 	[[ $XDG_DATA_HOME == "$W"/* ]] || bad+=("XDG_DATA_HOME")
 	[[ $TMPDIR == "$W"/* ]] || bad+=("TMPDIR")
-	if [[ $(listing "$ORIG_HOME/.config/mastersos") != "$BEFORE_CONFIG" ]]; then
-		bad+=("$ORIG_HOME/.config/mastersos changed")
+	if [[ $(listing "$ORIG_HOME/.config/arbella-os") != "$BEFORE_CONFIG" ]]; then
+		bad+=("$ORIG_HOME/.config/arbella-os changed")
 	fi
 	local n pwd_note="current directory unchanged"
 	if [[ $ORIG_PWD == "$W" ]]; then
@@ -1028,7 +1028,7 @@ s_containment() {
 		DETAIL="outside the work dir: ${bad[*]}"
 		return 1
 	fi
-	DETAIL="HOME, XDG_* and TMPDIR were under the work dir; the caller's ~/.config/mastersos unchanged; $pwd_note (best effort)"
+	DETAIL="HOME, XDG_* and TMPDIR were under the work dir; the caller's ~/.config/arbella-os unchanged; $pwd_note (best effort)"
 }
 
 # ---- The CLI and device APIs with curl, past the command line's local checks ----
@@ -1812,7 +1812,7 @@ chmod 700 "$W"
 
 ORIG_HOME=${HOME:-/nonexistent}
 ORIG_PWD=$(pwd -P)
-BEFORE_CONFIG=$(listing "$ORIG_HOME/.config/mastersos")
+BEFORE_CONFIG=$(listing "$ORIG_HOME/.config/arbella-os")
 # The names this script writes under the work dir that already exist in the caller's directory.
 BEFORE_PWD_NAMES=""
 for n in $OUR_NAMES; do

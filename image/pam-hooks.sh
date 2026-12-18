@@ -1,5 +1,5 @@
 #!/bin/bash
-# 往 PAM 里插 mastersos-agent 的两个钩子（Ruling 4、5）。mkosi.postinst.chroot 在 MASTERSOS_PAM_HOOKS=1 时以
+# 往 PAM 里插 agent 的两个钩子（Ruling 4、5）。mkosi.postinst.chroot 在 ARBELLA_OS_PAM_HOOKS=1 时以
 # 镜像的 /etc/pam.d 调它（/etc/pam.d 在策略表里是默认的 L，finalize 把改好的收进 factory）；
 # tests/pam-hooks-test.sh 拿样本目录调它。用法：pam-hooks.sh <pam.d 目录> <vendor 的 pam.d 目录（/usr/lib/pam.d）>
 #   - common-account 第一条规则之前：account requisite … pam-check（GDM 各服务、login、sshd 都经过它）
@@ -15,8 +15,8 @@
 #     名字不是 kiosk-* 的用户守卫返回成功、跳过 pam_namespace：namespace 的配置坏了（格式错的行、namespace.conf 打不开）、
 #     或者登录的用户在 NSS 里一时查不到（authd），pam_namespace 都会让会话失败——有了守卫只落在 kiosk 账号上。kiosk 账号
 #     守卫返回 PAM_AUTH_ERR、pam_succeed_if 自己出错也一样，都是 ignore，pam_namespace 照跑（不会因为守卫出错而漏掉）。
-#     名单 /etc/security/namespace.d/mastersos-kiosk.conf 由 agent 写，只列 kiosk 账号（名单里查不到的名字 pam_namespace 跳过）：
-#     它们的 /etc/opt/chrome/policies/managed 换成 /var/lib/mastersos-kiosk-ns/<账号>（namespace.init 往里拷这个应用自己的策略）。
+#     名单 /etc/security/namespace.d/os-kiosk.conf 由 agent 写，只列 kiosk 账号（名单里查不到的名字 pam_namespace 跳过）：
+#     它们的 /etc/opt/chrome/policies/managed 换成 /var/lib/os-kiosk-ns/<账号>（namespace.init 往里拷这个应用自己的策略）。
 #     插在三个文件里：
 #       gdm-password、gdm-authd：pam-session 之后、第一个 @include common-session（pam_systemd 在里面）之前——会话的头一个进程
 #         （gnome-session 的引导）在新的挂载命名空间里；
@@ -30,7 +30,7 @@ set -euo pipefail
 
 d=${1:?用法：pam-hooks.sh <pam.d 目录> <vendor 的 pam.d 目录>}
 vd=${2:?用法：pam-hooks.sh <pam.d 目录> <vendor 的 pam.d 目录>}
-AGENT=/usr/bin/mastersos-agent
+AGENT=/usr/lib/arbella-os/agent
 ACCOUNT="account requisite pam_exec.so quiet stdout $AGENT pam-check"
 SESSION_REQ="session requisite pam_exec.so quiet stdout $AGENT pam-session"
 GUARD="session [success=1 default=ignore] pam_succeed_if.so quiet user !~ kiosk-*"
@@ -44,7 +44,7 @@ die() {
 for f in common-account gdm-password gdm-authd; do
 	[ -f "$d/$f" ] || die "$d/$f 不存在"
 	if grep -qF -- "$AGENT pam-" "$d/$f"; then
-		die "$d/$f 里已经有 mastersos-agent 的钩子"
+		die "$d/$f 里已经有 agent 的钩子"
 	fi
 done
 # systemd-user：/etc/pam.d 里的盖过 vendor 的
@@ -141,6 +141,6 @@ for f in "$d/gdm-password" "$d/gdm-authd"; do
 	done
 	check_ns "$f" "$h"
 done
-if grep -qF -- "$AGENT pam-" "$su_file"; then die "$su_file 里不该有 mastersos-agent 的钩子"; fi
+if grep -qF -- "$AGENT pam-" "$su_file"; then die "$su_file 里不该有 agent 的钩子"; fi
 check_ns "$su_file" 0
 echo "pam-hooks: 已插入 common-account（pam-check）、gdm-password 与 gdm-authd（pam-session，requisite），gdm-password、gdm-authd 与 ${su_file}（守卫 + pam_namespace）"

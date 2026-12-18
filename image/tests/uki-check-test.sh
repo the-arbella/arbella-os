@@ -176,14 +176,14 @@ else
 	: >"$tmp/keys/lab/db.key"
 	: >"$tmp/keys/lab/db.crt"
 	printf 'version=%s\nprofile=lab\nbroken=\n' "$v" >"$o/build-info.txt"
-	: >"$o/MastersOS_${v}_x86-64.raw"
+	: >"$o/ArbellaOS_${v}_x86-64.raw"
 	# 四阶段签名，用的是 lab 组的当前钥匙
-	fake "$o/MastersOS_${v}_x86-64.efi" "$lab" 4
+	fake "$o/ArbellaOS_${v}_x86-64.efi" "$lab" 4
 	expect "make-installer：四阶段签名的主 UKI" refused "PCR 签名不合格" \
-		env MASTERSOS_KEYS="$tmp/keys" MASTERSOS_OUTPUT_DIR="$tmp/out" "$img/make-installer.sh" "$v" --profile lab
-	fake "$o/MastersOS_${v}_x86-64.efi" "$lab" 1 enter-initrd:leave-initrd
+		env ARBELLA_OS_KEYS="$tmp/keys" ARBELLA_OS_OUTPUT_DIR="$tmp/out" "$img/make-installer.sh" "$v" --profile lab
+	fake "$o/ArbellaOS_${v}_x86-64.efi" "$lab" 1 enter-initrd:leave-initrd
 	expect "make-installer：一条签名但阶段是 leave-initrd" refused "PCR 签名不合格" \
-		env MASTERSOS_KEYS="$tmp/keys" MASTERSOS_OUTPUT_DIR="$tmp/out" "$img/make-installer.sh" "$v" --profile lab
+		env ARBELLA_OS_KEYS="$tmp/keys" ARBELLA_OS_OUTPUT_DIR="$tmp/out" "$img/make-installer.sh" "$v" --profile lab
 fi
 
 echo

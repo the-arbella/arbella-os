@@ -7,7 +7,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091 # 被测的脚本，路径相对本文件
-. "$here/../mkosi.extra/usr/lib/mastersos/update-done"
+. "$here/../mkosi.extra/usr/lib/arbella-os/update-done"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

@@ -1,5 +1,5 @@
 // The inject script's way out (kiosk-platform/relay.js and inject-wrapper.js, design
-// docs/specs/2026-11-06-kiosk-platform-inject-design.md §6): only the code the wrapper hands mastersos to can end the
+// docs/specs/2026-11-06-kiosk-platform-inject-design.md §6): only the code the wrapper hands arbella-os to can end the
 // session. The wrapper posts its channel before any page script; relay.js takes the first channel of the document and
 // no other, hides it from the page, and turns "exit" on it into the background's {cmd:"exit"}. Each case is a fresh
 // JSDOM window with a stand-in MessageChannel (helpers.js); the real ordering is checked in Chromium (design §6).
@@ -54,14 +54,14 @@ describe("relay.js + inject wrapper", () => {
     const seen = vi.fn();
     w.addEventListener("message", seen);
     const forged = new ch.MessageChannel();
-    dispatch(w, { type: "MASTERSOS_EXIT_PORT" }, { ports: [forged.port2] });
+    dispatch(w, { type: "ARBELLA_OS_EXIT_PORT" }, { ports: [forged.port2] });
     forged.port1.postMessage("exit");
-    dispatch(w, { type: "MASTERSOS_MOCK_EXIT" });
+    dispatch(w, { type: "ARBELLA_OS_MOCK_EXIT" });
     dispatch(w, { cmd: "exit" });
     expect(sendMessage).not.toHaveBeenCalled();
     expect(forged.port2.onmessage).toBeNull();
     // the channel message is hidden from other listeners, the plain ones are not relay.js's business
-    expect(seen.mock.calls.map((c) => c[0].data)).toEqual([{ type: "MASTERSOS_MOCK_EXIT" }, { cmd: "exit" }]);
+    expect(seen.mock.calls.map((c) => c[0].data)).toEqual([{ type: "ARBELLA_OS_MOCK_EXIT" }, { cmd: "exit" }]);
   });
 
   it("replacing MessagePort.prototype.postMessage after the start does not reach the port", () => {
@@ -79,7 +79,7 @@ describe("relay.js + inject wrapper", () => {
     const frame = w.document.createElement("iframe");
     w.document.body.appendChild(frame);
     const a = new ch.MessageChannel();
-    dispatch(w, { type: "MASTERSOS_EXIT_PORT" }, { source: frame.contentWindow, ports: [a.port2] });
+    dispatch(w, { type: "ARBELLA_OS_EXIT_PORT" }, { source: frame.contentWindow, ports: [a.port2] });
     w.eval(wrapInject("window.__mastersos = mastersos;"));
     w.__mastersos.exit();
     a.port1.postMessage("exit");
@@ -90,7 +90,7 @@ describe("relay.js + inject wrapper", () => {
     const { w, sendMessage, ch } = page();
     w.eval(RELAY);
     const a = new ch.MessageChannel();
-    for (const d of [{ type: "MASTERSOS_EXIT_PORT", x: 1 }, "MASTERSOS_EXIT_PORT", null, ["MASTERSOS_EXIT_PORT"]]) {
+    for (const d of [{ type: "ARBELLA_OS_EXIT_PORT", x: 1 }, "ARBELLA_OS_EXIT_PORT", null, ["ARBELLA_OS_EXIT_PORT"]]) {
       dispatch(w, d, { ports: [a.port2] });
     }
     expect(a.port2.onmessage).toBeNull();

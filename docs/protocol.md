@@ -1,7 +1,7 @@
-# MastersOS ↔ settings server protocol, version 1 (phase 1)
+# Arbella OS ↔ settings server protocol, version 1 (phase 1)
 
 Status: **agreed and frozen** (2026-11-19, draft 2), signed by both parties and implemented exactly as written.
-Parties: **the settings server** and **mastersos** (agent, `mastersos` CLI, seed, Rust). Each party signed off
+Parties: **the settings server** and **arbella-os** (agent, `arbella-os` CLI, seed, Rust). Each party signed off
 only when it was sure it could implement its side; since both signed, the text is frozen. Until the
 protocol's first release the text is edited in place; from then on a change is made only as an erratum.
 
@@ -36,7 +36,7 @@ command line again at the cutover, so no installed command line survives that wo
 and §7 write `arbella fleet devices ...`, read `arbella devices ...`. Nothing on the wire changes.
 
 Scope: phase 1 of the server rewrite: keys, two-step publish, versions, heartbeat, bundle delivery, fetch
-token, device secret, status, escrow, fetch-token renewal, seeds, and the `mastersos` CLI's use of the server.
+token, device secret, status, escrow, fetch-token renewal, seeds, and the `arbella-os` CLI's use of the server.
 Inbox/push (phase 2), diagnostics and help requests (phase 3) and logos (phase 4) are only reserved here (§3.9).
 
 ## 1. Principles
@@ -51,7 +51,7 @@ Inbox/push (phase 2), diagnostics and help requests (phase 3) and logos (phase 4
    issuer is a separate origin: the server names it in `auth-config` (§6), and a school's settings name it in
    `[school.oidc] issuer`. Nothing derives one origin from the other.
 4. **Formats are byte-exact and shared**: archive, content digest, signed messages, heartbeat, key ids,
-   fingerprints, escrow envelope and `recipients_fp` are defined in `mastersos-bundle` and its `testdata/`
+   fingerprints, escrow envelope and `recipients_fp` are defined in `bundle` and its `testdata/`
    vectors; the server reimplements them and runs the same vectors.
 5. **Old server flaws not carried over**: status reports must be authenticated by the device secret, and a
    device IT removed stays removed until IT restores it, so a forged device found in a feature-gate refusal
@@ -112,7 +112,7 @@ Inbox/push (phase 2), diagnostics and help requests (phase 3) and logos (phase 4
 
 ### 3.4 `POST status` (device credential required)
 
-- Body: `StatusReport` as defined in `mastersos-bundle` (`status.rs`), plus the optional field `user_config`
+- Body: `StatusReport` as defined in `bundle` (`status.rs`), plus the optional field `user_config`
   (string; the status report of `docs/specs/2026-11-19-user-layer-design.md` §4). `X-Mastersos-Device` must equal `device_id` (`400 invalid`).
 - `results` beyond 200 entries are dropped; `manifest_features` ≤ 32 entries of 1–64 bytes (`400 invalid`).
 - Stored per (school, device_id): every report field, `last_seen = now`, `fetch_token_stale` when a retired
@@ -150,10 +150,10 @@ Responses: `204`, `400 invalid`, `401`, `403 secret_mismatch`, `413 too_large` (
 
 ### 3.8 Seed
 
-`Seed` as defined in `mastersos-bundle` (`seed.rs`); its `oidc` is the `[school.oidc]` table, including the
+`Seed` as defined in `bundle` (`seed.rs`); its `oidc` is the `[school.oidc]` table, including the
 user-layer key `mastersos_claims` (`login_domain` was removed, Erratum 2). `server_url` is the server origin (scheme, host,
 optional port, no path); `Seed::validate` refuses a path. A seed is made for the agent version of the image
-it goes with. Made by `mastersos seed make` (§4.9).
+it goes with. Made by `arbella-os seed make` (§4.9).
 
 ### 3.9 Reserved (later phases)
 
@@ -172,7 +172,7 @@ code. A 404 with any other code keeps its current meaning.
 
 - `Authorization: Bearer <access token>` from the identity provider (audience `devices`, as `auth-config` states it); the caller must be an admin of
   `{school}` (the server's rules for people). `{school}` is the identity provider's organisation id (lowercase UUID); a school that has
-  not been enabled for MastersOS (§5.1) answers `404 not_found` on every path below.
+  not been enabled for Arbella OS (§5.1) answers `404 not_found` on every path below.
 - **Step-up** (fresh sign-in, Erratum 1; `401 step_up_required` with the RFC 9470 challenge)
   is required for: registering a key or an escrow recipient, deleting either, reading or deleting recovery
   keys, resetting a device secret, listing escrow registrations, removing a device, and `seed` (it returns the
@@ -277,7 +277,7 @@ already uses is only a warning (`feature_unsupported_in_use`) in `warnings`.
 
 - `GET devices` → `[{status fields…, "last_seen","fetch_token_stale","behind","has_errors","removed_at"}]`;
   `GET devices/{device_id}` → one, plus `"results"`. Also listed by `arbella fleet devices --platform
-  mastersos`.
+  arbella-os`.
 - `DELETE devices/{device_id}` (step-up): sets `removed_at`. A removed device is left out of lists, counts and
   the feature gate; its reports are stored but do not restore it. `POST devices/{device_id}/restore` clears
   `removed_at`. Rows of devices removed more than 90 days are purged by a daily job.
@@ -292,7 +292,7 @@ already uses is only a warning (`feature_unsupported_in_use`) in `warnings`.
 
 - `POST seed` (step-up) → `{"server_url","school_id","fetch_token"}` (`409 no_published_version` before
   version 1). Audited (without the token).
-- `mastersos seed make [--group G] --out FILE` calls it, then downloads and verifies the published chain itself
+- `arbella-os seed make [--group G] --out FILE` calls it, then downloads and verifies the published chain itself
   and takes `trust`, `min_version` (= the latest verified version), `school_name`, `group`, the group's
   effective Wi-Fi, the IT account and (when the group's device config allows `sso`) `oidc` from the latest
   verified version, refusing when its `[school] id` differs from `school_id`; then it runs `Seed::validate`
@@ -304,7 +304,7 @@ already uses is only a warning (`feature_unsupported_in_use`) in `warnings`.
 (Erratum 3: the three commands below are subcommands of the server's operator tool.)
 
 1. `mastersos enable <school>`: the school id must be a lowercase UUID (the identity provider's organisation id); creates the
-   first fetch token. Until then the school has no MastersOS API.
+   first fetch token. Until then the school has no Arbella OS API.
 2. `mastersos fetch-token rotate <school> [--compromised-at TIME]`: new current token; the old one becomes
    retired; cutoff = `min(old cutoff, compromised-at or now)`.
 3. `mastersos fetch-token drop-retired <school>`: retired tokens stop working; cutoff cleared.
@@ -312,19 +312,19 @@ already uses is only a warning (`feature_unsupported_in_use`) in `warnings`.
 5. Retention: versions, heartbeats and audit rows are never deleted.
 6. Device secret reset (§4.8) keeps the recovery-key rows.
 
-## 6. CLI (`mastersos`) obligations
+## 6. CLI (`arbella-os`) obligations
 
 - Commands: `init|pull|check|diff|publish`, `key new|register|list|add|remove`, `heartbeat`, `verify`,
-  `recovery read <device>`, `seed make|check`, `spec [section]`, `login|logout`. `mastersos-sign` merges in;
-  crate `mastersos-mcp` becomes `mastersos-cli`; removed: `mcp`, AI tokens, PKCS#8 keys, `keygen`,
+  `recovery read <device>`, `seed make|check`, `spec [section]`, `login|logout`. `os-sign` merges in;
+  crate `os-mcp` becomes `cli`; removed: `mcp`, AI tokens, PKCS#8 keys, `keygen`,
   `restore-from-paper`, `setup`, `--key`, purpose tokens, WebAuthn keys.
-- **Credentials**: when `arbella` is on `PATH`, `mastersos` runs `arbella auth token [--step-up] --json` and
+- **Credentials**: when `arbella` is on `PATH`, `arbella-os` runs `arbella auth token [--step-up] --json` and
   uses `{"fleet_url","access_token","expires_at"}`; `arbella` handles refresh and the browser step-up. Without
-  `arbella`, `mastersos login --server URL` does the same itself (device grant and loopback step-up against the
+  `arbella`, `arbella-os login --server URL` does the same itself (device grant and loopback step-up against the
   issuer from `GET /api/cli/v1/auth-config` (unauthenticated; `200 {"issuer","client_id","audience","scopes":[…],
   "step_up_acr"}`: the CLI runs the device grant against `issuer` with `client_id`, `audience` and `scopes`, and
   a step-up as an authorization-code + PKCE flow on a loopback redirect with `acr_values=<step_up_acr>`,
-  `max_age=0` and `prompt=login`)) and keeps its own `~/.config/mastersos/credentials.json` (0600).
+  `max_age=0` and `prompt=login`)) and keeps its own `~/.config/arbella-os/credentials.json` (0600).
   On `401 step_up_required` the CLI asks for a step-up token once and retries once.
 - `publish` = build frame + upload + verify the answer's digest locally + sign with the school key file +
   commit + sign and post a 30-day heartbeat.
@@ -333,15 +333,15 @@ already uses is only a warning (`feature_unsupported_in_use`) in `warnings`.
 ## 7. Obligations of the server's side beyond the server
 
 - `arbella auth token [--step-up] --json` (kept with the settings server).
-- `arbella fleet devices list --platform mastersos` shows MastersOS devices with `user_config`.
+- `arbella fleet devices list --platform mastersos` shows Arbella OS devices with `user_config`.
 
 ## 8. Verification (both parties)
 
-- Shared vectors: the server's tests run `mastersos-bundle/testdata/{digest,heartbeat,escrow,kit}-vectors.json`
+- Shared vectors: the server's tests run `bundle/testdata/{digest,heartbeat,escrow,kit}-vectors.json`
   (copied into the server's testdata with their source commit).
-- Archive reading: the server's reader accepts every archive in mastersos's archive tests (incl. long and non-ASCII
+- Archive reading: the server's reader accepts every archive in arbella-os's archive tests (incl. long and non-ASCII
   member paths) and refuses the invalid ones.
-- Cross-language end to end on the remote build runner: build the server and the `mastersos` CLI, start the server with a test issuer,
+- Cross-language end to end on the remote build runner: build the server and the `arbella-os` CLI, start the server with a test issuer,
   and run: key new/register, init, publish (twice, the second rotating trust), heartbeat, pull, verify, seed
   make + seed check, an agent `Fetcher` run (bundle, heartbeat, status, escrow, fetch-token renewal after a
   rotation), recovery read; plus failure cases (wrong key, stale version, unregistered key, feature gate).
@@ -351,7 +351,7 @@ already uses is only a warning (`feature_unsupported_in_use`) in `warnings`.
 ## 9. Open questions (closed at sign-off)
 
 - M1. Agent: is `not_available` back-off of 6 h (§3.9) acceptable for push/inbox/diagnostics/support/logo?
-- M2. CLI: is calling `arbella auth token` acceptable, and the standalone `mastersos login` with device grant +
+- M2. CLI: is calling `arbella auth token` acceptable, and the standalone `arbella-os login` with device grant +
   loopback step-up in Rust?
 - M3. Anything in §3 that the agent cannot do without touching OS-integration code?
 - M4. Frame: can the CLI compute every field from the same parser devices use, including `features_used` for

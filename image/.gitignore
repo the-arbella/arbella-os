@@ -4,7 +4,7 @@ mkosi.output/
 mkosi.tools/
 # build.sh 编出来的二进制附加树
 build/
-# 钥匙与本机配置只在 VM 161（~/mastersos-keys/），永不入库
+# 钥匙与本机配置只在 VM 161（~/os-keys/），永不入库
 mkosi.key
 mkosi.crt
 mkosi.local.conf

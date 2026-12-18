@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create a trial VM on lab-pve (see MASTERSOS_PVE below):
+# Create a trial VM on lab-pve (see ARBELLA_OS_PVE below):
 #   vm-create.sh <vmid> <name> [--no-tpm] [--setup-mode | --own-db <crt>] [--disk <raw>] [--usb <raw>]
 # q35 + OVMF + vTPM 2.0，4 核 4 GB，40 GB 磁盘（VM_DISK_GB），virtio 网卡接 vmbr0（VLAN tag 40，试验网），串口 socket（serial.sh 用）。
 #   默认      efidisk 预置微软的钥匙（pre-enrolled-keys=1）：走 shim + MOK 路线
@@ -13,11 +13,11 @@
 #   --usb     PVE 上的 raw，以 USB 大容量存储（可拔）挂上，当安装 U 盘
 # Only VMIDs 121–129 (lab-pve lab range) are allowed; everything else is refused, including 106 (EIS acceptance device),
 # 110 (dev box), 120 (builder) and the school servers 101–105. Refuses an existing VM.
-# MASTERSOS_PVE (default root@lab-pve) and MASTERSOS_PVE_SSH_OPTS (default -o HostKeyAlias=198.51.100.5) pick the Proxmox host.
+# ARBELLA_OS_PVE (default root@lab-pve) and ARBELLA_OS_PVE_SSH_OPTS (default -o HostKeyAlias=198.51.100.5) pick the Proxmox host.
 # shellcheck disable=SC2029,SC2054 # 本机展开是有意的（参数先校验再拼进远端命令）；qm 的选项值本来就带逗号
 set -euo pipefail
-pve=${MASTERSOS_PVE:-root@lab-pve}
-read -ra pve_opts <<<"${MASTERSOS_PVE_SSH_OPTS:--o HostKeyAlias=198.51.100.5}"
+pve=${ARBELLA_OS_PVE:-root@lab-pve}
+read -ra pve_opts <<<"${ARBELLA_OS_PVE_SSH_OPTS:--o HostKeyAlias=198.51.100.5}"
 
 usage() {
 	echo "用法：vm-create.sh <vmid> <name> [--no-tpm] [--setup-mode | --own-db <crt>] [--disk <raw>] [--usb <raw>]" >&2
@@ -103,7 +103,7 @@ dev=$(pvesm path "$vol")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 dd if="$dev" of="$tmp/vars.fd" bs=540672 count=1 status=none
-# owner GUID 固定为 MastersOS 的（6b68756e = "khun"）
+# owner GUID 固定为 Arbella OS 的（6b68756e = "khun"）
 virt-fw-vars --inplace "$tmp/vars.fd" --add-db 6b68756e-6f73-4b68-756e-4f5300000001 "$crt" >/dev/null
 dd if="$tmp/vars.fd" of="$dev" bs=540672 count=1 conv=notrunc status=none
 echo "vm-create.sh: efidisk 里的证书（PK/KEK/db）："

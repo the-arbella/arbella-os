@@ -1,27 +1,27 @@
 # 钥匙与数据分区的加密
 
 签名私钥**永不入库**；仓库只放公钥（`keys/`）。正式的四把私钥（db、PCR、gpg 与考试扩展的 `kiosk-ext.pem`）平时只以 age 加密的一个文件存在 S3（2026-10-27 起；原来是两根 LUKS U 盘），
-签名会话时由 `keys-load.sh --age` 解密进 VM 161 的 tmpfs `/run/mastersos-release-keys`、会话结束 `keys-unload.sh` 抹掉，
+签名会话时由 `keys-load.sh --age` 解密进 VM 161 的 tmpfs `/run/os-release-keys`、会话结束 `keys-unload.sh` 抹掉，
 `keyset.sh` 拒绝从磁盘、权限不对或有 swap 的地方读（计划 5 Task 4，裁定 9）；生成、保管、签名会话与演练见
-`docs/key-ceremony.md`。lab 的私钥仍在 VM 161 的 `~/mastersos-keys/lab/`。
+`docs/key-ceremony.md`。lab 的私钥仍在 VM 161 的 `~/os-keys/lab/`。
 验收记录在 `lab/results/4a-tpm-matrix.txt`（计划 4a Task 3）。
 
 ## 钥匙表
 
 | 公钥（仓库） | 镜像里 | 私钥在哪 | 用途 | 丢了会怎样 |
 |---|---|---|---|---|
-| —（证书 `db.crt` 在机器的 db / MOK 里） | — | S3 上 age 文件里的 `mastersos-release-keys/db.key` + `db.crt`（RSA 2048，CN `MastersOS Secure Boot 2026`，20 年）；签名时在 `/run/mastersos-release-keys/` | Secure Boot：签 systemd-boot 与 UKI；`/usr` 的 verity 签名 | 签不出新的 UKI 与 `/usr`：已装的机器只认 db/MOK 里的这张证书，换钥匙就要逐台重新登记证书（MokManager 或 BIOS），已装的版本照常能用 |
+| —（证书 `db.crt` 在机器的 db / MOK 里） | — | S3 上 age 文件里的 `mastersos-release-keys/db.key` + `db.crt`（RSA 2048，CN `MastersOS Secure Boot 2026`，20 年）；签名时在 `/run/os-release-keys/` | Secure Boot：签 systemd-boot 与 UKI；`/usr` 的 verity 签名 | 签不出新的 UKI 与 `/usr`：已装的机器只认 db/MOK 里的这张证书，换钥匙就要逐台重新登记证书（MokManager 或 BIOS），已装的版本照常能用 |
 | `keys/tpm2-pcr-public-key.pem` | `/usr/lib/systemd/tpm2-pcr-public-key.pem`，也是每个 UKI 的 `.pcrpkey` | age 文件里的 `pcr.key` + `pcr.crt`（RSA 2048，TPM 要求；与 db.key **分开**；CN `MastersOS PCR 2026`）；签名时在 tmpfs | UKI 里签名的 PCR 11 策略（`.pcrsig`）；数据分区的 TPM 槽绑这把公钥 | 已装机器的 TPM 槽只认这把钥匙签的 UKI：换了钥匙签的新版本在每台机器上都解不开数据分区（停在恢复密钥提示，见下「口令提示」，带计数的版本三次后退回旧版本），只能靠恢复密钥逐台重绑。`publish.sh` 的闸门拦住 `.pcrpkey` 不符的 UKI，所以这只会在**钥匙丢了、不得不换**时发生 |
 | `keys/import-pubring.pgp` | `/usr/lib/systemd/import-pubring.pgp` | age 文件里的 `gpg/`（ed25519，`MastersOS updates 2026`，指纹 `060FD1FF…3FCC1851`，无口令——age 是那一层）；签名时在 tmpfs | 签更新源的 `SHA256SUMS`，sysupdate 用它验签 | 已装的机器再也收不到更新（只认镜像里带的公钥），要重装。轮换见下 |
-| `keys/kiosk-ext-public.pem`（扩展 id `lpjoknahjpfoibdmnlkggcgchgojpofk`） | 镜像里没有公钥本身：`build.sh` 由私钥算出 id，写进 `/usr/lib/mastersos/kiosk-ext.json`（`{"id", "update_url"}`）与 `/etc/opt/chrome/native-messaging-hosts/org.mastersos.kiosk_exit.json` 的 `allowed_origins` | age 文件里的 `mastersos-release-keys/kiosk-ext.pem`（RSA 2048，PKCS#8 PEM，无口令）；签名时在 `/run/mastersos-release-keys/kiosk-ext.pem`，`build.sh` 正式构建取它，没有就失败（计划 9 Task 10） | 签锁定应用的考试扩展（crx3，`kiosk-ext-pack.sh`）：扩展 id = sha256(公钥 DER) 前 16 字节映射成 a–p；锁定会话的 Chrome 策略按这个 id 强制安装扩展、只许它连 `mastersos-kiosk-exit` | 不影响启动、数据分区与系统更新，但**正式构建停下**（`build.sh` 没有 `kiosk-ext.pem` 就失败），直到换一把新钥匙。新钥匙的扩展 id 不同：下一版镜像的 `kiosk-ext.json` 与宿主清单的 `allowed_origins` 跟着变（`build.sh` 每次由钥匙算），而还停在旧镜像的机器仍按旧 id 要扩展。锁定会话的 Chrome profile 在每次一新的 tmpfs 家目录里，**每次进入都从 `<更新源>/chrome/updates.xml` 重新下载扩展**——所以 `chrome/` 里只要换成新 id，旧镜像的机器下一次进锁定应用就装不上扩展（没有「退出」按钮）。`publish.sh <v> chrome` 因此拒绝发出与根里不同 id 的扩展。换钥匙要一次迁移（今天没有现成工具）：`updates.xml` 同时列旧、新两个 `<app>`（gupdate 格式允许多个）、旧 crx 留着，直到所有机器都装上新镜像，再撤掉旧的。丢了而没泄露：已发的 crx 照常服务，在迁移做完之前不改扩展。泄露了：别人能签出这个 id 的扩展，但强制安装只从 `kiosk-ext.json` 里的 https 地址取，要同时控制我们的更新源才有用——照上面迁移换钥匙 |
-| `keys/lab/`：`mastersos-mok.der`、`tpm2-pcr-public-key.pem`、`import-pubring.pgp` | lab 镜像里同样三处（正式镜像里**没有**） | `~/mastersos-keys/lab/`：`db.{key,crt}`（RSA 2048，CN `MastersOS lab Secure Boot`）、`pcr.{key,crt}`（RSA 2048，CN `MastersOS lab PCR`）、`gpg/`（ed25519，`MastersOS lab updates`，`A31CE845…9951916E`，2026-11-02 随 VM 120 销毁后重新生成） | lab 镜像的整套签名：上面三行在 lab 里的对应物（下「lab 的钥匙」） | 只影响 PVE 的试验机：重新生成、重装试验机。正式机器从来不信它们 |
+| `keys/kiosk-ext-public.pem`（扩展 id `lpjoknahjpfoibdmnlkggcgchgojpofk`） | 镜像里没有公钥本身：`build.sh` 由私钥算出 id，写进 `/usr/lib/arbella-os/kiosk-ext.json`（`{"id", "update_url"}`）与 `/etc/opt/chrome/native-messaging-hosts/com.arbellalabs.os.kiosk_exit.json` 的 `allowed_origins` | age 文件里的 `mastersos-release-keys/kiosk-ext.pem`（RSA 2048，PKCS#8 PEM，无口令）；签名时在 `/run/os-release-keys/kiosk-ext.pem`，`build.sh` 正式构建取它，没有就失败（计划 9 Task 10） | 签锁定应用的考试扩展（crx3，`kiosk-ext-pack.sh`）：扩展 id = sha256(公钥 DER) 前 16 字节映射成 a–p；锁定会话的 Chrome 策略按这个 id 强制安装扩展、只许它连 `kiosk-exit` | 不影响启动、数据分区与系统更新，但**正式构建停下**（`build.sh` 没有 `kiosk-ext.pem` 就失败），直到换一把新钥匙。新钥匙的扩展 id 不同：下一版镜像的 `kiosk-ext.json` 与宿主清单的 `allowed_origins` 跟着变（`build.sh` 每次由钥匙算），而还停在旧镜像的机器仍按旧 id 要扩展。锁定会话的 Chrome profile 在每次一新的 tmpfs 家目录里，**每次进入都从 `<更新源>/chrome/updates.xml` 重新下载扩展**——所以 `chrome/` 里只要换成新 id，旧镜像的机器下一次进锁定应用就装不上扩展（没有「退出」按钮）。`publish.sh <v> chrome` 因此拒绝发出与根里不同 id 的扩展。换钥匙要一次迁移（今天没有现成工具）：`updates.xml` 同时列旧、新两个 `<app>`（gupdate 格式允许多个）、旧 crx 留着，直到所有机器都装上新镜像，再撤掉旧的。丢了而没泄露：已发的 crx 照常服务，在迁移做完之前不改扩展。泄露了：别人能签出这个 id 的扩展，但强制安装只从 `kiosk-ext.json` 里的 https 地址取，要同时控制我们的更新源才有用——照上面迁移换钥匙 |
+| `keys/lab/`：`mok.der`、`tpm2-pcr-public-key.pem`、`import-pubring.pgp` | lab 镜像里同样三处（正式镜像里**没有**） | `~/os-keys/lab/`：`db.{key,crt}`（RSA 2048，CN `MastersOS lab Secure Boot`）、`pcr.{key,crt}`（RSA 2048，CN `MastersOS lab PCR`）、`gpg/`（ed25519，`MastersOS lab updates`，`A31CE845…9951916E`，2026-11-02 随 VM 120 销毁后重新生成） | lab 镜像的整套签名：上面三行在 lab 里的对应物（下「lab 的钥匙」） | 只影响 PVE 的试验机：重新生成、重装试验机。正式机器从来不信它们 |
 
-| `keys/google-chrome-keyring.gpg` | `/usr/share/mastersos/google-chrome-keyring.gpg` | 不是我们的：Google 持有 | `mastersos-agent chrome`（`mastersos-chrome.timer`，有没有种子都跑）用 `gpgv` 验 Google apt 源的 `InRelease`（Task 9，见下「Chrome 的钥匙」） | 不涉及我们的私钥；Google 换了主钥而镜像没跟上时，agent 回报 `chrome` 失败、停在已装的版本 |
-| `mkosi.extra/usr/share/mastersos/flathub.flatpakrepo`（里面的 `GPGKey=`） | `/usr/share/mastersos/flathub.flatpakrepo` | 不是我们的：Flathub 持有 | agent 的 Flatpak 任务第一次装应用前 `flatpak remote-add --system --if-not-exists flathub` 用它加源（4b Task 16，见下「Flathub 的钥匙」） | 不涉及我们的私钥；**2027-06-14 到期**，见下 |
+| `keys/google-chrome-keyring.gpg` | `/usr/share/arbella-os/google-chrome-keyring.gpg` | 不是我们的：Google 持有 | `agent chrome`（`os-chrome.timer`，有没有种子都跑）用 `gpgv` 验 Google apt 源的 `InRelease`（Task 9，见下「Chrome 的钥匙」） | 不涉及我们的私钥；Google 换了主钥而镜像没跟上时，agent 回报 `chrome` 失败、停在已装的版本 |
+| `mkosi.extra/usr/share/arbella-os/flathub.flatpakrepo`（里面的 `GPGKey=`） | `/usr/share/arbella-os/flathub.flatpakrepo` | 不是我们的：Flathub 持有 | agent 的 Flatpak 任务第一次装应用前 `flatpak remote-add --system --if-not-exists flathub` 用它加源（4b Task 16，见下「Flathub 的钥匙」） | 不涉及我们的私钥；**2027-06-14 到期**，见下 |
 
 上面四行（正式的 db、PCR、gpg 与考试扩展）的「丢了」指 S3 里的 age 文件没了，或口令两份都丢了（S3 开着版本控制与 10 年的对象锁，
 文件本身很难丢；口令只在用户的两张纸上）。2026-10-27 的仪式记录与四行指纹见 `docs/key-ceremony-record-2026.md`。
-VM 161 `~/mastersos-keys/` 根目录下原来那套（db `CN=MastersOS Secure Boot db`、gpg `0D42FCDF…BD8F8C7A`）一直放在联网构建机的磁盘上，
+VM 161 `~/os-keys/` 根目录下原来那套（db `CN=MastersOS Secure Boot db`、gpg `0D42FCDF…BD8F8C7A`）一直放在联网构建机的磁盘上，
 称**预发布钥匙**：2026-10-27 正式公钥入库时退役，公钥挪到 `keys/retired/*-pre-ceremony.*`（预发布 PCR 公钥在 `keyset_retired release`
 的目录里，它签的 UKI 从此发不出去），构建机上的私钥待销毁（裁定 11）。
 
@@ -34,42 +34,42 @@ lab 镜像带 sshd、已知口令的试验用户与自动登录。它要是用�
 （终审 I2）。所以 lab 有自己完整的一套，与正式的三把**都不同**（`tests/check-tree.sh` 第 15 条核对：DER 的 sha256、
 PEM 的公钥、gpg 主钥指纹）：
 
-- 构建：`build.sh --profile lab` 用 `~/mastersos-keys/lab/` 的 db/verity 与 PCR 钥匙，`mkosi.finalize` 把 `keys/lab/` 的
+- 构建：`build.sh --profile lab` 用 `~/os-keys/lab/` 的 db/verity 与 PCR 钥匙，`mkosi.finalize` 把 `keys/lab/` 的
   三份公钥放进镜像（`/usr/lib/systemd/import-pubring.pgp`、`/usr/lib/systemd/tpm2-pcr-public-key.pem`、
-  `/usr/share/mastersos/mastersos-mok.der` 与 ESP 根目录的 `mastersos-mok.der`），并核对 ESP 上的 systemd-boot 由 lab 的证书签；
+  `/usr/share/arbella-os/mok.der` 与 ESP 根目录的 `mok.der`），并核对 ESP 上的 systemd-boot 由 lab 的证书签；
   `make-installer.sh --profile lab` 用 lab 的 db 签安装器 UKI。钥匙路径只由 `keyset.sh`（`keyset_priv` / `keyset_pub`）拼。
-- 发布：`lab=yes` 的根只收 lab 构建、用 `~/mastersos-keys/lab/gpg` 签、按 `keys/lab/tpm2-pcr-public-key.pem` 把关；
-  `lab=no` 的根只收正式构建、用 `~/mastersos-keys/gpg`、按 `keys/` 的公钥（`docs/update-channels.md`「根与钥匙」）。
+- 发布：`lab=yes` 的根只收 lab 构建、用 `~/os-keys/lab/gpg` 签、按 `keys/lab/tpm2-pcr-public-key.pem` 把关；
+  `lab=no` 的根只收正式构建、用 `~/os-keys/gpg`、按 `keys/` 的公钥（`docs/update-channels.md`「根与钥匙」）。
 - 效果：正式机器的 MokList 里只有正式的 MOK，shim 拒绝 lab 签的 systemd-boot（Security Violation）；Secure Boot 被关掉时，
   lab UKI 的 `.pcrpkey` 也不是正式机器 TPM 槽绑的那把，TPM 不放行。实测：`lab/results/2026-10-14-4b/t1-build.txt`。
 - PVE 试验机（VM 165–168）从 4b 起一律装 lab 钥匙签的镜像，MokManager「Enroll key from disk」登记的是 lab 的
-  `mastersos-mok.der`；`vm-create.sh --own-db` 要 PEM，先 `openssl x509 -inform DER -in keys/lab/mastersos-mok.der -out mastersos-lab-db.crt`。
+  `mok.der`；`vm-create.sh --own-db` 要 PEM，先 `openssl x509 -inform DER -in keys/lab/mok.der -out os-lab-db.crt`。
 
 生成（VM 161，一次；私钥永不离开构建机）：
 
 ```bash
-mkdir -m 0700 -p ~/mastersos-keys/lab && cd ~/mastersos-keys/lab
+mkdir -m 0700 -p ~/os-keys/lab && cd ~/os-keys/lab
 openssl req -new -x509 -newkey rsa:2048 -nodes -days 3650 -sha256 -subj "/CN=MastersOS lab Secure Boot/" -keyout db.key -out db.crt
 openssl req -new -x509 -newkey rsa:2048 -nodes -days 3650 -sha256 -subj "/CN=MastersOS lab PCR/" -keyout pcr.key -out pcr.crt
 mkdir -m 0700 gpg && gpg --homedir gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'MastersOS lab updates' ed25519 sign never
 chmod 0600 db.key pcr.key
 # 公钥拷回仓库的 image/keys/lab/（<img> 是仓库里的 image）
-openssl x509 -in db.crt -outform DER -out <img>/keys/lab/mastersos-mok.der
+openssl x509 -in db.crt -outform DER -out <img>/keys/lab/mok.der
 openssl x509 -in pcr.crt -pubkey -noout > <img>/keys/lab/tpm2-pcr-public-key.pem
 gpg --homedir gpg --export > <img>/keys/lab/import-pubring.pgp
-# 考试扩展（计划 9）：lab 的 crx 签名钥匙，build.sh --profile lab 取 ~/mastersos-keys/lab/kiosk-ext.pem（没有就警告、跳过扩展）。
+# 考试扩展（计划 9）：lab 的 crx 签名钥匙，build.sh --profile lab 取 ~/os-keys/lab/kiosk-ext.pem（没有就警告、跳过扩展）。
 # 公钥不入库：lab 的扩展 id 每次构建由它算出、写进 build-info.txt 的 kiosk_ext_id
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out kiosk-ext.pem && chmod 0600 kiosk-ext.pem
 openssl pkey -in kiosk-ext.pem -pubout -outform DER | sha256sum | cut -c1-32 | tr 0-9a-f a-p   # lab 的扩展 id
 ```
 
-lab 的考试扩展钥匙只在 VM 164（`mastersos-build-b`）上：2026-10-26 生成，扩展 id **`kbgmpkcmikppnmecaigamibbafkckicf`**；
-The lab crx and `updates.xml` were served from a separate lab https host until 2026-11-23, when that host was retired: a lab image carries both files itself (`build.sh`, `file:///usr/lib/mastersos/kiosk-ext`).
+lab 的考试扩展钥匙只在 VM 164（`os-build-b`）上：2026-10-26 生成，扩展 id **`kbgmpkcmikppnmecaigamibbafkckicf`**；
+The lab crx and `updates.xml` were served from a separate lab https host until 2026-11-23, when that host was retired: a lab image carries both files itself (`build.sh`, `file:///usr/lib/arbella-os/kiosk-ext`).
 VM 161 上还没有：在 VM 161 构建 lab 镜像前，从 VM 164 拷同一份过去（id 不变），或生成新的再把 id 记在这里。
 
-`~/mastersos-keys/lab-local/`（试验用户的口令哈希与 authorized_keys）不是签名钥匙，仍在原处。
+`~/os-keys/lab-local/`（试验用户的口令哈希与 authorized_keys）不是签名钥匙，仍在原处。
 
-2026-11-02 起 lab 私钥的来源是 Mac 的 `~/mastersos-keys/`，打包成 Secret `MASTERSOS_LAB_KEYS_B64` 给 GitHub Actions 用；试验用户口令在 Mac 的 `~/.config/testlab/mastersos/lab-student-password`。旧的试验机要重装。
+2026-11-02 起 lab 私钥的来源是 Mac 的 `~/os-keys/`，打包成 Secret `MASTERSOS_LAB_KEYS_B64` 给 GitHub Actions 用；试验用户口令在 Mac 的 `~/.config/testlab/arbella-os/lab-student-password`。旧的试验机要重装。
 
 ## Chrome 的钥匙（Google 的 apt 签名公钥）
 
@@ -84,12 +84,12 @@ VM 161 上还没有：在 VM 161 构建 lab 镜像前，从 VM 164 拷同一份�
   否则旧镜像的机器在新子钥启用后验不过 `InRelease`，Chrome 停在已装的版本（回报 `chrome` 失败「签名验不过」）。
 - 钥匙**固定在镜像里**，agent 不从网上取（S2 的试验脚本每次取一次，等于信任当时的 HTTPS 连接）。
 - 源没有 `Valid-Until`：旧的、签名有效的索引可以被回放（能终止 `dl.google.com` TLS 的人，例如装了学校检查代理 CA 的网络）。
-  两道下限：签名 Release 的 `Date:` 不得早于本机见过的最新一份（`/var/lib/mastersos/chrome/release-date`），已装的版本不降级。
+  两道下限：签名 Release 的 `Date:` 不得早于本机见过的最新一份（`/var/lib/arbella-os/chrome/release-date`），已装的版本不降级。
   恢复出厂会清掉这个下限，之后第一次取到的签名索引照收（构建时预置下限没做）；一直回放同一份最新见过的索引只能让 Chrome
   停在当前版本、回报里的版本号不再变；没跑完一轮（被杀、定时器停了）超过 14 小时则 `chrome` 报失败。
 - **CDN 的边缘节点不同步（接受）**：dl.google.com 是 CDN，刚发布新版本时，一轮可能取到新的 `InRelease`、下一轮又碰上还没同步的
   节点拿到旧的，这一轮按「比见过的旧」拒绝、`chrome` 报失败，节点同步后下一轮自己恢复。报错里写明了这种可能与恢复办法：
-  一直这样且确认源没问题时，删掉 `/var/lib/mastersos/chrome/release-date`。没有为此放宽（例如差一天以内只当没变）：放宽的窗口
+  一直这样且确认源没问题时，删掉 `/var/lib/arbella-os/chrome/release-date`。没有为此放宽（例如差一天以内只当没变）：放宽的窗口
   就是能回放的窗口。
 
 ## Flathub 的钥匙（Flathub 仓库签名公钥，4b Task 16）
@@ -101,11 +101,11 @@ VM 161 上还没有：在 VM 161 构建 lab 镜像前，从 VM 164 拷同一份�
   有效期，并在仓库摘要里带上新的公钥，已经加过源的机器跟着摘要走；**镜像里这份要在 2027-06 之前换成延期后的版本**，
   否则那之后新装（或恢复出厂）的机器第一次加源就带着过期的钥匙，装应用失败（回报 `flatpak:<id>`「加 Flathub 源失败」或安装失败）。
 - 更新：重新取上面的文件，`grep ^GPGKey= flathub.flatpakrepo | cut -d= -f2- | base64 -d | gpg --show-keys` 核对主钥指纹不变、
-  到期日已延后，再替换 `mkosi.extra/usr/share/mastersos/flathub.flatpakrepo`，提交说明里写新的到期日；同时改这一节的日期。
+  到期日已延后，再替换 `mkosi.extra/usr/share/arbella-os/flathub.flatpakrepo`，提交说明里写新的到期日；同时改这一节的日期。
 
 ## 数据分区：签名的 PCR 11 + pcrlock（只锁 PCR 7）
 
-根分区 `MastersOS-root`（`/etc`、`/var`、`/home`）是 LUKS2。期望的状态（Task 8 的 agent 按它判断）：
+根分区 `ArbellaOS-root`（`/etc`、`/var`、`/home`）是 LUKS2。期望的状态（Task 8 的 agent 按它判断）：
 
 - 一个 **recovery** 槽，且已托管到服务端；
 - 一个 **TPM2** 槽，同时带签名公钥（`tpm2-pubkey-pcrs: 11`）与 pcrlock（`tpm2-pcrlock: true`），
@@ -118,7 +118,7 @@ VM 161 上还没有：在 VM 161 构建 lab 镜像前，从 VM 164 拷同一份�
   **只签 `enter-initrd` 一个阶段**：离开 initrd 之后 PCR 11 不再满足策略，TPM 不放行——所以同一台机器上另一块盘
   （或 U 盘）上进到用户态、拿到 root 的 Arbella OS **也**解不开这块数据分区（矩阵第 9 行，`lab/results/2026-10-15-4b/t4-initrd-only.txt`）。
 - **pcrlock，只锁 PCR 7**（`systemd-pcrlock make-policy --pcr=7`，镜像里
-  `systemd-pcrlock-make-policy.service.d/50-mastersos.conf`）：PCR 7 是 Secure Boot 的状态与 db/KEK/PK/dbx，
+  `systemd-pcrlock-make-policy.service.d/50-arbella-os.conf`）：PCR 7 是 Secure Boot 的状态与 db/KEK/PK/dbx，
   以及「这次启动用 db 里哪张证书验过」。关掉 Secure Boot 再改内核命令行（`init=/bin/sh`）时 PCR 11 照样对得上，
   只有 PCR 7 拦得住（第 5 行）。**不锁** PCR 0–5（固件代码与配置、UKI 二进制）：否则每次 Dell BIOS 更新、
   每次镜像更新都要输恢复密钥（第 7 行实测 PCR 0、1 变了照样无感）。扩大到 PCR 0–5 要用户确认（Ruling 7）。
@@ -152,7 +152,7 @@ PCR 签名、进到了用户态的 UKI——另一块装着 Arbella OS 的盘、
   （上「lab 的钥匙」）：正式机器的 shim 不启动 lab 签的 systemd-boot，Secure Boot 被关掉时 lab UKI 的 `.pcrpkey`
   也不是正式的那把，TPM 不放行。
 - **(a) 别的签名用户态（已修，4b Task 4）**：不带种子的**正式**镜像装在另一块盘上（或 U 盘启动），
-  `mastersos-firstrun` 让装的人自己建 sudo 管理员——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
+  `firstrun` 让装的人自己建 sudo 管理员——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
   都签，TPM 照样放行（缺口）。修法：数据盘的 PCR 签名只签 `enter-initrd`（上一段），离开 initrd 之后 TPM 不再
   放行；首次开机 / 恢复出厂时 initrd 里的 repart 用一把一次性的临时钥匙再加一个钥匙槽，agent 在用户态用它
   （不靠 TPM）登记恢复密钥、换 TPM 槽，之后去掉临时钥匙槽（下「顺序」「agent 怎么做」）。换签名阶段要连 PCR
@@ -169,24 +169,24 @@ PCR 签名、进到了用户态的 UKI——另一块装着 Arbella OS 的盘、
 
 1. 首次开机 / 恢复出厂：initrd 里的 `systemd-repart` 按 `repart.d/40-root.conf` 的 `Encrypt=key-file+tpm2` 建 LUKS，
    建出**两个槽**：一个 TPM 槽只绑签名的 PCR 11（自动用 `/run/systemd/tpm2-pcr-public-key.pem`，即 UKI 的 `.pcrpkey`；
-   这时还没有 pcrlock.json），以及一个**不属于任何 token 的临时钥匙槽**——`mastersos-luks-bootstrap-key`（repart 之前）
-   生成一把 32 字节随机钥匙到 `/run/mastersos/luks-bootstrap-key`，`systemd-repart.service.d/50-mastersos-bootstrap-key.conf`
-   以 `--key-file=` 交给 repart。切根之前 `mastersos-luks-bootstrap-persist` 把这把临时钥匙放进解开的根分区
-   （`/var/lib/mastersos-system/luks-bootstrap-key`，0600），**只在 repart 真的建了新分区时才放**（根分区 LUKS UUID 变了）。
+   这时还没有 pcrlock.json），以及一个**不属于任何 token 的临时钥匙槽**——`os-luks-bootstrap-key`（repart 之前）
+   生成一把 32 字节随机钥匙到 `/run/arbella-os/luks-bootstrap-key`，`systemd-repart.service.d/50-os-bootstrap-key.conf`
+   以 `--key-file=` 交给 repart。切根之前 `os-luks-bootstrap-persist` 把这把临时钥匙放进解开的根分区
+   （`/var/lib/os-system/luks-bootstrap-key`，0600），**只在 repart 真的建了新分区时才放**（根分区 LUKS UUID 变了）。
    不要输入。数据盘的 PCR 签名只覆盖 `enter-initrd`，离开 initrd 之后 TPM 不再放行——所以 agent 动 LUKS 不能靠 TPM，
    靠这把临时钥匙。
 2. 同一次开机进入用户态后，镜像里的 `systemd-pcrlock-make-policy.service` 生成 `/var/lib/systemd/pcrlock.json` 与
    TPM 里的 NV 策略（preset 启用它与 `systemd-pcrlock-secureboot-{policy,authority}.service`）。它只碰 TPM 的 NV，
    不碰 LUKS 槽。
 3. agent（**用临时钥匙解锁，不用 TPM**）：登记恢复密钥 → 托管到服务端并得到确认 → 把这把恢复密钥写成自己保管的
-   `HeldKey`（`/var/lib/mastersos-system/luks-recovery-key.json`，0600）→ 把 TPM 槽换成「签名 PCR 11 + pcrlock」→ 去掉
+   `HeldKey`（`/var/lib/os-system/luks-recovery-key.json`，0600）→ 把 TPM 槽换成「签名 PCR 11 + pcrlock」→ 去掉
    临时钥匙槽与临时钥匙文件。从首次开机到托管成功这段时间，数据分区由签名 PCR 11（只在 initrd 有效）加临时钥匙槽
    保护，换来的是「需要恢复密钥时，服务端一定有它」。
 
-### agent 怎么做（Task 8：`mastersos-agent` 的 `luks.rs`；矩阵第 4 行的结论）
+### agent 怎么做（Task 8：`agent` 的 `luks.rs`；矩阵第 4 行的结论）
 
 agent 的后台任务 `luks`（每小时一次，网络连上时也提前跑；只在受管的机器上，即有种子时）按 `cryptsetup luksDump` 与
-`/var/lib/mastersos-system/luks-state.json`、`escrow-pending.json` 的现状一步步推：
+`/var/lib/os-system/luks-state.json`、`escrow-pending.json` 的现状一步步推：
 
    **用户态一律不用 TPM 解锁**（数据盘的 TPM 签名只覆盖 `enter-initrd`）：每一条 `systemd-cryptenroll` 都
    `--unlock-key-file=/dev/stdin` 并经 stdin 送钥匙。`unlock_key` 按序挑钥匙：先 `HeldKey`（UUID 对得上）、再这个分区的
@@ -203,9 +203,9 @@ agent 的后台任务 `luks`（每小时一次，网络连上时也提前跑；�
    （带状态码与服务端的说明），不往下走。第一份状态回报等这一步的第一轮跑完（最多 90 秒；拉取与应用不等）。
    **托管只走 https**（终审 I4）：种子的 `server_url` 不是 `https://` 时，正式镜像的 agent 连第 1 步都不做、已有的待托管
    密钥也不发，回报 `luks:escrow` 失败「托管被拒（本机）：…只经 https 发送…」，pcrlock 因此一直不绑。例外只有 lab 镜像
-   （签名 `/usr` 里构建时写下的 `/usr/lib/mastersos/profile` 是 `lab`；读不到按正式镜像）。本机回环地址（`127.0.0.1`、`::1`、
-   `localhost`）在 4b 起也不再例外（Ruling 27）：测试在临时 root 里写 `usr/lib/mastersos/profile = lab`。换领 `fetch_token`
-   （`POST /api/device/v1/fetch-token`，请求体里有托管凭据）走同样的规则、同样不跟随重定向。mastersos-server 的 `public_url` 不是 https 时启动打一行警告（不拒绝：试验网就是 http）。
+   （签名 `/usr` 里构建时写下的 `/usr/lib/arbella-os/profile` 是 `lab`；读不到按正式镜像）。本机回环地址（`127.0.0.1`、`::1`、
+   `localhost`）在 4b 起也不再例外（Ruling 27）：测试在临时 root 里写 `usr/lib/arbella-os/profile = lab`。换领 `fetch_token`
+   （`POST /api/device/v1/fetch-token`，请求体里有托管凭据）走同样的规则、同样不跟随重定向。os-server 的 `public_url` 不是 https 时启动打一行警告（不拒绝：试验网就是 http）。
    托管请求**不跟随重定向**（3xx 当被拒：307/308 会带着请求体重发到 Location）；agent 别的 HTTP 请求（拉包、心跳、回报、
    设置包里的文件、Chrome 的源）跟随重定向，但一旦走过 https 就不许跳回 http。lab 的判断只看签名的 `/usr`，种子与 `/var`
    都改不了它。
@@ -245,12 +245,12 @@ encoded in policy match the current TPM state`），下次开机照样要恢复�
 所以 agent 要自己掌握这个 PIN：
 
 - **换 TPM 槽之前**（托管确认之后、`AddPcrlock` 这一步里）：生成 32 字节随机数、**编码成文本**（hex 或 base64，PIN 经
-  ask-password 的凭据读入，是一行文本，不能是原始字节）写 `/var/lib/mastersos/pcrlock-pin`（0600），
+  ask-password 的凭据读入，是一行文本，不能是原始字节）写 `/var/lib/arbella-os/pcrlock-pin`（0600），
   `systemd-pcrlock remove-policy`，再用这个 PIN 重建策略，然后才 `systemd-cryptenroll`：
   ```
-  # PIN 经 0600 的凭据文件传入（不进命令行、不进环境变量）；agent 用的目录是 /run/mastersos-agent/pcrlock-cred（0700）
-  d=/run/mastersos-agent/pcrlock-cred
-  install -m 0600 /var/lib/mastersos/pcrlock-pin "$d/pcrlock.recovery-pin"
+  # PIN 经 0600 的凭据文件传入（不进命令行、不进环境变量）；agent 用的目录是 /run/os-agent/pcrlock-cred（0700）
+  d=/run/os-agent/pcrlock-cred
+  install -m 0600 /var/lib/arbella-os/pcrlock-pin "$d/pcrlock.recovery-pin"
   /usr/lib/systemd/systemd-pcrlock remove-policy
   env CREDENTIALS_DIRECTORY=$d /usr/lib/systemd/systemd-pcrlock make-policy --location=770 --pcr=7 --recovery-pin=query </dev/null
   rm "$d/pcrlock.recovery-pin"
@@ -269,11 +269,11 @@ encoded in policy match the current TPM state`），下次开机照样要恢复�
   LUKS 槽不动，下次开机恢复无感（矩阵第 4 行：`Updated NV index`，随后的开机 TPM 直接解开）。PIN 错了它报
   `Failed to write to NV index` 并退出非 0。agent 改写成功后 `systemctl reset-failed` 那个单元，回报 `luks:pcrlock`
   成功并注明「已用 PIN 改写策略」；本机没有 PIN 时回报失败（下次开机仍要恢复密钥）。Task 8 在 VM 165 上用 agent 跑过
-  三次：往 db 追加证书、shim 15.8 → 15.7（连同旧的 SbatLevel）、再由 `mastersos-bootloader-update` 换回 15.8——每次都是
+  三次：往 db 追加证书、shim 15.8 → 15.7（连同旧的 SbatLevel）、再由 `os-bootloader-update` 换回 15.8——每次都是
   一次恢复密钥、agent 改写、下次开机无感，NV 索引始终是同一个（`lab/results/4a-t8-luks.txt`）。
-- **换 shim 之前（计划 5 Task 8）**：`mastersos-agent shim-prepare` 同样经凭据目录（`/run/mastersos-agent/shim-prepare-cred`，与上面
+- **换 shim 之前（计划 5 Task 8）**：`agent shim-prepare` 同样经凭据目录（`/run/os-agent/shim-prepare-cred`，与上面
   luks 任务的分开）把 PIN 交给 `make-policy --location=770 --pcr=7 --recovery-pin=query`，在 PCR 7 的签发者组件里多放一个
-  「新 shim 的 `SbatLevel`」变体（`620-secureboot-authority.pcrlock.d/400-mastersos-next-shim.pcrlock`），新旧两种 PCR 7 都被接受；
+  「新 shim 的 `SbatLevel`」变体（`620-secureboot-authority.pcrlock.d/400-os-next-shim.pcrlock`），新旧两种 PCR 7 都被接受；
   新 shim 开机之后 agent 删掉这个变体、再用 PIN 建一次。PIN 不进命令行、日志与回报。细节见 `docs/secure-boot.md`
   「引导程序更新与 TPM」。
 - 恢复出厂会清掉 `/var`（`pcrlock.json` 与 PIN 文件一起没了），旧的 NV 索引留在 TPM 里（实测每次恢复出厂多一个），
@@ -288,19 +288,19 @@ PIN 放在加密的根分区上：能读它的人已经在一台解开了的机�
 **PIN 加上能碰到机器，等于恢复密钥**：拿着 PIN 的人可以关掉 Secure Boot 启动任意系统，用 PIN 把 NV 策略改写成接受
 「Secure Boot 关着」的 PCR 7，再启动我们的 UKI 加 `init=/bin/sh`——矩阵第 5 行拦下的那种攻击就成了。所以：
 
-- PIN 按恢复密钥对待：不进状态回报、不进日志、不进任何备份；只在 `/var/lib/mastersos/pcrlock-pin`（0600）与临时的凭据目录里；
+- PIN 按恢复密钥对待：不进状态回报、不进日志、不进任何备份；只在 `/var/lib/arbella-os/pcrlock-pin`（0600）与临时的凭据目录里；
 - 轮换 TPM 槽或恢复密钥时 PIN 一起换（`systemd-pcrlock remove-policy`，新 PIN 重建策略，再换 TPM 槽），旧 PIN 随旧策略作废；
 - 以文本（hex 或 base64）存放，见上。
 
 ## 口令提示（恢复密钥）
 
-`/usr/lib/systemd/system/systemd-cryptsetup@root.service.d/50-mastersos.conf`（只在 initrd 里）给根分区加了
+`/usr/lib/systemd/system/systemd-cryptsetup@root.service.d/50-arbella-os.conf`（只在 initrd 里）给根分区加了
 `timeout=300`（不试空口令：没有 TPM 的机器装不上，数据分区一定有 TPM2 槽，见下一节）。**gpt-auto 生成器不读 `rd.luks.options=`**（只有 cryptsetup 生成器读，
 它管 crypttab 与 `rd.luks.uuid=`；systemd 259 源码与实测），所以没用内核命令行，而是 drop-in 换掉生成的
 `ExecStart`（前四段与生成的一模一样，`root=dissect` 时设备是 `/dev/disk/by-designator/root-luks`）。
 
 另一个时限：initrd 等解开之后的根设备（`/dev/disk/by-designator/root`）默认只等 90 秒，从 initrd 一开始就算。
-不改它的话，提示出现约 90 秒后就重启了（Task 3 第一轮实测 93–95 秒）。`dev-disk-by\x2ddesignator-root.device.d/50-mastersos.conf`
+不改它的话，提示出现约 90 秒后就重启了（Task 3 第一轮实测 93–95 秒）。`dev-disk-by\x2ddesignator-root.device.d/50-arbella-os.conf`
 把它放宽到 330 秒，实测提示到重启 327–329 秒。
 
 330 秒的代价：
@@ -313,7 +313,7 @@ PIN 放在加密的根分区上：能读它的人已经在一台解开了的机�
 
 行为：
 
-- 提示 5 分钟没人输 → 失败 → initrd 的 emergency.service（Task 2 的 `50-mastersos-reboot`）10 秒后重启。
+- 提示 5 分钟没人输 → 失败 → initrd 的 emergency.service（Task 2 的 `50-os-reboot`）10 秒后重启。
 - **带启动计数的版本**（sysupdate 装进来的 `+3`）：三次后退回上一版本（矩阵第 8 行）。
 - **不带计数的版本**（装好后的第一个，或已被标为好的版本）：每次开机都再提示一次。**不是砖**：输入恢复密钥照样进得去；
   只是没人在场时会每 5 分半钟重启一次。恢复密钥是 64 个字母（8 组），要在 5 分钟内输完。
@@ -325,7 +325,7 @@ PIN 放在加密的根分区上：能读它的人已经在一台解开了的机�
 我们卖的翻新 Dell 都有 TPM 2.0。**没有可用 TPM 的机器安装器拒装**，带不带种子都一样；4a 的无 TPM 路径（initrd 里把根分区
 建成空口令 LUKS 的单元、开机先试空口令、agent 在 TPM 后来能用时补绑）已经去掉，数据分区一定有 TPM2 槽。
 
-「可用」的判断在 `mastersos_agent::tpm::probe`（安装器用它）；initrd 里的 `/usr/lib/mastersos/tpm-probe` 是同一套规则的 shell 版，
+「可用」的判断在 `agent::tpm::probe`（安装器用它）；initrd 里的 `/usr/lib/arbella-os/tpm-probe` 是同一套规则的 shell 版，
 留给恢复出厂的确认（TPM 用不了时不清数据），退出码 0 = 可用、1 = 确认用不了（标准输出一行中英双语原因）、255 = 判断不了。
 按序：
 
@@ -372,7 +372,7 @@ a publish nor the `arbella-os` command line has this operation. (This does not m
 it could still write a Group script with `when = "apply"` (it runs as root) that calls `systemd-factory-reset request` itself.
 The gate is the same as for any script: a person looks at the diff and IT publishes with the school key, which an AI does not have.)
 
-Order, per message (`core/mastersos-agent/src/inbox.rs`, `reset.rs`):
+Order, per message (`core/agent/src/inbox.rs`, `reset.rs`):
 
 1. The machine's clock must be sane (not before 2026-01-01) and the message not expired by the machine's clock; otherwise
    the message is acked `failed` and nothing runs.
@@ -402,18 +402,18 @@ settings, then asks the server once within its 45-second budget and applies a ne
 主 UKI 的 profile 1（`uki-profiles/factory-reset.conf`），菜单里是「Arbella OS <版本> (Ubuntu 26.04) (ERASE ALL DATA - factory reset,
 asks to confirm)」，命令行追加 `systemd.factory_reset=1`。正式镜像开机按空格出菜单。这个 profile 同样签了 PCR 11。
 
-initrd 里的 `mastersos-factory-reset-confirm.service`（条件：命令行带 `systemd.factory_reset`；排在 `tpm2.target`、
+initrd 里的 `os-factory-reset-confirm.service`（条件：命令行带 `systemd.factory_reset`；排在 `tpm2.target`、
 `systemd-tpm2-setup-early.service` 与 `initrd-usr-fs.target` 之后、repart 之前；输出也上控制台）按序：
 
 时间：问恢复密钥每次 300 秒、最多 3 次，`ERASE` 60 秒，最长约 16 分钟；每个提示超时都按「不清数据」处理。根设备的等待
 （`dev-disk-by\x2ddesignator-root.device` 的 330 秒，加上加密根分区设备自己的等待）排在这个单元**之后**才开始计时
-（`After=mastersos-factory-reset-confirm.service`，Task 5 复审 I1）：慢慢输入恢复密钥不会被它在中途打断、重启。
+（`After=os-factory-reset-confirm.service`，Task 5 复审 I1）：慢慢输入恢复密钥不会被它在中途打断、重启。
 
 1. `tpm-probe` 不是 0（用不了，或判断不了）→ 打印「TPM 用不了，恢复出厂后会装不上，这次不清数据 / The TPM is unusable;
    factory reset would fail, keeping the data」，不清数据。
 2. 受不受管：根分区（`/dev/disk/by-designator/root-luks-ignore-factory-reset`——恢复出厂模式下 udev 只建这个名字、
    不建 `root-luks`，VM 165 实测——其次 `root-luks`；都不在时用 `LoaderDevicePartUUID` 找到的 ESP）所在的磁盘上找 GPT
-   标签 `mastersos-seed` 的分区，只读挂到 `/run/mastersos/seed-check`（`ro,nosuid,nodev,noexec`）看有没有 `seed.toml`，卸载。
+   标签 `os-seed` 的分区，只读挂到 `/run/arbella-os/seed-check`（`ro,nosuid,nodev,noexec`）看有没有 `seed.toml`，卸载。
    有 → 受管；分区在但挂不上、或找不到这块磁盘 → 按受管处理；没有这个分区或没有 `seed.toml` → 未受管。别的盘、U 盘上同名
    的分区不算。
 3. 受管且根分区是 LUKS：LUKS 头里有 `systemd-recovery` token → 问恢复密钥（`systemd-ask-password`，300 秒、`--echo=masked`、
@@ -453,7 +453,7 @@ gpt-auto 生成器为根分区写的单元（`root=dissect`；在 VM 167 上 `SY
 ExecStart=/usr/bin/systemd-cryptsetup attach 'root' '/dev/disk/by-designator/root-luks' '' 'tpm2-device=auto,tpm2-measure-pcr=yes,tpm2-measure-keyslot-nvpcr=cryptsetup'
 ```
 
-我们的（`systemd-cryptsetup@root.service.d/50-mastersos.conf`）在第四段末尾加 `,timeout=300`，其余逐字相同。
+我们的（`systemd-cryptsetup@root.service.d/50-arbella-os.conf`）在第四段末尾加 `,timeout=300`，其余逐字相同。
 
 `systemd-repart.service` 打包的 ExecStart（`systemctl cat systemd-repart.service`，也见构建出的 initrd）：
 
@@ -461,8 +461,8 @@ ExecStart=/usr/bin/systemd-cryptsetup attach 'root' '/dev/disk/by-designator/roo
 ExecStart=systemd-repart --dry-run=no
 ```
 
-我们的（`systemd-repart.service.d/50-mastersos-bootstrap-key.conf`，4b Task 4）先 `ExecStart=` 清空，再写
-`ExecStart=systemd-repart --dry-run=no --key-file=/run/mastersos/luks-bootstrap-key`，其余逐字相同——首次开机 /
+我们的（`systemd-repart.service.d/50-os-bootstrap-key.conf`，4b Task 4）先 `ExecStart=` 清空，再写
+`ExecStart=systemd-repart --dry-run=no --key-file=/run/arbella-os/luks-bootstrap-key`，其余逐字相同——首次开机 /
 恢复出厂时给新建的数据分区加一个临时钥匙槽（`Encrypt=key-file+tpm2`）。
 
 ## sysupdate 的 gpg 钥匙轮换

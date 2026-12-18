@@ -1,22 +1,22 @@
 #!/bin/bash
-# 在构建机（VM 161 mastersos-build）上构建镜像：
+# 在构建机（VM 161 os-build）上构建镜像：
 #   build.sh <version> [--profile lab] [--broken userspace|initrd|bad-shim]
 # version 形如 20261012.1（日期 + 当天序号）。产物在 mkosi.output/<version>/，
-# 含 mkosi 的 JSON 清单（MastersOS_<v>_x86-64.manifest）、build-info.txt 与安装 U 盘镜像
+# 含 mkosi 的 JSON 清单（ArbellaOS_<v>_x86-64.manifest）、build-info.txt 与安装 U 盘镜像
 # ArbellaOS-installer_<v>_x86-64.img.zst（make-installer.sh；--broken 的构建不做）。
 #
 # 环境变量：
-#   MASTERSOS_SNAPSHOT     Ubuntu 快照（YYYYMMDDTHHMMSSZ）；默认当天 00:00:00 UTC——同一天的构建用同一组包
-#   MASTERSOS_UPDATE_BASE  更新源的根（通道目录 stable/、beta/ 在它下面）。正式镜像默认 https://os.arbellalabs.com
+#   ARBELLA_OS_SNAPSHOT     Ubuntu 快照（YYYYMMDDTHHMMSSZ）；默认当天 00:00:00 UTC——同一天的构建用同一组包
+#   ARBELLA_OS_UPDATE_BASE  更新源的根（通道目录 stable/、beta/ 在它下面）。正式镜像默认 https://os.arbellalabs.com
 #                       （Ruling 23），可覆盖，但只收 https://<域名>/…：build.sh 与 finalize 都拒绝 http、IP 与 localhost；
-#                       lab 默认是构建机上的 nginx http://192.0.2.99/mastersos
-#   MASTERSOS_KEYS         lab 的钥匙目录，默认 ~/mastersos-keys：--profile lab 用 lab/ 下的 db.key/crt（Secure Boot 与 verity）、
+#                       lab 默认是构建机上的 nginx http://192.0.2.99/arbella-os
+#   ARBELLA_OS_KEYS         lab 的钥匙目录，默认 ~/os-keys：--profile lab 用 lab/ 下的 db.key/crt（Secure Boot 与 verity）、
 #                       pcr.key/crt（PCR 签名）（keyset.sh，Ruling 19）；lab-local/：试验用户的口令哈希与 authorized_keys。
 #                       正式构建的同名一套只从 tmpfs 读（keyset_priv release，先 keys-load.sh，见 docs/key-ceremony.md）。钥匙永不入库。
-#   MASTERSOS_LAB_SPLASH   1：lab 的截图构建，Plymouth 不管串口、屏幕上出真正的开机画面（提示只能在屏幕上答）；默认 0（串口答提示）
-#   MASTERSOS_PACKAGE_CACHE  mkosi 的软件包缓存目录（CI 在两次运行之间保留它）；默认 mkosi 自己的 /var/cache/mkosi
-#   MASTERSOS_CORE         core 的位置；默认 ../core（仓库里），其次 ~/mastersos-core（sync.sh 同步的位置）
-#   MASTERSOS_KIOSK_EXT_SRC  考试扩展的源码；默认 ../kiosk-extension（仓库里），其次 ~/mastersos-kiosk-extension（sync.sh 同步的位置）
+#   ARBELLA_OS_LAB_SPLASH   1：lab 的截图构建，Plymouth 不管串口、屏幕上出真正的开机画面（提示只能在屏幕上答）；默认 0（串口答提示）
+#   ARBELLA_OS_PACKAGE_CACHE  mkosi 的软件包缓存目录（CI 在两次运行之间保留它）；默认 mkosi 自己的 /var/cache/mkosi
+#   ARBELLA_OS_CORE         core 的位置；默认 ../core（仓库里），其次 ~/os-core（sync.sh 同步的位置）
+#   ARBELLA_OS_KIOSK_EXT_SRC  考试扩展的源码；默认 ../kiosk-extension（仓库里），其次 ~/os-kiosk-extension（sync.sh 同步的位置）
 set -euo pipefail
 
 usage() {
@@ -67,26 +67,26 @@ keyset=${profile:-release}
 priv=$(keyset_priv "$keyset")
 pub=$(keyset_pub "$keyset")
 lab_local=$(keyset_lab_local)
-if [ -n "${MASTERSOS_CORE:-}" ]; then
-	core=$MASTERSOS_CORE
+if [ -n "${ARBELLA_OS_CORE:-}" ]; then
+	core=$ARBELLA_OS_CORE
 elif [ -f "$here/../core/Cargo.toml" ]; then
 	core=$here/../core
 else
-	core=$HOME/mastersos-core
+	core=$HOME/os-core
 fi
-snapshot=${MASTERSOS_SNAPSHOT:-$(date -u +%Y%m%dT000000Z)}
+snapshot=${ARBELLA_OS_SNAPSHOT:-$(date -u +%Y%m%dT000000Z)}
 [[ $snapshot =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || {
-	echo "build.sh: MASTERSOS_SNAPSHOT 应形如 20261012T000000Z，实际：$snapshot" >&2
+	echo "build.sh: ARBELLA_OS_SNAPSHOT 应形如 20261012T000000Z，实际：$snapshot" >&2
 	exit 2
 }
 if [ "$profile" = lab ]; then
-	base=${MASTERSOS_UPDATE_BASE:-http://192.0.2.99/mastersos}
+	base=${ARBELLA_OS_UPDATE_BASE:-http://192.0.2.99/arbella-os}
 else
-	base=${MASTERSOS_UPDATE_BASE:-https://os.arbellalabs.com}
+	base=${ARBELLA_OS_UPDATE_BASE:-https://os.arbellalabs.com}
 	host=${base#https://}
 	host=${host%%[:/]*}
 	if [[ $base != https://* ]] || [ -z "$host" ] || [[ $host =~ ^[0-9.]+$ ]] || [ "$host" = localhost ]; then
-		echo "build.sh: 正式镜像要给 MASTERSOS_UPDATE_BASE=https://<域名>/…（不收 http、IP、localhost），实际：'${base}'" >&2
+		echo "build.sh: 正式镜像要给 ARBELLA_OS_UPDATE_BASE=https://<域名>/…（不收 http、IP、localhost），实际：'${base}'" >&2
 		exit 2
 	fi
 fi
@@ -102,27 +102,27 @@ done
 # with no network: without this a locked session starting offline has no Exit button. A release build without the key fails; a lab
 # build warns and skips, the image has no kiosk-ext.json and the agent skips web / PWA locked apps; local programs are unaffected.
 kext_key=$priv/kiosk-ext.pem
-kext_dir=usr/lib/mastersos/kiosk-ext
+kext_dir=usr/lib/arbella-os/kiosk-ext
 kext_base=file:///$kext_dir
-if [ -n "${MASTERSOS_KIOSK_EXT_SRC:-}" ]; then
-	kext_src=$MASTERSOS_KIOSK_EXT_SRC
+if [ -n "${ARBELLA_OS_KIOSK_EXT_SRC:-}" ]; then
+	kext_src=$ARBELLA_OS_KIOSK_EXT_SRC
 elif [ -f "$here/../kiosk-extension/manifest.json" ]; then
 	kext_src=$here/../kiosk-extension
 else
-	kext_src=$HOME/mastersos-kiosk-extension
+	kext_src=$HOME/os-kiosk-extension
 fi
 kext_skip=""
 if [ ! -r "$kext_key" ]; then
 	kext_skip="没有考试扩展的钥匙 $kext_key"
 elif [ ! -f "$kext_src/manifest.json" ]; then
-	kext_skip="没有考试扩展的源码 $kext_src/manifest.json（lab/sync.sh 同步到 ~/mastersos-kiosk-extension）"
+	kext_skip="没有考试扩展的源码 $kext_src/manifest.json（lab/sync.sh 同步到 ~/os-kiosk-extension）"
 fi
 if [ -n "$kext_skip" ] && [ "$profile" != lab ]; then
 	echo "build.sh: 正式镜像必须带考试扩展：${kext_skip}（正式钥匙随 keys-load.sh 载入，见 docs/key-ceremony.md）" >&2
 	exit 2
 fi
-if [ "$profile" = lab ] && [ ! -r "$lab_local/usr/lib/mastersos/lab-pw.hash" ]; then
-	echo "build.sh: lab profile 要有 $lab_local/usr/lib/mastersos/lab-pw.hash" >&2
+if [ "$profile" = lab ] && [ ! -r "$lab_local/usr/lib/arbella-os/lab-pw.hash" ]; then
+	echo "build.sh: lab profile 要有 $lab_local/usr/lib/arbella-os/lab-pw.hash" >&2
 	exit 2
 fi
 
@@ -137,9 +137,9 @@ echo "build.sh: $version profile=${profile:-正式} broken=${broken:-无} snapsh
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 extra=$here/build/extra
 rm -rf "$here/build"
-mkdir -p "$extra/usr/bin"
+mkdir -p "$extra/usr/lib/arbella-os"
 crates=()
-for c in mastersos-agent mastersos-installer; do
+for c in agent installer; do
 	if [ -f "$core/$c/Cargo.toml" ]; then
 		crates+=(-p "$c")
 	else
@@ -150,16 +150,16 @@ if [ ${#crates[@]} -gt 0 ]; then
 	(cd "$core" && cargo build --locked --release "${crates[@]}" --message-format=json-render-diagnostics) |
 		jq -r 'select(.reason == "compiler-artifact" and .executable != null) | .executable' |
 		while IFS= read -r bin; do
-			install -m 0755 "$bin" "$extra/usr/bin/"
-			echo "build.sh: 放进镜像 /usr/bin/$(basename "$bin")"
+			install -m 0755 "$bin" "$extra/usr/lib/arbella-os/"
+			echo "build.sh: 放进镜像 /usr/lib/arbella-os/$(basename "$bin")"
 		done
 fi
 
 # --- 考试扩展（计划 9 Task 8）：打包、装进镜像的两个文件经附加树进去（不写进 git 的树）----------------------
-#   kiosk-ext.json                 → /usr/lib/mastersos/kiosk-ext.json（agent 的 kiosk 步骤读 id 与 update_url）
-#   org.mastersos.kiosk_exit.json、org.mastersos.support.json → /etc/opt/chrome/native-messaging-hosts/（factory；/etc/opt/chrome 是策略表里的 dir，这个子目录
+#   kiosk-ext.json                 → /usr/lib/arbella-os/kiosk-ext.json（agent 的 kiosk 步骤读 id 与 update_url）
+#   com.arbellalabs.os.kiosk_exit.json、com.arbellalabs.os.support.json → /etc/opt/chrome/native-messaging-hosts/（factory；/etc/opt/chrome 是策略表里的 dir，这个子目录
 #                                    不在表里，机器上是指回 factory 的链接，跟着镜像走；不在被 pam_namespace 换掉的 policies/managed 下）
-#   mastersos-kiosk-ext.crx、updates.xml → 产物目录的 kiosk-ext/，publish.sh <版本> chrome 放进发布根的 chrome/
+#   kiosk-ext.crx、updates.xml → 产物目录的 kiosk-ext/，publish.sh <版本> chrome 放进发布根的 chrome/
 # 目录一级级显式 0755：finalize 按 factory 里的权限生成 /etc/opt、/etc/opt/chrome 的 d 行，不能让构建用户的 umask 决定它们
 kext_out=$here/build/kiosk-ext
 kext_tree=$here/build/kiosk-ext-tree
@@ -170,19 +170,19 @@ if [ -n "$kext_skip" ]; then
 	echo "build.sh: 警告：lab 构建不带考试扩展：${kext_skip}。镜像里没有 kiosk-ext.json，网页 / PWA 锁定应用会被 agent 跳过"
 else
 	mkdir -p "$kext_out"
-	kext_id=$(MASTERSOS_KIOSK_EXT_SRC=$kext_src "$here/kiosk-ext-pack.sh" "$kext_key" "$kext_out" "$kext_base")
+	kext_id=$(ARBELLA_OS_KIOSK_EXT_SRC=$kext_src "$here/kiosk-ext-pack.sh" "$kext_key" "$kext_out" "$kext_base")
 	kext_version=$(python3 -I -c 'import sys, xml.etree.ElementTree as E
 ns = "{http://www.google.com/update2/response}"
 u = E.parse(sys.argv[1]).getroot().find(ns + "app/" + ns + "updatecheck")
 print(u.get("version"))' "$kext_out/updates.xml")
-	for d in etc etc/opt etc/opt/chrome etc/opt/chrome/native-messaging-hosts usr usr/lib usr/lib/mastersos "$kext_dir"; do
+	for d in etc etc/opt etc/opt/chrome etc/opt/chrome/native-messaging-hosts usr usr/lib usr/lib/arbella-os "$kext_dir"; do
 		install -d -m 0755 "$kext_tree/$d"
 	done
-	install -m 0644 "$kext_out/kiosk-ext.json" "$kext_tree/usr/lib/mastersos/kiosk-ext.json"
-	install -m 0644 "$kext_out/mastersos-kiosk-ext.crx" "$kext_tree/$kext_dir/mastersos-kiosk-ext.crx"
+	install -m 0644 "$kext_out/kiosk-ext.json" "$kext_tree/usr/lib/arbella-os/kiosk-ext.json"
+	install -m 0644 "$kext_out/kiosk-ext.crx" "$kext_tree/$kext_dir/kiosk-ext.crx"
 	install -m 0644 "$kext_out/updates.xml" "$kext_tree/$kext_dir/updates.xml"
-	install -m 0644 "$kext_out/org.mastersos.kiosk_exit.json" "$kext_tree/etc/opt/chrome/native-messaging-hosts/org.mastersos.kiosk_exit.json"
-	install -m 0644 "$kext_out/org.mastersos.support.json" "$kext_tree/etc/opt/chrome/native-messaging-hosts/org.mastersos.support.json"
+	install -m 0644 "$kext_out/com.arbellalabs.os.kiosk_exit.json" "$kext_tree/etc/opt/chrome/native-messaging-hosts/com.arbellalabs.os.kiosk_exit.json"
+	install -m 0644 "$kext_out/com.arbellalabs.os.support.json" "$kext_tree/etc/opt/chrome/native-messaging-hosts/com.arbellalabs.os.support.json"
 	echo "build.sh: 考试扩展 id=$kext_id version=$kext_version，in the image at /$kext_dir"
 fi
 
@@ -196,7 +196,7 @@ ukwrap=$here/build/ukify-wrap
 mkdir -p "$ukwrap"
 cat >"$ukwrap/ukify" <<'PY'
 #!/usr/bin/env python3
-# MastersOS build.sh 放的 ukify 包装（4b Task 4）：只给数据盘的 PCR 11 策略签 enter-initrd 一个阶段。
+# Arbella OS build.sh 放的 ukify 包装（4b Task 4）：只给数据盘的 PCR 11 策略签 enter-initrd 一个阶段。
 import os
 import sys
 
@@ -218,9 +218,9 @@ args=(
 	--snapshot="$snapshot"
 	--output-directory="$out"
 	--extra-search-path="$ukwrap"
-	--environment=MASTERSOS_SNAPSHOT="$snapshot"
-	--environment=MASTERSOS_UPDATE_BASE="$base"
-	--environment=MASTERSOS_BROKEN="$broken"
+	--environment=ARBELLA_OS_SNAPSHOT="$snapshot"
+	--environment=ARBELLA_OS_UPDATE_BASE="$base"
+	--environment=ARBELLA_OS_BROKEN="$broken"
 	--extra-tree="$extra"
 	--secure-boot-key="$priv/db.key"
 	--secure-boot-certificate="$priv/db.crt"
@@ -233,7 +233,7 @@ if [ "$profile" = lab ]; then
 	args+=(--profile=lab --extra-tree="$lab_local")
 	# Screenshot build: Plymouth ignores the serial console and shows the real splash on screen; prompts are then answered on the
 	# VM's screen (qm sendkey), not over serial (mkosi.profiles/lab.conf)
-	if [ "${MASTERSOS_LAB_SPLASH:-0}" = 1 ]; then
+	if [ "${ARBELLA_OS_LAB_SPLASH:-0}" = 1 ]; then
 		args+=(--kernel-command-line=plymouth.ignore-serial-consoles)
 	fi
 fi
@@ -242,13 +242,13 @@ if [ -n "$kext_id" ]; then
 fi
 # snapshot.ubuntu.com is often down (5xx, 401). The package lists of one snapshot never change, and apt checks every package
 # against them, so keep what was downloaded:
-# - packages: MASTERSOS_PACKAGE_CACHE (CI keeps this directory between runs) instead of mkosi's default /var/cache/mkosi;
+# - packages: ARBELLA_OS_PACKAGE_CACHE (CI keeps this directory between runs) instead of mkosi's default /var/cache/mkosi;
 # - lists: once this snapshot's lists are in mkosi's metadata cache (they were fetched and verified on an earlier build of the
 #   same snapshot), reuse them and only download missing packages. Never in CI: a release build there starts from nothing
 #   and always fetches the signed lists itself, so a restored cache can never stand in for them.
-if [ -n "${MASTERSOS_PACKAGE_CACHE:-}" ]; then
-	mkdir -p "$MASTERSOS_PACKAGE_CACHE"
-	args+=(--package-cache-directory="$MASTERSOS_PACKAGE_CACHE")
+if [ -n "${ARBELLA_OS_PACKAGE_CACHE:-}" ]; then
+	mkdir -p "$ARBELLA_OS_PACKAGE_CACHE"
+	args+=(--package-cache-directory="$ARBELLA_OS_PACKAGE_CACHE")
 fi
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
 	lists=$(compgen -G "$here/mkosi.cache/*~main.metadata.cache/lib/apt/lists" | head -n 1 || true)
@@ -274,7 +274,7 @@ sudo chown -R "$(id -u):$(id -g)" "$out"
 # 考试扩展的 crx 与 updates.xml 跟着这个版本的产物走（publish.sh <版本> chrome 从这里取）
 if [ -n "$kext_id" ]; then
 	install -d -m 0755 "$out/kiosk-ext"
-	install -m 0644 "$kext_out/mastersos-kiosk-ext.crx" "$kext_out/updates.xml" "$out/kiosk-ext/"
+	install -m 0644 "$kext_out/kiosk-ext.crx" "$kext_out/updates.xml" "$out/kiosk-ext/"
 fi
 
 # --- initrd 里要有的东西 --------------------------------------------------------
@@ -285,7 +285,7 @@ fi
 sect=$(mktemp)
 mods=$(mktemp)
 trap 'rm -f "$sect" "$mods"' EXIT # also when a step below fails under set -e; cleared after this gate
-objcopy -O binary --only-section=.initrd "$out/MastersOS_${version}_x86-64.efi" "$sect" # objcopy 要能 seek 的输出
+objcopy -O binary --only-section=.initrd "$out/ArbellaOS_${version}_x86-64.efi" "$sect" # objcopy 要能 seek 的输出
 if ! cmp -s -n "$(stat -c %s "$out/initrd.cpio.zst")" "$out/initrd.cpio.zst" "$sect"; then
 	echo "build.sh: UKI 的 .initrd 段不是以 initrd.cpio.zst 开头，下面的检查查不到真正启动的 initrd" >&2
 	exit 1
@@ -295,18 +295,18 @@ missing=()
 for f in usr/bin/systemd-analyze usr/bin/systemd-creds usr/bin/udevadm usr/bin/systemd-ask-password \
 	usr/lib/systemd/systemd-factory-reset usr/bin/systemctl usr/bin/seq usr/bin/tr usr/bin/sleep \
 	usr/sbin/cryptsetup usr/bin/lsblk usr/bin/mount usr/bin/umount usr/bin/tail usr/bin/mkdir \
-	usr/lib/mastersos/tpm-probe usr/lib/mastersos/factory-reset-confirm \
-	usr/lib/systemd/system/mastersos-factory-reset-confirm.service \
-	usr/lib/mastersos/luks-bootstrap-key usr/lib/mastersos/luks-bootstrap-persist \
-	usr/lib/systemd/system/mastersos-luks-bootstrap-key.service \
-	usr/lib/systemd/system/mastersos-luks-bootstrap-persist.service \
-	usr/lib/systemd/system/initrd.target.wants/mastersos-luks-bootstrap-persist.service \
-	usr/lib/systemd/system/systemd-repart.service.d/50-mastersos-bootstrap-key.conf; do
+	usr/lib/arbella-os/tpm-probe usr/lib/arbella-os/factory-reset-confirm \
+	usr/lib/systemd/system/os-factory-reset-confirm.service \
+	usr/lib/arbella-os/luks-bootstrap-key usr/lib/arbella-os/luks-bootstrap-persist \
+	usr/lib/systemd/system/os-luks-bootstrap-key.service \
+	usr/lib/systemd/system/os-luks-bootstrap-persist.service \
+	usr/lib/systemd/system/initrd.target.wants/os-luks-bootstrap-persist.service \
+	usr/lib/systemd/system/systemd-repart.service.d/50-os-bootstrap-key.conf; do
 	grep -qx -- "$f" <<<"$initrd_list" || missing+=("$f")
 done
 # 根设备的等待排在恢复出厂的确认之后（Task 5 复审 I1）：名字里有 \x2d，按字面比
-for f in 'usr/lib/systemd/system/dev-disk-by\x2ddesignator-root.device.d/50-mastersos.conf' \
-	'usr/lib/systemd/system/dev-disk-by\x2ddesignator-root\x2dluks.device.d/50-mastersos-factory-reset.conf'; do
+for f in 'usr/lib/systemd/system/dev-disk-by\x2ddesignator-root.device.d/50-arbella-os.conf' \
+	'usr/lib/systemd/system/dev-disk-by\x2ddesignator-root\x2dluks.device.d/50-os-factory-reset.conf'; do
 	grep -qxF -- "$f" <<<"$initrd_list" || missing+=("$f")
 done
 for l in libtss2-esys.so.0 libtss2-rc.so.0 libtss2-mu.so.0 libtss2-tcti-device.so.0; do
@@ -315,7 +315,7 @@ done
 # /usr self-repair (usr-self-repair Task 3): every command in golden-lib's INITRD_TOOLS (read from the library, not
 # copied here), golden-lib, usr-repair and its unit with the initrd.target.wants/ link
 # shellcheck disable=SC2016 # $1 and $INITRD_TOOLS expand in the child bash
-INITRD_TOOLS=$(bash -c '. "$1" && echo "$INITRD_TOOLS"' _ "$here/mkosi.initrd.conf/mkosi.extra/usr/lib/mastersos/golden-lib")
+INITRD_TOOLS=$(bash -c '. "$1" && echo "$INITRD_TOOLS"' _ "$here/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/golden-lib")
 [ -n "$INITRD_TOOLS" ] || {
 	echo "build.sh: golden-lib defines no INITRD_TOOLS" >&2
 	exit 1
@@ -323,9 +323,9 @@ INITRD_TOOLS=$(bash -c '. "$1" && echo "$INITRD_TOOLS"' _ "$here/mkosi.initrd.co
 for t in $INITRD_TOOLS; do
 	grep -qE "^usr/s?bin/${t}\$" <<<"$initrd_list" || missing+=("$t")
 done
-for f in usr/lib/mastersos/golden-lib usr/lib/mastersos/usr-repair \
-	usr/lib/systemd/system/mastersos-usr-repair.service \
-	usr/lib/systemd/system/initrd.target.wants/mastersos-usr-repair.service; do
+for f in usr/lib/arbella-os/golden-lib usr/lib/arbella-os/usr-repair \
+	usr/lib/systemd/system/os-usr-repair.service \
+	usr/lib/systemd/system/initrd.target.wants/os-usr-repair.service; do
 	grep -qx -- "$f" <<<"$initrd_list" || missing+=("$f")
 done
 # Ventoy installer mount (ventoy-attach, Ventoy installer Task 2): the commands it runs (mkosi's default initrd is not a list we
@@ -333,20 +333,20 @@ done
 for t in stat blkid systemd-dissect; do
 	grep -qE "^usr/s?bin/${t}\$" <<<"$initrd_list" || missing+=("$t (ventoy-attach)")
 done
-for f in 'usr/lib/systemd/system/dev-disk-by\x2dloop\x2dref-mastersos\x2dventoy\x2dpart3.device.d/50-mastersos-ventoy.conf' \
-	'usr/lib/systemd/system/dev-disk-by\x2dloop\x2dref-mastersos\x2dventoy\x2dpart4.device.d/50-mastersos-ventoy.conf' \
-	'usr/lib/systemd/system/dev-mapper-usr.device.d/50-mastersos-ventoy.conf'; do
+for f in 'usr/lib/systemd/system/dev-disk-by\x2dloop\x2dref-os\x2dventoy\x2dpart3.device.d/50-os-ventoy.conf' \
+	'usr/lib/systemd/system/dev-disk-by\x2dloop\x2dref-os\x2dventoy\x2dpart4.device.d/50-os-ventoy.conf' \
+	'usr/lib/systemd/system/dev-mapper-usr.device.d/50-os-ventoy.conf'; do
 	grep -qxF -- "$f" <<<"$initrd_list" || missing+=("$f")
 done
-for f in usr/lib/mastersos/ventoy-attach usr/lib/systemd/system/mastersos-ventoy-attach.service \
-	usr/lib/systemd/system/initrd.target.wants/mastersos-ventoy-attach.service; do
+for f in usr/lib/arbella-os/ventoy-attach usr/lib/systemd/system/os-ventoy-attach.service \
+	usr/lib/systemd/system/initrd.target.wants/os-ventoy-attach.service; do
 	grep -qx -- "$f" <<<"$initrd_list" || missing+=("$f")
 done
 # Boot splash (design 2026-11-04 visual identity §5.2): plymouthd with our theme as the default, the two-step module, the text
 # plugin and at least one font (without them the recovery key prompt draws nothing), and the ask-password agent that sends
 # systemd's password prompts to Plymouth
 for f in usr/sbin/plymouthd usr/bin/plymouth usr/share/plymouth/plymouthd.defaults \
-	usr/share/plymouth/themes/mastersos/mastersos.plymouth usr/share/plymouth/themes/mastersos/throbber-0001.png \
+	usr/share/plymouth/themes/arbella-os/arbella-os.plymouth usr/share/plymouth/themes/arbella-os/throbber-0001.png \
 	usr/lib/systemd/system/systemd-ask-password-plymouth.path \
 	usr/lib/systemd/system/sysinit.target.wants/plymouth-start.service \
 	usr/lib/systemd/system/initrd-switch-root.target.wants/plymouth-start.service; do
@@ -357,12 +357,12 @@ for l in two-step.so label-pango.so; do
 done
 grep -qE '^usr/share/fonts/.+\.(ttf|otf)$' <<<"$initrd_list" || missing+=("a font under usr/share/fonts (boot splash text)")
 splash_theme=$(zstd -dc "$out/initrd.cpio.zst" | cpio -i --quiet --to-stdout usr/share/plymouth/plymouthd.defaults 2>/dev/null || true)
-grep -qx 'Theme=mastersos' <<<"$splash_theme" || missing+=("Theme=mastersos in the initrd's plymouthd.defaults")
+grep -qx 'Theme=arbella-os' <<<"$splash_theme" || missing+=("Theme=arbella-os in the initrd's plymouthd.defaults")
 # the initrd's own profile file (mkosi.initrd.conf/mkosi.profiles/lab/): usr-repair's lab-fail-verify hook only works with
 # "lab" there, so a release initrd must not have it
-initrd_profile=$(zstd -dc "$out/initrd.cpio.zst" | cpio -i --quiet --to-stdout usr/lib/mastersos/profile 2>/dev/null || true)
+initrd_profile=$(zstd -dc "$out/initrd.cpio.zst" | cpio -i --quiet --to-stdout usr/lib/arbella-os/profile 2>/dev/null || true)
 if [ "$initrd_profile" != "$([ "$profile" = lab ] && echo lab || true)" ]; then
-	echo "build.sh: the initrd's usr/lib/mastersos/profile is '${initrd_profile:-absent}' for profile=${profile:-release}" >&2
+	echo "build.sh: the initrd's usr/lib/arbella-os/profile is '${initrd_profile:-absent}' for profile=${profile:-release}" >&2
 	exit 1
 fi
 # usr-repair mounts the ESP (vfat, codepage 437, iocharset iso8859-1). Kernel modules are not in initrd.cpio.zst: mkosi
@@ -417,7 +417,7 @@ echo "build.sh: initrd has golden-lib's INITRD_TOOLS ($INITRD_TOOLS), usr-repair
 # 正式镜像的 ESP 上不能有 loader/keys/auto/、loader.conf 必须是 secure-boot-enroll off：在 setup mode 的
 # 真机上 systemd-boot 会把它们当成 PK/KEK/db 导入，替换掉微软的钥匙，显卡、网卡的 Option ROM 就起不来。
 # 查的是真正要写进 U 盘的 esp.raw（mtools，不用挂载）。结果记进 build-info，publish.sh 对正式的根再核一次。
-esp_raw=$out/MastersOS_${version}_x86-64.esp.raw
+esp_raw=$out/ArbellaOS_${version}_x86-64.esp.raw
 if mdir -b -i "$esp_raw" ::/loader/keys/auto >/dev/null 2>&1; then
 	esp_keys_auto=present
 else
@@ -430,29 +430,29 @@ if [ "$profile" != lab ] && { [ "$esp_keys_auto" != absent ] || [ "$esp_enroll" 
 	echo "build.sh: 正式镜像的 ESP 上 loader/keys/auto ${esp_keys_auto}、secure-boot-enroll ${esp_enroll}：应为 absent 与 off" >&2
 	exit 1
 fi
-if ! mtype -i "$esp_raw" ::/mastersos-mok.der | cmp -s - "$pub/mastersos-mok.der"; then
-	echo "build.sh: ESP 根目录的 mastersos-mok.der 与 $pub/mastersos-mok.der 不同或没有（MokManager「Enroll key from disk」要选它）" >&2
+if ! mtype -i "$esp_raw" ::/mok.der | cmp -s - "$pub/mok.der"; then
+	echo "build.sh: ESP 根目录的 mok.der 与 $pub/mok.der 不同或没有（MokManager「Enroll key from disk」要选它）" >&2
 	exit 1
 fi
-echo "build.sh: ESP：loader/keys/auto $esp_keys_auto，secure-boot-enroll ${esp_enroll}，根目录有 mastersos-mok.der"
+echo "build.sh: ESP：loader/keys/auto $esp_keys_auto，secure-boot-enroll ${esp_enroll}，根目录有 mok.der"
 # shim：sha256 与它的 .sbatlevel 段（previous / latest 两套 SbatLevel，按 shim 的默认策略写进 previous）。
 # publish.sh / promote.sh 据此拒绝换 shim 的版本，除非 --allow-shim-change（docs/secure-boot.md「引导程序更新与 TPM」）。
-# 记的是镜像 /usr/lib/mastersos/esp/BOOTX64.EFI 那份——mastersos-bootloader-update 换到机器 ESP 上的就是它——并放一份副本
-# MastersOS_<v>_x86-64.shim.bin 进产物，publish/promote 换 shim 时用它验证书链（4b Task 22）。它必须与 esp.raw 上的相同，
+# 记的是镜像 /usr/lib/arbella-os/esp/BOOTX64.EFI 那份——os-bootloader-update 换到机器 ESP 上的就是它——并放一份副本
+# ArbellaOS_<v>_x86-64.shim.bin 进产物，publish/promote 换 shim 时用它验证书链（4b Task 22）。它必须与 esp.raw 上的相同，
 # 只有 --broken bad-shim（/usr 里那份被换成测试 CA 重签的，ESP 不动）例外
-shim_usr=$out/MastersOS_${version}_x86-64.shim.bin
+shim_usr=$out/ArbellaOS_${version}_x86-64.shim.bin
 # shellcheck disable=SC2024 # 有意：读要 root，写进 $out 的文件归构建用户（上面 chown 过）
-sudo systemd-dissect --copy-from "$out/MastersOS_${version}_x86-64.raw" /usr/lib/mastersos/esp/BOOTX64.EFI - >"$shim_usr"
+sudo systemd-dissect --copy-from "$out/ArbellaOS_${version}_x86-64.raw" /usr/lib/arbella-os/esp/BOOTX64.EFI - >"$shim_usr"
 shim_sha=$(sha256sum <"$shim_usr" | cut -d' ' -f1)
 shim_esp_sha=$(mtype -i "$esp_raw" ::/EFI/BOOT/BOOTX64.EFI | sha256sum | cut -d' ' -f1)
 if [ "$broken" = bad-shim ]; then
 	[ "$shim_sha" != "$shim_esp_sha" ] || {
-		echo "build.sh: --broken bad-shim 的 /usr/lib/mastersos/esp/BOOTX64.EFI 与 ESP 上的 shim 相同（finalize 没换掉它？）" >&2
+		echo "build.sh: --broken bad-shim 的 /usr/lib/arbella-os/esp/BOOTX64.EFI 与 ESP 上的 shim 相同（finalize 没换掉它？）" >&2
 		exit 1
 	}
 	echo "build.sh: --broken bad-shim：/usr 里的 shim（${shim_sha:0:12}）是测试 CA 重签的，ESP 上的（${shim_esp_sha:0:12}）没动"
 elif [ "$shim_sha" != "$shim_esp_sha" ]; then
-	echo "build.sh: ESP 上的 shim（$shim_esp_sha）与镜像里 /usr/lib/mastersos/esp/BOOTX64.EFI（$shim_sha）不是同一份" >&2
+	echo "build.sh: ESP 上的 shim（$shim_esp_sha）与镜像里 /usr/lib/arbella-os/esp/BOOTX64.EFI（$shim_sha）不是同一份" >&2
 	exit 1
 fi
 shim_sbatlevel=$(objcopy -O binary --only-section=.sbatlevel "$shim_usr" /dev/stdout 2>/dev/null | tail -c +13 | tr '\n\0' ';|' | tr -cd '[:alnum:],.;|_-')
@@ -475,14 +475,14 @@ sdboot_sha=$(mtype -i "$esp_raw" ::/EFI/BOOT/grubx64.efi | sha256sum | cut -d' '
 	echo "build.sh: ESP 上读不出 EFI/BOOT/grubx64.efi（systemd-boot）" >&2
 	exit 1
 }
-# 4a 终审复审 m7：ESP 上这份与镜像 /usr/lib/mastersos/esp/grubx64.efi（mastersos-bootloader-update 从那里复制到 ESP，
+# 4a 终审复审 m7：ESP 上这份与镜像 /usr/lib/arbella-os/esp/grubx64.efi（os-bootloader-update 从那里复制到 ESP，
 # 发布闸门比较的 sdboot_sha256 就是它）必须是同一份字节，否则闸门比的不是机器上真正会换上的那份。不等就不写 build-info。
-usr_sdboot_sha=$(sudo systemd-dissect --copy-from "$out/MastersOS_${version}_x86-64.raw" /usr/lib/mastersos/esp/grubx64.efi - | sha256sum | cut -d' ' -f1)
+usr_sdboot_sha=$(sudo systemd-dissect --copy-from "$out/ArbellaOS_${version}_x86-64.raw" /usr/lib/arbella-os/esp/grubx64.efi - | sha256sum | cut -d' ' -f1)
 if [ "$usr_sdboot_sha" != "$sdboot_sha" ]; then
-	echo "build.sh: ESP 上的 systemd-boot（$sdboot_sha）与镜像里 /usr/lib/mastersos/esp/grubx64.efi（$usr_sdboot_sha）不是同一份" >&2
+	echo "build.sh: ESP 上的 systemd-boot（$sdboot_sha）与镜像里 /usr/lib/arbella-os/esp/grubx64.efi（$usr_sdboot_sha）不是同一份" >&2
 	exit 1
 fi
-echo "build.sh: systemd-boot sha256=$sdboot_sha，与 /usr/lib/mastersos/esp/grubx64.efi 相同"
+echo "build.sh: systemd-boot sha256=$sdboot_sha，与 /usr/lib/arbella-os/esp/grubx64.efi 相同"
 # 签名里有 PKCS#7 signingTime，每次重签字节都不同：另记去掉签名后的 sha256 与签名证书（DER）的 sha256，
 # 发布闸门（check_sdboot）两者都相同时不当成换了 systemd-boot
 sdb_tmp=$(mktemp -d)
@@ -502,7 +502,7 @@ echo "build.sh: systemd-boot 去掉签名 sha256=$sdboot_unsigned_sha，签名�
 # --- UKI 的 PCR 签名（4b Task 4 复审 I1）-------------------------------------------
 # 每个 profile 恰好一条 sha256 签名、且是 enter-initrd 阶段的，.pcrpkey 是这一组的当前钥匙。ukify 包装没生效（mkosi 换了
 # 调法、ToolsTree 换了 ukify 的路径……）时这里拦下：不写 build-info，publish 与 make-installer 都不会接这个构建。
-keyset_check_uki "$out/MastersOS_${version}_x86-64.efi" "$keyset" || {
+keyset_check_uki "$out/ArbellaOS_${version}_x86-64.efi" "$keyset" || {
 	# 不合格的构建不能留着能直接用的产物（有人手工 dd 那个 .raw 就绕过了闸门）：全部改名成 *.rejected
 	for f in "$out"/*; do
 		[ -e "$f" ] || continue
@@ -513,10 +513,10 @@ keyset_check_uki "$out/MastersOS_${version}_x86-64.efi" "$keyset" || {
 }
 
 # --- authd 的 OIDC broker（4b Task 8）：mkosi.build 写进镜像的构建来源 ---------------------------
-authd_oidc_info=$(sudo systemd-dissect --copy-from "$out/MastersOS_${version}_x86-64.raw" /usr/lib/mastersos/authd-oidc.build-info -)
+authd_oidc_info=$(sudo systemd-dissect --copy-from "$out/ArbellaOS_${version}_x86-64.raw" /usr/lib/arbella-os/authd-oidc.build-info -)
 for k in authd_oidc_tag authd_oidc_commit authd_oidc_patches authd_oidc_test_netns authd_oidc_go authd_oidc_go_sha256 authd_oidc_sha256; do
 	grep -q "^$k=." <<<"$authd_oidc_info" || {
-		echo "build.sh: 镜像里 /usr/lib/mastersos/authd-oidc.build-info 缺 ${k}（mkosi.build 没跑完？）" >&2
+		echo "build.sh: 镜像里 /usr/lib/arbella-os/authd-oidc.build-info 缺 ${k}（mkosi.build 没跑完？）" >&2
 		exit 1
 	}
 done
@@ -539,7 +539,7 @@ echo "build.sh: authd_oidc_test_netns=$(sed -n 's/^authd_oidc_test_netns=//p' <<
 
 # --- 只认公网信任的证书（Ruling 3）：正式镜像里 /usr/local/share/ca-certificates 必须是空的 ------------------
 # （试验 CA 只由 lab profile 的附加树放进来；check-tree 第 16 条管源码树，这里管真正构建出来的镜像）
-local_ca=$(sudo systemd-dissect --list "$out/MastersOS_${version}_x86-64.raw" | grep -E '^/?usr/local/share/ca-certificates/.' || true)
+local_ca=$(sudo systemd-dissect --list "$out/ArbellaOS_${version}_x86-64.raw" | grep -E '^/?usr/local/share/ca-certificates/.' || true)
 if [ "$profile" != lab ] && [ -n "$local_ca" ]; then
 	echo "build.sh: 正式镜像的 /usr/local/share/ca-certificates 不是空的：$local_ca" >&2
 	exit 1
@@ -547,7 +547,7 @@ fi
 echo "build.sh: /usr/local/share/ca-certificates：${local_ca:-空}"
 
 # --- golden-fetch (usr self-repair Task 7) runs zstd, curl and gpgv from the image; 20261027.4 shipped without zstd -----------
-usr_list=$(sudo systemd-dissect --list "$out/MastersOS_${version}_x86-64.raw")
+usr_list=$(sudo systemd-dissect --list "$out/ArbellaOS_${version}_x86-64.raw")
 for t in zstd curl gpgv; do
 	grep -qxE "/?usr/bin/$t" <<<"$usr_list" || {
 		echo "build.sh: the image has no /usr/bin/$t (golden-fetch needs it; mkosi.conf Packages=)" >&2
@@ -568,7 +568,7 @@ commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-parse HEAD 
 	echo "version=$version"
 	echo "profile=${profile:-release}"
 	echo "broken=${broken:-}"
-	if [ "$profile" = lab ]; then echo "lab_splash=${MASTERSOS_LAB_SPLASH:-0}"; fi
+	if [ "$profile" = lab ]; then echo "lab_splash=${ARBELLA_OS_LAB_SPLASH:-0}"; fi
 	echo "git_commit=$commit"
 	echo "Snapshot=$snapshot"
 	echo "mkosi=$(mkosi --version)"
@@ -585,7 +585,7 @@ commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-parse HEAD 
 		echo "kiosk_ext_id=$kext_id"
 		echo "kiosk_ext_version=$kext_version"
 		echo "kiosk_ext_update_url=$kext_base/updates.xml"
-		echo "kiosk_ext_crx_sha256=$(sha256sum <"$out/kiosk-ext/mastersos-kiosk-ext.crx" | cut -d' ' -f1)"
+		echo "kiosk_ext_crx_sha256=$(sha256sum <"$out/kiosk-ext/kiosk-ext.crx" | cut -d' ' -f1)"
 		echo "kiosk_ext_updates_sha256=$(sha256sum <"$out/kiosk-ext/updates.xml" | cut -d' ' -f1)"
 	else
 		echo "kiosk_ext=none"
@@ -599,10 +599,10 @@ commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-parse HEAD 
 	echo "$authd_oidc_info"
 } >"$out/build-info.txt"
 cat "$out/build-info.txt"
-manifest=$out/MastersOS_${version}_x86-64.manifest
+manifest=$out/ArbellaOS_${version}_x86-64.manifest
 echo "build.sh: 清单 ${manifest}（$(jq '.packages | length' "$manifest") 个包）"
 
-# --- The login screen's card and shelf patch gnome-shell's private GDM code (mastersos-login@mastersos.org): -----------
+# --- The login screen's card and shelf patch gnome-shell's private GDM code (os-login@arbellalabs.com): -----------
 # a new upstream version must be retested on a VM, then this pin moved. Ubuntu's security rebuilds of 50.1 pass.
 gnome_shell_pin=50.1
 got_shell=$(jq -r '.packages[] | select(.name == "gnome-shell") | .version' "$manifest")

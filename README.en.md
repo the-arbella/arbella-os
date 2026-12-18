@@ -26,14 +26,14 @@ paths that are not in this repository.
 
 ## Rust crates
 
-- `mastersos-bundle`: settings bundle manifest, packing, signing and verification (Ed25519; old WebAuthn
+- `bundle`: settings bundle manifest, packing, signing and verification (Ed25519; old WebAuthn
   signatures are still verified, never made), the monthly check-in (heartbeat), pre-publish lint. Shared by the
   agent and `arbella-os`.
-- `mastersos-agent`: runs on each device. It fetches, verifies and applies settings.
-- `mastersos-cli`: the `arbella-os` command line, the only one. People edit a local settings folder and publish it with a
+- `agent`: runs on each device. It fetches, verifies and applies settings.
+- `cli`: the `arbella-os` command line, the only one. People edit a local settings folder and publish it with a
   school key; the same program makes and registers school keys, verifies published versions, renews the monthly check-in
   and reads a computer's disk recovery code. An AI assistant can read, check and diff, but cannot publish.
-- `mastersos-installer`: USB installer and first-boot user setup for unmanaged devices.
+- `installer`: USB installer and first-boot user setup for unmanaged devices.
 
 ## Trust model in brief
 

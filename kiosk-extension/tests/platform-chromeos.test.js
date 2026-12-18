@@ -173,7 +173,7 @@ describe("platform/chromeos.js", () => {
     };
     const self = {};
     const importScripts = () => {
-      self.MASTERSOS_PLATFORM = { v: 1, url: "https://a.org/", hosts: ["a.org"], platform: "chromeos", inject: false, exam: "ponmlkjihgfedcbaponmlkjihgfedcba" };
+      self.ARBELLA_OS_PLATFORM = { v: 1, url: "https://a.org/", hosts: ["a.org"], platform: "chromeos", inject: false, exam: "ponmlkjihgfedcbaponmlkjihgfedcba" };
     };
     new Function("chrome", "navigator", "self", "importScripts", BG)(
       chrome,

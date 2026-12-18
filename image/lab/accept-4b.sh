@@ -20,10 +20,10 @@
 # accept-4a.sh are in accept-common.sh.
 #
 # Prerequisites (not done by the script): the server team's lab harness on VM 161 is running and LAB_SERVER_URL, LAB_SCHOOL_ID,
-# LAB_CONTROL_URL, LAB_ARBELLA_STUB are set (image/lab/accept-cli.sh; `mastersos` on VM 161 publishes, reads devices and recovery keys, makes seeds);
+# LAB_CONTROL_URL, LAB_ARBELLA_STUB are set (image/lab/accept-cli.sh; `arbella-os` on VM 161 publishes, reads devices and recovery keys, makes seeds);
 # Zitadel (~/idp) and Dex (~/dex, lab/idp/dex/) are running on VM 163; lab beta/stable carry A4B_V (default 20261017.18);
 # VM 165 has the snapshot base-4b.
-# Secrets: the lab school key file and the IdP passwords are read only from ~/.config/testlab/mastersos/ on the Mac (the key file goes to VM 161 over stdin); local passwords are random and
+# Secrets: the lab school key file and the IdP passwords are read only from ~/.config/testlab/arbella-os/ on the Mac (the key file goes to VM 161 over stdin); local passwords are random and
 # kept in the state directory (outside the repo, 0700); passwords typed into a VM go through qm monitor's stdin (never a
 # command line); recovery keys only go through stdin and the serial console; fetch tokens are compared by sha256 only.
 # Environment: A4B_DATE (date of the results directory, default today), A4B_V (version under test), A4B_SNAPSHOT, A4B_STATE.
@@ -45,7 +45,7 @@ esac
 
 date_=${A4B_DATE:-$(date +%Y-%m-%d)}
 out=${A4_OUT:-$here/results/$date_-4b}
-state=${A4B_STATE:-$HOME/.cache/mastersos-accept-4b/$date_}
+state=${A4B_STATE:-$HOME/.cache/os-accept-4b/$date_}
 mkdir -p "$out"
 mkdir -p "$state" && chmod 700 "$state"
 export SHOT_DIR=$out
@@ -53,11 +53,11 @@ ACC_SHOT=4b-t20
 
 snapshot=${A4B_SNAPSHOT:-20261013T000000Z}
 bhost=${A4_BUILD_HOST:-mastersos@192.0.2.99}
-upd=http://192.0.2.99/mastersos
-root161=/var/www/html/mastersos
-lab=/var/lib/vz/mastersos-lab
-cfg=$HOME/.config/testlab/mastersos
-idp_host=${MASTERSOS_IDP_HOST:-mastersos-s1idp}
+upd=http://192.0.2.99/arbella-os
+root161=/var/www/html/arbella-os
+lab=/var/lib/vz/os-lab
+cfg=$HOME/.config/testlab/arbella-os
+idp_host=${ARBELLA_OS_IDP_HOST:-os-s1idp}
 idp_ip=192.0.2.100
 V_BASE=${A4B_V:-20261017.18}
 V_BROKEN_USER=${A4B_V_BROKEN_USER:-20261017.19}
@@ -75,7 +75,7 @@ PUBLISH_FLAGS=--allow-bootloader-change
 ZITADEL_ISSUER=https://zitadel.lan
 ZITADEL_CLIENT=394475630609104899
 DEX_ISSUER=https://dex.lan:5554
-DEX_CLIENT=mastersos-authd
+DEX_CLIENT=os-authd
 
 # A4_LIB=1: only define the functions; run no check and write no record
 [ -n "${A4_LIB:-}" ] || exec > >(tee -a "$out/t20-$vmid.txt") 2>&1
@@ -117,8 +117,8 @@ newpw() { # newpw <name in state>: random password (alphanumeric without l/1/0/O
 lab_prep() {
 	gxm "set -e
 if ! grep -q 'dex.lan' /etc/hosts; then
-  { cat /usr/share/factory/etc/hosts 2>/dev/null || cat /etc/hosts; echo '$idp_ip zitadel.lan dex.lan'; } > /run/mastersos-t20-hosts
-  mount --bind /run/mastersos-t20-hosts /etc/hosts
+  { cat /usr/share/factory/etc/hosts 2>/dev/null || cat /etc/hosts; echo '$idp_ip zitadel.lan dex.lan'; } > /run/os-t20-hosts
+  mount --bind /run/os-t20-hosts /etc/hosts
 fi
 if grep -q '^AutomaticLoginEnable=true' /etc/gdm3/custom.conf; then
   sed -i 's/^AutomaticLoginEnable=true/AutomaticLoginEnable=false/' /etc/gdm3/custom.conf
@@ -238,7 +238,7 @@ pw_login() { # pw_login <name> <password file> [screenshot tag]
 
 # --- bundles ---------------------------------------------------------------------------------
 fixtures=$here/fixtures/bundles
-state_version() { gx 'jq -r .version /var/lib/mastersos/state.json' 2>/dev/null | tr -d '\n'; }
+state_version() { gx 'jq -r .version /var/lib/arbella-os/state.json' 2>/dev/null | tr -d '\n'; }
 # wait until state.json's version is >= <v> (at most <seconds>); prints the seconds it took
 wait_bundle() {
 	local want=$1 t0=$SECONDS v
@@ -288,7 +288,7 @@ bundle() { # bundle <name> → local file path
 # the two scripts in the draft (teacher refers to them, so lint wants them in the bundle); S_APPLY / S_LOGIN replace them
 script_files() {
 	printf '%s\n' "${S_APPLY:-#!/bin/sh
-echo \"apply \$(date -u +%FT%TZ)\" >> /var/lib/mastersos-system/t20-apply-ran}" >"$state/t20-apply.sh"
+echo \"apply \$(date -u +%FT%TZ)\" >> /var/lib/os-system/t20-apply-ran}" >"$state/t20-apply.sh"
 	printf '%s\n' "${S_LOGIN:-#!/bin/sh
 echo \"login \$(date -u +%FT%TZ)\" >> \"\$HOME/login-ran\"}" >"$state/t20-login.sh"
 	echo "scripts/t20-apply.sh=$state/t20-apply.sh scripts/t20-login.sh=$state/t20-login.sh"
@@ -309,11 +309,11 @@ my_id() { device_id; }
 # one report item of this machine on the server
 report_item() { device_json "$(my_id)" | jq -c --arg i "$1" '[.results[]? | select(.item == $i)][0] // empty'; }
 # make the machine fetch now (the agent fetches immediately on SIGUSR1)
-kick() { gx 'systemctl kill -s USR1 mastersos-agent' >/dev/null 2>&1 || true; }
+kick() { gx 'systemctl kill -s USR1 os-agent' >/dev/null 2>&1 || true; }
 # the server the seed names, as "<port> <ipv4>" (what the machine's agent talks to)
 seed_server() {
 	local u h p ip
-	u=$(gx 'sed -n "s/^server_url *= *\"\(.*\)\"/\1/p" /var/lib/mastersos-seed/seed.toml' | tr -d '\n')
+	u=$(gx 'sed -n "s/^server_url *= *\"\(.*\)\"/\1/p" /var/lib/os-seed/seed.toml' | tr -d '\n')
 	[[ $u =~ ^(https?)://([^:/]+)(:([0-9]+))? ]] || return 1
 	h=${BASH_REMATCH[2]}
 	p=${BASH_REMATCH[4]}
@@ -397,7 +397,7 @@ guest_login() {
 as_user() { # as_user <user> <command>
 	gx "u=\$(id -u '$1') && runuser -u '$1' -- env XDG_RUNTIME_DIR=/run/user/\$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$u/bus $2"
 }
-dock() { gx 'cat /etc/dconf/db/mastersos.d/50-mastersos 2>/dev/null | grep favorite-apps'; }
+dock() { gx 'cat /etc/dconf/db/arbella-os.d/50-arbella-os 2>/dev/null | grep favorite-apps'; }
 
 # ==================================================================================
 # checks
@@ -422,19 +422,19 @@ c_etc_upgrade() {
 		return
 	}
 	o=$(run_update)
-	log "mastersos-update: ${o//$'\n'/ }"
+	log "os-update: ${o//$'\n'/ }"
 	reboot_wait || bad="${bad}does not boot after the update; "
 	v=$(img_version)
 	log "after the update IMAGE_VERSION=$v"
 	[ "$v" = "$V_BASE" ] || bad="${bad}not on $V_BASE (on $v); "
 	o=$(gxm '
-for d in /etc/default /etc/netplan /etc/dconf/db/mastersos.d /etc/dconf/db/mastersos.d/locks /etc/dconf/db/gdm.d /etc/sane.d/airscan.d /etc/authd/oidc /etc/authd/oidc/broker.conf.d; do
+for d in /etc/default /etc/netplan /etc/dconf/db/arbella-os.d /etc/dconf/db/arbella-os.d/locks /etc/dconf/db/gdm.d /etc/sane.d/airscan.d /etc/authd/oidc /etc/authd/oidc/broker.conf.d; do
   test -d "$d" -a ! -L "$d" && echo "  ok $d $(stat -c %a "$d")" >&2 || echo "$d is not a real directory"
 done
 test -f /etc/locale.conf -a ! -L /etc/locale.conf || echo "/etc/locale.conf is not a real file"
 [ "$(readlink -f /etc/default/locale)" = /etc/locale.conf ] || echo "/etc/default/locale resolves to $(readlink -f /etc/default/locale)"
 n=$(journalctl -b --no-pager -o cat | grep -ci "ordering cycle"); [ "$n" = 0 ] || echo "$n ordering-cycle lines in the boot log"
-journalctl -b -u systemd-tmpfiles-setup -u mastersos-etc-migrate -p warning --no-pager -o cat | grep -v "^-- No entries" | head -3 | sed "s/^/  tmpfiles\/etc-migrate warning: /" >&2
+journalctl -b -u systemd-tmpfiles-setup -u os-etc-migrate -p warning --no-pager -o cat | grep -v "^-- No entries" | head -3 | sed "s/^/  tmpfiles\/etc-migrate warning: /" >&2
 ') || o="the remote check block did not finish"
 	[ -z "$o" ] || bad="$bad${o//$'\n'/; }; "
 	if [ -z "$bad" ]; then
@@ -447,7 +447,7 @@ journalctl -b -u systemd-tmpfiles-setup -u mastersos-etc-migrate -p warning --no
 }
 
 # Remove the release MOK (CN=MastersOS Secure Boot db) that 4a left on the lab VMs (Task 1 carry): mokutil --delete
-# (password mastersos through stdin) → reboot into MokManager "Delete MOK" → password → reboot. Afterwards the release MOK is
+# (password arbella-os through stdin) → reboot into MokManager "Delete MOK" → password → reboot. Afterwards the release MOK is
 # gone and the lab MOK is still there. If the machine stops at the recovery-key prompt (PCR 7 changed), the key is typed
 # on the serial console.
 c_mok_lab_only() {
@@ -456,8 +456,8 @@ c_mok_lab_only() {
 		fail "$name" "does not boot"
 		return
 	}
-	b64=$(base64 <"$here/../keys/mastersos-mok.der" | tr -d '\n')
-	o=$(gx "echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1; mokutil --test-key /usr/share/mastersos/mastersos-mok.der 2>&1" || true)
+	b64=$(base64 <"$here/../keys/mok.der" | tr -d '\n')
+	o=$(gx "echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1; mokutil --test-key /usr/share/arbella-os/mok.der 2>&1" || true)
 	log "before: ${o//$'\n'/ | }"
 	if grep -q 'release-mok.der is already in db' <<<"$o"; then
 		local did dluks
@@ -476,7 +476,7 @@ c_mok_lab_only() {
 		local id luks
 		id=$(my_id)
 		luks=$(gx 'cryptsetup luksUUID /dev/gpt-auto-root-luks 2>/dev/null' | tr -d '\n' || true)
-		printf 'mastersos\nmastersos\n' | gx_stdin 'mokutil --delete /run/release-mok.der' || bad="${bad}mokutil --delete failed; "
+		printf 'arbella-os\narbella-os\n' | gx_stdin 'mokutil --delete /run/release-mok.der' || bad="${bad}mokutil --delete failed; "
 		gx 'mokutil --list-delete | grep -E "Subject:|CN="' | sed 's/^/  to delete: /'
 		pve "qm reboot $vmid --timeout 180" >/dev/null
 		keys mok-enroll
@@ -488,21 +488,21 @@ c_mok_lab_only() {
 			wait_up 300 || bad="${bad}does not boot after deleting the MOK; "
 		fi
 	fi
-	o=$(gx "test -e /run/release-mok.der || echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1; mokutil --test-key /usr/share/mastersos/mastersos-mok.der 2>&1; rm -f /run/release-mok.der" || true)
+	o=$(gx "test -e /run/release-mok.der || echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1; mokutil --test-key /usr/share/arbella-os/mok.der 2>&1; rm -f /run/release-mok.der" || true)
 	log "after: ${o//$'\n'/ | }"
 	grep -q 'release-mok.der is not enrolled' <<<"$o" || bad="${bad}release MOK still enrolled; "
-	grep -q 'mastersos-mok.der is already enrolled' <<<"$o" || bad="${bad}lab MOK is gone; "
+	grep -q 'mok.der is already enrolled' <<<"$o" || bad="${bad}lab MOK is gone; "
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
 # The release certificate can also sit in the firmware db (VMs created with vm-create.sh --own-db in 4a), where
 # mokutil reports "already in db" and --delete does not apply. With the VM powered off, drop the EFI_SIGNATURE_LIST
-# entry whose DER equals keys/mastersos-mok.der from db and write the variable store back (virt-fw-vars --set-json).
+# entry whose DER equals keys/mok.der from db and write the variable store back (virt-fw-vars --set-json).
 # Prints how many entries were removed.
 db_remove_release() {
 	local b64
 	stop_vm
-	b64=$(base64 <"$here/../keys/mastersos-mok.der" | tr -d '\n')
+	b64=$(base64 <"$here/../keys/mok.der" | tr -d '\n')
 	pve "set -e; d=\$(mktemp -d); vol=\$(qm config $vmid | sed -n 's/^efidisk0: \([^,]*\),.*/\1/p'); dev=\$(pvesm path \$vol); [ -b \$dev ] || lvchange -ay \$dev
 dd if=\$dev of=\$d/v.fd bs=540672 count=1 status=none
 virt-fw-vars -i \$d/v.fd --output-json \$d/v.json >/dev/null 2>&1
@@ -536,13 +536,13 @@ rm -rf \$d"
 # delete request it reboots (from the stick again) into MokManager
 c_mok_lab_only_stick() {
 	local name=mok_lab_only bad="" o b64
-	b64=$(base64 <"$here/../keys/mastersos-mok.der" | tr -d '\n')
+	b64=$(base64 <"$here/../keys/mok.der" | tr -d '\n')
 	boot_stick plain
 	wait_vcs 'No usable TPM 2.0|[Tt]ype y to continue' 240 || bad="${bad}the installer on the stick did not come up; "
 	o=$(gx "echo $b64 | base64 -d > /run/release-mok.der; mokutil --test-key /run/release-mok.der 2>&1" || true)
 	log "before (installer environment): $o"
 	if grep -q 'already enrolled' <<<"$o"; then
-		printf 'mastersos\nmastersos\n' | gx_stdin 'mokutil --delete /run/release-mok.der' || bad="${bad}mokutil --delete failed; "
+		printf 'arbella-os\narbella-os\n' | gx_stdin 'mokutil --delete /run/release-mok.der' || bad="${bad}mokutil --delete failed; "
 		pve "qm reset $vmid" >/dev/null
 		keys mok-enroll
 		shot mok-deleted-reboot
@@ -575,7 +575,7 @@ c_login_methods() {
 	v=$(B_GROUP=cart pub login-cart) || bad="${bad}cannot publish the cart bundle; "
 	wait_bundle "$v" 30 >/dev/null || bad="${bad}v$v not applied within 30 s; "
 	sleep 3
-	o=$(gx 'getent passwd guest; findmnt -no FSTYPE /home/guest; test -e /run/mastersos/guest-ready && echo ready; jq -c .methods /var/lib/mastersos-system/login/policy.json 2>/dev/null || cat /var/lib/mastersos-system/login/policy.json')
+	o=$(gx 'getent passwd guest; findmnt -no FSTYPE /home/guest; test -e /run/arbella-os/guest-ready && echo ready; jq -c .methods /var/lib/os-system/login/policy.json 2>/dev/null || cat /var/lib/os-system/login/policy.json')
 	log "cart: ${o//$'\n'/ | }"
 	grep -q '^guest:x:1999:' <<<"$o" || bad="${bad}no guest account on cart; "
 	grep -q ready <<<"$o" || bad="${bad}no guest-ready on cart; "
@@ -593,11 +593,11 @@ c_login_methods() {
 	sleep 6
 	shot login-methods-cart-local-refused
 	has_session t20local && bad="${bad}the local account logged in through GDM on cart; "
-	gx "journalctl -b --since -2min -o cat --no-pager | grep -E 'pam_exec.*(failed|exit code)|mastersos-agent.*t20local' | tail -2" | sed 's/^/  journal: /'
+	gx "journalctl -b --since -2min -o cat --no-pager | grep -E 'pam_exec.*(failed|exit code)|agent.*t20local' | tail -2" | sed 's/^/  journal: /'
 	v=$(B_GROUP=teacher pub login-teacher) || bad="${bad}cannot publish the teacher bundle; "
 	wait_bundle "$v" 30 >/dev/null || bad="${bad}v$v not applied within 30 s; "
 	sleep 5
-	o=$(gx 'getent passwd guest || echo "no guest"; test -e /run/mastersos/guest-ready && echo ready || echo "no guest-ready"')
+	o=$(gx 'getent passwd guest || echo "no guest"; test -e /run/arbella-os/guest-ready && echo ready || echo "no guest-ready"')
 	log "teacher: ${o//$'\n'/ | }"
 	grep -q 'no guest$' <<<"$o" || bad="${bad}guest account still there on teacher; "
 	greeter || true
@@ -618,7 +618,7 @@ sso_check() { # sso_check <name> <zitadel|dex> <name for GDM> <IdP login name>
 	v=$(B_IDP=$idp B_GROUP=teacher B_DOMAINS='["school.test"]' pub "$name") || bad="${bad}cannot publish; "
 	wait_bundle "$v" 30 >/dev/null || bad="${bad}v$v not applied within 30 s; "
 	sleep 3
-	o=$(gx 'cat /etc/authd/oidc/broker.conf.d/10-mastersos.conf; stat -c "%a %U" /etc/authd/oidc/broker.conf.d/10-mastersos.conf')
+	o=$(gx 'cat /etc/authd/oidc/broker.conf.d/10-arbella-os.conf; stat -c "%a %U" /etc/authd/oidc/broker.conf.d/10-arbella-os.conf')
 	log "broker config: ${o//$'\n'/ | }"
 	grep -q "issuer = $([ "$idp" = dex ] && echo "$DEX_ISSUER" || echo "$ZITADEL_ISSUER")" <<<"$o" || bad="${bad}wrong issuer in the broker config; "
 	if sso_first_login "$idp" "$user" "$iu" "$name"; then
@@ -654,7 +654,7 @@ c_domain_restriction() {
 	o=$(gx "journalctl -b --since -5min -o cat --no-pager | grep -E 'pam_exec\\(gdm-authd:account\\)|PAM:accounting.*s1zeve' | tail -3; loginctl list-sessions --no-legend | grep -c s1zeve")
 	log "${o//$'\n'/ | }"
 	grep -qE 'acct="s1zeve@other.test".*res=failed|pam_exec\(gdm-authd:account\).*failed' <<<"$o" || bad="${bad}no account-stage refusal in the journal; "
-	o=$(gx "PAM_USER=s1zeve@other.test PAM_SERVICE=gdm-authd PAM_TYPE=account mastersos-agent pam-check; echo rc=\$?")
+	o=$(gx "PAM_USER=s1zeve@other.test PAM_SERVICE=gdm-authd PAM_TYPE=account /usr/lib/arbella-os/agent pam-check; echo rc=\$?")
 	log "pam-check run directly: ${o//$'\n'/ | }"
 	grep -q 'Accounts from this domain cannot sign in on this computer' <<<"$o" || bad="${bad}pam-check gave no domain reason; "
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
@@ -678,7 +678,7 @@ c_offline_login() {
 	wait_bundle "$v" 30 >/dev/null || true
 	ensure_sso dex s1bob@school.test s1bob || bad="${bad}s1bob cannot log in online first; "
 	sleep 3
-	before=$(gx 'jq -c "{version}" /var/lib/mastersos/state.json; cat /var/lib/mastersos-system/exec-block-mode; md5sum < /etc/authd/oidc/broker.conf.d/10-mastersos.conf')
+	before=$(gx 'jq -c "{version}" /var/lib/arbella-os/state.json; cat /var/lib/os-system/exec-block-mode; md5sum < /etc/authd/oidc/broker.conf.d/10-arbella-os.conf')
 	link 1
 	sleep 3
 	if pw_login s1bob@school.test "$pwf" offline; then
@@ -691,7 +691,7 @@ c_offline_login() {
 	fi
 	o=$(gx 'nmcli -t -f STATE general; journalctl -b --since -3min -o cat --no-pager | grep -m1 "offline mode"')
 	log "offline: ${o//$'\n'/ | }"
-	after=$(gx 'jq -c "{version}" /var/lib/mastersos/state.json; cat /var/lib/mastersos-system/exec-block-mode; md5sum < /etc/authd/oidc/broker.conf.d/10-mastersos.conf')
+	after=$(gx 'jq -c "{version}" /var/lib/arbella-os/state.json; cat /var/lib/os-system/exec-block-mode; md5sum < /etc/authd/oidc/broker.conf.d/10-arbella-os.conf')
 	[ "$before" = "$after" ] || bad="${bad}settings changed by the offline login (${before//$'\n'/ } → ${after//$'\n'/ }); "
 	link 0
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
@@ -793,7 +793,7 @@ c_modes() {
 	}
 	# a Flatpak IT installed on the machine by hand (not in the list): the learning mode must hide it, and removing LibreOffice
 	# from the list must leave it alone
-	o=$(GX_TIMEOUT=900 gx 'flatpak remote-add --system --if-not-exists flathub /usr/share/mastersos/flathub.flatpakrepo && flatpak install --system --noninteractive -y flathub org.gnome.Calculator >/dev/null 2>&1; flatpak list --system --app --columns=application')
+	o=$(GX_TIMEOUT=900 gx 'flatpak remote-add --system --if-not-exists flathub /usr/share/arbella-os/flathub.flatpakrepo && flatpak install --system --noninteractive -y flathub org.gnome.Calculator >/dev/null 2>&1; flatpak list --system --app --columns=application')
 	log "installed by hand: ${o//$'\n'/ }"
 	grep -q org.gnome.Calculator <<<"$o" || bad="${bad}cannot install Calculator (prerequisite); "
 	# --- a user logged in in the full mode, switched to the learning mode mid-session (Task 24 carry); the bundle without
@@ -818,12 +818,12 @@ c_modes() {
 	# --- the learning mode (cart: two web apps, one with an https icon; URLBlocklist)
 	o=$(gxm '
 n=$(findmnt -rn | grep -c interface-denied); [ "$n" -ge 5 ] || echo "stub bind-mounted on only $n paths"
-jq -e ".URLBlocklist | index(\"example.org\")" /etc/opt/chrome/policies/managed/mastersos.json >/dev/null || echo "no URLBlocklist in the Chrome policy: $(cat /etc/opt/chrome/policies/managed/mastersos.json 2>&1 | head -c 200)"
-ls /var/lib/mastersos-public/xdg/icons/mastersos-web-*.png >/dev/null 2>&1 || echo "https icon not downloaded"
-grep -q "Hidden=true" /var/lib/mastersos-public/xdg/applications/org.gnome.Calculator.desktop 2>/dev/null || echo "Calculator is not hidden"
-fav=$(grep favorite-apps /etc/dconf/db/mastersos.d/50-mastersos); echo "  $fav" >&2
+jq -e ".URLBlocklist | index(\"example.org\")" /etc/opt/chrome/policies/managed/arbella-os.json >/dev/null || echo "no URLBlocklist in the Chrome policy: $(cat /etc/opt/chrome/policies/managed/arbella-os.json 2>&1 | head -c 200)"
+ls /var/lib/os-public/xdg/icons/os-web-*.png >/dev/null 2>&1 || echo "https icon not downloaded"
+grep -q "Hidden=true" /var/lib/os-public/xdg/applications/org.gnome.Calculator.desktop 2>/dev/null || echo "Calculator is not hidden"
+fav=$(grep favorite-apps /etc/dconf/db/arbella-os.d/50-arbella-os); echo "  $fav" >&2
 [ "$(grep -o "\.desktop" <<<"$fav" | wc -l)" = 3 ] || echo "the Dock is not Chrome plus two web apps"
-for p in /usr/bin/gnome-terminal /usr/bin/nautilus /usr/bin/gnome-control-center; do cmp -s $p /usr/lib/mastersos/interface-denied || echo "$p is not the stub"; done
+for p in /usr/bin/gnome-terminal /usr/bin/nautilus /usr/bin/gnome-control-center; do cmp -s $p /usr/lib/arbella-os/interface-denied || echo "$p is not the stub"; done
 ') || o="the remote check block did not finish"
 	[ -z "$o" ] || bad="$bad${o//$'\n'/; }; "
 	if guest_login; then
@@ -886,7 +886,7 @@ for p in /usr/bin/gnome-terminal /usr/bin/nautilus /usr/bin/gnome-control-center
 	v=$(B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub modes-desktop-nolo) || bad="${bad}cannot publish; "
 	t0=$SECONDS
 	until ! gx 'flatpak list --system --app --columns=application' | grep -q org.libreoffice.LibreOffice || [ $((SECONDS - t0)) -gt 300 ]; do sleep 5; done
-	o=$(gx 'flatpak list --system --app --columns=application; cat /var/lib/mastersos-system/flatpak-state.json')
+	o=$(gx 'flatpak list --system --app --columns=application; cat /var/lib/os-system/flatpak-state.json')
 	log "after removing LibreOffice from the list: ${o//$'\n'/ | }"
 	grep -q org.libreoffice.LibreOffice <<<"$(head -2 <<<"$o")" && bad="${bad}LibreOffice not uninstalled; "
 	grep -q org.gnome.Calculator <<<"$o" || bad="${bad}the hand-installed Calculator is gone too; "
@@ -902,17 +902,17 @@ c_print() {
 		fail "$name" "does not boot"
 		return
 	}
-	b161 'set -e; dpkg -s cups-ipp-utils >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cups-ipp-utils >/dev/null; mkdir -p ~/t20-ipp; pkill -x ippeveprinter || true; (setsid nohup ippeveprinter -k -r off -p 8631 -d ~/t20-ipp -f application/pdf,image/pwg-raster,image/urf,image/jpeg mastersos-lab-printer > ~/t20-ipp.log 2>&1 < /dev/null &); sleep 2; pgrep -xa ippeveprinter | cut -c1-60' | sed 's/^/  VM 161: /'
+	b161 'set -e; dpkg -s cups-ipp-utils >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cups-ipp-utils >/dev/null; mkdir -p ~/t20-ipp; pkill -x ippeveprinter || true; (setsid nohup ippeveprinter -k -r off -p 8631 -d ~/t20-ipp -f application/pdf,image/pwg-raster,image/urf,image/jpeg os-lab-printer > ~/t20-ipp.log 2>&1 < /dev/null &); sleep 2; pgrep -xa ippeveprinter | cut -c1-60' | sed 's/^/  VM 161: /'
 	v=$(B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub "$name") || bad="${bad}cannot publish; "
 	wait_bundle "$v" 30 >/dev/null || bad="${bad}v$v not applied; "
 	local t0=$SECONDS
 	until gx 'LC_ALL=C lpstat -v 2>/dev/null' | grep -q 8631 || [ $((SECONDS - t0)) -gt 120 ]; do sleep 3; done
-	o=$(gx 'LC_ALL=C.UTF-8 lpstat -v; LC_ALL=C.UTF-8 lpstat -d; jq -c .printers /var/lib/mastersos-system/system-state.json')
+	o=$(gx 'LC_ALL=C.UTF-8 lpstat -v; LC_ALL=C.UTF-8 lpstat -d; jq -c .printers /var/lib/os-system/system-state.json')
 	log "${o//$'\n'/ | }"
 	q=$(sed -n 's/^device for \(.*\): ipp:\/\/192.0.2.99:8631.*/\1/p' <<<"$o" | head -1)
 	[ -n "$q" ] || bad="${bad}no queue pointing at ippeveprinter; "
 	grep -q "system default destination: $q" <<<"$o" || bad="${bad}it is not the default printer; "
-	o=$(gx "echo 'MastersOS T20 test page' | lp -d '$q' -t t20 && sleep 15 && LC_ALL=C lpstat -W completed -o '$q' | tail -1")
+	o=$(gx "echo 'Arbella OS T20 test page' | lp -d '$q' -t t20 && sleep 15 && LC_ALL=C lpstat -W completed -o '$q' | tail -1")
 	log "print: ${o//$'\n'/ | }"
 	o=$(b161 'ls ~/t20-ipp | head; grep -cE "Send-Document|Print-Job" ~/t20-ipp.log')
 	log "ippeveprinter received: ${o//$'\n'/ | }"
@@ -948,27 +948,27 @@ c_scripts() {
 	# checks already ran the default contents
 	run=$(date +%s)
 	a1="#!/bin/sh
-echo \"apply $run-1 \$(date -u +%FT%TZ)\" >> /var/lib/mastersos-system/t20-apply-ran"
+echo \"apply $run-1 \$(date -u +%FT%TZ)\" >> /var/lib/os-system/t20-apply-ran"
 	a2="#!/bin/sh
-echo \"apply $run-2 \$(date -u +%FT%TZ)\" >> /var/lib/mastersos-system/t20-apply-ran"
+echo \"apply $run-2 \$(date -u +%FT%TZ)\" >> /var/lib/os-system/t20-apply-ran"
 	l1="#!/bin/sh
 echo \"login $run-1 \$(date -u +%FT%TZ)\" >> \"\$HOME/login-ran\""
 	l2="#!/bin/sh
 echo \"login $run-2 \$(date -u +%FT%TZ)\" >> \"\$HOME/login-ran\""
-	gx 'rm -f /var/lib/mastersos-system/t20-apply-ran /home/t20local/login-ran'
+	gx 'rm -f /var/lib/os-system/t20-apply-ran /home/t20local/login-ran'
 	v=$(S_APPLY=$a1 S_LOGIN=$l1 B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub scripts-1) || bad="${bad}cannot publish; "
 	wait_bundle "$v" 30 >/dev/null || bad="${bad}v$v not applied; "
 	sleep 5
 	v=$(S_APPLY=$a1 S_LOGIN=$l1 B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d; /^\[\[config\]\]/,$ s/^name = "Teacher laptops"/name = "Teacher laptops 2"/' pub scripts-2) || true
 	wait_bundle "$v" 30 >/dev/null || true
 	sleep 5
-	o=$(gx 'cat /var/lib/mastersos-system/t20-apply-ran')
+	o=$(gx 'cat /var/lib/os-system/t20-apply-ran')
 	log "apply script after two bundles with the same script: ${o//$'\n'/ | }"
 	[ "$(grep -c "apply $run-1" <<<"$o")" = 1 ] || bad="${bad}the unchanged apply script did not run exactly once; "
 	v=$(S_APPLY=$a2 S_LOGIN=$l1 B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub scripts-3) || true
 	wait_bundle "$v" 30 >/dev/null || true
 	sleep 5
-	o=$(gx 'cat /var/lib/mastersos-system/t20-apply-ran')
+	o=$(gx 'cat /var/lib/os-system/t20-apply-ran')
 	log "after changing the content: ${o//$'\n'/ | }"
 	[ "$(grep -c "apply $run-2" <<<"$o")" = 1 ] || bad="${bad}the changed apply script did not run exactly once; "
 	v=$(S_APPLY='#!/bin/sh
@@ -982,16 +982,16 @@ echo $$ > /run/t20-sleeper.pid; sleep 600' S_LOGIN=$l1 B_GROUP=teacher B_TEACHER
 	# login scripts (the apply script goes back to a2, which already ran)
 	v=$(S_APPLY=$a2 S_LOGIN=$l1 B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub scripts-login) || true
 	wait_bundle "$v" 30 >/dev/null || true
-	o=$(gx 'stat -c "%U:%G %a %n" /run/mastersos/login-queue 2>/dev/null; grep -E "^SigCgt" /proc/$(systemctl show -p MainPID --value mastersos-agent)/status')
+	o=$(gx 'stat -c "%U:%G %a %n" /run/arbella-os/login-queue 2>/dev/null; grep -E "^SigCgt" /proc/$(systemctl show -p MainPID --value os-agent)/status')
 	log "login queue directory and SIGUSR1: ${o//$'\n'/ | }"
-	grep -q '^root:root 700 /run/mastersos/login-queue' <<<"$o" || bad="${bad}login queue directory is not root:root 700; "
+	grep -q '^root:root 700 /run/arbella-os/login-queue' <<<"$o" || bad="${bad}login queue directory is not root:root 700; "
 	# the fetch a login triggers: GET /api/device/v1/bundle from this VM, captured on VM 161, against the agent's "a session logged in"
 	sp=$(seed_server | cut -d' ' -f1) || sp=80
 	ip=$(gx "ip -4 -o addr show scope global | awk '{print \$4}' | cut -d/ -f1 | head -1" | tr -d '\n')
 	b161 "rm -f ~/t20-cap.txt; (setsid sudo timeout 400 tcpdump -l -n -tttt -A -i any 'tcp dst port $sp and src host $ip' 2>/dev/null </dev/null | awk '/^20[0-9][0-9]-/ {ts=\$2} /GET \/api\/device\/v1\/bundle/ {print ts; fflush()}' > ~/t20-cap.txt 2>/dev/null &) ; sleep 1"
 	pw_login t20local "$pwf" || bad="${bad}t20local cannot log in; "
 	sleep 15
-	o=$(gx "journalctl -u mastersos-agent --since -2min -o short-iso-precise --no-pager | grep -m1 '会话登录' | awk '{print \$1}'")
+	o=$(gx "journalctl -u os-agent --since -2min -o short-iso-precise --no-pager | grep -m1 '会话登录' | awk '{print \$1}'")
 	local caps
 	caps=$(b161 'sudo pkill -x tcpdump; sleep 1; cat ~/t20-cap.txt; rm -f ~/t20-cap.txt')
 	log "login seen by the agent at ${o:-?}; GET /api/device/v1/bundle from the VM at: ${caps//$'\n'/ }"
@@ -1163,7 +1163,7 @@ c_admins() {
 	wait_bundle "$v" 30 >/dev/null || true
 	ensure_sso zitadel S1zBob@school.test s1zbob@school.test || bad="${bad}s1zbob cannot log in; "
 	sleep 3
-	o=$(gx 'grep -v "^#" /etc/sudoers.d/mastersos-admins; stat -c "%a %U" /etc/sudoers.d/mastersos-admins; grep -o "unix-user:[^\"]*" /etc/polkit-1/rules.d/49-mastersos-admins.rules')
+	o=$(gx 'grep -v "^#" /etc/sudoers.d/os-admins; stat -c "%a %U" /etc/sudoers.d/os-admins; grep -o "unix-user:[^\"]*" /etc/polkit-1/rules.d/49-os-admins.rules')
 	log "sudoers / polkit: ${o//$'\n'/ | }"
 	grep -q 's1zbob@school.test' <<<"$o" || bad="${bad}lower-case s1zbob@school.test not in sudoers; "
 	grep -q 'S1zBob' <<<"$o" && bad="${bad}upper-case name in sudoers; "
@@ -1230,7 +1230,7 @@ c_homes() {
 	done
 	greeter || true
 	gx 'for u in $(loginctl list-users --no-legend | awk "\$1 >= 10000 {print \$2}"); do loginctl terminate-user "$u"; done; sleep 3; fallocate -l 7G "/home/s1zeve@other.test/big.bin"; chown s1zeve@other.test "/home/s1zeve@other.test/big.bin"' || true
-	o=$(gx 'f=/var/lib/mastersos-system/homes/last-login.json; jq -c . $f; b=$(id -u s1zbob@school.test); e=$(id -u s1zeve@other.test); c=$(id -u s1zcarol@school.test)
+	o=$(gx 'f=/var/lib/os-system/homes/last-login.json; jq -c . $f; b=$(id -u s1zbob@school.test); e=$(id -u s1zeve@other.test); c=$(id -u s1zcarol@school.test)
 jq --arg b $b --arg e $e --arg c $c --arg tb "$(date -u -d "-3 hours" +%FT%T.00Z)" --arg te "$(date -u -d "-2 hours" +%FT%T.00Z)" --arg tc "$(date -u -d "-1 hours" +%FT%T.00Z)" ".[\$b]=\$tb | .[\$e]=\$te | .[\$c]=\$tc" $f > $f.t20 && cat $f.t20 > $f && rm $f.t20; jq -c . $f')
 	log "last-login: ${o//$'\n'/ → }"
 	# eve's 7 GiB: the cleanup starts below max(15 %, 10 GiB) free and stops at max(25 %, 15 GiB) (Task 19 ruling C1), so
@@ -1243,13 +1243,13 @@ jq --arg b $b --arg e $e --arg c $c --arg tb "$(date -u -d "-3 hours" +%FT%T.00Z
 	t0=$SECONDS
 	until ! gx 'test -d "/home/s1zeve@other.test"' 2>/dev/null || [ $((SECONDS - t0)) -gt 180 ]; do sleep 5; done
 	o=$(gx 'ls -A /home')
-	log "after $((SECONDS - t0)) s: /home = ${o//$'\n'/ }; $(gx 'df -h /home | tail -1'); agent: $(gx 'journalctl -u mastersos-agent --since -5min -o cat --no-pager | grep -m1 "homes"')"
+	log "after $((SECONDS - t0)) s: /home = ${o//$'\n'/ }; $(gx 'df -h /home | tail -1'); agent: $(gx 'journalctl -u os-agent --since -5min -o cat --no-pager | grep -m1 "homes"')"
 	grep -qx 's1zeve@other.test' <<<"$o" && bad="${bad}s1zeve's home not removed; "
 	grep -qx 's1zbob@school.test' <<<"$o" || bad="${bad}admin s1zbob's home was removed; "
 	grep -qx 's1zcarol@school.test' <<<"$o" || bad="${bad}most recent s1zcarol was removed; "
 	grep -qx 'fill' <<<"$o" || bad="${bad}/home/fill is gone; "
 	eu=$(gx 'id -u s1zeve@other.test' | tr -d '\n')
-	o=$(gx 'jq -c . /var/lib/mastersos-system/homes/last-login.json')
+	o=$(gx 'jq -c . /var/lib/os-system/homes/last-login.json')
 	log "last-login after the cleanup: $o"
 	grep -q "\"$eu\"" <<<"$o" || bad="${bad}eve's record was dropped with her home (affb43f3: keep 7 days); "
 	o=$(report_item homes)
@@ -1265,7 +1265,7 @@ jq --arg b $b --arg e $e --arg c $c --arg tb "$(date -u -d "-3 hours" +%FT%T.00Z
 }
 
 # All of Task 11 Step 5 (cart group, guest on): write files and start background processes in a guest session;
-# systemd-cgls shows no mastersos-agent under user-1999.slice; within 10 s of logout uid 1999 has no processes, the cleanup
+# systemd-cgls shows no agent under user-1999.slice; within 10 s of logout uid 1999 has no processes, the cleanup
 # service succeeded and ran in system.slice, nothing left in /tmp and /dev/shm, /home/guest is a fresh empty tmpfs,
 # guest-ready is back; the next guest does not see ~/mark; a local user's background process survives logout
 # (KillOnlyUsers=guest)
@@ -1278,7 +1278,7 @@ c_guest_wipe() {
 	pwf=$(local_user)
 	v=$(B_GROUP=cart B_CART_SED='s/login_methods = \["sso", "guest"\]/login_methods = ["sso", "guest", "local"]/' pub "$name") || bad="${bad}cannot publish; "
 	wait_bundle "$v" 30 >/dev/null || true
-	gx 'mkdir -p /run/systemd/system/mastersos-guest-cleanup.service.d && printf "[Service]\nExecStartPre=/bin/sh -c \"cat /proc/self/cgroup > /run/t20-cleanup-cgroup\"\n" > /run/systemd/system/mastersos-guest-cleanup.service.d/t20-probe.conf && systemctl daemon-reload; rm -f /run/t20-cleanup-cgroup'
+	gx 'mkdir -p /run/systemd/system/os-guest-cleanup.service.d && printf "[Service]\nExecStartPre=/bin/sh -c \"cat /proc/self/cgroup > /run/t20-cleanup-cgroup\"\n" > /run/systemd/system/os-guest-cleanup.service.d/t20-probe.conf && systemctl daemon-reload; rm -f /run/t20-cleanup-cgroup'
 	guest_login || bad="${bad}guest cannot log in; "
 	sleep 8
 	# a background process the way a guest can leave one behind: started by the guest's own user manager (apps run there,
@@ -1288,9 +1288,9 @@ c_guest_wipe() {
 	gx 'runuser -u guest -- sh -c "echo x > /home/guest/mark; echo y > /tmp/guestfile; echo z > /dev/shm/guestshm; mkdir -p /var/tmp/guestdir"
 runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1999 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1999/bus systemd-run --user -q --unit=t20-guest-usleep sleep 100002 </dev/null >/dev/null 2>&1
 ps -o pid,cgroup -u guest | grep sleep >&2' || true
-	o=$(gx 'systemd-cgls --no-pager /user.slice/user-1999.slice | grep -c "mastersos-agent"; pgrep -u 1999 -c')
-	log "session open: $(head -1 <<<"$o") mastersos-agent under user-1999.slice, $(tail -1 <<<"$o") processes of uid 1999"
-	[ "$(head -1 <<<"$o")" = 0 ] || bad="${bad}mastersos-agent under user-1999.slice; "
+	o=$(gx 'systemd-cgls --no-pager /user.slice/user-1999.slice | grep -c "arbella-os/agent"; pgrep -u 1999 -c')
+	log "session open: $(head -1 <<<"$o") agent under user-1999.slice, $(tail -1 <<<"$o") processes of uid 1999"
+	[ "$(head -1 <<<"$o")" = 0 ] || bad="${bad}agent under user-1999.slice; "
 	t0=$SECONDS
 	gx 'loginctl terminate-user guest'
 	until [ -z "$(gx 'pgrep -u 1999' 2>/dev/null)" ] || [ $((SECONDS - t0)) -gt 30 ]; do sleep 1; done
@@ -1298,12 +1298,12 @@ ps -o pid,cgroup -u guest | grep sleep >&2' || true
 	[ $((SECONDS - t0)) -le 10 ] || bad="${bad}guest processes gone only after $((SECONDS - t0)) s (must be ≤10); "
 	sleep 3
 	o=$(gxm '
-[ "$(systemctl show -p Result --value mastersos-guest-cleanup)" = success ] || echo "cleanup service is not success"
-grep -qx "0::/system.slice/mastersos-guest-cleanup.service" /run/t20-cleanup-cgroup || echo "cleanup service cgroup is $(cat /run/t20-cleanup-cgroup 2>&1)"
+[ "$(systemctl show -p Result --value os-guest-cleanup)" = success ] || echo "cleanup service is not success"
+grep -qx "0::/system.slice/os-guest-cleanup.service" /run/t20-cleanup-cgroup || echo "cleanup service cgroup is $(cat /run/t20-cleanup-cgroup 2>&1)"
 for f in /tmp/guestfile /dev/shm/guestshm /var/tmp/guestdir; do [ ! -e $f ] || echo "$f is still there"; done
 [ "$(findmnt -no FSTYPE /home/guest)" = tmpfs ] || echo "/home/guest is not tmpfs"
 [ -z "$(ls -A /home/guest)" ] || echo "/home/guest is not empty"
-test -e /run/mastersos/guest-ready || echo "guest-ready did not come back"
+test -e /run/arbella-os/guest-ready || echo "guest-ready did not come back"
 ') || o="the remote check block did not finish"
 	[ -z "$o" ] || bad="$bad${o//$'\n'/; }; "
 	guest_login || bad="${bad}second guest cannot log in; "
@@ -1316,7 +1316,7 @@ test -e /run/mastersos/guest-ready || echo "guest-ready did not come back"
 	# a local user's background process survives logout
 	pw_login t20local "$pwf" || bad="${bad}t20local cannot log in; "
 	gx 'u=$(id -u t20local); systemd-run -q --uid=t20local --slice=user-$u.slice --unit=t20-local-sleep sleep 200000; loginctl terminate-user t20local; sleep 15; systemctl is-active t20-local-sleep; systemctl stop t20-local-sleep' | sed 's/^/  local user, 15 s after logout, background process: /' | grep -q ': active' || bad="${bad}the local user's background process was killed at logout; "
-	gx 'rm -rf /run/systemd/system/mastersos-guest-cleanup.service.d/t20-probe.conf /run/t20-cleanup-cgroup; systemctl daemon-reload'
+	gx 'rm -rf /run/systemd/system/os-guest-cleanup.service.d/t20-probe.conf /run/t20-cleanup-cgroup; systemctl daemon-reload'
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
@@ -1346,11 +1346,11 @@ sleep 1; findmnt -rn -t fuse.revokefs-fuse -o TARGET,SOURCE')
 	grep -q fmnt <<<"$o" || bad="${bad}no FUSE mount was created (N4 not exercised); "
 	gx 'loginctl terminate-user guest'
 	sleep 20
-	o=$(gx 'systemctl show -p Result --value mastersos-guest-cleanup; journalctl -u mastersos-guest-cleanup --since -1min -o cat --no-pager | tail -3; findmnt -rn -o TARGET,FSTYPE | grep -E "fmnt|hmnt|/home/guest"; test -e /run/mastersos/guest-ready && echo "guest-ready present" || echo "guest-ready missing"')
+	o=$(gx 'systemctl show -p Result --value os-guest-cleanup; journalctl -u os-guest-cleanup --since -1min -o cat --no-pager | tail -3; findmnt -rn -o TARGET,FSTYPE | grep -E "fmnt|hmnt|/home/guest"; test -e /run/arbella-os/guest-ready && echo "guest-ready present" || echo "guest-ready missing"')
 	log "after logout: ${o//$'\n'/ | }"
 	if grep -q 'guest-ready missing' <<<"$o"; then
 		sleep 70
-		o=$(gx 'systemctl show -p Result --value mastersos-guest-cleanup; journalctl -u mastersos-guest-cleanup --since -2min -o cat --no-pager | tail -2; test -e /run/mastersos/guest-ready && echo "guest-ready present" || echo "guest-ready missing"')
+		o=$(gx 'systemctl show -p Result --value os-guest-cleanup; journalctl -u os-guest-cleanup --since -2min -o cat --no-pager | tail -2; test -e /run/arbella-os/guest-ready && echo "guest-ready present" || echo "guest-ready missing"')
 		log "a minute later (after retries): ${o//$'\n'/ | }"
 		grep -q 'guest-ready missing' <<<"$o" && bad="${bad}the guest's FUSE mount keeps the cleanup failing and the guest unavailable (N4 holds); "
 	fi
@@ -1364,7 +1364,7 @@ sleep 1; findmnt -rn -t fuse.revokefs-fuse -o TARGET,SOURCE')
 serial_answers() { # printf '%s\n' answers… | serial_answers <timeout seconds> <regex…>
 	local t=$1
 	shift
-	pve "pkill -f '[k]hunos-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
+	pve "pkill -f '[o]s-serial-logger $vmid'; pkill -f '[s]ocat -u UNIX-CONNECT:/var/run/qemu-server/$vmid.serial0'; sleep 0.5
 python3 -c '
 import re, select, socket, sys, time
 answers = [l.rstrip(\"\\n\") for l in sys.stdin]
@@ -1388,13 +1388,13 @@ while time.time() < end:
     if select.select([s], [], [], 1)[0]:
         out += s.recv(4096)
 txt = re.sub(rb\"\\x1b\\[[0-9;?]*[a-zA-Z]\", b\"\", out).decode(errors=\"replace\").replace(chr(13), \"\")
-print(\"\\n\".join([l for l in txt.splitlines() if \"mastersos-factory-reset\" in l][:6]))
+print(\"\\n\".join([l for l in txt.splitlines() if \"os-factory-reset\" in l][:6]))
 ' '$t' /var/run/qemu-server/$vmid.serial0 $(printf "'%s' " "$@")"
 	local rc=$?
 	serial_logger
 	return "$rc"
 }
-reset_entry() { gx '. /usr/lib/os-release; bootctl set-oneshot "MastersOS_${IMAGE_VERSION}_x86-64.efi@factory-reset" && echo "MastersOS_${IMAGE_VERSION}_x86-64.efi@factory-reset"' | tr -d '\n'; }
+reset_entry() { gx '. /usr/lib/os-release; bootctl set-oneshot "ArbellaOS_${IMAGE_VERSION}_x86-64.efi@factory-reset" && echo "ArbellaOS_${IMAGE_VERSION}_x86-64.efi@factory-reset"' | tr -d '\n'; }
 luks_uuid() { gx 'cryptsetup luksUUID /dev/gpt-auto-root-luks' | tr -d '\n'; }
 
 # §6.9 item 7 (Task 5 Step 5): on the managed 165, three wrong recovery keys wipe nothing; the right key + ERASE wipes it
@@ -1459,7 +1459,7 @@ c_reset_unmanaged() {
 		fail "$name" "does not boot"
 		return
 	}
-	gx 'test -e /var/lib/mastersos-seed/seed.toml && echo "has a seed"' | grep -q 'has a seed' && {
+	gx 'test -e /var/lib/os-seed/seed.toml && echo "has a seed"' | grep -q 'has a seed' && {
 		fail "$name" "this machine has a seed (managed), not an unmanaged one"
 		return
 	}
@@ -1489,11 +1489,11 @@ c_shim_chain() {
 		fail "$name" "no bad-shim build $V_BADSHIM"
 		return
 	}
-	b161 "grep -E '^broken=' mastersos-image/mkosi.output/$V_BADSHIM/build-info.txt" | grep -q bad-shim || {
+	b161 "grep -E '^broken=' os-image/mkosi.output/$V_BADSHIM/build-info.txt" | grep -q bad-shim || {
 		fail "$name" "$V_BADSHIM is not a bad-shim build"
 		return
 	}
-	in_channel "$V_BADSHIM" beta || b161 "cd mastersos-image && ./publish.sh $V_BADSHIM beta --allow-shim-change --allow-unchained-shim --allow-bootloader-change 2>&1 | grep -E '→|闸门|链不到|拒绝' | head -4"
+	in_channel "$V_BADSHIM" beta || b161 "cd os-image && ./publish.sh $V_BADSHIM beta --allow-shim-change --allow-unchained-shim --allow-bootloader-change 2>&1 | grep -E '→|闸门|链不到|拒绝' | head -4"
 	in_channel "$V_BADSHIM" beta || {
 		fail "$name" "bad-shim cannot be published to lab beta"
 		return
@@ -1504,12 +1504,12 @@ c_shim_chain() {
 	}
 	before=$(gx 'e=$(bootctl -p); sha256sum $e/EFI/BOOT/BOOTX64.EFI $e/EFI/BOOT/grubx64.efi $e/EFI/BOOT/mmx64.efi | cut -c1-16')
 	o=$(run_update)
-	log "mastersos-update: ${o//$'\n'/ }"
+	log "os-update: ${o//$'\n'/ }"
 	reboot_wait || bad="${bad}does not boot after the update; "
 	log "IMAGE_VERSION=$(img_version)"
 	sleep 30
 	# bootloader-update's own (Chinese) log line: "…都不换" = "none of the three files replaced"
-	o=$(gx 'journalctl -b -u mastersos-bootloader-update --no-pager -o cat | grep -E "链不到|不换" | tail -2; cat /var/lib/mastersos-system/shim-ca.json')
+	o=$(gx 'journalctl -b -u os-bootloader-update --no-pager -o cat | grep -E "链不到|不换" | tail -2; cat /var/lib/os-system/shim-ca.json')
 	log "${o//$'\n'/ | }"
 	grep -q '都不换' <<<"$o" || bad="${bad}bootloader-update did not refuse; "
 	after=$(gx 'e=$(bootctl -p); sha256sum $e/EFI/BOOT/BOOTX64.EFI $e/EFI/BOOT/grubx64.efi $e/EFI/BOOT/mmx64.efi | cut -c1-16')
@@ -1560,22 +1560,22 @@ c_fetch_token_rotation() {
 		return
 	}
 	id=$(my_id)
-	old=$(gx 'tr -d "\n" </var/lib/mastersos/fetch-token | sha256sum | cut -c1-16')
+	old=$(gx 'tr -d "\n" </var/lib/arbella-os/fetch-token | sha256sum | cut -c1-16')
 	log "165's token sha256 ${old}... before the rotation (token not recorded)"
 	lab_operator rotate || bad="${bad}the rotate command failed; "
-	gx 'systemctl restart mastersos-agent'
+	gx 'systemctl restart os-agent'
 	t0=$SECONDS
 	st=""
 	new=$old
 	until { [ "$(jq -r .ok <<<"$st" 2>/dev/null)" = true ] && [ "$new" != "$old" ]; } || [ $((SECONDS - t0)) -gt 300 ]; do
 		sleep 10
 		st=$(report_item fetch-token)
-		new=$(gx 'tr -d "\n" </var/lib/mastersos/fetch-token | sha256sum | cut -c1-16')
+		new=$(gx 'tr -d "\n" </var/lib/arbella-os/fetch-token | sha256sum | cut -c1-16')
 	done
 	log "$((SECONDS - t0)) s: 165 reports fetch-token $st; token sha256 ${new}..."
 	[ "$(jq -r .ok <<<"$st" 2>/dev/null)" = true ] || bad="${bad}165 did not renew; "
 	[ "$new" != "$old" ] || bad="${bad}165's token did not change; "
-	o=$(gx 'for f in /var/lib/mastersos/fetch-token /var/lib/mastersos-seed/fetch-token; do echo "$f $(stat -c "%a %U" $f) $(tr -d "\n" < $f | sha256sum | cut -c1-16)"; done')
+	o=$(gx 'for f in /var/lib/arbella-os/fetch-token /var/lib/os-seed/fetch-token; do echo "$f $(stat -c "%a %U" $f) $(tr -d "\n" < $f | sha256sum | cut -c1-16)"; done')
 	log "165's token files: ${o//$'\n'/ | }"
 	[ "$(grep -c "600 root $new" <<<"$o")" = 2 ] || bad="${bad}165's two token files are not 600 root with the same new token; "
 	sleep 30
@@ -1586,7 +1586,7 @@ c_fetch_token_rotation() {
 	lab_operator drop-retired || bad="${bad}the drop-retired command failed; "
 	kick
 	sleep 30
-	o=$(gx 'journalctl -u mastersos-agent --since -1min -o cat --no-pager | grep -c "401"')
+	o=$(gx 'journalctl -u os-agent --since -1min -o cat --no-pager | grep -c "401"')
 	log "165's 401s after dropping the retired token: $o"
 	[ "$o" = 0 ] || bad="${bad}165 gets 401 after dropping the retired token; "
 	stop_vm
@@ -1687,7 +1687,7 @@ c_tamper_replay() {
 		log "$kind: state.json v$(state_version); report bundle $o"
 		[ "$(state_version)" = "$v1" ] || bad="${bad}the $kind bundle was accepted; "
 		[ "$(jq -r .ok <<<"$o" 2>/dev/null)" = false ] && grep -q "v$((v1 + 1))" <<<"$o" || bad="${bad}no rejection report for $kind; "
-		gx 'journalctl -u mastersos-agent --since -1min -o cat --no-pager | grep -E "拒|reject|refused" | tail -1' | sed 's/^/  agent: /'
+		gx 'journalctl -u os-agent --since -1min -o cat --no-pager | grep -E "拒|reject|refused" | tail -1' | sed 's/^/  agent: /'
 		echo pass | b161 'cat > t20-proxy/data/mode'
 	done
 	skip "$name/otherkey" "a bundle signed by a key outside the school's trust needs a signing path the command line does not have; the server team's harness would have to serve one"
@@ -1720,20 +1720,20 @@ c_groups() {
 	o=$(device_json "$id" | jq -c '{group, group_source, bundle_version}')
 	log "panel: $o"
 	[ "$(jq -r .group <<<"$o")" = default ] || bad="${bad}the school's seed does not give default; "
-	o=$(gx 'cat /var/lib/mastersos-system/exec-block-mode')
+	o=$(gx 'cat /var/lib/os-system/exec-block-mode')
 	log "$vmid (default): $o"
 	v=$(B_GROUP=$g pub groups-move) || bad="${bad}moving it into $g failed; "
 	wait_bundle "$v" 60 >/dev/null || bad="${bad}v$v not received; "
 	sleep 5
 	o=$(device_json "$id" | jq -c '{group, group_source}')
-	log "after moving it into $g: $o; $(gx 'cat /var/lib/mastersos-system/exec-block-mode; grep favorite-apps /etc/dconf/db/mastersos.d/50-mastersos')"
+	log "after moving it into $g: $o; $(gx 'cat /var/lib/os-system/exec-block-mode; grep favorite-apps /etc/dconf/db/arbella-os.d/50-arbella-os')"
 	[ "$(jq -r .group <<<"$o")" = "$g" ] || bad="${bad}group is not $g after the move; "
 	# exec-block-mode keeps the old words (desktop = full, browser = learning): a rollback to a pre-config image reads it
 	if [ "$g" = teacher ]; then
-		gx 'grep -qx desktop /var/lib/mastersos-system/exec-block-mode' || bad="${bad}$vmid is not in the full mode; "
-		gx 'grep -q org.gnome.Nautilus /etc/dconf/db/mastersos.d/50-mastersos' || bad="${bad}Files is not in $vmid's Dock (not the full mode); "
+		gx 'grep -qx desktop /var/lib/os-system/exec-block-mode' || bad="${bad}$vmid is not in the full mode; "
+		gx 'grep -q org.gnome.Nautilus /etc/dconf/db/arbella-os.d/50-arbella-os' || bad="${bad}Files is not in $vmid's Dock (not the full mode); "
 	else
-		gx 'grep -qx browser /var/lib/mastersos-system/exec-block-mode' || bad="${bad}$vmid is not in the learning mode; "
+		gx 'grep -qx browser /var/lib/os-system/exec-block-mode' || bad="${bad}$vmid is not in the learning mode; "
 	fi
 	shot groups-gdm
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
@@ -1830,8 +1830,8 @@ c_hw_precheck() {
 
 # Task 4 matrix row 8 (carried from Task 4, ship-blocker): the pre-fix build (33aba393: a four-phase UKI signed with the
 # retired 4phase lab PCR key) is built on VM 161 in a scratch tree (~/t20-row8; its keys are symlinks inside
-# ~/mastersos-keys/t20-row8 pointing at the retired key, nothing copied) and published with that tree's own publish.sh into a
-# one-time lab root (/var/www/html/mastersos-row8, the current gate rightly refuses retired-key builds). VM 165 installs it
+# ~/os-keys/t20-row8 pointing at the retired key, nothing copied) and published with that tree's own publish.sh into a
+# one-time lab root (/var/www/html/os-row8, the current gate rightly refuses retired-key builds). VM 165 installs it
 # through sysupdate from that root (test-only /etc/sysupdate.d override, undone by the rollback), so its /usr partitions
 # are there too, and it becomes the default as +3 → the TPM does not accept it on the re-keyed disk, every boot waits out
 # the recovery-key prompt (5 min) and reboots, and after three tries the machine is back on V_BASE (TPM unlock).
@@ -1839,8 +1839,8 @@ c_hw_precheck() {
 ROW8_V=${A4B_ROW8_V:-20261017.90}
 c_retired_pcr_row8() {
 	local name=retired_pcr_row8 bad="" o m
-	o=$(b161 "set -e; r=/var/www/html/mastersos-row8; sudo mkdir -p \$r/beta; sudo chown -R mastersos: \$r; printf 'base=http://192.0.2.99/mastersos\nlab=yes\n' > \$r/mastersos-root.conf
-cd ~/t20-row8/image; test -f \$r/beta/MastersOS_${ROW8_V}_x86-64.efi || MASTERSOS_PUBLISH_ROOT=\$r MASTERSOS_KEYS=\$HOME/mastersos-keys/t20-row8 ./publish.sh $ROW8_V beta 2>&1 | tail -2
+	o=$(b161 "set -e; r=/var/www/html/os-row8; sudo mkdir -p \$r/beta; sudo chown -R mastersos: \$r; printf 'base=http://192.0.2.99/arbella-os\nlab=yes\n' > \$r/os-root.conf
+cd ~/t20-row8/image; test -f \$r/beta/ArbellaOS_${ROW8_V}_x86-64.efi || ARBELLA_OS_PUBLISH_ROOT=\$r ARBELLA_OS_KEYS=\$HOME/os-keys/t20-row8 ./publish.sh $ROW8_V beta 2>&1 | tail -2
 ls \$r/beta | grep -c $ROW8_V" 2>&1)
 	log "one-time root: ${o//$'\n'/ | }"
 	[ "$(tail -1 <<<"$o")" -ge 4 ] 2>/dev/null || {
@@ -1852,11 +1852,11 @@ ls \$r/beta | grep -c $ROW8_V" 2>&1)
 		return
 	}
 	o=$(GX_TIMEOUT=900 gx "set -e; mkdir -p /etc/sysupdate.d; for f in /etc/sysupdate.d/*.transfer; do [ -e \"\$f\" ] || cp /usr/lib/sysupdate.d/*.transfer /etc/sysupdate.d/; break; done
-sed -i 's#^Path=http://192.0.2.99/mastersos/[a-z]*/#Path=http://192.0.2.99/mastersos-row8/beta/#' /etc/sysupdate.d/*.transfer
+sed -i 's#^Path=http://192.0.2.99/arbella-os/[a-z]*/#Path=http://192.0.2.99/os-row8/beta/#' /etc/sysupdate.d/*.transfer
 grep -h '^Path=http' /etc/sysupdate.d/*.transfer | sort -u
 /usr/lib/systemd/systemd-sysupdate update 2>&1 | tail -2; ls \$(bootctl -p)/EFI/Linux")
 	log "sysupdate from the one-time root: ${o//$'\n'/ | }"
-	grep -q "MastersOS_${ROW8_V}_x86-64+3" <<<"$o" || bad="${bad}the pre-fix build was not installed as +3; "
+	grep -q "ArbellaOS_${ROW8_V}_x86-64+3" <<<"$o" || bad="${bad}the pre-fix build was not installed as +3; "
 	m=$(serial_mark)
 	pve "qm reboot $vmid --timeout 180" >/dev/null
 	log "rebooted: waiting for three recovery-key prompts to time out and the fallback to $V_BASE (about 6 min each)"
@@ -1866,7 +1866,7 @@ grep -h '^Path=http' /etc/sysupdate.d/*.transfer | sort -u
 	[ "$(grep -ac 'Please enter recovery key' <<<"$o")" -ge 3 ] || bad="${bad}fewer than three recovery-key prompts; "
 	o=$(gx 'ls "$(bootctl -p)/EFI/Linux" | tr "\n" " "')
 	log "ESP after the fallback: $o"
-	grep -q "MastersOS_${ROW8_V}_x86-64+0-3.efi" <<<"$o" || bad="${bad}the pre-fix UKI is not +0-3 (not tried three times); "
+	grep -q "ArbellaOS_${ROW8_V}_x86-64+0-3.efi" <<<"$o" || bad="${bad}the pre-fix UKI is not +0-3 (not tried three times); "
 	tpm_unlocked "back on $V_BASE" || bad="${bad}not unlocked by the TPM on $V_BASE; "
 	shot row8-back-gdm
 	stop_vm
@@ -1875,7 +1875,7 @@ grep -h '^Path=http' /etc/sysupdate.d/*.transfer | sort -u
 }
 
 # Task 23 carry (its VM run predates fix rounds 1–2): on the built image the hourly timer triggers
-# "mastersos-agent chrome --scheduled"; a window shorter than 2 h is refused at publish; with no window a scheduled run within
+# "agent chrome --scheduled"; a window shorter than 2 h is refused at publish; with no window a scheduled run within
 # 6 h of the last check does not go online; outside the window the round is held and the panel says so; a window that
 # has blocked every check for more than 7 days is overridden. The agent's own log lines are matched (they are Chinese).
 # Rolls back to t20-up afterwards
@@ -1885,10 +1885,10 @@ c_chrome_window() {
 		fail "$name" "does not boot"
 		return
 	}
-	o=$(gx 'systemctl cat mastersos-chrome.timer mastersos-chrome.service | grep -E "^(OnCalendar|ExecStart)="')
+	o=$(gx 'systemctl cat os-chrome.timer os-chrome.service | grep -E "^(OnCalendar|ExecStart)="')
 	log "units: ${o//$'\n'/ | }"
 	grep -qx 'OnCalendar=hourly' <<<"$o" || bad="${bad}the timer has no OnCalendar=hourly; "
-	grep -qE '^ExecStart=.*mastersos-agent chrome --scheduled$' <<<"$o" || bad="${bad}the service does not run chrome --scheduled; "
+	grep -qE '^ExecStart=.*agent chrome --scheduled$' <<<"$o" || bad="${bad}the service does not run chrome --scheduled; "
 	# a 1-hour window is refused by the pre-publish lint
 	if B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' B_TEACHER_EXTRA=$'\n[config.chrome]\nupdate_window = "01:00-02:00"' pub chrome-1h >/dev/null 2>&1; then
 		bad="${bad}a 1-hour update window was published; "
@@ -1898,7 +1898,7 @@ c_chrome_window() {
 	# no window: two scheduled runs; the second one stays offline (6-hour throttle)
 	v=$(B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' pub chrome-none) || bad="${bad}cannot publish; "
 	wait_bundle "$v" 30 >/dev/null || true
-	runs=$(GX_TIMEOUT=600 gx 'systemctl start mastersos-chrome.service; systemctl start mastersos-chrome.service; journalctl -u mastersos-chrome --since -10min -o cat --no-pager | grep -E "checked within|waiting for the update window|checking anyway|installed" | tail -3')
+	runs=$(GX_TIMEOUT=600 gx 'systemctl start os-chrome.service; systemctl start os-chrome.service; journalctl -u os-chrome --since -10min -o cat --no-pager | grep -E "checked within|waiting for the update window|checking anyway|installed" | tail -3')
 	log "no window, two scheduled runs: ${runs//$'\n'/ | }"
 	grep -q 'this (timer) round stays offline' <<<"$runs" || bad="${bad}the second scheduled run was not throttled; "
 	# a window that does not include now: the round is held
@@ -1907,11 +1907,11 @@ c_chrome_window() {
 	v=$(B_GROUP=teacher B_TEACHER_SED='/^flatpak = /d' B_TEACHER_EXTRA=$(printf '\n[config.chrome]\nupdate_window = "%02d:00-%02d:00"' "$h1" "$h2") pub chrome-window) || bad="${bad}cannot publish the window; "
 	wait_bundle "$v" 30 >/dev/null || true
 	sleep 3
-	o=$(GX_TIMEOUT=600 gx 'systemctl start mastersos-chrome.service; cat /var/lib/mastersos/chrome/result.json 2>/dev/null | head -c 300')
+	o=$(GX_TIMEOUT=600 gx 'systemctl start os-chrome.service; cat /var/lib/arbella-os/chrome/result.json 2>/dev/null | head -c 300')
 	log "outside the window $(printf '%02d:00-%02d:00' "$h1" "$h2"): $o"
 	grep -q 'waiting for the update window' <<<"$o" || bad="${bad}the round outside the window was not held; "
 	# no check for more than 7 days while the window blocks: overridden
-	o=$(GX_TIMEOUT=900 gx 'echo $(( $(date +%s) - 8 * 86400 )) > /var/lib/mastersos/chrome/checked-at; rm -f /var/lib/mastersos/chrome/window-clock; systemctl start mastersos-chrome.service; journalctl -u mastersos-chrome --since -15min -o cat --no-pager | grep -F "has not been checked for" | tail -1; cat /var/lib/mastersos/chrome/result.json 2>/dev/null | head -c 300')
+	o=$(GX_TIMEOUT=900 gx 'echo $(( $(date +%s) - 8 * 86400 )) > /var/lib/arbella-os/chrome/checked-at; rm -f /var/lib/arbella-os/chrome/window-clock; systemctl start os-chrome.service; journalctl -u os-chrome --since -15min -o cat --no-pager | grep -F "has not been checked for" | tail -1; cat /var/lib/arbella-os/chrome/result.json 2>/dev/null | head -c 300')
 	log "window blocked for 8 days: ${o//$'\n'/ | }"
 	grep -q 'checking anyway this round' <<<"$o" || bad="${bad}the 7-day override did not happen; "
 	stop_vm

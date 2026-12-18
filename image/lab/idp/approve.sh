@@ -17,7 +17,7 @@ kind=$1 code=$2 user=$3 pre=$4
 	exit 2
 }
 here=$(cd "$(dirname "$0")" && pwd)
-host=${MASTERSOS_IDP_HOST:-mastersos-s1idp}
+host=${ARBELLA_OS_IDP_HOST:-os-s1idp}
 case "$kind" in
 zitadel) src=$here/../../../spikes/s1/zitadel/approve.py ;;
 dex) src=$here/dex/approve.py ;;

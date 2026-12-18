@@ -1,9 +1,9 @@
 # initrd 里有两处 drop-in 照抄了 systemd 生成 / 打包的东西，只对这个 systemd 版本核对过：
-#   mkosi.initrd.conf/…/systemd-cryptsetup@root.service.d/50-mastersos.conf   照抄 gpt-auto 生成器的 ExecStart（Task 3 修复轮 1）
-#   mkosi.initrd.conf/…/systemd-repart.service.d/50-mastersos-bootstrap-key.conf  照抄 systemd-repart.service 的 ExecStart，末尾加 --key-file（4b Task 4）
+#   mkosi.initrd.conf/…/systemd-cryptsetup@root.service.d/50-arbella-os.conf   照抄 gpt-auto 生成器的 ExecStart（Task 3 修复轮 1）
+#   mkosi.initrd.conf/…/systemd-repart.service.d/50-os-bootstrap-key.conf  照抄 systemd-repart.service 的 ExecStart，末尾加 --key-file（4b Task 4）
 # systemd 259.5-0ubuntu3.4 的 systemd-repart.service 原文（`systemctl cat systemd-repart.service`，也见构建出的 initrd）：
 #   ExecStart=systemd-repart --dry-run=no
-# 我们的 drop-in 先 `ExecStart=` 清空，再写 `ExecStart=systemd-repart --dry-run=no --key-file=/run/mastersos/luks-bootstrap-key`，其余逐字相同。
+# 我们的 drop-in 先 `ExecStart=` 清空，再写 `ExecStart=systemd-repart --dry-run=no --key-file=/run/arbella-os/luks-bootstrap-key`，其余逐字相同。
 # 原文也记在 docs/keys.md「照抄的 systemd 原文」与 lab/results/4a-tpm-matrix.txt。镜像里的 systemd 包版本与下面
 # 不同时 mkosi.finalize 拒绝构建：先对着新版本的生成 / 打包结果重新比对这两处，跑矩阵第 1、3、5 行，
 # 再改这里。
