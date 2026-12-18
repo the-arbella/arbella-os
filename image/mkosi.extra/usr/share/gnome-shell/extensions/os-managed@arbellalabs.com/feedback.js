@@ -30,7 +30,7 @@ export const SOCKET = '/run/os-support/support.sock';
 const PREVIEW_WIDTH = 160;
 // A screenshot over the limit is scaled down to this width once; still too big, and there is nothing to attach.
 const SHRINK_WIDTH = 1920;
-// Connect, write and read, each.
+// Connect, write and read, each; the default of request(). Callers whose work takes longer pass their own.
 const IO_TIMEOUT_S = 10;
 
 Gio._promisify(Gio.SocketClient.prototype, 'connect_async');
@@ -46,8 +46,9 @@ const ICONS = {
 };
 
 // One request line, one reply line. Throws when the socket is missing or refuses; null for a reply that is not JSON.
-export async function request(req, cancellable) {
-    const client = new Gio.SocketClient({timeout: IO_TIMEOUT_S});
+// timeoutS bounds the connect, the write and the wait for the reply (the default is for a quick answer).
+export async function request(req, cancellable, timeoutS = IO_TIMEOUT_S) {
+    const client = new Gio.SocketClient({timeout: timeoutS});
     const conn = await client.connect_async(new Gio.UnixSocketAddress({path: SOCKET}), cancellable);
     try {
         const out = conn.get_output_stream();
