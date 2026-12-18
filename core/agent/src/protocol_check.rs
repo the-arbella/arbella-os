@@ -1,283 +1,720 @@
-//! `protocol-check`: one network cycle of a Device against a server (protocol v1), reported call
-//! by call as JSON ([`CheckReport`]). The server team drives it in their end-to-end run.
+//! `protocol-check`: the conformance run of protocol v2 (`docs/protocol.md` §8). It drives a
+//! platform through join, the serial lock, fetch, status, escrow, and the removal of a computer
+//! with its key rotation, and reports each step as JSON ([`CheckReport`]).
 //!
-//! It writes only under its DIR: `DIR/seed-partition/` (the seed copied from `--seed`,
-//! `identity.json`, `fetch-token`) and `DIR/state/` (the imported seed, `fetch-token` after a
-//! renewal), both 0700. Re-runs reuse both, so the server sees the same device identity. It holds
-//! no key of its own; the device secret, the recovery key and the fetch token never appear in the
-//! report or in an error text. `http://` is allowed only to `127.0.0.1`, `::1` or `localhost`
-//! (the lab rule, §2); any other `http://` refuses every network step locally and sends nothing:
-//! the bundle and heartbeat steps would carry the fetch token, the others the device secret.
+//! The platform is not ours to administer, so two operator commands do what only the platform's
+//! side can: `--token-cmd` prints an access token for a kind of person (`member-a`, `member-b`,
+//! `no-school`) and `--remove-cmd` removes a computer from its school. Each runs as
+//! `sh -c "<CMD> \"$@\"" sh ARG`: the argument is appended to the command line.
+//!
+//! The run writes only under DIR: `DIR/state/last-run.json` (0600 in a 0700 folder) names the
+//! serial and the device ids of the run, never a secret, so an operator can clean up what the
+//! run registered. Every run uses fresh credentials and a fresh serial. Neither a token, a
+//! device secret nor a content key appears in the report. `http://` is allowed only to
+//! `127.0.0.1`, `::1` or `localhost`; any other `http://` refuses every step locally and sends
+//! nothing.
 
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::Result;
-use bundle::{
-    accept_for_school, accept_update_for_school, content_digest, is_luks_uuid, is_recovery_key,
-    read_archive, select, trust_fingerprint, verify_heartbeat, Bundle, DeviceIdent, GroupSource,
-    ItemResult, Seed, SignatureFile, StatusReport, DEFAULT_GROUP, MAX_SEED_BYTES,
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use bundle::package::{self, ContentKey};
+use bundle::wire::{
+    self, ErrorBody, JoinAnswer, JoinRequest, Status, HEADER_DEVICE, HEADER_DEVICE_SECRET,
+    HEADER_VERSION,
 };
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use bundle::{Descriptor, ItemResult, TrustKey};
+use reqwest::{Client, Method};
+use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 
-use crate::fetch::{
-    escrow_transport_ok, DeviceAuthMissing, DeviceCred, EscrowRefused, Exchange, FetchOutcome,
-    Fetcher, NotAvailable, Recorder, RenewFailed, RenewOutcome, ServerRefused, StatusNotSent,
-};
-use crate::luks::{escrow_request, SealedKey};
-use crate::safefs;
-use crate::seedpart::{self, Identity, Imported};
-
-/// The version of the report's shape (`protocol_check`).
-pub const PROTOCOL_CHECK: u32 = 1;
-/// The bundle step stops after this many downloads without a `204`.
-const MAX_BUNDLE_ROUNDS: usize = 1000;
-/// A heartbeat issued further ahead of the local clock is not taken (as the agent does).
-const HEARTBEAT_FUTURE_SLACK: TimeDelta = TimeDelta::days(1);
-const SEED_PART: &str = "seed-partition";
+/// The version of the report's shape.
+pub const PROTOCOL_CHECK: u32 = 2;
+const CMD_TIMEOUT: Duration = Duration::from_secs(60);
+const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_TOKEN_BYTES: usize = 4096;
 const STATE: &str = "state";
-const SEED_FILE: &str = "seed.toml";
+const RECORD_FILE: &str = "last-run.json";
+
+use crate::safefs;
 
 /// What `agent protocol-check` was given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckInput {
-    /// The seed file (`--seed`).
-    pub seed: PathBuf,
-    /// Where the run keeps its device (`DIR`).
+    /// The platform's origin (`--platform`).
+    pub platform: String,
+    /// The descriptor file the platform's trust comes from (`--descriptor`).
+    pub descriptor: PathBuf,
+    /// Prints an access token for `member-a`, `member-b` or `no-school` (`--token-cmd`).
+    pub token_cmd: String,
+    /// Removes the computer with the device id it is given (`--remove-cmd`).
+    pub remove_cmd: String,
+    /// Where the run keeps its record (`DIR`).
     pub dir: PathBuf,
-    /// A file holding a throwaway recovery key (`--recovery-key`); without it escrow is skipped.
-    pub recovery_key: Option<PathBuf>,
-    /// The LUKS UUID escrowed with the recovery key (`--luks-uuid`).
-    pub luks_uuid: Option<String>,
-    /// Features left out of the status report's `manifest_features` (`--omit-feature`, a test
-    /// tool: a Device that does not report a feature, for the server's feature gate). Each must
-    /// be one of [`crate::report::SUPPORTED_FEATURES`].
-    pub omit_features: Vec<String>,
 }
 
-/// The report (pinned: the server team consumes `protocol_check`, `ok` and
-/// `calls[].{step,route,status,ok,skipped,error_code}`; `detail` is display only).
+/// One JSON report: every step, in order. `detail` is for people; it never holds a secret.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckReport {
     pub protocol_check: u32,
     pub agent_version: String,
-    pub server_url: String,
-    /// `None` when `seed_import` failed.
-    pub device_id: Option<String>,
-    /// Every call is ok.
+    pub platform: String,
+    /// Every step is ok.
     pub ok: bool,
-    pub calls: Vec<Call>,
+    pub steps: Vec<Step>,
 }
 
-/// One step's entry: one per HTTP exchange, or one for a step that sent nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Call {
+pub struct Step {
     pub step: String,
-    /// `METHOD /path?query` exactly as sent; `None` when no request was made.
-    pub route: Option<String>,
-    /// The HTTP status; `None` without an answer.
-    pub status: Option<u16>,
     pub ok: bool,
-    pub skipped: bool,
-    /// The server's `error.code`, else one local code: `network`, `local_refused`,
-    /// `verify_failed`, `invalid_answer`, `bad_input`.
-    pub error_code: Option<String>,
-    /// The settings version the entry is about.
-    pub version: Option<u64>,
     pub detail: String,
 }
 
-impl Call {
-    fn new(step: &str) -> Call {
-        Call {
-            step: step.into(),
-            route: None,
-            status: None,
-            ok: true,
-            skipped: false,
-            error_code: None,
-            version: None,
-            detail: String::new(),
-        }
-    }
-
-    fn sent(mut self, ex: Option<Exchange>) -> Call {
-        if let Some(ex) = ex {
-            self.route = Some(format!("{} {}", ex.method, ex.route));
-            self.status = ex.status;
-        }
-        self
-    }
-
-    fn detail(mut self, d: impl Into<String>) -> Call {
-        self.detail = d.into();
-        self
-    }
-
-    fn fail(mut self, code: &str, detail: impl Into<String>) -> Call {
-        self.ok = false;
-        self.error_code = Some(code.into());
-        self.detail = detail.into();
-        self
-    }
-
-    /// The entry of a failed request: the error code and detail from [`classify`].
-    fn error(self, e: &anyhow::Error) -> Call {
-        let (code, detail) = classify(e, self.status);
-        self.fail(&code, detail)
-    }
-}
-
-/// The error code and the detail of a failed request. Typed refusals give the server's code (a
-/// refusal without a readable JSON code is `invalid_answer`); a request without an answer is
-/// `network`; an answer the agent could not use is `invalid_answer`. Details carry the status and
-/// the code, never the server's message.
-fn classify(e: &anyhow::Error, status: Option<u16>) -> (String, String) {
-    let refused = |r: &ServerRefused| {
-        (
-            r.code.clone().unwrap_or_else(|| "invalid_answer".into()),
-            r.to_string(),
-        )
-    };
-    if let Some(n) = e.downcast_ref::<StatusNotSent>() {
-        return ("local_refused".into(), n.to_string());
-    }
-    if let Some(r) = e.downcast_ref::<ServerRefused>() {
-        return refused(r);
-    }
-    if let Some(r) = e.downcast_ref::<EscrowRefused>() {
-        return refused(&r.refused);
-    }
-    if let Some(r) = e.downcast_ref::<RenewFailed>() {
-        return refused(&r.refused);
-    }
-    if let Some(n) = e.downcast_ref::<NotAvailable>() {
-        return ("not_available".into(), n.to_string());
-    }
-    if let Some(d) = e.downcast_ref::<DeviceAuthMissing>() {
-        return ("device_auth_missing".into(), d.to_string());
-    }
-    match status {
-        Some(_) => ("invalid_answer".into(), format!("{e:#}")),
-        None => ("network".into(), format!("no answer: {e:#}")),
-    }
-}
-
 /// `server_url` is `http://` to `127.0.0.1`, `::1` or `localhost`.
-fn is_lab(server_url: &str) -> bool {
-    reqwest::Url::parse(server_url).is_ok_and(|u| {
+fn is_lab(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| {
         u.scheme() == "http" && matches!(u.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
     })
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
+fn is_https(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| u.scheme() == "https")
 }
 
-/// The device a run uses, from `seed_import`.
-struct Device {
-    /// DIR, open for the whole run: `seed_part` and `state` are paths through this fd.
-    _dir: OwnedFd,
-    seed: Seed,
-    identity: Identity,
-    seed_part: PathBuf,
-    state: PathBuf,
+/// A device credential of the run.
+#[derive(Clone)]
+struct Cred {
+    id: String,
+    secret: String,
 }
 
-/// Runs the steps in order and reports each call. Never panics on a server's answer; a failed
-/// `seed_import` ends the run. An `--omit-feature` name that is not a supported feature ends it
-/// first, as one `status` entry with `bad_input`: nothing is written or sent.
-pub async fn run_check(input: &CheckInput, now: DateTime<Utc>) -> CheckReport {
-    let mut calls = Vec::new();
-    // Before anything is written or sent: a name this agent does not report cannot be omitted.
-    if let Some(name) = input
-        .omit_features
-        .iter()
-        .find(|f| !crate::report::SUPPORTED_FEATURES.contains(&f.as_str()))
-    {
-        calls.push(Call::new("status").fail(
-            "bad_input",
-            format!("--omit-feature {name:?}: not a feature this agent reports"),
-        ));
-        return finish(String::new(), None, calls, &[]);
+impl Cred {
+    fn fresh() -> Cred {
+        Cred {
+            id: uuid::Uuid::new_v4().to_string(),
+            secret: URL_SAFE_NO_PAD.encode(random::<32>()),
+        }
     }
-    let (dev, server_url) = match seed_import(input) {
-        Ok((dev, detail)) => {
-            calls.push(Call::new("seed_import").detail(detail));
-            let url = dev.seed.server_url.clone();
-            (dev, url)
-        }
-        Err((detail, url)) => {
-            calls.push(Call::new("seed_import").fail("bad_input", detail));
-            return finish(url, None, calls, &[]);
-        }
-    };
-    let rec: Recorder = Arc::new(Mutex::new(Vec::new()));
-    let token = crate::token::effective(&dev.state, &dev.seed_part, &dev.seed);
-    let f = Fetcher::new(&dev.seed, token.clone()).with_recorder(rec.clone());
-    let take = || {
-        rec.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .drain(..)
-            .next_back()
-    };
-    let lab = is_lab(&dev.seed.server_url);
-    let mut secrets = vec![dev.identity.escrow_secret.clone()];
-    secrets.extend(token);
-    secrets.extend(dev.seed.fetch_token.clone());
-
-    // The fetch token travels only where the device secret may (§2: TLS, or http to loopback).
-    let latest = if escrow_transport_ok(f.base(), lab).is_err() {
-        for step in ["bundle", "heartbeat"] {
-            calls.push(Call::new(step).fail("local_refused", LOCAL_TOKEN_TRANSPORT));
-        }
-        None
-    } else {
-        let latest = bundles(&f, &dev.seed, &take, &mut calls).await;
-        calls.push(heartbeat(&f, &dev.seed, latest.as_ref(), now, &take).await);
-        latest
-    };
-    calls.push(status(&f, &dev, latest.as_ref(), &input.omit_features, lab, &take).await);
-    calls.push(escrow(&f, input, &dev, latest.as_ref(), lab, &take, &mut secrets).await);
-    renewal(&f, &dev, lab, &take, &mut calls, &mut secrets).await;
-    finish(
-        server_url,
-        Some(dev.identity.device_id.clone()),
-        calls,
-        &secrets,
-    )
 }
 
-fn finish(
-    server_url: String,
-    device_id: Option<String>,
-    mut calls: Vec<Call>,
-    secrets: &[String],
-) -> CheckReport {
-    // A server may echo a secret back, also as an error code that passes the code check.
-    let redact = |text: &mut String| {
-        for s in secrets.iter().filter(|s| !s.is_empty()) {
-            if text.contains(s.as_str()) {
-                *text = text.replace(s.as_str(), "<redacted>");
+fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    SystemRandom::new().fill(&mut b).expect("system randomness");
+    b
+}
+
+/// What a call answered.
+struct Reply {
+    status: u16,
+    no_store: bool,
+    version: Option<u64>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    /// The server's `error.code`, when the body is the JSON envelope.
+    fn code(&self) -> Option<String> {
+        serde_json::from_slice::<ErrorBody>(&self.body)
+            .ok()
+            .map(|b| b.error.code)
+    }
+
+    fn expect(&self, status: u16) -> Result<(), String> {
+        if self.status != status {
+            return Err(format!(
+                "expected {status}, got {} {}",
+                self.status,
+                self.code().unwrap_or_default()
+            ));
+        }
+        if !self.no_store {
+            return Err("the answer lacks Cache-Control: no-store".into());
+        }
+        Ok(())
+    }
+
+    /// An error answer: the status, the envelope's code and `no-store`.
+    fn expect_error(&self, status: u16, code: &str) -> Result<(), String> {
+        let got = self.code();
+        if self.status != status || got.as_deref() != Some(code) {
+            return Err(format!(
+                "expected {status} {code}, got {} {}",
+                self.status,
+                got.unwrap_or_else(|| "(no JSON error envelope)".into())
+            ));
+        }
+        if !self.no_store {
+            return Err("the error lacks Cache-Control: no-store".into());
+        }
+        Ok(())
+    }
+
+    fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        serde_json::from_slice(&self.body)
+            .map_err(|_| "the answer is not the documented JSON".into())
+    }
+}
+
+/// How a request authenticates.
+enum Auth<'a> {
+    Device(&'a Cred),
+    /// A join: the person's token and the computer's credential.
+    Both(&'a str, &'a Cred),
+}
+
+struct Run {
+    client: Client,
+    base: String,
+    token_cmd: String,
+    remove_cmd: String,
+    trust: Vec<TrustKey>,
+    recipient: String,
+    serial: String,
+    /// The ids of every computer the run registered (never the secrets).
+    device_ids: Vec<String>,
+    steps: Vec<Step>,
+    /// Every secret handed out, removed from any text the report would carry.
+    secrets: Vec<String>,
+    // What earlier steps learned.
+    a: Option<Joined>,
+}
+
+/// A computer that joined: its credential and what the answer said.
+struct Joined {
+    cred: Cred,
+    school_id: String,
+    key: ContentKey,
+    version: u64,
+}
+
+impl Run {
+    fn record(&mut self, name: &str, r: Result<String, String>) {
+        let (ok, mut detail) = match r {
+            Ok(d) => (true, d),
+            Err(d) => (false, d),
+        };
+        for s in self.secrets.iter().filter(|s| !s.is_empty()) {
+            detail = detail.replace(s.as_str(), "<redacted>");
+        }
+        self.steps.push(Step {
+            step: name.into(),
+            ok,
+            detail,
+        });
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        auth: Auth<'_>,
+        body: Option<Vec<u8>>,
+    ) -> Result<Reply, String> {
+        let url = format!("{}{}{path}", self.base, wire::DEVICE_PREFIX);
+        let mut rb = self.client.request(method, url);
+        let with_cred = |rb: reqwest::RequestBuilder, c: &Cred| {
+            rb.header(HEADER_DEVICE, &c.id)
+                .header(HEADER_DEVICE_SECRET, &c.secret)
+        };
+        rb = match auth {
+            Auth::Device(c) => with_cred(rb, c),
+            Auth::Both(t, c) => with_cred(rb.bearer_auth(t), c),
+        };
+        if let Some(b) = body {
+            rb = rb.header("content-type", "application/json").body(b);
+        }
+        let resp = rb
+            .send()
+            .await
+            .map_err(|e| format!("no answer: {}", e.without_url()))?;
+        let status = resp.status().as_u16();
+        let no_store = resp
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.split(',').any(|d| d.trim() == "no-store"));
+        let version = resp
+            .headers()
+            .get(HEADER_VERSION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok());
+        let body = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("the answer broke off: {}", e.without_url()))?
+            .to_vec();
+        Ok(Reply {
+            status,
+            no_store,
+            version,
+            body,
+        })
+    }
+
+    /// Runs an operator command with `arg` appended; stdout is its answer.
+    async fn operator(&self, cmd: &str, arg: &str) -> Result<String, String> {
+        let mut c = tokio::process::Command::new("sh");
+        c.arg("-c")
+            .arg(format!("{cmd} \"$@\""))
+            .arg("sh")
+            .arg(arg)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::inherit())
+            .kill_on_drop(true);
+        let out = tokio::time::timeout(CMD_TIMEOUT, c.output())
+            .await
+            .map_err(|_| format!("the command for {arg} ran longer than 60 s"))?
+            .map_err(|e| format!("the command for {arg} did not start: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "the command for {arg} failed ({})",
+                out.status
+                    .code()
+                    .map_or("killed by a signal".to_string(), |c| format!("exit {c}"))
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    /// An access token for a kind of person.
+    async fn token(&mut self, who: &str) -> Result<String, String> {
+        let t = self.operator(&self.token_cmd.clone(), who).await?;
+        if t.is_empty() || t.len() > MAX_TOKEN_BYTES || !t.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(format!(
+                "the token command for {who} printed no usable token (printable ASCII, 1-{MAX_TOKEN_BYTES} bytes)"
+            ));
+        }
+        self.secrets.push(t.clone());
+        Ok(t)
+    }
+
+    fn track(&mut self, c: &Cred) {
+        self.secrets.push(c.secret.clone());
+        self.device_ids.push(c.id.clone());
+    }
+
+    /// §5.3 steps 1-6 with the keys given; the error is the refusal code of §5.4.
+    fn open(
+        &self,
+        envelope: &[u8],
+        keys: &[ContentKey],
+        school: &str,
+    ) -> Result<package::Opened, String> {
+        package::open(envelope, keys, &self.trust, school, None).map_err(|e| e.code().to_string())
+    }
+
+    /// `POST join` and the checks every successful answer must pass: the package opens with the
+    /// returned key and the descriptor's trust, and its version is the answer's.
+    async fn join(
+        &mut self,
+        who: &str,
+        c: &Cred,
+        serial: Option<&str>,
+    ) -> Result<JoinAnswer, String> {
+        let token = self.token(who).await?;
+        let body = serde_json::to_vec(&JoinRequest {
+            serial: serial.map(String::from),
+            model: Some("protocol-check".into()),
+        })
+        .expect("serializes");
+        let r = self
+            .call(Method::POST, "join", Auth::Both(&token, c), Some(body))
+            .await?;
+        r.expect(200)?;
+        let a: JoinAnswer = r.json()?;
+        self.secrets.push(URL_SAFE_NO_PAD.encode(a.content_key.key));
+        let env = a.package_bytes()?;
+        let opened = self
+            .open(&env, std::slice::from_ref(&a.content_key), &a.school_id)
+            .map_err(|code| format!("the package does not open: {code}"))?;
+        if opened.version != a.version {
+            return Err(format!(
+                "the answer says version {} but the package is version {}",
+                a.version, opened.version
+            ));
+        }
+        Ok(a)
+    }
+
+    async fn join_refused(
+        &mut self,
+        who: &str,
+        c: &Cred,
+        serial: Option<&str>,
+        status: u16,
+        code: &str,
+    ) -> Result<String, String> {
+        let token = self.token(who).await?;
+        let body = serde_json::to_vec(&JoinRequest {
+            serial: serial.map(String::from),
+            model: Some("protocol-check".into()),
+        })
+        .expect("serializes");
+        let r = self
+            .call(Method::POST, "join", Auth::Both(&token, c), Some(body))
+            .await?;
+        r.expect_error(status, code)?;
+        Ok(format!("refused {status} {code}"))
+    }
+
+    async fn steps(&mut self) {
+        let serial = self.serial.clone();
+        // join as a member of school A.
+        let cred_a = Cred::fresh();
+        self.track(&cred_a);
+        let joined = self.join("member-a", &cred_a, Some(&serial)).await;
+        let a = match joined {
+            Ok(a) => {
+                let d = format!(
+                    "school {} version {} key {}",
+                    a.school_id, a.version, a.content_key.number
+                );
+                self.record("join", Ok(d));
+                Joined {
+                    cred: cred_a,
+                    school_id: a.school_id,
+                    key: a.content_key,
+                    version: a.version,
+                }
             }
+            Err(e) => {
+                self.record("join", Err(e));
+                self.record(
+                    "remaining",
+                    Err("no further step can run without a first join".into()),
+                );
+                return;
+            }
+        };
+        self.a = Some(a);
+
+        let r = self.rejoin().await;
+        self.record("retried_join", r);
+
+        let (cb, cn) = (Cred::fresh(), Cred::fresh());
+        self.track(&cb);
+        self.track(&cn);
+        let r = self
+            .join_refused("member-b", &cb, Some(&serial), 403, wire::code::SERIAL_HELD)
+            .await;
+        self.record("serial_held", r);
+        let r = self
+            .join_refused("no-school", &cn, None, 403, wire::code::NO_SCHOOL)
+            .await;
+        self.record("no_school", r);
+
+        let r = self.second_computer().await;
+        let second = match r {
+            Ok((c, d)) => {
+                self.record("second_computer", Ok(d));
+                Some(c)
+            }
+            Err(e) => {
+                self.record("second_computer", Err(e));
+                None
+            }
+        };
+
+        let r = self.fetch_settings().await;
+        self.record("settings", r);
+        let r = self.settings_current().await;
+        self.record("settings_current", r);
+        let r = self.fetch_key().await;
+        self.record("key", r);
+        let r = self.send_status().await;
+        self.record("status", r);
+        let r = self.escrow().await;
+        self.record("escrow", r);
+
+        let r = self.remove().await;
+        self.record("removal", r);
+        let r = self.removed_refused().await;
+        self.record("removed_credential_refused", r);
+        match second {
+            Some(c) => {
+                let r = self.rotation(&c).await;
+                self.record("key_rotated", r);
+            }
+            None => self.record(
+                "key_rotated",
+                Err("skipped: the second computer did not join".into()),
+            ),
         }
-    };
-    for c in &mut calls {
-        redact(&mut c.detail);
-        if let Some(code) = &mut c.error_code {
-            redact(code);
+        let r = self.rejoin_as_b().await;
+        self.record("serial_rejoins_as_b", r);
+    }
+
+    fn a(&self) -> Result<&Joined, String> {
+        self.a.as_ref().ok_or_else(|| "no first join".to_string())
+    }
+
+    async fn rejoin(&mut self) -> Result<String, String> {
+        let (cred, school, version, key) = {
+            let a = self.a()?;
+            (
+                a.cred.clone(),
+                a.school_id.clone(),
+                a.version,
+                a.key.clone(),
+            )
+        };
+        let serial = self.serial.clone();
+        let again = self.join("member-a", &cred, Some(&serial)).await?;
+        if again.school_id != school || again.version != version || again.content_key != key {
+            return Err("the retried join answered differently".into());
         }
+        Ok("the same answer again".into())
     }
-    CheckReport {
-        protocol_check: PROTOCOL_CHECK,
-        agent_version: env!("CARGO_PKG_VERSION").into(),
-        server_url,
-        device_id,
-        ok: calls.iter().all(|c| c.ok),
-        calls,
+
+    /// A second computer of school A without a serial: it can read the school's keys after the
+    /// first one is removed.
+    async fn second_computer(&mut self) -> Result<(Cred, String), String> {
+        let c = Cred::fresh();
+        self.track(&c);
+        let school = self.a()?.school_id.clone();
+        let a = self.join("member-a", &c, None).await?;
+        if a.school_id != school {
+            return Err("a member of the same school joined another school".into());
+        }
+        Ok((c, "joined without a serial".into()))
     }
+
+    async fn fetch_settings(&mut self) -> Result<String, String> {
+        let (cred, school, version, key) = {
+            let a = self.a()?;
+            (
+                a.cred.clone(),
+                a.school_id.clone(),
+                a.version,
+                a.key.clone(),
+            )
+        };
+        let r = self
+            .call(Method::GET, "settings?after=0", Auth::Device(&cred), None)
+            .await?;
+        r.expect(200)?;
+        if r.version != Some(version) {
+            return Err(format!(
+                "X-Arbella-Version is {:?}, the latest is {version}",
+                r.version
+            ));
+        }
+        let o = self
+            .open(&r.body, std::slice::from_ref(&key), &school)
+            .map_err(|code| format!("the package does not open: {code}"))?;
+        if o.version != version {
+            return Err("the package's version differs from X-Arbella-Version".into());
+        }
+        Ok(format!("version {version}"))
+    }
+
+    async fn settings_current(&mut self) -> Result<String, String> {
+        let (cred, version) = {
+            let a = self.a()?;
+            (a.cred.clone(), a.version)
+        };
+        let r = self
+            .call(
+                Method::GET,
+                &format!("settings?after={version}"),
+                Auth::Device(&cred),
+                None,
+            )
+            .await?;
+        r.expect(204)?;
+        Ok(format!("204 at after={version}"))
+    }
+
+    async fn fetch_key(&mut self) -> Result<String, String> {
+        let (cred, key) = {
+            let a = self.a()?;
+            (a.cred.clone(), a.key.clone())
+        };
+        let r = self
+            .call(Method::GET, "key", Auth::Device(&cred), None)
+            .await?;
+        r.expect(200)?;
+        let k: ContentKey = r.json()?;
+        if k != key {
+            return Err("the current key differs from the join answer's".into());
+        }
+        Ok(format!("key {}", k.number))
+    }
+
+    async fn send_status(&mut self) -> Result<String, String> {
+        let (cred, version) = {
+            let a = self.a()?;
+            (a.cred.clone(), a.version)
+        };
+        let s = Status {
+            device_id: cred.id.clone(),
+            serial: Some(self.serial.clone()),
+            model: Some("protocol-check".into()),
+            os_version: Some("protocol-check".into()),
+            agent_version: env!("CARGO_PKG_VERSION").into(),
+            settings_version: Some(version),
+            device_group: None,
+            locked: false,
+            last_fetch_ok: None,
+            stale: false,
+            os_pending_version: None,
+            quiet_since: None,
+            user_group: None,
+            results: vec![ItemResult {
+                item: "settings".into(),
+                ok: true,
+                detail: None,
+            }],
+        };
+        let body = serde_json::to_vec(&s).expect("serializes");
+        let r = self
+            .call(Method::POST, "status", Auth::Device(&cred), Some(body))
+            .await?;
+        r.expect(204)?;
+        Ok("204".into())
+    }
+
+    async fn escrow(&mut self) -> Result<String, String> {
+        let cred = self.a()?.cred.clone();
+        let sealed = bundle::seal(
+            &throwaway_recovery_key(),
+            std::slice::from_ref(&self.recipient),
+        )
+        .map_err(|_| "the descriptor's escrow recipient cannot be sealed to".to_string())?;
+        let body = serde_json::to_vec(&serde_json::json!({
+            "luks_uuid": uuid::Uuid::new_v4().to_string(),
+            "recipient": self.recipient,
+            "recovery_key_age": sealed,
+        }))
+        .expect("serializes");
+        for round in ["stored", "again"] {
+            let r = self
+                .call(
+                    Method::POST,
+                    "escrow",
+                    Auth::Device(&cred),
+                    Some(body.clone()),
+                )
+                .await?;
+            r.expect(204)
+                .map_err(|e| format!("escrow ({round}): {e}"))?;
+        }
+        Ok("204, and 204 again for the same key".into())
+    }
+
+    async fn remove(&mut self) -> Result<String, String> {
+        let id = self.a()?.cred.id.clone();
+        self.operator(&self.remove_cmd.clone(), &id).await?;
+        Ok("the removal command succeeded".into())
+    }
+
+    async fn removed_refused(&mut self) -> Result<String, String> {
+        let cred = self.a()?.cred.clone();
+        for path in ["settings?after=0", "key"] {
+            let r = self
+                .call(Method::GET, path, Auth::Device(&cred), None)
+                .await?;
+            r.expect_error(401, wire::code::UNAUTHORIZED)
+                .map_err(|e| format!("GET {path} with the removed credential: {e}"))?;
+        }
+        Ok("401 on settings and key".into())
+    }
+
+    /// After the removal the school's key is a newer one, and the latest version is sealed
+    /// again under it, no longer readable with the old key.
+    async fn rotation(&mut self, second: &Cred) -> Result<String, String> {
+        let (school, version, old) = {
+            let a = self.a()?;
+            (a.school_id.clone(), a.version, a.key.clone())
+        };
+        let r = self
+            .call(Method::GET, "key", Auth::Device(second), None)
+            .await?;
+        r.expect(200)?;
+        let new: ContentKey = r.json()?;
+        self.secrets.push(URL_SAFE_NO_PAD.encode(new.key));
+        if new.number <= old.number || new.key == old.key {
+            return Err(format!(
+                "the key did not rotate (still number {})",
+                new.number
+            ));
+        }
+        let r = self
+            .call(Method::GET, "settings?after=0", Auth::Device(second), None)
+            .await?;
+        r.expect(200)?;
+        let n = package::key_number(&r.body).map_err(|e| e.code().to_string())?;
+        if n != new.number {
+            return Err(format!(
+                "the latest version is sealed with key {n}, not the current {}",
+                new.number
+            ));
+        }
+        if self
+            .open(&r.body, std::slice::from_ref(&old), &school)
+            .is_ok()
+        {
+            return Err("the re-sealed version still opens with the old key".into());
+        }
+        let o = self
+            .open(&r.body, std::slice::from_ref(&new), &school)
+            .map_err(|code| format!("the re-sealed version does not open: {code}"))?;
+        if o.version != version {
+            return Err("re-sealing changed the version number".into());
+        }
+        Ok(format!(
+            "key {} -> {}, version {version} kept",
+            old.number, new.number
+        ))
+    }
+
+    /// The serial is free again: a member of school B joins it with a fresh credential, and gets
+    /// B's package, not A's.
+    async fn rejoin_as_b(&mut self) -> Result<String, String> {
+        let (school_a, old) = {
+            let a = self.a()?;
+            (a.school_id.clone(), a.key.clone())
+        };
+        let c = Cred::fresh();
+        self.track(&c);
+        let serial = self.serial.clone();
+        let b = self.join("member-b", &c, Some(&serial)).await?;
+        if b.school_id == school_a {
+            return Err("member-b and member-a belong to the same school".into());
+        }
+        if b.content_key.key == old.key {
+            return Err("school B was given school A's content key".into());
+        }
+        let env = b.package_bytes()?;
+        // A's keys, the one it had and the one after rotation, open nothing of B.
+        let a_keys = [old];
+        if self.open(&env, &a_keys, &b.school_id).is_ok() {
+            return Err("school B's package opens with school A's key".into());
+        }
+        Ok(format!(
+            "school {} version {} key {}",
+            b.school_id, b.version, b.content_key.number
+        ))
+    }
+}
+
+/// A throwaway recovery key: 8 groups of 8 random modhex characters.
+fn throwaway_recovery_key() -> String {
+    const MODHEX: &[u8] = b"cbdefghijklnrtuv";
+    let raw = random::<64>();
+    let chars: Vec<char> = raw
+        .iter()
+        .map(|b| MODHEX[usize::from(b & 0x0f)] as char)
+        .collect();
+    chars
+        .chunks(8)
+        .map(|c| c.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// An existing directory of the run is used only when it belongs to the process's effective uid
@@ -349,471 +786,123 @@ fn open_run_dir(dir: &Path) -> Result<OwnedFd> {
         let entry = entry?;
         let name = entry.file_name();
         // `file_type` does not follow a symlink.
-        if !((name == SEED_PART || name == STATE) && entry.file_type()?.is_dir()) {
+        if !(name == STATE && entry.file_type()?.is_dir()) {
             anyhow::bail!(
-                "DIR holds {name:?}, not only an earlier run's {SEED_PART}/ and {STATE}/ directories; use an empty or new DIR"
+                "DIR holds {name:?}, not only an earlier run's {STATE}/ directory; use an empty or new DIR"
             );
         }
     }
     Ok(fd)
 }
 
-/// Opens DIR and its two directories, checks all that exist ([`private_enough`]) before any
-/// change, then tightens DIR to 0700 and opens or creates `seed-partition/` and `state/` relative
-/// to the DIR fd with `O_NOFOLLOW` (a symlink is refused), 0700. Returns DIR, seed-partition and
-/// state.
-fn open_run_dirs(dir: &Path) -> Result<(OwnedFd, OwnedFd, OwnedFd)> {
+/// Opens DIR and its `state/` directory, checks what exists ([`private_enough`]) before any
+/// change, then tightens DIR to 0700 and opens or creates `state/` relative to the DIR fd with
+/// `O_NOFOLLOW` (a symlink is refused), 0700. Returns DIR and state.
+fn open_run_dirs(dir: &Path) -> Result<(OwnedFd, OwnedFd)> {
     let dir_fd = open_run_dir(dir)?;
-    let mut existing = Vec::new();
-    for name in [SEED_PART, STATE] {
-        let fd = safefs::open_child_dir(&dir_fd, name)?;
-        if let Some(fd) = &fd {
-            check_private(fd, name)?;
-        }
-        existing.push(fd);
+    let existing = safefs::open_child_dir(&dir_fd, STATE)?;
+    if let Some(fd) = &existing {
+        check_private(fd, STATE)?;
     }
     set_private(&dir_fd, "DIR")?;
-    let mut opened = Vec::new();
-    for (name, fd) in [SEED_PART, STATE].into_iter().zip(existing) {
-        let fd = match fd {
-            Some(fd) => fd,
-            // Created now inside our DIR: tightened below.
-            None => safefs::open_dir_at(&dir_fd, Path::new(name), true)?,
-        };
-        set_private(&fd, name)?;
-        opened.push(fd);
-    }
-    let state = opened.pop().expect("two directories");
-    let part = opened.pop().expect("two directories");
-    Ok((dir_fd, part, state))
+    let state = match existing {
+        Some(fd) => fd,
+        // Created now inside our DIR: tightened below.
+        None => safefs::open_dir_at(&dir_fd, Path::new(STATE), true)?,
+    };
+    set_private(&state, STATE)?;
+    Ok((dir_fd, state))
 }
 
-/// Step 1.
-/// The `Err` is the detail (`bad_input`) and the seed's `server_url` when it was read.
-fn seed_import(input: &CheckInput) -> std::result::Result<(Device, String), (String, String)> {
-    let bad = |detail: String, url: &str| (detail, url.to_string());
-    let bytes = match std::fs::read(&input.seed) {
-        Ok(b) if b.len() <= MAX_SEED_BYTES => b,
-        Ok(_) => return Err(bad("the seed file is larger than 64 KiB".into(), "")),
-        Err(e) => return Err(bad(format!("reading the seed file failed: {e}"), "")),
-    };
-    let Ok(text) = std::str::from_utf8(&bytes) else {
-        return Err(bad("the seed file is not UTF-8".into(), ""));
-    };
-    // The parse error may quote a line of the seed (the fetch token): a fixed text only.
-    let Ok(seed) = Seed::parse(text) else {
-        return Err(bad("the seed file is not a valid seed".into(), ""));
-    };
-    let url = seed.server_url.clone();
-    if let Err(e) = seed.validate() {
-        return Err(bad(format!("{e}"), &url));
-    }
-    // DIR is resolved by its path once; every later open goes through its fd: here directly, and
-    // in the library calls (which take paths) through `/proc/self/fd/<DIR fd>/<name>`, whose last
-    // part `safefs` opens with `O_NOFOLLOW` relative to the already-open DIR. DIR is ours and
-    // 0700, so no one else can rename or swap its entries.
-    let set_up = || -> Result<(OwnedFd, PathBuf, PathBuf, Imported, Identity)> {
-        let dir = std::path::absolute(&input.dir)?;
-        let (dir_fd, part_fd, state_fd) = open_run_dirs(&dir)?;
-        for (fd, what) in [(&part_fd, SEED_PART), (&state_fd, STATE)] {
-            if safefs::read_at(fd, SEED_FILE)?.is_some_and(|h| h != bytes) {
-                anyhow::bail!(
-                    "{what}/{SEED_FILE} in DIR is another seed than --seed; use a new DIR"
-                );
-            }
-        }
-        safefs::write_at(&part_fd, SEED_FILE, &bytes, 0o600)?;
-        let base = fd_path(&dir_fd);
-        let (seed_part, state) = (base.join(SEED_PART), base.join(STATE));
-        let imported = seedpart::import_if_fresh(&state, &seed_part)?;
-        let identity = seedpart::load_or_create_identity(&seed_part, None)?;
-        Ok((dir_fd, seed_part, state, imported, identity))
-    };
-    let (dir_fd, seed_part, state, imported, identity) = match set_up() {
-        Ok(v) => v,
-        Err(e) => return Err(bad(format!("{e:#}"), &url)),
-    };
-    let verb = match imported {
-        Imported::Fresh { .. } => "imported",
-        Imported::Existing => "existing",
-        Imported::Unmanaged => return Err(bad("the seed was not imported".into(), &url)),
-    };
-    let trust: Vec<&str> = seed.trust.iter().map(|k| k.id.as_str()).collect();
-    let min = match seed.min_version {
-        Some(m) => format!("min_version {m}"),
-        None => "no min_version".into(),
-    };
-    let detail = format!("{verb}; trust {}; {min}", trust.join(", "));
-    Ok((
-        Device {
-            seed,
-            identity,
-            _dir: dir_fd,
-            seed_part,
-            state,
-        },
-        detail,
-    ))
+/// The record of the run, written through the state fd: the serial and the ids of the computers
+/// it registered, never a secret.
+fn write_record(state: &OwnedFd, serial: &str, ids: &[&str]) -> Result<()> {
+    let text = serde_json::json!({"serial": serial, "device_ids": ids}).to_string();
+    safefs::write_at(state, RECORD_FILE, text.as_bytes(), 0o600)?;
+    Ok(())
 }
 
-/// The key id in an archive's `signature` member (read after the archive verified).
-fn signer_of(archive: &[u8]) -> String {
-    read_archive(archive)
-        .ok()
-        .and_then(|u| toml::from_str::<SignatureFile>(&u.signature_toml).ok())
-        .map_or_else(|| "an unknown key".into(), |s| s.key_id)
-}
-
-/// Verifies a downloaded archive: the first against the seed (and its `min_version`), later ones
-/// as updates of `latest`; the `X-Mastersos-Version` header must equal the manifest's version.
-fn verify_bundle(
-    archive: &[u8],
-    header_version: u64,
-    latest: Option<&Bundle>,
-    seed: &Seed,
-) -> std::result::Result<Bundle, String> {
-    let school = seed.school_id.as_deref();
-    let b = match latest {
-        None => {
-            let b =
-                accept_for_school(archive, &seed.trust, None, school).map_err(|e| e.to_string())?;
-            if let Some(min) = seed.min_version.filter(|m| b.manifest.version < *m) {
-                return Err(format!(
-                    "v{} is below the seed's min_version {min}",
-                    b.manifest.version
-                ));
-            }
-            b
-        }
-        Some(cur) => accept_update_for_school(
-            archive,
-            &cur.manifest.trust,
-            Some(cur.manifest.school.escrow_recipients.as_slice()),
-            Some(cur.manifest.version),
-            school,
-        )
-        .map_err(|e| e.to_string())?,
-    };
-    if b.manifest.version != header_version {
-        return Err(format!(
-            "X-Mastersos-Version {header_version} differs from the manifest's version {}",
-            b.manifest.version
-        ));
-    }
-    Ok(b)
-}
-
-/// Step 2: `GET bundle?after=N` until `204`, a failure, or [`MAX_BUNDLE_ROUNDS`]. Returns the
-/// latest verified bundle.
-async fn bundles(
-    f: &Fetcher,
-    seed: &Seed,
-    take: &impl Fn() -> Option<Exchange>,
-    calls: &mut Vec<Call>,
-) -> Option<Bundle> {
-    let mut latest: Option<Bundle> = None;
-    let mut after = seed.min_version.map_or(0, |m| m.saturating_sub(1));
-    for _ in 0..MAX_BUNDLE_ROUNDS {
-        let res = f.fetch_now(after).await;
-        let c = Call::new("bundle").sent(take());
-        match res {
-            Ok(FetchOutcome::NoChange) => {
-                calls.push(c.detail("no newer version"));
-                return latest;
-            }
-            Ok(FetchOutcome::New { archive, version }) => {
-                match verify_bundle(&archive, version, latest.as_ref(), seed) {
-                    Ok(b) => {
-                        let mut c =
-                            c.detail(format!("verified; signed by {}", signer_of(&archive)));
-                        c.version = Some(b.manifest.version);
-                        calls.push(c);
-                        after = b.manifest.version;
-                        latest = Some(b);
-                    }
-                    Err(why) => {
-                        calls.push(c.fail("verify_failed", why));
-                        return latest;
-                    }
-                }
-            }
-            Err(e) => {
-                calls.push(c.error(&e));
-                return latest;
-            }
-        }
-    }
-    calls.push(Call::new("bundle").fail(
-        "invalid_answer",
-        format!("no 204 after {MAX_BUNDLE_ROUNDS} downloads"),
-    ));
-    latest
-}
-
-/// Step 3: `GET heartbeat`, verified with the latest verified trust (the seed's without one); it
-/// must name the latest verified bundle.
-async fn heartbeat(
-    f: &Fetcher,
-    seed: &Seed,
-    latest: Option<&Bundle>,
-    now: DateTime<Utc>,
-    take: &impl Fn() -> Option<Exchange>,
-) -> Call {
-    let res = f.heartbeat().await;
-    let mut c = Call::new("heartbeat").sent(take());
-    let text = match res {
-        Ok(None) => return c.detail("no heartbeat"),
-        Ok(Some(t)) => t,
-        Err(e) => return c.error(&e),
-    };
-    let trust = latest.map_or(&seed.trust, |b| &b.manifest.trust);
-    let s = match verify_heartbeat(&text, trust) {
-        Ok(s) => s,
-        Err(e) => return c.fail("verify_failed", e.to_string()),
-    };
-    c.version = Some(s.version);
-    if s.issued_at > (now + HEARTBEAT_FUTURE_SLACK).timestamp() {
-        return c.fail(
-            "verify_failed",
-            "the heartbeat is issued more than 1 day ahead of the local clock",
-        );
-    }
-    let Some(b) = latest else {
-        return c.fail(
-            "verify_failed",
-            "no verified settings to compare the heartbeat with",
-        );
-    };
-    if s.version != b.manifest.version || s.digest_hex != hex(&content_digest(&b.contents)) {
-        return c.fail(
-            "verify_failed",
-            format!(
-                "the heartbeat names v{} and another digest than the latest verified settings v{}",
-                s.version, b.manifest.version
-            ),
-        );
-    }
-    let not_after = DateTime::from_timestamp(s.not_after, 0).map_or_else(
-        || s.not_after.to_string(),
-        |t| t.to_rfc3339_opts(SecondsFormat::Secs, true),
-    );
-    c.detail(format!("verified; not_after {not_after}"))
-}
-
-/// Step 4: a status report sent with the device credential; `manifest_features` lists every
-/// supported feature but `omit`.
-async fn status(
-    f: &Fetcher,
-    dev: &Device,
-    latest: Option<&Bundle>,
-    omit: &[String],
-    lab: bool,
-    take: &impl Fn() -> Option<Exchange>,
-) -> Call {
-    let device_id = dev.identity.device_id.clone();
-    let picked = latest
-        .filter(|b| b.manifest.effective_of_group(DEFAULT_GROUP).is_some())
-        .map(|b| {
-            let ident = DeviceIdent {
-                serial: None,
-                device_id: device_id.clone(),
-            };
-            let s = select(&b.manifest, &ident, dev.seed.group.as_deref());
-            (s.group.id.clone(), s.source)
-        });
-    let (group, group_source) = picked.unwrap_or_else(|| match &dev.seed.group {
-        Some(g) => (g.clone(), GroupSource::Seed),
-        None => (DEFAULT_GROUP.into(), GroupSource::Default),
-    });
-    let r = StatusReport {
-        device_id: device_id.clone(),
-        serial: None,
-        model: None,
-        os_version: None,
+fn report(platform: &str, steps: Vec<Step>) -> CheckReport {
+    CheckReport {
+        protocol_check: PROTOCOL_CHECK,
         agent_version: env!("CARGO_PKG_VERSION").into(),
-        bundle_version: latest.map(|b| b.manifest.version),
-        group,
-        group_source,
-        locked: false,
-        stale: false,
-        last_fetch_ok: None,
-        results: vec![ItemResult {
-            item: "protocol-check".into(),
-            ok: true,
-            detail: None,
-        }],
-        fresh_until: None,
-        newer_withheld: None,
-        seed_trust_fingerprints: dev.seed.trust.iter().map(trust_fingerprint).collect(),
-        imported_from_seed_at: None,
-        manifest_features: crate::report::SUPPORTED_FEATURES
-            .iter()
-            .filter(|f| !omit.iter().any(|o| o == *f))
-            .map(|f| (*f).to_owned())
-            .collect(),
-        os_pending_version: None,
-        quiet_since: None,
-        user_config: None,
-    };
-    let cred = DeviceCred {
-        device_id,
-        secret: dev.identity.escrow_secret.clone(),
-    };
-    let res = f.report(&r, &cred, lab).await;
-    let c = Call::new("status").sent(take());
-    match res {
-        Ok(()) => c,
-        Err(e) => c.error(&e),
+        platform: platform.into(),
+        ok: !steps.is_empty() && steps.iter().all(|s| s.ok),
+        steps,
     }
 }
 
-/// The transport refusal of the steps that carry the device secret.
-const LOCAL_TRANSPORT: &str =
-    "the device secret is only sent over https (http only to 127.0.0.1, ::1 or localhost)";
-/// The transport refusal of the steps that carry the fetch token.
-const LOCAL_TOKEN_TRANSPORT: &str =
-    "the fetch token is only sent over https (http only to 127.0.0.1, ::1 or localhost)";
+fn early(platform: &str, step: &str, detail: impl Into<String>) -> CheckReport {
+    report(
+        platform,
+        vec![Step {
+            step: step.into(),
+            ok: false,
+            detail: detail.into(),
+        }],
+    )
+}
 
-/// Step 5: the throwaway recovery key sealed to the latest verified escrow recipients.
-async fn escrow(
-    f: &Fetcher,
-    input: &CheckInput,
-    dev: &Device,
-    latest: Option<&Bundle>,
-    lab: bool,
-    take: &impl Fn() -> Option<Exchange>,
-    secrets: &mut Vec<String>,
-) -> Call {
-    let c = Call::new("escrow");
-    let Some(path) = &input.recovery_key else {
-        let mut c = c.detail("no --recovery-key given");
-        c.skipped = true;
-        return c;
-    };
-    let key = match std::fs::read_to_string(path) {
-        Ok(k) => k.trim().to_string(),
-        Err(e) => {
-            return c.fail(
-                "bad_input",
-                format!("reading the recovery key file failed: {e}"),
-            )
-        }
-    };
-    if !is_recovery_key(&key) {
-        return c.fail(
-            "bad_input",
-            "the recovery key file does not hold a recovery key (8 groups of 8 modhex characters)",
+/// Runs the steps in order and reports each one. Never panics on a platform's answer.
+pub async fn run_check(input: &CheckInput) -> CheckReport {
+    let platform = input.platform.trim_end_matches('/').to_string();
+    // Secrets travel in every step: TLS, or http to loopback (§2). Nothing is sent otherwise.
+    let lab = is_lab(&platform);
+    if !lab && !is_https(&platform) {
+        return early(
+            &platform,
+            "transport",
+            "the platform must be https:// (http:// only to 127.0.0.1, ::1 or localhost); nothing was sent",
         );
     }
-    secrets.push(key.clone());
-    let Some(uuid) = &input.luks_uuid else {
-        return c.fail("bad_input", "--recovery-key needs --luks-uuid");
-    };
-    // The server takes only lowercase; lsblk and blkid may print it in capitals.
-    let uuid = uuid.trim().to_ascii_lowercase();
-    if !is_luks_uuid(&uuid) {
-        return c.fail("bad_input", "the LUKS UUID is not an 8-4-4-4-12 UUID");
-    }
-    if escrow_transport_ok(f.base(), lab).is_err() {
-        return c.fail("local_refused", LOCAL_TRANSPORT);
-    }
-    let Some(recipients) = latest
-        .map(|b| &b.manifest.school.escrow_recipients)
-        .filter(|r| !r.is_empty())
-    else {
-        return c.fail("verify_failed", "the settings name no escrow recipients");
-    };
-    let sealed = match SealedKey::seal(&key, recipients) {
-        Ok(s) => s,
+    let text = match std::fs::read_to_string(&input.descriptor) {
+        Ok(t) => t,
         Err(e) => {
-            return c.fail(
-                "verify_failed",
-                format!("sealing the recovery key failed: {e}"),
+            return early(
+                &platform,
+                "descriptor",
+                format!("cannot read it: {}", e.kind()),
             )
         }
     };
-    let req = match escrow_request(
-        &dev.identity.device_id,
-        None,
-        &uuid,
-        &sealed,
-        &dev.identity.escrow_secret,
-    ) {
-        Ok(r) => r,
-        Err(e) => return c.fail("bad_input", format!("invalid escrow request: {e}")),
+    let d = match Descriptor::parse(&text, lab) {
+        Ok(d) => d,
+        Err(e) => return early(&platform, "descriptor", e.to_string()),
     };
-    let res = f.escrow(&req, lab).await;
-    let c = c.sent(take());
-    match res {
-        Ok(()) => c,
-        Err(e) => c.error(&e),
-    }
-}
-
-/// Steps 6 and 7: renew a stale token, save it under DIR, and check the server takes it.
-async fn renewal(
-    f: &Fetcher,
-    dev: &Device,
-    lab: bool,
-    take: &impl Fn() -> Option<Exchange>,
-    calls: &mut Vec<Call>,
-    secrets: &mut Vec<String>,
-) {
-    let c = Call::new("fetch_token");
-    // Before the stale check: over a refused transport no bundle went out to mark the token, and
-    // the renewal (with `fetch_token_check` after it) is refused as well.
-    if escrow_transport_ok(f.base(), lab).is_err() {
-        calls.push(c.fail("local_refused", LOCAL_TRANSPORT));
-        return;
-    }
-    if !f.token_is_stale() {
-        let mut c = c.detail("the token is not stale");
-        c.skipped = true;
-        calls.push(c);
-        return;
-    }
-    let res = f.renew_token(&dev.identity, lab).await;
-    let c = c.sent(take());
-    let token = match res {
-        Ok(RenewOutcome::New(t)) => t,
-        Ok(RenewOutcome::Refused(r)) => {
-            let code = r
-                .refused
-                .code
-                .clone()
-                .unwrap_or_else(|| "invalid_answer".into());
-            calls.push(c.fail(&code, r.refused.to_string()));
-            return;
-        }
-        Err(e) => {
-            calls.push(c.error(&e));
-            return;
-        }
+    // The one client constructor for calls that carry secrets: no redirect is followed.
+    let client = crate::fetch::no_redirect_client(None, CALL_TIMEOUT);
+    let serial = format!("protocol-check-{}", uuid::Uuid::new_v4());
+    let mut run = Run {
+        client,
+        base: platform.clone(),
+        token_cmd: input.token_cmd.clone(),
+        remove_cmd: input.remove_cmd.clone(),
+        trust: d.trust(),
+        recipient: d.escrow_recipient.clone(),
+        serial: serial.clone(),
+        device_ids: Vec::new(),
+        steps: Vec::new(),
+        secrets: Vec::new(),
+        a: None,
     };
-    secrets.push(token.clone());
-    // DIR/seed-partition is a plain directory, not a mount point: skip that check.
-    // Saving is local (a disk problem under DIR, no answer to blame): the fixed code list has no
-    // closer match than `local_refused`.
-    if let Err(e) = crate::token::save_with(&dev.state, &dev.seed_part, &token, false) {
-        calls.push(c.fail(
-            "local_refused",
-            format!("saving the new token failed: {e:#}"),
-        ));
-        return;
+    // DIR is opened once, before anything is sent; every later write goes through its fds.
+    let (_dir_fd, state_fd) = match open_run_dirs(&input.dir) {
+        Ok(fds) => fds,
+        Err(e) => return early(&platform, "record", format!("DIR is refused: {e:#}")),
+    };
+    if let Err(e) = write_record(&state_fd, &serial, &[]) {
+        return early(
+            &platform,
+            "record",
+            format!("cannot write under DIR: {e:#}"),
+        );
     }
-    f.set_token(token);
-    calls.push(c.detail("renewed; saved in DIR"));
-
-    let res = f.heartbeat().await;
-    let c = Call::new("fetch_token_check").sent(take());
-    calls.push(match res {
-        Err(e) => c.error(&e),
-        Ok(_) if f.token_is_stale() => c.fail(
-            "invalid_answer",
-            "the server still says the renewed token is stale",
-        ),
-        Ok(_) => c.detail("the renewed token is taken"),
-    });
+    run.steps().await;
+    let ids: Vec<&str> = run.device_ids.iter().map(String::as_str).collect();
+    if let Err(e) = write_record(&state_fd, &serial, &ids) {
+        run.record("record", Err(format!("cannot write under DIR: {e:#}")));
+    }
+    report(&platform, run.steps)
 }
 
 #[cfg(test)]

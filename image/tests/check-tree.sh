@@ -3716,10 +3716,10 @@ grep -A1 -E 'gh release create "\$TAG"' "$w/cli-release.yml" | grep -qE -- '--la
 [ "$r" = 0 ] && ok 82 "GitHub's latest release is always a command line release (image releases never take latest)"
 
 # 84. Source commit of the linux-bins binaries (2026-12-06): .source-commit is written per build by
-# tools/e2e/stamp-source.sh and never tracked (a tracked one would name an old commit); the build reads it.
+# tools/stamp-source.sh and never tracked (a tracked one would name an old commit); the build reads it.
 r=0
 if git ls-files --error-unmatch .source-commit >/dev/null 2>&1; then
-	bad 84 ".source-commit is tracked; it is written per build by tools/e2e/stamp-source.sh"
+	bad 84 ".source-commit is tracked; it is written per build by tools/stamp-source.sh"
 	r=1
 fi
 # shellcheck disable=SC2016 # the build's text, not an expansion

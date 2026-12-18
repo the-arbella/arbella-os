@@ -108,7 +108,7 @@ pub fn http_client(o: HttpOpts) -> Client {
 
 /// 托管与换领令牌用的客户端：不跟随任何重定向（307/308 会带着恢复密钥、托管凭据重发到 Location）。
 /// `connect`: a separate connect timeout (the logo download); `None` leaves only `total`.
-fn no_redirect_client(connect: Option<Duration>, total: Duration) -> Client {
+pub fn no_redirect_client(connect: Option<Duration>, total: Duration) -> Client {
     let mut b = Client::builder()
         .timeout(total)
         .redirect(reqwest::redirect::Policy::none());
