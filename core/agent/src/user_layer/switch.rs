@@ -1,6 +1,7 @@
-//! The switch (design `docs/specs/2026-11-19-user-layer-design.md` §4.3, §4.9): at login `pam-session` resolves the
-//! person's user config from the pre-rendered rules ([`render::Index`]) and the issuer facts, and switches the session to
-//! that config's pre-rendered files. At logout it marks the session closing and wakes the agent, which reverts to neutral.
+//! The switch (design `docs/specs/2026-11-19-user-layer-design.md` §4.3, §4.9): at sign-in `pam-session` picks the
+//! person's view with [`bundle::settings::user_effective`] over the index's stripped settings ([`render::Index`]) and
+//! the issuer facts, and switches the session to that view's pre-rendered files. At sign-out it marks the session
+//! closing and wakes the agent, which reverts to neutral.
 //!
 //! [`switch_to`] only renames files and re-points a symlink, in this order (each step tightens or keeps the strength
 //! of the one before, since every config is at least as strict as neutral in the parts switched later):
@@ -10,7 +11,7 @@
 //! 2. the dconf database: the config's compiled database ([`render::compiled_db`]) is copied to `os-session.tmp`
 //!    (0644) and renamed to `os-session`, the first system database of the dconf profile
 //!    `/etc/dconf/profile/user` ([`render::SESSION_PROFILE`], written here once the database exists; it takes
-//!    precedence over the image's `/usr/share/dconf/profile/user`, which format 1/2 Devices keep); the replaced
+//!    precedence over the image's `/usr/share/dconf/profile/user`); the replaced
 //!    database is then invalidated as `dconf update` does, so running dconf clients reopen the new one;
 //! 3. the session directory: `/var/lib/os-public/session` (first in `XDG_DATA_DIRS`) is re-pointed at
 //!    `user-layer/<d>` (`session.tmp`, renamed over `session`); the session mode for the image's readers is
@@ -31,14 +32,17 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
-use bundle::{Caps, DeviceFacts, HomeMode, IssuerFacts, Kind, IT_ACCOUNT_USER};
+use bundle::settings::{user_effective, HomeMode, Person};
+use bundle::Caps;
 
 use super::facts::{take_facts, FactsOutcome};
 use super::render::{
     self, read_index, Rendered, CHROME_FILE, POLICIES_DIR, SESSION_DB, SESSION_LINK, STAGING_SUB,
     STATE_SUB,
 };
-use super::{active_marker, is_config_dir, Active, ActiveState, ACTIVE_FILE, NEUTRAL_DIR, RUN_DIR};
+use super::{
+    active_marker, is_config_dir, view_key, Active, ActiveState, ACTIVE_FILE, NEUTRAL_DIR, RUN_DIR,
+};
 use crate::runner::Runner;
 use crate::safefs;
 use crate::system::chrome_policy;
@@ -59,33 +63,20 @@ pub const LOCK_WAIT: Duration = Duration::from_secs(2);
 const SESSION_DB_TMP: &str = "os-session.tmp";
 const SESSION_LINK_TMP: &str = "session.tmp";
 
-/// What the Device knows about `user` (uid `uid`) on a Device of Group `group`, for the rules (design §2.1). `kind`
-/// is the login classification; a kiosk account never reaches the user layer and counts as a local account. `admin`:
-/// a school account in `admin_users`, the agent's `itadmin` (by uid), or a local account where local accounts are
-/// administrators.
-pub fn device_facts<'a>(
-    policy: &LoginPolicy,
-    user: &'a str,
-    uid: u32,
-    group: &'a str,
-) -> DeviceFacts<'a> {
-    let kind = match login::classify(user, Some(policy)) {
-        UserClass::Sso => Kind::Sso,
-        UserClass::Guest => Kind::Guest,
-        UserClass::Local | UserClass::Kiosk => Kind::Local,
-    };
-    let it_admin =
-        user == IT_ACCOUNT_USER && policy.it_account && policy.it_account_uid == Some(uid);
-    let admin = match kind {
-        Kind::Sso => login::is_admin(policy, user),
-        Kind::Local => it_admin || policy.local_users_admin,
-        Kind::Guest => false,
-    };
-    DeviceFacts {
-        kind,
-        admin,
-        user,
-        device_group: group,
+/// Who `user` is for the people groups' `match` (design §5.3): a guest, or a person with the sign-in name `user`
+/// and the issuer's `facts` (`None` when they are missing).
+fn person_of(policy: &LoginPolicy, user: &str, facts: Option<bundle::settings::Facts>) -> Person {
+    match login::classify(user, Some(policy)) {
+        UserClass::Guest => Person {
+            guest: true,
+            login_name: None,
+            facts: None,
+        },
+        _ => Person {
+            guest: false,
+            login_name: Some(user.to_string()),
+            facts,
+        },
     }
 }
 
@@ -256,15 +247,10 @@ fn fsync(dir: &OwnedFd) -> Result<()> {
 /// What [`on_open`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenOutcome {
-    /// The installed login policy is not format 3: nothing was read or touched.
+    /// The installed login policy has no user layer (the computer is not joined): nothing was read or touched.
     NotUserLayer,
-    /// The session was switched to `user_config`; `fallback_reason` says why it is the fallback, when it is for a
-    /// reason other than the rules.
-    Switched {
-        user_config: String,
-        fallback_reason: Option<String>,
-        home: HomeMode,
-    },
+    /// The session was switched to the view `user_config` ([`view_key`]).
+    Switched { user_config: String, home: HomeMode },
     /// The login must be refused, for the reason given.
     Refused(Refusal),
 }
@@ -275,7 +261,7 @@ pub enum Refusal {
     /// Another person (a marker of another uid, open or closing) is still signed in: [`login::DENY_SESSION_BUSY`].
     Busy,
     /// The session could not be got ready and nobody else is known to be signed in (the marker cannot be read, the same
-    /// person's session is still being closed, the lock stays busy, the rules are missing, no config can be switched in,
+    /// person's session is still being closed, the lock stays busy, the index is missing, the view cannot be switched in,
     /// the marker cannot be written): [`login::DENY_SESSION_UNAVAILABLE`].
     Unavailable,
 }
@@ -299,13 +285,12 @@ impl Refusal {
     }
 }
 
-/// `pam-session`'s open_session of a human account (`user`, uid `uid`): resolves the user config and switches to it,
-/// then writes the [`Active`] marker. Reads only the rules file and (for a school account, when the issuer sends facts)
-/// the facts file; never the bundle. Facts that are missing, an error or stale only disable the rules with fact
-/// conditions (design §5); a config that cannot be switched in gives the fallback, and a fallback that cannot be switched
-/// in refuses the login after a best-effort switch to neutral. Reasons go to stderr (the journal) in full; the marker
-/// (and through it the status report) gets only fixed categories and config ids, never the login name or fact values
-/// (design §4.10). A second open of the same person switches the marker's config in again.
+/// `pam-session`'s open_session of a human account (`user`, uid `uid`): picks the person's view and switches to it,
+/// then writes the [`Active`] marker. Reads only the index and (for a school account) the facts file; never the
+/// bundle. Facts that are missing, an error or stale only disable the groups with fact conditions (design §5). A view
+/// that cannot be switched in refuses the login after a best-effort switch to neutral. Reasons go to stderr (the
+/// journal) in full; the marker (and through it the status report) gets only the view key, never the login name or
+/// fact values (design §4.10). A second open of the same person switches the marker's view in again.
 pub fn on_open(
     root: &Path,
     paths: &SysPaths,
@@ -372,19 +357,19 @@ pub(crate) fn on_open_at(
             } else {
                 index
                     .as_ref()
-                    .and_then(|i| i.configs.get(&a.user_config))
+                    .and_then(|i| i.views.get(&a.user_config))
                     .filter(|r| r.dir == a.dir)
                     .map(|r| (r.clone(), Some(uid)))
             };
             let Some((r, owner)) = target else {
                 return refuse(format!(
-                    "the session's user config {:?} was not rendered",
+                    "the session's view {:?} was not rendered",
                     a.user_config
                 ));
             };
             if let Err(e) = switch_to(&paths.root, &paths.public_dir, &paths.var_dir, &r, owner) {
                 return refuse(format!(
-                    "switching to the session's user config {:?} again failed: {e:#}",
+                    "switching to the session's view {:?} again failed: {e:#}",
                     a.user_config
                 ));
             }
@@ -396,11 +381,10 @@ pub(crate) fn on_open_at(
                 log(&format!("restarting the session's grace failed: {e:#}"));
             }
             let home = index
-                .and_then(|i| i.configs.get(&a.user_config).map(|r| r.home))
+                .and_then(|i| i.views.get(&a.user_config).map(|r| r.home))
                 .unwrap_or(HomeMode::Keep);
             return OpenOutcome::Switched {
                 user_config: a.user_config,
-                fallback_reason: a.reason,
                 home,
             };
         }
@@ -423,77 +407,49 @@ pub(crate) fn on_open_at(
         }
     }
     let Some(index) = read_index(&paths.var_dir) else {
-        return refuse("the user config rules are missing or unreadable".into());
+        return refuse("the index of the views is missing or unreadable".into());
     };
-    let device = device_facts(policy, user, uid, &index.rules.group);
-    let mut reasons: Vec<String> = Vec::new();
-    let facts: Option<IssuerFacts> = if device.kind == Kind::Sso && policy.mastersos_claims {
+    let kind = login::classify(user, Some(policy));
+    // Facts come with a school account's sign-in; a guest has none
+    let facts = if kind == UserClass::Guest {
+        None
+    } else {
         match take_facts(root, user, now) {
             FactsOutcome::Facts(f) => Some(f),
             FactsOutcome::Missing => {
-                reasons.push("the issuer handed over no facts".to_string());
+                log("the issuer handed over no facts");
                 None
             }
             FactsOutcome::Error(e) => {
                 // The text may carry the login name or fact values: the journal only (spec §4.10)
                 log(&format!("the issuer facts are unusable: {e}"));
-                reasons.push("the issuer facts are unusable".to_string());
                 None
             }
             FactsOutcome::Stale => {
-                reasons.push("the issuer facts are stale".to_string());
+                log("the issuer facts are stale");
                 None
             }
         }
-    } else {
-        None
     };
-    let chosen = index.rules.resolve(&device, facts.as_ref()).user_config;
-    let fallback = index.rules.fallback.clone();
-    let mut picked = None;
-    match index.configs.get(&chosen) {
-        Some(r) => match switch(r) {
-            Ok(()) => picked = Some((chosen.clone(), r)),
-            Err(e) => {
-                log(&format!("switching to {chosen:?} failed: {e:#}"));
-                reasons.push(format!("switching to {chosen:?} failed"));
-            }
-        },
-        None => reasons.push(format!("the user config {chosen:?} was not rendered")),
-    }
-    if picked.is_none() {
-        if !reasons.is_empty() {
-            log(&reasons.join("; "));
-        }
-        if chosen == fallback {
-            return refuse(format!("the fallback {fallback:?} cannot be switched in"));
-        }
-        let Some(r) = index.configs.get(&fallback) else {
-            return refuse(format!("the fallback {fallback:?} was not rendered"));
-        };
-        if let Err(e) = switch(r) {
-            return refuse(format!(
-                "switching to the fallback {fallback:?} failed: {e:#}"
-            ));
-        }
-        picked = Some((fallback.clone(), r));
-    }
-    let Some((user_config, r)) = picked else {
-        return refuse("no user config was switched in".into());
+    let person = person_of(policy, user, facts);
+    let chosen = view_key(
+        user_effective(&index.settings, &person, index.device_group.as_deref())
+            .group
+            .as_deref(),
+    );
+    let Some(r) = index.views.get(&chosen) else {
+        return refuse(format!("the view {chosen:?} was not rendered"));
     };
-    // Only a fallback that is not the rules' choice has a reason worth reporting; every reason is kept.
-    let reason = (user_config == fallback && !reasons.is_empty()).then(|| reasons.join("; "));
-    if let Some(why) = &reason {
-        log(&format!("got the fallback {fallback:?}: {why}"));
+    if let Err(e) = switch(r) {
+        return refuse(format!("switching to the view {chosen:?} failed: {e:#}"));
     }
     let active = Active {
         uid,
         user: user.to_string(),
-        user_config: user_config.clone(),
+        user_config: chosen.clone(),
         dir: r.dir.clone(),
         caps: r.caps.clone(),
         state: ActiveState::Open,
-        reason: reason.clone(),
         opened_at: now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
         seen: false,
         held: false,
@@ -502,8 +458,7 @@ pub(crate) fn on_open_at(
         return refuse(format!("writing the session marker failed: {e:#}"));
     }
     OpenOutcome::Switched {
-        user_config,
-        fallback_reason: reason,
+        user_config: chosen,
         home: r.home,
     }
 }
