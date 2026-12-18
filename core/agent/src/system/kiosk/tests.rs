@@ -10,7 +10,6 @@ use crate::testutil::Fixture;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
 const EXAM_ID: &str = "abcdefghijklmnopabcdefghijklmnop";
@@ -1089,7 +1088,7 @@ fn cleanup_restores_accountsservice_from_template() {
 fn kiosk_step_is_fast_and_after_guest() {
     let s = step();
     assert!(s.fast);
-    assert!(s.without_bundle.is_none());
+    assert!(s.free.is_none());
     let names: Vec<&str> = super::super::steps().iter().map(|s| s.name).collect();
     let g = names.iter().position(|n| *n == "guest").unwrap();
     let l = names.iter().position(|n| *n == "login").unwrap();

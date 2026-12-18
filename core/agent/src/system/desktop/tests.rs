@@ -5,7 +5,6 @@ use crate::testutil::Fixture;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 
 fn app(name: &str, url: &str, icon: Option<&str>) -> WebApp {
     WebApp {

@@ -1028,7 +1028,7 @@ mod tests {
 
     #[test]
     fn prepare_embeds_the_device_values_and_the_managed_configuration() {
-        let device =
+        let dev =
             device("[[device]]\nserial = \"PF2ABC12\"\nasset_id = \"A-1\"\nlocation = \"Room 2\"");
         let (_t, bundle, var, root) = prepare_dirs(
             Some(" lab-07 \nsecond\n"),
@@ -1042,7 +1042,7 @@ mod tests {
             "testnav",
             &app,
             EXAM,
-            &device,
+            &dev,
             &ident(),
         )
         .unwrap();
