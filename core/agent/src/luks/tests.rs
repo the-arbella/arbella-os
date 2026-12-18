@@ -414,6 +414,8 @@ async fn lab() -> Lab {
         reapply: Default::default(),
         fetch_error: tokio::sync::watch::channel(None).1,
         quiet: tokio::sync::watch::channel(None).1,
+        client: tokio::sync::watch::channel(None).1,
+        descriptor: None,
     };
     Lab {
         _dir: dir,

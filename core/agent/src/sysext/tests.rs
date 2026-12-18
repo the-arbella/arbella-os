@@ -493,7 +493,7 @@ fn merge_lock_waits_then_times_out() {
     let t = std::time::Instant::now();
     let e = lock_file(&p, Duration::from_millis(300)).unwrap_err();
     assert!(t.elapsed() >= Duration::from_millis(300));
-    assert!(format!("{e:#}").contains("merge lock"), "{e:#}");
+    assert!(format!("{e:#}").contains("waiting for the lock"), "{e:#}");
     // released when the holder's fd is dropped, also while someone waits
     let waiter = std::thread::spawn(move || lock_file(&p, Duration::from_secs(10)).map(drop));
     std::thread::sleep(Duration::from_millis(200));

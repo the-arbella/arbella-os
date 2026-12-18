@@ -76,7 +76,7 @@ pub const STALE_HEADER: &str = "x-mastersos-fetch-token";
 /// checks the URL's expiry when the request starts, so a long transfer is fine.
 pub const DIAG_PUT_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Cap of a `POST /api/device/v1/diagnostics` answer (a URL and a few headers: well under 8 KiB).
-const MAX_DIAG_BODY_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_DIAG_BODY_BYTES: usize = 64 * 1024;
 /// The longest `Retry-After` honoured; longer values are clamped to this.
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(24 * 3600);
 
@@ -219,22 +219,7 @@ pub enum CompleteOutcome {
     Rejected,
 }
 
-/// Per-machine credential for push and inbox: `device_id` from `state.json`,
-/// `secret` is `identity.json`'s `escrow_secret`. `Debug` hides the secret.
-#[derive(Clone, PartialEq, Eq)]
-pub struct DeviceCred {
-    pub device_id: String,
-    pub secret: String,
-}
-
-impl std::fmt::Debug for DeviceCred {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DeviceCred")
-            .field("device_id", &self.device_id)
-            .field("secret", &"<redacted>")
-            .finish()
-    }
-}
+pub use crate::credential::DeviceCred;
 
 /// 换领的结果（`Debug` 不打印令牌）。
 #[derive(Clone, PartialEq, Eq)]
@@ -1001,7 +986,7 @@ impl Fetcher {
 }
 
 /// A ticket is shown to the student ("Ticket #1042"): letters, digits, `-` and `_`, at most 32.
-fn valid_ticket(t: &str) -> bool {
+pub(crate) fn valid_ticket(t: &str) -> bool {
     !t.is_empty()
         && t.len() <= 32
         && t.bytes()
@@ -1023,7 +1008,7 @@ fn diag_put_client() -> Client {
 /// [`ErrorAction::Restart`]; S3 `RequestTimeout` (the body came in too slowly: a slow link, not
 /// a bad request) is [`ErrorAction::Backoff`]; other S3 answers go through [`error_action`] by
 /// status alone.
-async fn diag_put_with(
+pub(crate) async fn diag_put_with(
     client: &Client,
     u: &PresignedUpload,
     file: &Path,
@@ -1129,7 +1114,7 @@ fn s3_error_code(body: &str) -> Option<String> {
 }
 
 /// An upload id goes into a URL path: letters, digits, `-` and `_` only, at most 128.
-fn valid_diag_id(id: &str) -> bool {
+pub(crate) fn valid_diag_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && id
@@ -1138,7 +1123,7 @@ fn valid_diag_id(id: &str) -> bool {
 }
 
 /// A request that got no answer: [`ErrorAction::Backoff`]; the text has no URL.
-fn net_error(step: &str, e: reqwest::Error) -> DiagUploadError {
+pub(crate) fn net_error(step: &str, e: reqwest::Error) -> DiagUploadError {
     let e = e.without_url();
     let mut text = e.to_string();
     let mut src = std::error::Error::source(&e);
@@ -1156,7 +1141,7 @@ fn net_error(step: &str, e: reqwest::Error) -> DiagUploadError {
 /// A non-2xx cloud answer: the action from [`error_action`] with the parsed [`ApiError`], and
 /// `Retry-After` for [`ErrorAction::RetryAfter`]. Only the status and the code (a plain word)
 /// go into the detail, never the server's message.
-async fn api_failure(step: &str, resp: reqwest::Response) -> DiagUploadError {
+pub(crate) async fn api_failure(step: &str, resp: reqwest::Response) -> DiagUploadError {
     let status = resp.status().as_u16();
     let retry_after = resp
         .headers()
@@ -1192,7 +1177,7 @@ async fn api_failure(step: &str, resp: reqwest::Response) -> DiagUploadError {
 }
 
 /// Reads a body of at most `cap` bytes.
-async fn read_capped(
+pub(crate) async fn read_capped(
     mut resp: reqwest::Response,
     cap: usize,
 ) -> std::result::Result<Vec<u8>, String> {
@@ -1355,7 +1340,7 @@ impl std::error::Error for ServerRefused {}
 
 /// Reads at most [`MAX_ERROR_BODY_BYTES`] of an answer and parses it as an error body. A body over
 /// the cap (or one that cannot be read) is treated as no body.
-async fn read_error_body(resp: reqwest::Response) -> Option<ErrorBody> {
+pub(crate) async fn read_error_body(resp: reqwest::Response) -> Option<ErrorBody> {
     let body = read_capped(resp, MAX_ERROR_BODY_BYTES).await.ok()?;
     parse_error_body(&body)
 }
@@ -1370,7 +1355,7 @@ async fn refusal(resp: reqwest::Response) -> anyhow::Error {
 /// The one reading of a non-success answer on the device routes (push grant, inbox, ...):
 /// 404 `not_available` is [`NotAvailable`], anything else [`ServerRefused`] with the sanitised
 /// code.
-fn refused(status: u16, body: Option<ErrorBody>) -> anyhow::Error {
+pub(crate) fn refused(status: u16, body: Option<ErrorBody>) -> anyhow::Error {
     if is_not_available(status, &body) {
         return anyhow::Error::new(NotAvailable);
     }

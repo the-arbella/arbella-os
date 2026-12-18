@@ -74,6 +74,10 @@ pub struct JobCtx {
     pub fetch_error: watch::Receiver<Option<String>>,
     /// Since when the exam quiet is on (`None` when it is not); jobs that could disturb a kiosk session wait on it.
     pub quiet: crate::quiet::QuietRx,
+    /// The device API with this computer's credential while it is joined to a school; `None` while it is free.
+    pub client: watch::Receiver<Option<crate::client::Client>>,
+    /// The image's platform descriptor (`bundle::DESCRIPTOR_PATH`); `None` when it cannot be read.
+    pub descriptor: Option<Arc<bundle::Descriptor>>,
 }
 
 pub trait Job: Send + Sync {
@@ -305,6 +309,8 @@ mod tests {
             reapply: Default::default(),
             fetch_error: watch::channel(None).1,
             quiet: watch::channel(None).1,
+            client: watch::channel(None).1,
+            descriptor: None,
         })
     }
 

@@ -76,7 +76,7 @@ pub(crate) fn lock_file(path: &Path, timeout: Duration) -> Result<OwnedFd> {
         Mode::from_raw_mode(0o600),
     )
     .map_err(std::io::Error::from)
-    .with_context(|| format!("opening the sysext merge lock {}", path.display()))?;
+    .with_context(|| format!("opening the lock {}", path.display()))?;
     let start = Instant::now();
     let mut pause = Duration::from_millis(50);
     loop {
@@ -85,13 +85,13 @@ pub(crate) fn lock_file(path: &Path, timeout: Duration) -> Result<OwnedFd> {
             Err(e) if e == rustix::io::Errno::WOULDBLOCK => {}
             Err(e) => {
                 return Err(std::io::Error::from(e))
-                    .with_context(|| format!("locking the sysext merge lock {}", path.display()))
+                    .with_context(|| format!("locking {}", path.display()))
             }
         }
         let waited = start.elapsed();
         if waited >= timeout {
             bail!(
-                "timed out after {} s waiting for the sysext merge lock {} (another job is merging extensions); retrying next round",
+                "timed out after {} s waiting for the lock {} (another process holds it)",
                 timeout.as_secs(),
                 path.display()
             );

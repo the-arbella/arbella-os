@@ -239,6 +239,8 @@ async fn run_resident(
         reapply: agent.reapply.clone(),
         fetch_error: agent.fetch_error.subscribe(),
         quiet: quiet_rx,
+        client: agent.client.subscribe(),
+        descriptor: agent.descriptor.clone(),
     });
     let spawned = jobs::spawn_all(
         jobs,
@@ -657,6 +659,10 @@ struct Agent {
     /// The sender of `quiet`, until `run_resident` hands it to the quiet monitor.
     quiet_tx: Option<tokio::sync::watch::Sender<Option<DateTime<Utc>>>>,
     login: Login,
+    /// The device API while joined (`JobCtx::client`).
+    client: tokio::sync::watch::Sender<Option<crate::client::Client>>,
+    /// The image's platform descriptor (`JobCtx::descriptor`).
+    descriptor: Option<Arc<bundle::Descriptor>>,
 }
 
 /// A fixed phrase per refusal for the login-screen status: the error's own text can carry strings from the unverified
@@ -850,6 +856,8 @@ impl Agent {
             fetch_error: tokio::sync::watch::channel(None).0,
             quiet,
             quiet_tx: Some(quiet_tx),
+            client: tokio::sync::watch::channel(None).0,
+            descriptor: crate::apply::load_descriptor(&cfg_root).ok().map(Arc::new),
             login: Login {
                 queue: cfg_root_join(&cfg_root, login_queue::QUEUE_DIR),
                 export: cfg_root_join(&cfg_root, login_queue::EXPORT_DIR),

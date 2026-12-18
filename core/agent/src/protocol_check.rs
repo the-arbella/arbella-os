@@ -22,10 +22,7 @@ use anyhow::Result;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use bundle::package::{self, ContentKey};
-use bundle::wire::{
-    self, ErrorBody, JoinAnswer, JoinRequest, Status, HEADER_DEVICE, HEADER_DEVICE_SECRET,
-    HEADER_VERSION,
-};
+use bundle::wire::{self, JoinAnswer, JoinRequest, Status};
 use bundle::{Descriptor, ItemResult, TrustKey};
 use reqwest::{Client, Method};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -39,6 +36,8 @@ const MAX_TOKEN_BYTES: usize = 4096;
 const STATE: &str = "state";
 const RECORD_FILE: &str = "last-run.json";
 
+use crate::client::{self, Auth, Reply};
+use crate::credential::DeviceCred;
 use crate::safefs;
 
 /// What `agent protocol-check` was given.
@@ -85,20 +84,12 @@ fn is_https(url: &str) -> bool {
     reqwest::Url::parse(url).is_ok_and(|u| u.scheme() == "https")
 }
 
-/// A device credential of the run.
-#[derive(Clone)]
-struct Cred {
-    id: String,
-    secret: String,
-}
+/// The computer's credential (the agent's own type, [`crate::credential::DeviceCred`]).
+type Cred = DeviceCred;
 
-impl Cred {
-    fn fresh() -> Cred {
-        Cred {
-            id: uuid::Uuid::new_v4().to_string(),
-            secret: URL_SAFE_NO_PAD.encode(random::<32>()),
-        }
-    }
+/// A fresh credential for each computer of the run.
+fn fresh_cred() -> Cred {
+    Devicefresh_cred().expect("system randomness")
 }
 
 fn random<const N: usize>() -> [u8; N] {
@@ -107,22 +98,14 @@ fn random<const N: usize>() -> [u8; N] {
     b
 }
 
-/// What a call answered.
-struct Reply {
-    status: u16,
-    no_store: bool,
-    version: Option<u64>,
-    body: Vec<u8>,
+/// The checks of an answer this run makes (the answer itself is [`client::Reply`]).
+trait Expect {
+    fn expect(&self, status: u16) -> Result<(), String>;
+    fn expect_error(&self, status: u16, code: &str) -> Result<(), String>;
+    fn doc<T: serde::de::DeserializeOwned>(&self) -> Result<T, String>;
 }
 
-impl Reply {
-    /// The server's `error.code`, when the body is the JSON envelope.
-    fn code(&self) -> Option<String> {
-        serde_json::from_slice::<ErrorBody>(&self.body)
-            .ok()
-            .map(|b| b.error.code)
-    }
-
+impl Expect for Reply {
     fn expect(&self, status: u16) -> Result<(), String> {
         if self.status != status {
             return Err(format!(
@@ -153,17 +136,10 @@ impl Reply {
         Ok(())
     }
 
-    fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+    fn doc<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
         serde_json::from_slice(&self.body)
             .map_err(|_| "the answer is not the documented JSON".into())
     }
-}
-
-/// How a request authenticates.
-enum Auth<'a> {
-    Device(&'a Cred),
-    /// A join: the person's token and the computer's credential.
-    Both(&'a str, &'a Cred),
 }
 
 struct Run {
@@ -214,45 +190,17 @@ impl Run {
         auth: Auth<'_>,
         body: Option<Vec<u8>>,
     ) -> Result<Reply, String> {
-        let url = format!("{}{}{path}", self.base, wire::DEVICE_PREFIX);
-        let mut rb = self.client.request(method, url);
-        let with_cred = |rb: reqwest::RequestBuilder, c: &Cred| {
-            rb.header(HEADER_DEVICE, &c.id)
-                .header(HEADER_DEVICE_SECRET, &c.secret)
-        };
-        rb = match auth {
-            Auth::Device(c) => with_cred(rb, c),
-            Auth::Both(t, c) => with_cred(rb.bearer_auth(t), c),
-        };
-        if let Some(b) = body {
-            rb = rb.header("content-type", "application/json").body(b);
-        }
-        let resp = rb
-            .send()
-            .await
-            .map_err(|e| format!("no answer: {}", e.without_url()))?;
-        let status = resp.status().as_u16();
-        let no_store = resp
-            .headers()
-            .get("cache-control")
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.split(',').any(|d| d.trim() == "no-store"));
-        let version = resp
-            .headers()
-            .get(HEADER_VERSION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse().ok());
-        let body = resp
-            .bytes()
-            .await
-            .map_err(|e| format!("the answer broke off: {}", e.without_url()))?
-            .to_vec();
-        Ok(Reply {
-            status,
-            no_store,
-            version,
+        client::call(
+            &self.client,
+            &self.base,
+            method,
+            path,
+            auth,
             body,
-        })
+            bundle::package::MAX_ENVELOPE_BYTES * 2,
+        )
+        .await
+        .map_err(|e| format!("{e:#}"))
     }
 
     /// Runs an operator command with `arg` appended; stdout is its answer.
@@ -294,7 +242,7 @@ impl Run {
 
     fn track(&mut self, c: &Cred) {
         self.secrets.push(c.secret.clone());
-        self.device_ids.push(c.id.clone());
+        self.device_ids.push(c.device_id.clone());
     }
 
     /// §5.3 steps 1-6 with the keys given; the error is the refusal code of §5.4.
@@ -322,10 +270,10 @@ impl Run {
         })
         .expect("serializes");
         let r = self
-            .call(Method::POST, "join", Auth::Both(&token, c), Some(body))
+            .call(Method::POST, "join", Auth::Join(&token, c), Some(body))
             .await?;
         r.expect(200)?;
-        let a: JoinAnswer = r.json()?;
+        let a: JoinAnswer = r.doc()?;
         self.secrets.push(URL_SAFE_NO_PAD.encode(a.content_key.key));
         let env = a.package_bytes()?;
         let opened = self
@@ -355,7 +303,7 @@ impl Run {
         })
         .expect("serializes");
         let r = self
-            .call(Method::POST, "join", Auth::Both(&token, c), Some(body))
+            .call(Method::POST, "join", Auth::Join(&token, c), Some(body))
             .await?;
         r.expect_error(status, code)?;
         Ok(format!("refused {status} {code}"))
@@ -364,7 +312,7 @@ impl Run {
     async fn steps(&mut self) {
         let serial = self.serial.clone();
         // join as a member of school A.
-        let cred_a = Cred::fresh();
+        let cred_a = fresh_cred();
         self.track(&cred_a);
         let joined = self.join("member-a", &cred_a, Some(&serial)).await;
         let a = match joined {
@@ -395,7 +343,7 @@ impl Run {
         let r = self.rejoin().await;
         self.record("retried_join", r);
 
-        let (cb, cn) = (Cred::fresh(), Cred::fresh());
+        let (cb, cn) = (fresh_cred(), fresh_cred());
         self.track(&cb);
         self.track(&cn);
         let r = self
@@ -473,7 +421,7 @@ impl Run {
     /// A second computer of school A without a serial: it can read the school's keys after the
     /// first one is removed.
     async fn second_computer(&mut self) -> Result<(Cred, String), String> {
-        let c = Cred::fresh();
+        let c = fresh_cred();
         self.track(&c);
         let school = self.a()?.school_id.clone();
         let a = self.join("member-a", &c, None).await?;
@@ -538,7 +486,7 @@ impl Run {
             .call(Method::GET, "key", Auth::Device(&cred), None)
             .await?;
         r.expect(200)?;
-        let k: ContentKey = r.json()?;
+        let k: ContentKey = r.doc()?;
         if k != key {
             return Err("the current key differs from the join answer's".into());
         }
@@ -551,7 +499,7 @@ impl Run {
             (a.cred.clone(), a.version)
         };
         let s = Status {
-            device_id: cred.id.clone(),
+            device_id: cred.device_id.clone(),
             serial: Some(self.serial.clone()),
             model: Some("protocol-check".into()),
             os_version: Some("protocol-check".into()),
@@ -607,7 +555,7 @@ impl Run {
     }
 
     async fn remove(&mut self) -> Result<String, String> {
-        let id = self.a()?.cred.id.clone();
+        let id = self.a()?.cred.device_id.clone();
         self.operator(&self.remove_cmd.clone(), &id).await?;
         Ok("the removal command succeeded".into())
     }
@@ -635,7 +583,7 @@ impl Run {
             .call(Method::GET, "key", Auth::Device(second), None)
             .await?;
         r.expect(200)?;
-        let new: ContentKey = r.json()?;
+        let new: ContentKey = r.doc()?;
         self.secrets.push(URL_SAFE_NO_PAD.encode(new.key));
         if new.number <= old.number || new.key == old.key {
             return Err(format!(
@@ -679,7 +627,7 @@ impl Run {
             let a = self.a()?;
             (a.school_id.clone(), a.key.clone())
         };
-        let c = Cred::fresh();
+        let c = fresh_cred();
         self.track(&c);
         let serial = self.serial.clone();
         let b = self.join("member-b", &c, Some(&serial)).await?;
