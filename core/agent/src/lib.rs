@@ -19,6 +19,7 @@ pub mod ident;
 pub mod inbox;
 pub mod integrity;
 pub mod jobs;
+pub mod join;
 pub mod kiosk_session;
 pub mod kiosk_window;
 pub mod login_queue;

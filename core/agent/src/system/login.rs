@@ -652,6 +652,9 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     )
 }
 
+/// The free computer's login step, under the school lock ([`crate::school::lock`]): pam-session may have joined a
+/// school since this round started, and its os-expected-org must not be removed nor its school's policy replaced by
+/// the free one. Then this round does nothing here; the agent applies the school's settings next.
 fn run_free(descriptor: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
     apply(env, &free_policy(), descriptor, None, Some(&[]))
 }
@@ -1759,6 +1762,41 @@ mod tests {
         // Unchanged: no second restart.
         run_free_at(root.path(), &descriptor(), &r, &mut sys);
         assert_eq!(r.calls(), vec![RESTART]);
+    }
+
+    /// Model: MemberHasSchoolSettings under the race of pam-session's join with a free round of the apply worker. The
+    /// round started while the computer was free; the join stored the school and wrote os-expected-org in between: the
+    /// round's free login step must not remove it (it re-checks the school under the school lock) nor write the free
+    /// policy over the school's.
+    #[test]
+    fn free_apply_does_not_undo_join() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let p = paths(root.path());
+        let lock = crate::school::lock(&p.state_dir, crate::school::LOCK_TIMEOUT).unwrap();
+        crate::school::store(
+            &lock,
+            SCHOOL_ID,
+            "School",
+            &bundle::vectors::v2_content_key(1),
+            1,
+            b"envelope",
+        )
+        .unwrap();
+        drop(lock);
+        write_expected_org(root.path(), SCHOOL_ID).unwrap();
+        let out = run_free_at(root.path(), &descriptor(), &r, &mut sys);
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        assert!(
+            expected_org(root.path()).exists(),
+            "the join's expected org stays"
+        );
+        assert!(
+            !policy_file(root.path()).exists(),
+            "no free policy over a joined computer"
+        );
+        assert_eq!(r.calls(), Vec::<String>::new(), "nothing restarted");
     }
 
     /// A joined computer: the same drop-in, and the school's id in the expected-org file; nothing about domains.

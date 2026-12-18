@@ -26,10 +26,26 @@ fn read_trimmed(path: &std::path::Path) -> Option<String> {
     (!t.is_empty()).then(|| t.to_string())
 }
 
+/// A DMI field under `dmi_dir`, `None` when missing, a vendor placeholder, or not a protocol identifier (protocol §3).
+fn dmi_field(dmi_dir: &std::path::Path, name: &str) -> Option<String> {
+    read_trimmed(&dmi_dir.join(name))
+        .filter(|s| !PLACEHOLDERS.contains(&s.to_lowercase().as_str()))
+        .filter(|s| bundle::wire::is_ident(s))
+}
+
+/// The serial number from DMI (`product_serial`), `None` for none or a placeholder.
+pub fn serial_at(dmi_dir: &std::path::Path) -> Option<String> {
+    dmi_field(dmi_dir, "product_serial")
+}
+
+/// The model from DMI (`product_name`), `None` for none or a placeholder.
+pub fn model_at(dmi_dir: &std::path::Path) -> Option<String> {
+    dmi_field(dmi_dir, "product_name")
+}
+
 /// 读出身份；`device_id` 首次运行时生成 UUID v4 存进 `state`（落盘由调用方 `state::save`）。
 pub fn read(cfg: &AgentConfig, state: &mut State) -> DeviceIdent {
-    let serial = read_trimmed(&cfg.dmi_dir.join("product_serial"))
-        .filter(|s| !PLACEHOLDERS.contains(&s.to_lowercase().as_str()));
+    let serial = serial_at(&cfg.dmi_dir);
     let device_id = state
         .device_id
         .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
