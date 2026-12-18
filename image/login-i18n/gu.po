@@ -41,9 +41,6 @@ msgstr "વપરાશકર્તા નામ"
 msgid "This account cannot sign in on this computer."
 msgstr "આ ખાતું આ કમ્પ્યુટર પર સાઇન ઇન કરી શકતું નથી."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "આ ખાતું આ કમ્પ્યુટર પર સાઇન ઇન કરી શકતું નથી. તમારું શાળાનું ઇમેઇલ (%s) વાપરો."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "આ ખાતું આ કમ્પ્યુટર પર સાઇન ઇન કરી શકતું નથી. તેનું ઇમેઇલ સરનામું ચકાસાયેલ નથી."
 

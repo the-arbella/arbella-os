@@ -41,9 +41,6 @@ msgstr "Ім’я користувача"
 msgid "This account cannot sign in on this computer."
 msgstr "Цей обліковий запис не може входити на цьому комп’ютері."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Цей обліковий запис не може входити на цьому комп’ютері. Використайте шкільну електронну пошту (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Цей обліковий запис не може входити на цьому комп’ютері. Його адресу електронної пошти не підтверджено."
 

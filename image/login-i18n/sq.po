@@ -41,9 +41,6 @@ msgstr "Emri i përdoruesit"
 msgid "This account cannot sign in on this computer."
 msgstr "Kjo llogari nuk mund të hyjë në këtë kompjuter."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Kjo llogari nuk mund të hyjë në këtë kompjuter. Përdor email-in e shkollës (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Kjo llogari nuk mund të hyjë në këtë kompjuter. Adresa e saj e email-it nuk është verifikuar."
 

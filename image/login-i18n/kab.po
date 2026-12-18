@@ -42,9 +42,6 @@ msgstr "Isem n useqdac"
 msgid "This account cannot sign in on this computer."
 msgstr "Amiḍan-agi ur izmir ara ad yekcem ɣer uselkim-agi."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Amiḍan-agi ur izmir ara ad yekcem ɣer uselkim-agi. Seqdec imayl n uɣerbaz-ik (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Amiḍan-agi ur izmir ara ad yekcem ɣer uselkim-agi. Tansa-ines n yimayl ur tettwasenqed ara."
 

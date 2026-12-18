@@ -17,7 +17,6 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Spinner} from 'resource:///org/gnome/shell/ui/animation.js';
 
 import {loginArea, underArea} from './area.js';
-import {CARD_SETTINGS, idpHintFrom, withIdpHint} from './card-url.js';
 
 const UNIT = `os-login-browser@${GLib.get_user_name()}.service`;
 const URL_FILE = 'os-login-url';
@@ -27,7 +26,7 @@ const CARD_INSET = 5;
 const TITLE_BAR = 37;
 const IDLE_CANCEL_MS = 3 * 60 * 1000;
 // However busy the person is, a card that has not signed anyone in after this long closes: the card may open any https
-// page the sign-in pages lead to (card_navigation "open"), and it is not a browser to stay in. Half a minute short of the
+// page the sign-in pages lead to, and it is not a browser to stay in. Half a minute short of the
 // broker's own limit for a sign-in (ten minutes, started just before the card opens): the card closes first and the
 // person is back at the name step, instead of the broker giving up first and reporting a failed sign-in.
 const CARD_LIFETIME_S = 10 * 60 - 30;
@@ -35,19 +34,6 @@ const WINDOW_TIMEOUT_S = 30;
 // The way out from the keyboard. Focus is inside Chrome, so only a compositor-level grab sees it, and a grab swallows the
 // key: plain Esc belongs to the page (open lists, dialogs), Ctrl+Esc is unused by Chrome and web pages never get it.
 const CANCEL_ACCELERATOR = '<Control>Escape';
-
-// The school's idp_hint (card-url.js), read each time a card opens so new settings apply without a greeter restart.
-// No file (no hint, or no SSO): null.
-function readIdpHint() {
-    try {
-        const [, bytes] = GLib.file_get_contents(CARD_SETTINGS);
-        return idpHintFrom(new TextDecoder().decode(bytes));
-    } catch (e) {
-        if (!e.matches?.(GLib.FileError, GLib.FileError.NOENT))
-            log(`os-login: ${CARD_SETTINGS} unreadable: ${e.message ?? e}`);
-        return null;
-    }
-}
 
 function systemd(method, unit) {
     Gio.DBus.system.call(
@@ -101,7 +87,7 @@ export class LoginCard {
         });
         try {
             const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), URL_FILE]);
-            GLib.file_set_contents_full(path, `${withIdpHint(url, readIdpHint())}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+            GLib.file_set_contents_full(path, `${url}\n`, GLib.FileSetContentsFlags.CONSISTENT, 0o600);
             systemd('RestartUnit', UNIT);
         } catch (e) {
             log(`os-login: cannot start the browser: ${e.message}`);

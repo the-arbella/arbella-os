@@ -41,9 +41,6 @@ msgstr "Nom d'utilisateur"
 msgid "This account cannot sign in on this computer."
 msgstr "Ce compte ne peut pas se connecter sur cet ordinateur."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ce compte ne peut pas se connecter sur cet ordinateur. Utilisez votre adresse e-mail de l'école (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ce compte ne peut pas se connecter sur cet ordinateur. Son adresse e-mail n'a pas été vérifiée."
 
