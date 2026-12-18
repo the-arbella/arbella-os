@@ -673,9 +673,9 @@ fn device_batteries_do_not_count() {
     assert!(low_battery(&m.paths().root));
 }
 
-/// A machine that can send: the lab image (http allowed) whose descriptor names the mock as the platform, a joined
-/// school, the device credential, and one `ack` item in the queue.
-fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
+/// A machine that can send: the lab image (http allowed) whose descriptor names the mock as the platform, and one
+/// `ack` item in the queue for the credential `device`.
+fn sendable_cfg(m: &Machine, server: &str, device: Option<&str>) -> crate::AgentConfig {
     let root = m.tmp.path().join("root");
     std::fs::create_dir_all(root.join("usr/lib/arbella-os")).unwrap();
     std::fs::write(root.join("usr/lib/arbella-os/profile"), "lab\n").unwrap();
@@ -689,16 +689,7 @@ fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
             &format!("issuer = \"{server}\""),
         );
     std::fs::write(root.join("usr/lib/arbella-os/platform.toml"), text).unwrap();
-    m.queue
-        .enqueue(&Item::new(
-            Job::Ack {
-                seq: 9,
-                state: InboxResultState::Done,
-                detail: "diag:abc123".into(),
-            },
-            Utc::now(),
-        ))
-        .unwrap();
+    m.queue.enqueue(&ack_of(device, 9)).unwrap();
     crate::AgentConfig {
         state_dir: m.tmp.path().to_path_buf(),
         root,
@@ -720,7 +711,7 @@ async fn drain_main_sends_nothing_in_phase_1() {
     let m = Machine::new();
     let school = join_school(&m);
     let c = cloud(None, 200, 204).await;
-    let cfg = sendable_cfg(&m, &c.srv.uri());
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&school.credential.device_id));
     drain_main_with(&cfg, false).await.unwrap();
     assert!(c.srv.received_requests().await.unwrap().is_empty());
     assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
@@ -744,8 +735,51 @@ async fn drain_main_sends_nothing_in_phase_1() {
 async fn drain_main_on_a_free_computer_sends_nothing() {
     let m = Machine::new();
     let c = cloud(None, 200, 204).await;
-    let cfg = sendable_cfg(&m, &c.srv.uri());
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some("dev-1"));
     drain_main_with(&cfg, true).await.unwrap();
     assert!(c.srv.received_requests().await.unwrap().is_empty());
     assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
+}
+
+/// A final `done` ack of inbox message `seq`, queued by the inbox of the school whose credential is `device`.
+fn ack_of(device: Option<&str>, seq: u64) -> Item {
+    let mut i = Item::new(
+        Job::Ack {
+            seq,
+            state: InboxResultState::Done,
+            detail: "diag:abc123".into(),
+        },
+        Utc::now(),
+    );
+    i.device = device.map(str::to_string);
+    i
+}
+
+/// Each item goes with the credential of the school whose inbox queued it: school A's ack is sent with A's credential
+/// while B is selected. An item of a credential no longer on the computer, or an inbox item that names none, is
+/// dropped, never sent with another school's credential.
+#[tokio::test]
+async fn items_go_with_their_schools_credential() {
+    let m = Machine::new();
+    let a = join_school(&m);
+    let root = m.tmp.path().join("root");
+    let b = crate::school::test_join(m.tmp.path(), &root, crate::join::tests::SCHOOL_B, "bob");
+    let c = cloud(None, 200, 204).await;
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&a.credential.device_id));
+    m.queue.enqueue(&ack_of(Some("removed-device"), 5)).unwrap();
+    m.queue.enqueue(&ack_of(None, 6)).unwrap();
+    drain_main_with(&cfg, true).await.unwrap();
+    assert_eq!(
+        acks(&c),
+        [(9, InboxResultState::Done, "diag:abc123".to_string())]
+    );
+    assert!(m.queue.list().unwrap().is_empty(), "{:?}", m.queue.list());
+    for r in c.srv.received_requests().await.unwrap() {
+        let dev = r.headers.get("x-arbella-device").unwrap().to_str().unwrap();
+        assert_eq!(
+            dev, a.credential.device_id,
+            "never {}",
+            b.credential.device_id
+        );
+    }
 }

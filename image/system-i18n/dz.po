@@ -58,3 +58,6 @@ msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀ�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀྱི་སློབ་གྲྭ་ལུ་ཞུགས་མ་ཚུགས། སླར་ཡང་འབད་རྩོལ་འབད། ཡང་ན་ ཁྱེད་ཀྱི་སློབ་གྲྭའི་ IT སྡེ་ཚན་ལུ་འདྲི།"
+
+msgid "This computer joined %s."
+msgstr "ཀའམ་པིའུ་ཊར་འདི་ %s ལུ་ཚུད་ཅི།"

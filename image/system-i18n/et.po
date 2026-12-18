@@ -58,3 +58,6 @@ msgstr "See arvuti ei saanud teie kooliga ühendust. Kontrollige võrku ja proov
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "See arvuti ei saanud teie kooliga liituda. Proovige uuesti või küsige oma kooli IT-meeskonnalt."
+
+msgid "This computer joined %s."
+msgstr "See arvuti liitus: %s."

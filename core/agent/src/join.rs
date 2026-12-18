@@ -397,12 +397,34 @@ fn read_and_delete(dir: &OwnedFd, name: &str, owner: u32) -> anyhow::Result<Opti
 }
 
 /// pam-session's sign-in of a school account on this computer: `None` when the session may open, else the refusal's
-/// sentence (English). Production paths; the descriptor from the image. The new person's marker goes either way.
+/// sentence (English). Production paths; the descriptor from the image.
 pub fn at_sign_in(user: &str) -> Option<&'static str> {
-    let root = Path::new("/");
+    sign_in_at(Path::new("/"), user)
+}
+
+/// [`at_sign_in`] under `root`. Whatever the outcome, the person's join file (with its access token) and the new
+/// person's marker go: nothing of this sign-in stays behind.
+fn sign_in_at(root: &Path, user: &str) -> Option<&'static str> {
     let r = sign_in(root, user);
+    discard_join_file(root, user);
     end_new_person(root);
     r
+}
+
+/// Removes `user`'s join file when the join did not read it (a refusal before it, a timeout). A missing file is no
+/// error.
+fn discard_join_file(root: &Path, user: &str) {
+    if !crate::system::login::user_name_ok(user) || user.contains('/') || user.starts_with('.') {
+        return;
+    }
+    let p = root
+        .join(JOIN_DIR)
+        .join(format!("{}.json", user.to_ascii_lowercase()));
+    if let Err(e) = std::fs::remove_file(p) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            log::warn!("removing the join file: {e}");
+        }
+    }
 }
 
 /// The end of a sign-in, opened or refused (EndNew): the new person's marker goes. A missing marker is no error.

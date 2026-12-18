@@ -58,3 +58,6 @@ msgstr "Ovaj računar nije mogao doći do vaše škole. Provjerite mrežu i poku
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ovaj računar se nije mogao pridružiti vašoj školi. Pokušajte ponovo ili se obratite IT timu svoje škole."
+
+msgid "This computer joined %s."
+msgstr "Ovaj računar se pridružio: %s."

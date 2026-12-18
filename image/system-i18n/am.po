@@ -58,3 +58,6 @@ msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን ማግኘት አ�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን መቀላቀል አልቻለም። እንደገና ይሞክሩ፣ ወይም የትምህርት ቤትዎን የአይቲ ቡድን ይጠይቁ።"
+
+msgid "This computer joined %s."
+msgstr "ይህ ኮምፒውተር %s ን ተቀላቅሏል።"

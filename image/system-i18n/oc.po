@@ -58,3 +58,6 @@ msgstr "Aqueste ordenador a pas pogut contactar vòstra escòla. Verificatz lo m
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Aqueste ordenador a pas pogut rejónher vòstra escòla. Tornatz ensajar o demandatz a l'equipa informatica de vòstra escòla."
+
+msgid "This computer joined %s."
+msgstr "Aqueste ordenador s'es jonch a %s."

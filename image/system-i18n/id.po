@@ -58,3 +58,6 @@ msgstr "Komputer ini tidak dapat menjangkau sekolah Anda. Periksa jaringan dan c
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Komputer ini tidak dapat bergabung dengan sekolah Anda. Coba lagi, atau tanyakan kepada tim TI sekolah Anda."
+
+msgid "This computer joined %s."
+msgstr "Komputer ini bergabung dengan %s."

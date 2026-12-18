@@ -58,3 +58,6 @@ msgstr "Ky kompjuter nuk arriti të lidhej me shkollën tuaj. Kontrolloni rrjeti
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ky kompjuter nuk arriti t'i bashkohej shkollës suaj. Provoni përsëri ose pyesni ekipin IT të shkollës suaj."
+
+msgid "This computer joined %s."
+msgstr "Ky kompjuter iu bashkua %s."

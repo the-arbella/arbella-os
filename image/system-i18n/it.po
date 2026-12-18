@@ -58,3 +58,6 @@ msgstr "Questo computer non è riuscito a raggiungere la tua scuola. Controlla l
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Questo computer non è riuscito a unirsi alla tua scuola. Riprova o chiedi al team informatico della tua scuola."
+
+msgid "This computer joined %s."
+msgstr "Questo computer si è unito a %s."

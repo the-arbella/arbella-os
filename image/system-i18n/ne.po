@@ -58,3 +58,6 @@ msgstr "यो कम्प्युटर तपाईंको विद्य
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "यो कम्प्युटर तपाईंको विद्यालयमा सामेल हुन सकेन। फेरि प्रयास गर्नुहोस्, वा आफ्नो विद्यालयको आईटी टोलीलाई सोध्नुहोस्।"
+
+msgid "This computer joined %s."
+msgstr "यो कम्प्युटर %s मा सामेल भयो।"

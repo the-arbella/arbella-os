@@ -76,3 +76,7 @@ msgstr ""
 #. Shown on the sign-in screen when a school sign-in on a computer that has not joined a school is refused: the computer could not join the school.
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr ""
+
+#. A desktop notification in the session of the person whose sign-in joined this computer to a school; %s is the school's name.
+msgid "This computer joined %s."
+msgstr ""

@@ -58,3 +58,6 @@ msgstr "Disse Reekner kunn dien School nich eriken. Pröf dat Netz un versöök 
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Disse Reekner kunn nich bi dien School mitmaken. Versöök dat nochmal oder fraag dat IT-Team vun dien School."
+
+msgid "This computer joined %s."
+msgstr "Disse Reekner is %s bietreden."

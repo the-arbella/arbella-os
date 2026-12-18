@@ -58,3 +58,6 @@ msgstr "Acest calculator nu a putut contacta școala dumneavoastră. Verificați
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Acest calculator nu s-a putut alătura școlii dumneavoastră. Încercați din nou sau întrebați echipa IT a școlii."
+
+msgid "This computer joined %s."
+msgstr "Acest calculator s-a alăturat la %s."

@@ -58,3 +58,6 @@ msgstr "Ez a számítógép nem érte el az Ön iskoláját. Ellenőrizze a hál
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ez a számítógép nem tudott csatlakozni az Ön iskolájához. Próbálja újra, vagy kérdezze az iskola informatikai csapatát."
+
+msgid "This computer joined %s."
+msgstr "Ez a számítógép csatlakozott: %s."

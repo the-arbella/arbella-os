@@ -970,6 +970,20 @@ fn end_new_person_removes_the_marker() {
     end_new_person(t.path());
 }
 
+// EndNew: whatever the sign-in's outcome, its token and the new person's marker go. Here the image's descriptor is
+// missing, so the sign-in is refused before the join reads anything; the broker wrote the join file all the same.
+#[test]
+fn a_refused_sign_in_leaves_no_token_behind() {
+    let pc = Computer::new("http://127.0.0.1:9", "S-TOKEN");
+    pc.hand_over(USER, SCHOOL_A, "access-token");
+    let m = pc.root().join(NEW_PERSON);
+    std::fs::create_dir_all(m.parent().unwrap()).unwrap();
+    std::fs::write(&m, "").unwrap();
+    assert!(sign_in_at(&pc.root(), USER).is_some());
+    assert!(!pc.join_file(USER).exists(), "the token is gone");
+    assert!(!m.exists());
+}
+
 // pam-session's outcome is in the journal (the lab reads it there): the refusal's code, no answer, the renewal on
 // secret_mismatch and the joined school; never the access token or the device secret.
 #[tokio::test]

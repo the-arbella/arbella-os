@@ -58,3 +58,6 @@ msgstr "این رایانه نتوانست به مدرسه شما دسترسی �
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "این رایانه نتوانست به مدرسه شما بپیوندد. دوباره تلاش کنید یا از تیم فناوری اطلاعات مدرسه‌تان بپرسید."
+
+msgid "This computer joined %s."
+msgstr "این رایانه به %s پیوست."

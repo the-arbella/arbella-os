@@ -58,3 +58,6 @@ msgstr "Chest computer nol è rivât a contatâ la vuestre scuele. Controlait la
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Chest computer nol è rivât a unîsi ae vuestre scuele. Tornait a provâ o domandait al grup informatic de scuele."
+
+msgid "This computer joined %s."
+msgstr "Chest ordenadôr si è unît a %s."

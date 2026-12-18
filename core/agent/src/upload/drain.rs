@@ -36,7 +36,7 @@ use bundle::diag::{
 use bundle::push::{InboxResult, InboxResultState, INBOX_DETAIL_MAX_CHARS};
 use chrono::{DateTime, TimeDelta, Utc};
 
-use super::queue::{archive_file, Item, Job, Queue, Target, MAX_QUEUE_BYTES};
+use super::queue::{archive_file, inbox_scoped, Item, Job, Queue, Target, MAX_QUEUE_BYTES};
 use crate::backoff::Jitter;
 use crate::client::{Client, InboxSeqUnknown};
 use crate::diag::{collect, CollectOpts};
@@ -117,8 +117,9 @@ pub async fn drain_once(cx: &DrainCtx<'_>) -> Pass {
     let mut work = Vec::with_capacity(items.len());
     for item in items {
         if let Job::Collect { seq, .. } = item.job {
-            let archive = super::queue::archive_name(&Target::Inbox { seq });
-            if names.contains(&archive) || names.contains(&super::queue::ack_name(seq)) {
+            let scoped = |base| inbox_scoped(item.device.as_deref(), &item.job, base);
+            let archive = scoped(super::queue::archive_name(&Target::Inbox { seq }));
+            if names.contains(&archive) || names.contains(&scoped(super::queue::ack_name(seq))) {
                 remove(cx, &item);
                 continue;
             }
@@ -226,6 +227,8 @@ async fn final_ack(cx: &DrainCtx<'_>, seq: u64, state: InboxResultState, detail:
     }
     let now = (cx.clock)();
     let mut ack = Item::new(Job::Ack { seq, state, detail }, now);
+    // This pass's credential: the one of the inbox that queued the command.
+    ack.device = cx.queue.device().map(str::to_string);
     ack.retry.failed(now, None, cx.jitter.unit());
     put(cx, &ack)
 }
@@ -241,8 +244,10 @@ async fn collect_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>, low
         return;
     };
     let target = Target::Inbox { seq };
-    if cx.queue.has(&super::queue::archive_name(&target))
-        || cx.queue.has(&super::queue::ack_name(seq))
+    let (device, job) = (item.device.clone(), item.job.clone());
+    let scoped = |base| inbox_scoped(device.as_deref(), &job, base);
+    if cx.queue.has(&scoped(super::queue::archive_name(&target)))
+        || cx.queue.has(&scoped(super::queue::ack_name(seq)))
     {
         // Collected already (a crash before this item went).
         remove(cx, &item);
@@ -297,13 +302,13 @@ async fn collect_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>, low
             return;
         }
     };
-    let file = archive_file(&target);
+    let file = scoped(archive_file(&target));
     if let Err(e) = std::fs::rename(&c.path, cx.queue.path(&file)) {
         log::warn!("upload queue: keeping the archive of seq {seq} failed: {e}");
         let _ = std::fs::remove_file(&c.path);
         return;
     }
-    let archive = Item::new(
+    let mut archive = Item::new(
         Job::Archive {
             target,
             file,
@@ -314,6 +319,7 @@ async fn collect_item(cx: &DrainCtx<'_>, mut item: Item, now: DateTime<Utc>, low
         },
         (cx.clock)(),
     );
+    archive.device = item.device.clone();
     if !put(cx, &archive) {
         return;
     }
@@ -573,9 +579,11 @@ pub fn low_battery(root: &Path) -> bool {
     !caps.is_empty() && caps.iter().sum::<u32>() / (caps.len() as u32) < LOW_BATTERY_PERCENT
 }
 
-/// `agent upload drain` on this machine: the selected school's device credential ([`crate::school`]) and the platform
-/// origin from the image's descriptor. A computer that has not joined a school has nothing to upload to: the queue
-/// stays and the run ends cleanly.
+/// `agent upload drain` on this machine: one pass per joined school, each with that school's credential over the
+/// items its inbox queued (the selected school's pass also takes the items that name no credential), to the platform
+/// origin from the image's descriptor. Items of a credential no longer on the computer, and inbox items that name
+/// none, are dropped: never sent with another school's credential. A computer that has not joined a school has
+/// nothing to upload to: the queue stays and the run ends cleanly.
 pub async fn drain_main(cfg: &crate::AgentConfig) -> Result<()> {
     drain_main_with(cfg, crate::support::HELP_AVAILABLE).await
 }
@@ -592,25 +600,47 @@ async fn drain_main_with(cfg: &crate::AgentConfig, help_available: bool) -> Resu
         queue.remove_orphans()?;
         return Ok(());
     }
-    let Some(cred) = crate::school::load(&cfg.state_dir)?
-        .selected()
-        .map(|s| s.credential.clone())
-    else {
+    let schools = crate::school::load(&cfg.state_dir)?;
+    let Some(selected) = schools.selected() else {
         log::info!("upload queue: this computer has not joined a school, nothing to upload");
         return Ok(());
     };
+    for item in queue.list()? {
+        let foreign = match &item.device {
+            Some(d) => !schools
+                .joined()
+                .iter()
+                .any(|s| s.credential.device_id == *d),
+            None => item.job.is_inbox(),
+        };
+        if foreign {
+            log::warn!(
+                "upload queue: {} belongs to no school on this computer, dropped",
+                item.name()
+            );
+            queue.remove(&item)?;
+        }
+    }
     let descriptor = crate::apply::load_descriptor(&cfg.root)?;
-    let client = Client::new(&descriptor.origin, cred);
-    let cx = DrainCtx {
-        queue: &queue,
-        client: &client,
-        runner: Arc::new(crate::runner::RealRunner),
-        paths: crate::run::sys_paths(cfg),
-        clock: &Utc::now,
-        jitter: cfg.jitter.clone(),
-        max_queue_bytes: MAX_QUEUE_BYTES,
-    };
-    drain(&cx).await;
+    let others = schools
+        .joined()
+        .iter()
+        .filter(|s| s.school_id != selected.school_id);
+    for s in std::iter::once(selected).chain(others) {
+        let dev = &s.credential.device_id;
+        let queue = Queue::for_device(&cfg.state_dir, dev, s.school_id == selected.school_id);
+        let client = Client::new(&descriptor.origin, s.credential.clone());
+        let cx = DrainCtx {
+            queue: &queue,
+            client: &client,
+            runner: Arc::new(crate::runner::RealRunner),
+            paths: crate::run::sys_paths(cfg),
+            clock: &Utc::now,
+            jitter: cfg.jitter.clone(),
+            max_queue_bytes: MAX_QUEUE_BYTES,
+        };
+        drain(&cx).await;
+    }
     Ok(())
 }
 

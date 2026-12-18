@@ -263,8 +263,8 @@ pub fn session_action(
     }
 }
 
-/// Before a session of `user` opens (open_session, [`SessionAction::Enqueue`]): a school account joins the computer to
-/// its school ([`crate::join::at_sign_in`]; on a joined computer it returns at once). `Some(msgid)`: the session is
+/// Before a session of `user` opens (open_session, [`SessionAction::Enqueue`]): a school account selects its school when
+/// the computer holds it, else joins it ([`crate::join::at_sign_in`]). `Some(msgid)`: the session is
 /// refused with that sentence. Other accounts never join. Model: MemberHasSchoolSettings (the session opens only after
 /// the join stored the school's settings).
 fn join_gate(

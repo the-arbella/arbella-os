@@ -58,3 +58,6 @@ msgstr "An urzhiataer-mañ n'eo ket deuet a-benn da dizhout ho skol. Gwiriit ar 
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "An urzhiataer-mañ n'eo ket deuet a-benn da zont e-barzh ho skol. Klaskit en-dro, pe c'houlennit digant skipailh IT ho skol."
+
+msgid "This computer joined %s."
+msgstr "Ensoc'het eo bet an urzhiater-mañ e %s."

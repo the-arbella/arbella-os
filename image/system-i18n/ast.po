@@ -58,3 +58,6 @@ msgstr "Esti ordenador nun pudo conectar cola to escuela. Revisa la rede y volvi
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Esti ordenador nun pudo xunise a la to escuela. Volvi tentalo o pregunta al equipu informáticu de la escuela."
+
+msgid "This computer joined %s."
+msgstr "Esti ordenador xuntóse a %s."

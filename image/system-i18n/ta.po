@@ -58,3 +58,6 @@ msgstr "இந்தக் கணினியால் உங்கள் பள
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "இந்தக் கணினியால் உங்கள் பள்ளியில் சேர முடியவில்லை. மீண்டும் முயலவும், அல்லது உங்கள் பள்ளியின் ஐடி குழுவிடம் கேளுங்கள்."
+
+msgid "This computer joined %s."
+msgstr "இந்தக் கணினி %s இல் இணைந்தது."

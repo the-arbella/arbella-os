@@ -58,3 +58,6 @@ msgstr "Šis kompiuteris nepasiekė jūsų mokyklos. Patikrinkite tinklą ir ban
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Šis kompiuteris negalėjo prisijungti prie jūsų mokyklos. Bandykite dar kartą arba kreipkitės į mokyklos IT komandą."
+
+msgid "This computer joined %s."
+msgstr "Šis kompiuteris prisijungė prie %s."

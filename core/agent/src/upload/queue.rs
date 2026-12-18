@@ -18,6 +18,10 @@
 //!
 //! An item this version cannot read (a newer kind) is left alone.
 //!
+//! Each item names the credential it goes with ([`Item::device`], the device id of a joined school's credential):
+//! the inbox of that school queued it, and only that credential sends it ([`Queue::for_device`]). The inbox items
+//! of a credential carry its key in their names, since two schools number their messages each from 1.
+//!
 //! Every item carries its [`Retry`] state: exponential backoff from 1 minute up to 1 hour with
 //! jitter, or the server's `Retry-After`. A kick ([`Queue::mark_kicked`], NetworkManager reaching full
 //! connectivity) makes every item that failed before it due at once and restarts its backoff,
@@ -156,6 +160,26 @@ pub struct Item {
     pub job: Job,
     #[serde(default)]
     pub retry: Retry,
+    /// The device id of the joined school's credential this item is sent with; `None`: none named (a help request
+    /// sends without a credential, or with the one its sender picks). An inbox item ([`Job::is_inbox`]) always names
+    /// one: the credential of the inbox that queued it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+impl Job {
+    /// An inbox command's item (collect, its archive, its ack).
+    pub fn is_inbox(&self) -> bool {
+        matches!(
+            self,
+            Job::Collect { .. }
+                | Job::Ack { .. }
+                | Job::Archive {
+                    target: Target::Inbox { .. },
+                    ..
+                }
+        )
+    }
 }
 
 impl Item {
@@ -164,18 +188,35 @@ impl Item {
             created_at: now,
             job,
             retry: Retry::default(),
+            device: None,
         }
     }
 
     /// The queue file name of this item.
     pub fn name(&self) -> String {
-        match &self.job {
+        let base = match &self.job {
             Job::Collect { seq, .. } => collect_name(*seq),
             Job::Archive { target, .. } => archive_name(target),
             Job::Ack { seq, .. } => ack_name(*seq),
             Job::Support { client_id, .. } => support_name(client_id),
-        }
+        };
+        inbox_scoped(self.device.as_deref(), &self.job, base)
     }
+}
+
+/// `base` (an item or archive file name) of an inbox item of the credential `device`: prefixed with the credential's
+/// key, so two schools' messages of the same `seq` do not meet.
+pub fn inbox_scoped(device: Option<&str>, job: &Job, base: String) -> String {
+    match device {
+        Some(d) if job.is_inbox() => format!("{}-{base}", device_key(d)),
+        _ => base,
+    }
+}
+
+/// 16 hex digits of the SHA-256 of a device id: a file name part whatever the id holds.
+fn device_key(device: &str) -> String {
+    use sha2::Digest;
+    crate::apply::hex(&sha2::Sha256::digest(device.as_bytes()))[..16].to_string()
 }
 
 pub fn collect_name(seq: u64) -> String {
@@ -210,13 +251,48 @@ pub fn archive_file(t: &Target) -> String {
 #[derive(Debug, Clone)]
 pub struct Queue {
     dir: PathBuf,
+    /// The items this value sees and the credential it stamps on inbox items; `None`: all, none stamped.
+    scope: Option<Scope>,
+}
+
+#[derive(Debug, Clone)]
+struct Scope {
+    device: String,
+    /// Also the items that name no credential.
+    unowned: bool,
 }
 
 impl Queue {
-    /// The queue of the agent whose state directory is `state_dir`.
+    /// The queue of the agent whose state directory is `state_dir`, all of it.
     pub fn new(state_dir: &Path) -> Queue {
         Queue {
             dir: state_dir.join(QUEUE_DIR),
+            scope: None,
+        }
+    }
+
+    /// The same queue as one joined school sees it: the items sent with its credential `device` (and with `unowned`
+    /// the items that name none). The collections it queues name `device`.
+    pub fn for_device(state_dir: &Path, device: &str, unowned: bool) -> Queue {
+        Queue {
+            scope: Some(Scope {
+                device: device.to_string(),
+                unowned,
+            }),
+            ..Queue::new(state_dir)
+        }
+    }
+
+    /// The credential this value stamps on the inbox items it queues.
+    pub fn device(&self) -> Option<&str> {
+        self.scope.as_ref().map(|s| s.device.as_str())
+    }
+
+    fn sees(&self, i: &Item) -> bool {
+        match (&self.scope, &i.device) {
+            (None, _) => true,
+            (Some(s), Some(d)) => s.device == *d,
+            (Some(s), None) => s.unowned,
         }
     }
 
@@ -288,6 +364,15 @@ impl Queue {
     /// The items this version can read, oldest first (then by name). Unreadable ones are
     /// logged and left alone.
     pub fn list(&self) -> Result<Vec<Item>> {
+        Ok(self
+            .list_all()?
+            .into_iter()
+            .filter(|i| self.sees(i))
+            .collect())
+    }
+
+    /// [`Queue::list`] whatever the scope.
+    fn list_all(&self) -> Result<Vec<Item>> {
         let Some(dir) = self.open(false)? else {
             return Ok(vec![]);
         };
@@ -332,7 +417,7 @@ impl Queue {
         let Some(dir) = self.open(false)? else {
             return Ok(());
         };
-        let items = self.list()?;
+        let items = self.list_all()?;
         let mut keep: Vec<String> = items.iter().map(Item::name).collect();
         keep.extend(items.iter().filter_map(|i| match &i.job {
             Job::Archive { file, .. } => Some(file.clone()),
@@ -367,13 +452,7 @@ impl Queue {
         expires_at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> Result<()> {
-        if self.has(&collect_name(seq))
-            || self.has(&archive_name(&Target::Inbox { seq }))
-            || self.has(&ack_name(seq))
-        {
-            return Ok(());
-        }
-        self.enqueue(&Item::new(
+        let mut item = Item::new(
             Job::Collect {
                 seq,
                 request,
@@ -381,7 +460,16 @@ impl Queue {
                 tries: 0,
             },
             now,
-        ))
+        );
+        item.device = self.device().map(str::to_string);
+        let scoped = |base: String| inbox_scoped(item.device.as_deref(), &item.job, base);
+        if self.has(&scoped(collect_name(seq)))
+            || self.has(&scoped(archive_name(&Target::Inbox { seq })))
+            || self.has(&scoped(ack_name(seq)))
+        {
+            return Ok(());
+        }
+        self.enqueue(&item)
     }
 
     /// Queues the help request `client_id` (a lowercase UUID: it names files) for sending;
@@ -648,5 +736,28 @@ mod tests {
         assert_eq!(q.kicked_at(), Some(t("2026-11-05T08:00:00Z")));
         assert!(d.path().join(KICK_FILE).exists());
         assert!(q.is_empty(), "the kick does not make the queue look busy");
+    }
+
+    /// Two schools' inboxes number their messages each from 1: the same `seq` of two credentials are two items, each
+    /// queue scope sees its own (and the scope that takes items naming no credential also sees those).
+    #[test]
+    fn each_credential_has_its_own_items() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (
+            Queue::for_device(d.path(), "dev-a", true),
+            Queue::for_device(d.path(), "dev-b", false),
+        );
+        let now = t("2026-12-19T08:00:00Z");
+        a.enqueue_collect(3, Default::default(), None, now).unwrap();
+        b.enqueue_collect(3, Default::default(), None, now).unwrap();
+        Queue::new(d.path())
+            .enqueue_support("00000000-0000-4000-8000-0000000000c1", now)
+            .unwrap();
+        let devices = |q: &Queue| -> Vec<Option<String>> {
+            q.list().unwrap().into_iter().map(|i| i.device).collect()
+        };
+        assert_eq!(devices(&a), [Some("dev-a".to_string()), None]);
+        assert_eq!(devices(&b), [Some("dev-b".to_string())]);
+        assert_eq!(Queue::new(d.path()).list().unwrap().len(), 3);
     }
 }

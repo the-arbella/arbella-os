@@ -58,3 +58,6 @@ msgstr "Aselkim-a ur yezmir ara ad yaweḍ ɣer uɣerbaz-ik. Senqed aẓeṭṭa
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Aselkim-a ur yezmir ara ad yeddukkel ɣer uɣerbaz-ik. Ɛreḍ tikkelt-nniḍen, neɣ steqsi agraw IT n uɣerbaz-ik."
+
+msgid "This computer joined %s."
+msgstr "Aselkim-a yernu ɣer %s."

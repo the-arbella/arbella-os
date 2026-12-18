@@ -58,3 +58,6 @@ msgstr "Denne datamaskinen fikk ikke kontakt med skolen din. Sjekk nettverket og
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Denne datamaskinen kunne ikke bli med i skolen din. Prøv igjen, eller spør IT-teamet på skolen din."
+
+msgid "This computer joined %s."
+msgstr "Denne datamaskinen ble med i %s."

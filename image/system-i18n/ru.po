@@ -58,3 +58,6 @@ msgstr "Этому компьютеру не удалось связаться �
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Этому компьютеру не удалось присоединиться к вашей школе. Повторите попытку или обратитесь в ИТ-службу школы."
+
+msgid "This computer joined %s."
+msgstr "Этот компьютер присоединился к %s."

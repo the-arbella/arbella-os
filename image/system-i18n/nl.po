@@ -58,3 +58,6 @@ msgstr "Deze computer kon je school niet bereiken. Controleer het netwerk en pro
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Deze computer kon zich niet bij je school aansluiten. Probeer het opnieuw of vraag het aan het IT-team van je school."
+
+msgid "This computer joined %s."
+msgstr "Deze computer is toegevoegd aan %s."

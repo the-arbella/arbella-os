@@ -19,8 +19,9 @@
 //! Boot (`apply-local`, before GDM) opens the stored envelope and applies it without the network.
 //!
 //! Inbox (spec §6.3, [`crate::inbox`]): synced at startup, on an inbox doorbell above `inbox_after`, and on a
-//! (re)connect of the MQTT task; a failed sync is retried with the backoff until it succeeds. `inbox_after` lives in
-//! `state.json`. Once a factory reset has started (`resetting`) no more apply requests and no more inbox syncs.
+//! (re)connect of the MQTT task; a failed sync is retried with the backoff until it succeeds. Each joined school's inbox
+//! is synced with its credential; its position lives in `state.json` (`inbox_seen`, by device id). Once a factory reset
+//! has started (`resetting`) no more apply requests and no more inbox syncs.
 //!
 //! 登录（计划 4b Task 18，Ruling 9、10，[`crate::login_queue`]）：被叫醒（以及启动）时先取走登录队列，同步一次设置。
 //! 拉取回来（超过 [`LOGIN_FETCH_WAIT`] 还没回来就当「没有新版本」）就给每个人发过期提示（设置可能过期时），并在
@@ -137,7 +138,7 @@ pub async fn run_with_push_events(
     jobs: Vec<Arc<dyn Job>>,
     shutdown: CancellationToken,
     wake: Arc<Notify>,
-    events: mpsc::Receiver<PushEvent>,
+    events: mpsc::Receiver<(String, PushEvent)>,
     runner: Arc<dyn Runner>,
 ) -> Result<()> {
     run_resident(
@@ -156,8 +157,8 @@ pub async fn run_with_push_events(
 enum PushSource {
     /// The MQTT task ([`push::spawn`]), started behind the first-report gate.
     Spawn,
-    /// A channel the caller feeds.
-    Events(mpsc::Receiver<PushEvent>),
+    /// A channel the caller feeds: each event with the device id of the school's credential it came with.
+    Events(mpsc::Receiver<(String, PushEvent)>),
 }
 
 async fn run_resident(
@@ -263,9 +264,10 @@ async fn run_resident(
     for t in spawned.handles {
         let _ = t.await;
     }
-    if let Some(t) = agent.push_task.take() {
-        // The task ends on `shutdown` (or now that its receiver is gone).
-        drop(agent.push_rx.take());
+    // The tasks end on `shutdown` (or now that their receiver is gone).
+    drop(agent.push_tx.take());
+    drop(agent.push_rx.take());
+    for (t, _) in std::mem::take(&mut agent.push_tasks).into_values() {
         let _ = t.await;
     }
     Ok(())
@@ -367,7 +369,7 @@ enum Wake {
     /// 一个人的 login 脚本跑完了（阻塞线程出错时为 None）。
     LoginDone(Option<Batch>),
     /// An event of the MQTT task; None: its channel closed.
-    Push(Option<PushEvent>),
+    Push(Option<(String, PushEvent)>),
     /// A failed inbox sync may be retried.
     InboxRetry,
     /// The exam quiet started or ended (`Agent::quiet` changed).
@@ -401,6 +403,8 @@ struct Login {
     running: std::collections::HashMap<tokio::task::Id, u32>,
     /// 各脚本最近一次跑的结果（`login-script:<路径>` → 结果），不分用户。
     results: BTreeMap<String, ItemResult>,
+    /// The name of the school a sign-in joined in this wake: the people of this wake's login queue are told.
+    joined: Option<String>,
 }
 
 struct Agent {
@@ -410,6 +414,8 @@ struct Agent {
     machine: Machine,
     /// The selected school, as stored ([`crate::school`]); `None` while the computer is free.
     school: Option<School>,
+    /// The other joined schools by id, for their fetches and status reports.
+    others: BTreeMap<String, Other>,
     /// The settings applied now; `None` while free, or when the stored envelope did not open.
     bundle: Option<Arc<Package>>,
     placement: Placement,
@@ -456,15 +462,18 @@ struct Agent {
     inbox_attempt: u32,
     /// Runs the factory reset's commands.
     runner: Arc<dyn Runner>,
-    /// Events of the MQTT task (or of a test).
-    push_rx: Option<mpsc::Receiver<PushEvent>>,
+    /// Events of the MQTT tasks (or of a test), each with the device id of the school's credential it came with.
+    push_rx: Option<mpsc::Receiver<(String, PushEvent)>>,
+    /// The sender of `push_rx` the MQTT tasks' events are forwarded to.
+    push_tx: Option<mpsc::Sender<(String, PushEvent)>>,
     /// Ends the MQTT task; set by `run_resident` when it spawns one (once the computer is joined).
     push_shutdown: Option<CancellationToken>,
-    /// The MQTT task waiting to start behind the first-report gate.
-    push_pending: Option<(Client, CancellationToken)>,
-    push_task: Option<tokio::task::JoinHandle<()>>,
-    /// The `push` report item: the MQTT task's latest status.
-    push: Option<ItemResult>,
+    /// The MQTT tasks waiting to start behind the first-report gate, one per joined school.
+    push_pending: Vec<Client>,
+    /// The MQTT task of each joined school by device id, with the token that ends it.
+    push_tasks: BTreeMap<String, (tokio::task::JoinHandle<()>, CancellationToken)>,
+    /// The `push` report item of each joined school by device id: its MQTT task's latest status.
+    push: BTreeMap<String, ItemResult>,
     /// 这台机器眼下选中的分组，交应用请求时发布（后台任务的 `JobCtx::current`）。
     current: tokio::sync::watch::Sender<Option<Arc<CurrentGroup>>>,
     /// 后台任务要求再应用一次（`JobCtx::reapply`）。
@@ -481,6 +490,18 @@ struct Agent {
     /// The image's platform descriptor (`JobCtx::descriptor`).
     descriptor: Option<Arc<Descriptor>>,
 }
+
+/// A joined school other than the selected one.
+struct Other {
+    school: School,
+    /// What its status report names (from its stored settings).
+    placement: Placement,
+    /// The `settings` item of its last refusal; cleared when a version is accepted.
+    rejected: Option<ItemResult>,
+}
+
+/// What one fetch round brought: the selected school's fetch, and each other joined school's by id.
+type FetchRound = (Result<Fetched>, Vec<(String, Result<Fetched>)>);
 
 /// Opens the stored settings of `school` and unpacks their files.
 fn open_package(state_dir: &Path, descriptor: &Descriptor, school: &School) -> Result<Package> {
@@ -549,6 +570,7 @@ impl Agent {
             state,
             machine,
             school: None,
+            others: BTreeMap::new(),
             bundle: None,
             placement: free_placement(),
             results: vec![],
@@ -570,10 +592,11 @@ impl Agent {
             inbox_attempt: 0,
             runner: Arc::new(RealRunner),
             push_rx: None,
+            push_tx: None,
             push_shutdown: None,
-            push_pending: None,
-            push_task: None,
-            push: None,
+            push_pending: Vec::new(),
+            push_tasks: BTreeMap::new(),
+            push: BTreeMap::new(),
             current: tokio::sync::watch::channel(None).0,
             reapply: Arc::new(Notify::new()),
             fetch_error: tokio::sync::watch::channel(None).0,
@@ -595,6 +618,7 @@ impl Agent {
                 tasks: tokio::task::JoinSet::new(),
                 running: Default::default(),
                 results: BTreeMap::new(),
+                joined: None,
             },
         };
         agent.take_schools();
@@ -650,9 +674,19 @@ impl Agent {
             self.clients.send_replace(clients);
         }
         let selected = schools.selected().cloned();
+        self.refresh_others(&schools);
         if same_clients && selected == self.school {
             return false;
         }
+        // Inbox positions of schools no longer on the computer go.
+        let devices: BTreeSet<&str> = schools
+            .joined()
+            .iter()
+            .map(|s| s.credential.device_id.as_str())
+            .collect();
+        self.state
+            .inbox_seen
+            .retain(|d, _| devices.contains(d.as_str()));
         if selected != self.school {
             match &selected {
                 Some(s) => log::info!(
@@ -672,40 +706,134 @@ impl Agent {
                     .map(Arc::new),
                 _ => None,
             };
+            let was = self.school.as_ref().map(|s| &s.school_id);
+            if was.is_some() && was != selected.as_ref().map(|s| &s.school_id) {
+                // The refusal was the previously selected school's (at start it is the selected school's).
+                self.state.clear_refusal();
+                self.rejected = None;
+            }
             self.school = selected;
             self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
         }
         true
     }
 
-    /// The device API of the selected school; `None` while free.
-    fn client(&self) -> Option<Client> {
-        let s = self.school.as_ref()?;
+    /// The other joined schools from the index: a changed record reopens its stored settings for its status report.
+    fn refresh_others(&mut self, schools: &school::Schools) {
+        let selected = schools.selected().map(|s| s.school_id.as_str());
+        let mut others = BTreeMap::new();
+        for s in schools.joined() {
+            if Some(s.school_id.as_str()) == selected {
+                continue;
+            }
+            let o = match self.others.remove(&s.school_id) {
+                Some(o) if o.school == *s => o,
+                Some(o) if o.school.version == s.version => Other {
+                    school: s.clone(),
+                    ..o
+                },
+                _ => Other {
+                    placement: self.stored_placement(s),
+                    school: s.clone(),
+                    rejected: None,
+                },
+            };
+            others.insert(s.school_id.clone(), o);
+        }
+        self.others = others;
+    }
+
+    /// What `school`'s stored settings place this computer in (free when they do not open).
+    fn stored_placement(&self, school: &School) -> Placement {
+        let Some(d) = self.descriptor.as_deref() else {
+            return free_placement();
+        };
+        match sync::open_stored(&self.cfg.state_dir, d, school) {
+            Ok(o) => placement_for(
+                Some(&Package {
+                    version: o.version,
+                    contents: o.contents,
+                }),
+                &self.ident_for(school),
+            ),
+            Err(e) => {
+                log::error!(
+                    "settings v{} of {}: {e:#}",
+                    school.version,
+                    school.school_id
+                );
+                free_placement()
+            }
+        }
+    }
+
+    /// This computer's identity as `school`'s settings see it: its device id is that school's credential.
+    fn ident_for(&self, school: &School) -> DeviceIdent {
+        DeviceIdent {
+            serial: self.machine.ident.serial.clone(),
+            device_id: school.credential.device_id.clone(),
+        }
+    }
+
+    /// The device API of a joined school.
+    fn client_for(&self, school: &School) -> Option<Client> {
         self.clients
             .borrow()
             .iter()
-            .find(|c| *c.cred() == s.credential)
+            .find(|c| *c.cred() == school.credential)
             .cloned()
     }
 
-    /// The fetch for the joined school, owning what it needs (the loop handles events while it is out); `None` while
-    /// free.
+    /// The stored version of the joined school whose credential is `device_id`.
+    fn version_of_device(&self, device_id: &str) -> Option<u64> {
+        self.school
+            .iter()
+            .chain(self.others.values().map(|o| &o.school))
+            .find(|s| s.credential.device_id == device_id)
+            .map(|s| s.version)
+    }
+
+    /// The device API of the selected school; `None` while free.
+    fn client(&self) -> Option<Client> {
+        self.client_for(self.school.as_ref()?)
+    }
+
+    /// The fetch of every joined school, each with its credential (the selected school first), owning what it needs
+    /// (the loop handles events while it is out); `None` while free.
     fn fetch_future(
         &self,
-    ) -> Option<impl std::future::Future<Output = Result<Fetched>> + Send + 'static> {
+    ) -> Option<impl std::future::Future<Output = FetchRound> + Send + 'static> {
         let client = self.client()?;
         let school = self.school.clone()?;
         let descriptor = self.descriptor.clone()?;
+        let others: Vec<(Client, School, DeviceIdent)> = self
+            .others
+            .values()
+            .filter_map(|o| {
+                Some((
+                    self.client_for(&o.school)?,
+                    o.school.clone(),
+                    self.ident_for(&o.school),
+                ))
+            })
+            .collect();
         let (dir, ident, st) = (
             self.cfg.state_dir.clone(),
             self.machine.ident.clone(),
             self.state.clone(),
         );
         Some(async move {
-            sync::fetch(&client, &dir, &descriptor, &school, &ident, |s| {
+            let main = sync::fetch(&client, &dir, &descriptor, &school, &ident, |s| {
                 st.refused_before(s)
             })
-            .await
+            .await;
+            let mut rest = Vec::new();
+            for (c, s, ident) in others {
+                // Another school's refusal is not remembered across fetches: it is looked at again.
+                let r = sync::fetch(&c, &dir, &descriptor, &s, &ident, |_| false).await;
+                rest.push((s.school_id, r));
+            }
+            (main, rest)
         })
     }
 
@@ -715,7 +843,7 @@ impl Agent {
             return Ok(());
         };
         let r = f.await;
-        let err = r.as_ref().err().map(|e| anyhow::anyhow!("{e:#}"));
+        let err = r.0.as_ref().err().map(|e| anyhow::anyhow!("{e:#}"));
         self.take_fetched(r).await;
         err.map_or(Ok(()), Err)
     }
@@ -723,7 +851,8 @@ impl Agent {
     /// Takes the outcome of a fetch: new settings are unpacked, applied and reported; a refusal is recorded and
     /// reported with its code; an error (no answer, `401` on a removed computer, `503`) keeps the settings. Returns
     /// how long to wait before the next fetch (`None`: only when something asks for one).
-    async fn take_fetched(&mut self, r: Result<Fetched>) -> Option<Duration> {
+    async fn take_fetched(&mut self, (r, rest): FetchRound) -> Option<Duration> {
+        self.take_others_fetched(rest);
         self.fetch_result(r.as_ref().err());
         match r {
             Ok(Fetched::Nothing) => {
@@ -778,6 +907,37 @@ impl Agent {
                 // Retried after the backoff until one fetch succeeds (spec §6.2).
                 self.sync_settings = true;
                 Some(self.next_backoff())
+            }
+        }
+    }
+
+    /// Takes the other schools' fetches: a new version is stored already (its status report names it); a refusal is
+    /// reported to that school; an error keeps what the school had.
+    fn take_others_fetched(&mut self, rest: Vec<(String, Result<Fetched>)>) {
+        for (id, r) in rest {
+            let ident = self.others.get(&id).map(|o| self.ident_for(&o.school));
+            let (Some(o), Some(ident)) = (self.others.get_mut(&id), ident) else {
+                continue;
+            };
+            match r {
+                Ok(Fetched::Accepted { school, opened }) => {
+                    log::info!("accepted settings v{} of {id}", opened.version);
+                    o.placement = placement_for(
+                        Some(&Package {
+                            version: opened.version,
+                            contents: opened.contents,
+                        }),
+                        &ident,
+                    );
+                    o.school = school;
+                    o.rejected = None;
+                }
+                Ok(Fetched::Refused { code, .. }) => {
+                    log::warn!("settings of {id} refused: {code}");
+                    o.rejected = Some(failed(SETTINGS_ITEM, code.to_string()));
+                }
+                Ok(Fetched::Nothing | Fetched::RefusedBefore) => {}
+                Err(e) => log::warn!("fetching the settings of {id} failed: {e:#}"),
             }
         }
     }
@@ -892,7 +1052,19 @@ impl Agent {
 
     /// 被 SIGUSR1（或测试的 wake）叫醒：同步一次设置；上一轮有失败项就立即再请求一次应用；取走登录队列。
     fn woken(&mut self) {
+        let known: Vec<crate::credential::DeviceCred> = self
+            .clients
+            .borrow()
+            .iter()
+            .map(|c| c.cred().clone())
+            .collect();
         if self.take_schools() {
+            // A join selects the school it joined: a credential this agent did not know is a sign-in's join.
+            self.login.joined = self
+                .school
+                .as_ref()
+                .filter(|s| !known.contains(&s.credential))
+                .map(|s| s.school_name.clone());
             self.schools_changed();
         }
         self.sync_settings = true;
@@ -914,6 +1086,15 @@ impl Agent {
             crate::homes::drain_and_record(&self.login.queue, &self.login.last_login, Utc::now());
         // The user layer after every wake-up, also a logout's (its queue is empty): lift, or revert to neutral
         self.session_kick.notify_one();
+        if let Some(name) = self.login.joined.take() {
+            let locale = crate::i18n::system_language(None, &self.cfg.root);
+            for &uid in &uids {
+                let (r, loc, name) = (self.login.runner.clone(), locale.clone(), name.clone());
+                tokio::task::spawn_blocking(move || {
+                    login_queue::notify_joined(uid, &name, loc.as_ref(), r.as_ref())
+                });
+            }
+        }
         if uids.is_empty() {
             return;
         }
@@ -1148,36 +1329,40 @@ impl Agent {
             return;
         }
         self.sync_inbox = false;
-        // A free computer has no inbox: joining asks for a sync.
-        let Some(client) = self.client() else {
-            return;
-        };
-        log::debug!(
-            "push: inbox sync requested (after {})",
-            self.state.inbox_after
-        );
-        let error = {
+        // Each joined school's inbox with its credential; a free computer has none (joining asks for a sync).
+        let clients = self.clients.borrow().clone();
+        let mut error: Option<anyhow::Error> = None;
+        for client in &clients {
+            let dev = client.cred().device_id.clone();
+            let after = self.state.inbox_seen.get(&dev).copied().unwrap_or(0);
+            log::debug!("push: inbox sync of {dev} requested (after {after})");
             let base = self.state.clone();
             let dir = self.cfg.state_dir.clone();
+            let d = dev.clone();
             let persist = move |n: u64| {
                 let mut s = base.clone();
-                s.inbox_after = n;
+                s.inbox_seen.insert(d.clone(), n);
                 if let Err(e) = state::save(&dir, &s) {
                     log::error!("saving state.json failed: {e:#}");
                 }
             };
-            let out = inbox::sync(&self.inbox_ctx(&client, &persist), self.state.inbox_after).await;
-            if out.inbox_after != self.state.inbox_after {
-                self.state.inbox_after = out.inbox_after;
+            let out = inbox::sync(&self.inbox_ctx(client, &persist), after).await;
+            if out.inbox_after != after {
+                self.state.inbox_seen.insert(dev, out.inbox_after);
                 self.save();
+            }
+            match (out.error, &error) {
+                (Some(e), None) => error = Some(e),
+                (Some(e), Some(_)) => log::warn!("inbox sync failed: {e:#}"),
+                (None, _) => {}
             }
             if out.resetting {
                 self.resetting = true;
                 // The jobs see None and install nothing more during the reset.
                 self.publish_current();
+                break;
             }
-            out.error
-        };
+        }
         match error {
             None => {
                 self.inbox_attempt = 0;
@@ -1225,54 +1410,90 @@ impl Agent {
             dev: self.cfg.root.join("dev"),
             clock: &Utc::now,
             persist,
-            upload_queue: crate::upload::queue::Queue::new(&self.cfg.state_dir),
+            // What this school's inbox queues goes with its credential only.
+            upload_queue: crate::upload::queue::Queue::for_device(
+                &self.cfg.state_dir,
+                &client.cred().device_id,
+                false,
+            ),
             help_available: crate::support::HELP_AVAILABLE,
         }
     }
 
-    /// The MQTT task of a joined computer waits behind the first-report gate; a free computer has none.
+    /// The MQTT task of each joined school waits behind the first-report gate; a free computer has none. The task of
+    /// a school no longer on the computer ends.
     fn plan_push(&mut self) {
-        let Some(shutdown) = self.push_shutdown.clone() else {
-            return;
-        };
-        if self.push_task.is_some() || self.push_pending.is_some() {
+        if self.push_shutdown.is_none() {
             return;
         }
-        let Some(client) = self.client() else {
-            return;
-        };
-        self.push_pending = Some((client, shutdown));
+        let clients = self.clients.borrow().clone();
+        let joined: BTreeSet<&str> = clients
+            .iter()
+            .map(|c| c.cred().device_id.as_str())
+            .collect();
+        self.push_tasks.retain(|d, (_, token)| {
+            let keep = joined.contains(d.as_str());
+            if !keep {
+                token.cancel();
+            }
+            keep
+        });
+        self.push.retain(|d, _| joined.contains(d.as_str()));
+        self.push_pending = clients
+            .iter()
+            .filter(|c| !self.push_tasks.contains_key(&c.cred().device_id))
+            .cloned()
+            .collect();
+        if self.push_tx.is_none() {
+            let (tx, rx) = mpsc::channel(16);
+            self.push_tx = Some(tx);
+            self.push_rx = Some(rx);
+        }
     }
 
-    /// Starts the planned MQTT task (once the first report may go out).
+    /// Starts the planned MQTT tasks (once the first report may go out); each one's events are forwarded with the
+    /// device id of its school's credential.
     fn start_push(&mut self) {
-        let Some((client, shutdown)) = self.push_pending.take() else {
+        let (Some(shutdown), Some(events)) = (self.push_shutdown.clone(), self.push_tx.clone())
+        else {
             return;
         };
-        let (tx, rx) = mpsc::channel(16);
-        self.push_task = Some(push::spawn(client, PushTiming::standard(), tx, shutdown));
-        self.push_rx = Some(rx);
+        for client in std::mem::take(&mut self.push_pending) {
+            let dev = client.cred().device_id.clone();
+            let token = shutdown.child_token();
+            let (tx, mut rx) = mpsc::channel(16);
+            let task = push::spawn(client, PushTiming::standard(), tx, token.clone());
+            let (events, d) = (events.clone(), dev.clone());
+            tokio::spawn(async move {
+                while let Some(e) = rx.recv().await {
+                    if events.send((d.clone(), e)).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            self.push_tasks.insert(dev, (task, token));
+        }
     }
 
-    async fn on_push(&mut self, e: PushEvent) {
+    async fn on_push(&mut self, device_id: String, e: PushEvent) {
         match e {
             PushEvent::Connected => {
                 self.sync_settings = true;
                 self.sync_inbox = true;
             }
             PushEvent::Bell(Doorbell::Settings(n)) => {
-                if n > self.version().unwrap_or(0) {
+                if n > self.version_of_device(&device_id).unwrap_or(0) {
                     self.sync_settings = true;
                 }
             }
             PushEvent::Bell(Doorbell::Inbox(m)) => {
-                if m > self.state.inbox_after {
+                if m > self.state.inbox_seen.get(&device_id).copied().unwrap_or(0) {
                     self.sync_inbox = true;
                 }
             }
             PushEvent::Status(i) => {
-                if self.push.as_ref() != Some(&i) {
-                    self.push = Some(i);
+                if self.push.get(&device_id) != Some(&i) {
+                    self.push.insert(device_id, i);
                     let _ = self.report().await;
                 }
             }
@@ -1295,7 +1516,39 @@ impl Agent {
         if let Err(e) = &sent {
             log::warn!("failed to report status: {e:#}");
         }
+        // Each other joined school, with its credential, about its own settings (protocol §4.4).
+        let others: Vec<(Client, bundle::wire::Status)> = self
+            .others
+            .values()
+            .filter_map(|o| Some((self.client_for(&o.school)?, self.other_report(o))))
+            .collect();
+        for (c, r) in others {
+            if let Err(e) = c.status(&r).await {
+                log::warn!("failed to report status to {}: {e:#}", c.cred().device_id);
+            }
+        }
         sent
+    }
+
+    /// What to report to `o`: its settings, its refusal and its push status; no user group (that is the selected
+    /// school's session).
+    fn other_report(&self, o: &Other) -> bundle::wire::Status {
+        let dev = &o.school.credential.device_id;
+        let mut machine = self.machine.clone();
+        machine.ident.device_id = dev.clone();
+        let mut results: Vec<ItemResult> = o.rejected.iter().cloned().collect();
+        results.extend(self.push.get(dev).cloned());
+        let mut r = report::build(
+            &machine,
+            &o.placement,
+            self.state.last_fetch_ok,
+            results,
+            Utc::now(),
+        );
+        r.os_pending_version = report::os_pending_version(&self.cfg.root, r.os_version.as_deref());
+        r.chrome_version = crate::chrome_sysext::installed_version(&self.cfg.root);
+        r.quiet_since = self.quiet.borrow().map(|t| t.to_rfc3339());
+        r
     }
 
     /// What to report now.
@@ -1303,7 +1556,8 @@ impl Agent {
         // The refusal first: neither the result cap nor the detail budget cuts it.
         let mut results: Vec<ItemResult> = self.rejected.iter().cloned().collect();
         results.extend(self.results.iter().cloned());
-        results.extend(self.push.iter().cloned());
+        let dev = self.school.as_ref().map(|s| &s.credential.device_id);
+        results.extend(dev.and_then(|d| self.push.get(d)).cloned());
         results.extend(self.login_results());
         results.extend(jobs::snapshot(&self.side));
         let mut r = report::build(
@@ -1382,7 +1636,7 @@ impl Agent {
                     self.maybe_start_login();
                     let _ = self.report().await;
                 }
-                Wake::Push(Some(e)) => self.on_push(e).await,
+                Wake::Push(Some((d, e))) => self.on_push(d, e).await,
                 // The loop's top syncs it.
                 Wake::InboxRetry => {}
                 // The MQTT task is gone (it only stops on shutdown).
@@ -1548,7 +1802,9 @@ async fn until_due(t: Option<Instant>) {
 
 /// The next event of the MQTT task; None once its channel closed. Without one, never.
 /// Cancel-safe (`mpsc::Receiver::recv`).
-async fn next_push(rx: &mut Option<mpsc::Receiver<PushEvent>>) -> Option<PushEvent> {
+async fn next_push(
+    rx: &mut Option<mpsc::Receiver<(String, PushEvent)>>,
+) -> Option<(String, PushEvent)> {
     match rx {
         Some(rx) => rx.recv().await,
         None => std::future::pending().await,
@@ -1738,12 +1994,8 @@ mod tests {
     /// again (the support host, another process) applies its stored package on the next wake, without the network.
     #[tokio::test]
     async fn select_applies_the_cached_package_without_network() {
-        let bob = "bob@b.example";
         let p = Platform::start().await;
-        p.publish(SCHOOL_B, "").await;
-        let pc = joined(&p, "PF-SELECT").await;
-        pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
-        pc.joins(bob).await;
+        let pc = joined_two(&p, "PF-SELECT").await;
         let a_version = pc.schools().get(SCHOOL_A).unwrap().version;
         // The platform is gone from here on.
         pc.install_descriptor("http://127.0.0.1:9");
@@ -1777,6 +2029,132 @@ mod tests {
         );
         // A wake with nothing changed takes nothing.
         assert!(!agent.take_schools());
+    }
+
+    const BOB: &str = "bob@b.example";
+
+    /// A computer that joined school A, then school B (selected).
+    async fn joined_two(p: &Platform, serial: &str) -> Computer {
+        let pc = joined(p, serial).await;
+        pc.hand_over(BOB, SCHOOL_B, &p.token(BOB, Some(SCHOOL_B)).await);
+        pc.joins(BOB).await;
+        pc
+    }
+
+    /// [Fetch] per school with its credential: a new version of each joined school is stored for that school; the
+    /// selected school's is taken (PackageOfItsSchool, VersionNeverDecreases).
+    #[tokio::test]
+    async fn fetch_asks_each_joined_school_with_its_credential() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-FETCH2").await;
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        let va = p.publish(SCHOOL_A, "").await;
+        let vb = p.publish(SCHOOL_B, "").await;
+        agent.fetch_once().await.unwrap();
+        let s = pc.schools();
+        assert_eq!(s.get(SCHOOL_A).unwrap().version, va);
+        assert_eq!(s.get(SCHOOL_B).unwrap().version, vb);
+        assert_eq!(agent.version(), Some(vb));
+        assert_eq!(agent.bundle.as_ref().map(|b| b.version), Some(vb));
+    }
+
+    /// Status per school (protocol §4.4): each joined school gets a report with its own credential and device id,
+    /// naming its own settings version.
+    #[tokio::test]
+    async fn status_goes_to_each_joined_school() {
+        let p = Platform::start().await;
+        p.publish(SCHOOL_B, "").await;
+        let pc = joined_two(&p, "PF-STATUS2").await;
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        agent.mode = Mode::Resident;
+        agent.reports_held = false;
+        agent.report().await.unwrap();
+        let devices = p.devices().await;
+        for id in [SCHOOL_A, SCHOOL_B] {
+            let s = pc.schools().get(id).unwrap().clone();
+            let d = devices
+                .iter()
+                .find(|d| d["device_id"] == s.credential.device_id)
+                .unwrap();
+            assert_eq!(d["status"]["settings_version"], s.version, "{id}: {d}");
+        }
+    }
+
+    /// Add-ons per school (protocol §4.6): the inbox of each joined school is synced with its credential.
+    #[tokio::test]
+    async fn inbox_synced_per_school_with_its_credential() {
+        let (dir, srv) = (tempfile::tempdir().unwrap(), inbox_server().await);
+        let mut agent = inbox_agent(dir.path(), &srv).await;
+        let a = agent.machine.ident.device_id.clone();
+        let b = school::test_join(&agent.cfg.state_dir, &agent.cfg.root, SCHOOL_B, BOB);
+        agent.woken();
+        agent.maybe_sync_inbox().await;
+        let devices: BTreeSet<String> = srv
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path() == "/api/device/v2/inbox")
+            .map(|r| r.headers["X-Arbella-Device"].to_str().unwrap().to_string())
+            .collect();
+        assert_eq!(devices, BTreeSet::from([a, b.credential.device_id]));
+    }
+
+    /// A settings doorbell is compared with the version of the school whose credential it came with.
+    #[tokio::test]
+    async fn settings_doorbell_is_compared_per_school() {
+        let p = Platform::start().await;
+        p.publish(SCHOOL_B, "").await;
+        p.publish(SCHOOL_B, "").await;
+        let pc = joined_two(&p, "PF-BELL").await;
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        let a = pc.schools().get(SCHOOL_A).unwrap().clone();
+        assert!(agent.version().unwrap() > a.version + 1);
+        agent.sync_settings = false;
+        let dev = a.credential.device_id.clone();
+        agent
+            .on_push(dev.clone(), PushEvent::Bell(Doorbell::Settings(a.version)))
+            .await;
+        assert!(!agent.sync_settings);
+        agent
+            .on_push(dev, PushEvent::Bell(Doorbell::Settings(a.version + 1)))
+            .await;
+        assert!(agent.sync_settings);
+    }
+
+    /// The person whose sign-in joined the computer gets a notice naming the school (design §6.3.2), once.
+    #[tokio::test]
+    async fn the_sign_in_that_joined_sees_a_notice() {
+        let p = Platform::start().await;
+        let pc = Computer::new(&p.base, "PF-NOTICE");
+        pc.install_descriptor(&p.base);
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        agent.mode = Mode::Resident;
+        let r = Arc::new(crate::runner::FakeRunner::new());
+        agent.login.runner = r.clone();
+        pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+        let school = pc.joins(USER).await;
+        login_queue::enqueue_at(&pc.root(), 1001, r.as_ref()).unwrap();
+        agent.woken();
+        let want = format!("This computer joined {}.", school.school_name);
+        let seen = |r: &crate::runner::FakeRunner| {
+            r.calls()
+                .iter()
+                .filter(|c| c.contains("notify-send") && c.ends_with(&want))
+                .count()
+        };
+        for _ in 0..50 {
+            if seen(&r) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(seen(&r), 1, "{:?}", r.calls());
+        // The next sign-in, no new school: no notice.
+        login_queue::enqueue_at(&pc.root(), 1001, r.as_ref()).unwrap();
+        agent.woken();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(seen(&r), 1, "{:?}", r.calls());
     }
 
     /// A join delivers the package, so it counts as a successful fetch: a computer that joined and never fetched
@@ -1825,10 +2203,13 @@ mod tests {
         let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
         let sha = "ab".repeat(32);
         agent
-            .take_fetched(Ok(Fetched::Refused {
-                code: "signature_invalid",
-                sha256: sha.clone(),
-            }))
+            .take_fetched((
+                Ok(Fetched::Refused {
+                    code: "signature_invalid",
+                    sha256: sha.clone(),
+                }),
+                vec![],
+            ))
             .await;
         let want = failed(SETTINGS_ITEM, "signature_invalid".into());
         assert_eq!(agent.status_report().results.first(), Some(&want));

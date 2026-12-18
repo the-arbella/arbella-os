@@ -58,3 +58,6 @@ msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να επικ
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να ενταχθεί στο σχολείο σας. Δοκιμάστε ξανά ή ρωτήστε την ομάδα πληροφορικής του σχολείου σας."
+
+msgid "This computer joined %s."
+msgstr "Αυτός ο υπολογιστής προστέθηκε στο %s."

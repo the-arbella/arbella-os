@@ -58,3 +58,6 @@ msgstr "Tyn kōmputer niy mōg sie społōnczyć ze waszōm szkołōm. Sprawdźc
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Tyn kōmputer niy mōg downczyć do waszyj szkoły. Sprōbujcie jeszcze roz abo spytejcie zespołu IT swojij szkoły."
+
+msgid "This computer joined %s."
+msgstr "Ten kōmputer dołōnczył do: %s."

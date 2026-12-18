@@ -58,3 +58,6 @@ msgstr "ئەم کۆمپیوتەرە نەیتوانی بگاتە قوتابخان
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ئەم کۆمپیوتەرە نەیتوانی بچێتە ناو قوتابخانەکەتەوە. دووبارە هەوڵبدەرەوە، یان لە تیمی ئای تی ی قوتابخانەکەت بپرسە."
+
+msgid "This computer joined %s."
+msgstr "ئەم کۆمپیوتەرە بەشداری %s کرد."

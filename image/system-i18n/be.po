@@ -58,3 +58,6 @@ msgstr "Гэты камп'ютар не здолеў звязацца з ваш�
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Гэты камп'ютар не здолеў далучыцца да вашай школы. Паспрабуйце яшчэ раз або звярніцеся да ІТ-каманды школы."
+
+msgid "This computer joined %s."
+msgstr "Гэты камп'ютар далучыўся да %s."

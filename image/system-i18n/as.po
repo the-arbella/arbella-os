@@ -58,3 +58,6 @@ msgstr "এই কমপিউটাৰে আপোনাৰ বিদ্যা
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "এই কমপিউটাৰ আপোনাৰ বিদ্যালয়ত যোগ দিব নোৱাৰিলে। পুনৰ চেষ্টা কৰক, বা আপোনাৰ বিদ্যালয়ৰ আইটি দলক সোধক।"
+
+msgid "This computer joined %s."
+msgstr "এই কম্পিউটাৰটো %s ত যোগ দিলে।"

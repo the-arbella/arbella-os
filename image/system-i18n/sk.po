@@ -58,3 +58,6 @@ msgstr "Tento počítač sa nemohol spojiť s vašou školou. Skontrolujte sieť
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Tento počítač sa nemohol pripojiť k vašej škole. Skúste to znova alebo sa obráťte na IT tím svojej školy."
+
+msgid "This computer joined %s."
+msgstr "Tento počítač sa pripojil k %s."

@@ -58,3 +58,6 @@ msgstr "이 컴퓨터가 학교에 연결하지 못했습니다. 네트워크를
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "이 컴퓨터가 학교에 가입하지 못했습니다. 다시 시도하거나 학교 IT 담당자에게 문의하세요."
+
+msgid "This computer joined %s."
+msgstr "이 컴퓨터가 %s에 가입되었습니다."

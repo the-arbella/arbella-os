@@ -58,3 +58,6 @@ msgstr "Ин компютер ба мактаби шумо расида ната
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ин компютер ба мактаби шумо ҳамроҳ шуда натавонист. Дубора кӯшиш кунед ё аз гурӯҳи ИТ-и мактаби худ пурсед."
+
+msgid "This computer joined %s."
+msgstr "Ин компютер ба %s ҳамроҳ шуд."

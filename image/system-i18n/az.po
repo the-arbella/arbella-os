@@ -58,3 +58,6 @@ msgstr "Bu kompüter məktəbinizə qoşula bilmədi. Şəbəkəni yoxlayın və
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Bu kompüter məktəbinizə qoşula bilmədi. Yenidən cəhd edin və ya məktəbinizin İT komandasından soruşun."
+
+msgid "This computer joined %s."
+msgstr "Bu kompüter qoşuldu: %s."

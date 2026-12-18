@@ -58,3 +58,6 @@ msgstr "このコンピューターは学校に接続できませんでした。
 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "このコンピューターは学校に参加できませんでした。もう一度お試しいただくか、学校のIT担当者に問い合わせてください。"
+
+msgid "This computer joined %s."
+msgstr "このコンピューターは %s に参加しました。"
