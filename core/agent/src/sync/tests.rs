@@ -12,7 +12,6 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
 use crate::join::tests::{Computer, Platform, SCHOOL_A, SCHOOL_B};
-use crate::join::Joined;
 
 const USER: &str = "alice@a.example";
 
