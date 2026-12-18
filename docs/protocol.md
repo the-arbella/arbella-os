@@ -69,7 +69,8 @@ escrow_recipient = "age1..."                 # age X25519 recipient for recovery
 - Sent as headers `X-Arbella-Device: <device_id>` and `X-Arbella-Device-Secret: <secret>` on every device call.
 - Registered only by `join` (§4.1). The platform stores `HMAC-SHA256(server key, secret)`, never the secret.
 - `401 unauthorized` when a header is missing, the device is not registered, the secret does not match, or the
-  computer was removed from its school. The computer cannot tell these apart and does not need to.
+  computer was removed from its school. The computer cannot tell these apart and does not need to. On `join` a
+  missing or malformed credential header is `400 invalid` instead (there `401` is about the access token).
 - An erase (design §6.6) wipes the credential with the root; the next join registers a new one.
 
 ## 4. Device API
@@ -92,8 +93,9 @@ Rules, in order (first failure wins):
 4. The school has a published settings version → else `409 no_settings`.
 5. When `serial` is not null: no computer record with that serial, not removed, belongs to another school → else
    `403 serial_held`. The answer does not name the other school.
-6. `device_id` already registered: with the same secret and school → the same answer again (a retried join);
-   otherwise `403 secret_mismatch`.
+6. `device_id` already registered: with the same secret and school, not removed → the same answer again (a retried
+   join); otherwise `403 secret_mismatch`. A removed computer keeps what it had until it is erased; the erase gives it
+   a new credential.
 7. Register the credential under the school with the serial, model, the person's id and the time.
 
 Answer `200`:
@@ -113,7 +115,7 @@ failure leaves the computer free and refuses the sign-in.
 
 ### 4.2 `GET settings?after=N`
 
-- `after`: the version the computer has (u64). `204` when the latest version is ≤ `after`.
+- `after`: the version the computer has (u64; absent means 0). `204` when the latest version is ≤ `after`.
 - `200 application/octet-stream`: the envelope of the **latest** version (§5.2), header `X-Arbella-Version: <v>`.
 - The computer asks at boot, on a push doorbell, on a wake and at each sign-in.
 
@@ -251,7 +253,8 @@ Reported in `status` (§4.4) and pinned by vectors:
 
 ## 7. Platform operations (no wire format; behaviour the computer relies on)
 
-1. Enabling a school for Arbella OS creates content key 1 and publishes version 1 (at least `[school] name`).
+1. Enabling a school for Arbella OS creates content key 1. Its first publish is version 1; until then `join` answers
+   `409 no_settings`.
 2. Publish: check with the checker, stamp the header (§5.1), sign, seal with the current key, store.
 3. Remove a computer: its credential stops working at once (`401`), its serial is released, the content key rotates
    and the latest version is sealed again (§5.2).
