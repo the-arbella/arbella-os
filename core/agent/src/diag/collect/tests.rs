@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 
 use anyhow::anyhow;
-use bundle::diag::{DIAG_INBOX_MAX_BYTES, DIAG_TICKET_MAX_BYTES};
+use bundle::diag::DIAG_INBOX_MAX_BYTES;
+use bundle::wire::SUPPORT_LOGS_MAX_BYTES;
 use chrono::TimeZone;
 
 use super::*;
@@ -259,7 +260,7 @@ fn manifest_validates() {
     let mut o = opts(root.path());
     o.kind = DiagKind::Ticket;
     o.since_minutes = Some(30);
-    o.max_bytes = DIAG_TICKET_MAX_BYTES;
+    o.max_bytes = SUPPORT_LOGS_MAX_BYTES;
     let r = FakeRunner::new();
     r.respond("journalctl --since -30min", Output::ok("recent\n"));
     let c = collect(&o, "dev-1", out.path(), &r, now()).unwrap();
@@ -286,7 +287,7 @@ fn journal_window_is_explicit_and_rotation_is_skipped() {
     let out = tempfile::tempdir().unwrap();
     let mut o = opts(root.path());
     o.kind = DiagKind::Ticket;
-    o.max_bytes = DIAG_TICKET_MAX_BYTES;
+    o.max_bytes = SUPPORT_LOGS_MAX_BYTES;
     o.since_minutes = Some(30);
     let since = Utc.with_ymd_and_hms(2026, 11, 5, 8, 30, 0).unwrap();
     let until = Utc.with_ymd_and_hms(2026, 11, 5, 9, 2, 0).unwrap();

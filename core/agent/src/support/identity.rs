@@ -30,8 +30,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bundle::diag::{SupportUser, SupportUserKind};
-
 use crate::kiosk_session::id_from_user;
 use crate::runner::{run_ok, Cmd, Runner};
 use crate::system::ephemeral::KIOSK_UIDS;
@@ -39,6 +37,24 @@ use crate::system::guest::GUEST_UID;
 use crate::system::{SysPaths, SysState};
 
 const CMD_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Who a ticket's sender is, as the system (not the dialog) determined it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SupportUserKind {
+    /// Nobody signed in (the login screen, a locked app).
+    None,
+    Guest,
+    Local,
+    Sso,
+}
+
+/// The sender of a ticket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupportUser {
+    pub kind: SupportUserKind,
+    /// The user name, taken from the system.
+    pub name: Option<String>,
+}
 
 /// The socket peer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

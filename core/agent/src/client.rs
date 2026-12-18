@@ -19,14 +19,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
-use bundle::diag::{
-    DiagUploadRequest, DiagUploadResponse, ErrorAction, PresignedUpload, SupportRequest,
-    SupportResponse,
-};
+use bundle::diag::{DiagUploadRequest, DiagUploadResponse, ErrorAction, PresignedUpload};
 use bundle::package::{ContentKey, MAX_ENVELOPE_BYTES};
 use bundle::wire::{
-    self, EscrowRequest, JoinAnswer, JoinRequest, Status, HEADER_DEVICE, HEADER_DEVICE_SECRET,
-    HEADER_VERSION,
+    self, EscrowRequest, JoinAnswer, JoinRequest, Status, SupportAnswer, SupportRequest,
+    HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_VERSION,
 };
 use bundle::{InboxPage, InboxResult, PushTokenRequest, PushTokenResponse};
 use reqwest::{Method, StatusCode};
@@ -447,11 +444,45 @@ impl Client {
         Err(e)
     }
 
-    /// `POST support` (§4.6): `200`/`201` → [`SupportResponse`].
-    pub async fn support(
+    /// A request with the device headers, for the add-ons that read their answers themselves.
+    fn device_request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+        self.http
+            .request(
+                method,
+                format!("{}{}{path}", self.origin, wire::DEVICE_PREFIX),
+            )
+            .header(HEADER_DEVICE, &self.cred.device_id)
+            .header(HEADER_DEVICE_SECRET, &self.cred.secret)
+    }
+}
+
+/// `POST support` and the `PUT` of a ticket's logs (§4.7): the only calls a computer without a school
+/// makes, so no credential is held here; the caller gives the one the ticket goes with, or none.
+#[derive(Clone)]
+pub struct SupportClient {
+    http: reqwest::Client,
+    upload_http: reqwest::Client,
+    origin: String,
+}
+
+impl SupportClient {
+    /// `origin` is the descriptor's (§2).
+    pub fn new(origin: &str) -> SupportClient {
+        SupportClient {
+            http: no_redirect_client(Some(CONNECT_TIMEOUT), CALL_TIMEOUT),
+            upload_http: no_redirect_client(None, DIAG_PUT_TIMEOUT),
+            origin: origin.trim_end_matches('/').to_string(),
+        }
+    }
+
+    /// `POST support`: `200`/`201` → [`SupportAnswer`]. Any other answer is a [`DiagUploadError`] with its
+    /// `status` (the caller decides by §4.7's rules, not by `action`); a request that does not validate is one
+    /// without a status.
+    pub async fn post(
         &self,
+        cred: Option<&DeviceCred>,
         req: &SupportRequest,
-    ) -> std::result::Result<SupportResponse, DiagUploadError> {
+    ) -> std::result::Result<SupportAnswer, DiagUploadError> {
         const STEP: &str = "POST support";
         if let Err(e) = req.validate() {
             return Err(DiagUploadError::new(
@@ -459,12 +490,16 @@ impl Client {
                 format!("{STEP}: invalid request: {e}"),
             ));
         }
-        let resp = self
-            .device_request(Method::POST, "support")
-            .json(req)
-            .send()
-            .await
-            .map_err(|e| net_error(STEP, e))?;
+        let mut rb = self
+            .http
+            .post(format!("{}{}support", self.origin, wire::DEVICE_PREFIX))
+            .json(req);
+        if let Some(c) = cred {
+            rb = rb
+                .header(HEADER_DEVICE, &c.device_id)
+                .header(HEADER_DEVICE_SECRET, &c.secret);
+        }
+        let resp = rb.send().await.map_err(|e| net_error(STEP, e))?;
         let status = resp.status();
         if !(status == StatusCode::OK || status == StatusCode::CREATED) {
             return Err(api_failure(STEP, resp).await);
@@ -472,7 +507,7 @@ impl Client {
         let body = read_capped(resp, MAX_DIAG_BODY_BYTES)
             .await
             .map_err(|why| DiagUploadError::new(ErrorAction::Backoff, format!("{STEP}: {why}")))?;
-        let a: SupportResponse = serde_json::from_slice(&body).map_err(|_| {
+        let a: SupportAnswer = serde_json::from_slice(&body).map_err(|_| {
             DiagUploadError::new(
                 ErrorAction::Backoff,
                 format!("{STEP}: the answer is not valid JSON of the expected shape"),
@@ -487,15 +522,21 @@ impl Client {
         Ok(a)
     }
 
-    /// A request with the device headers, for the add-ons that read their answers themselves.
-    fn device_request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
-        self.http
-            .request(
-                method,
-                format!("{}{}{path}", self.origin, wire::DEVICE_PREFIX),
-            )
-            .header(HEADER_DEVICE, &self.cred.device_id)
-            .header(HEADER_DEVICE_SECRET, &self.cred.secret)
+    /// The `PUT` of the logs `file` to the URL the answer gave (no credential goes with it). `http://` is allowed only
+    /// when the platform itself is reached over `http://` (a lab image's loopback platform). An error carries the
+    /// answer's `status`.
+    pub async fn put(
+        &self,
+        u: &PresignedUpload,
+        file: &Path,
+    ) -> std::result::Result<u16, DiagUploadError> {
+        diag_put_with(
+            &self.upload_http,
+            u,
+            file,
+            self.origin.starts_with("http://"),
+        )
+        .await
     }
 }
 

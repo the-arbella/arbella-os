@@ -11,10 +11,9 @@
 //! - `ack`: a final inbox result (`done` / `failed`) whose send failed; retried on its own so a
 //!   finished upload is never uploaded again.
 //!
-//! - `support`: a help request to send (Task 5b). The request itself, its state and its ticket
-//!   stay in the support store ([`crate::support::store`]); this item only says "send it" and
-//!   carries the retry state. Once the ticket is in, the drain collects the attachment into an
-//!   `archive` for [`Target::Ticket`] and this item goes.
+//! - `support`: a feedback ticket to send (protocol §4.7). The ticket itself, its logs archive, its state and
+//!   its number stay in the support store ([`crate::support::store`]); this item only says "send it" and
+//!   carries the retry state. It goes when the logs are in (or the ticket is refused for good).
 //!
 //! An item this version cannot read (a newer kind) is left alone.
 //!
@@ -82,10 +81,10 @@ pub enum Job {
         state: InboxResultState,
         detail: String,
     },
-    /// Send the help request `client_id` of the support store, then collect its attachment.
+    /// Send the ticket `client_id` of the support store: collect its logs, `POST support`, `PUT` the logs.
     Support {
         client_id: String,
-        /// Attachment collections started (like [`Job::Collect`]'s `tries`).
+        /// Collections of the logs started (like [`Job::Collect`]'s `tries`).
         #[serde(default)]
         tries: u32,
     },
@@ -96,7 +95,6 @@ pub enum Job {
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum Target {
     Inbox { seq: u64 },
-    Ticket { client_id: String },
 }
 
 /// Retry state of an item. Times are wall-clock: the drain is a fresh process every time.
@@ -193,7 +191,6 @@ pub fn support_name(client_id: &str) -> String {
 fn archive_stem(t: &Target) -> String {
     match t {
         Target::Inbox { seq } => format!("archive-inbox-{seq}"),
-        Target::Ticket { client_id } => format!("archive-ticket-{client_id}"),
     }
 }
 
@@ -391,10 +388,7 @@ impl Queue {
             bundle::valid_school_id(client_id),
             "not a client id: {client_id:?}"
         );
-        let target = Target::Ticket {
-            client_id: client_id.to_string(),
-        };
-        if self.has(&support_name(client_id)) || self.has(&archive_name(&target)) {
+        if self.has(&support_name(client_id)) {
             return Ok(());
         }
         self.enqueue(&Item::new(
