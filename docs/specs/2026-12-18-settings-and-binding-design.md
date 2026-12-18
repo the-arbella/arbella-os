@@ -378,6 +378,21 @@ Written as `docs/protocol.md` v2 in this repository during implementation; the p
 7. **Removed from the platform**: fetch tokens, seeds, the CLI publish API (pending, commit, frame, feature gate as
    CLI step), heartbeats, school key and recipient registration.
 
+### 7.1 Keeping the two sides one contract
+
+Nothing of the contract is retold elsewhere: the platform's board and plans link to `docs/protocol.md` v2 and this
+document, never copy them. Agreement is checked by running code, not by reading:
+
+1. **Shared vector files**, as protocol v1 does today (`vectors.rs`, `testdata/*-vectors.json`): a signed and encrypted
+   package, a join answer, a key answer, each refusal. The platform copies them byte for byte into its tests; the
+   computer's tests load the same files.
+2. **One checker**: the platform checks settings with this repository's Rust checker, so a package it publishes is one
+   the computer accepts.
+3. **A conformance run**: a command in this repository that drives a platform through the protocol (join, serial
+   lock, fetch, key rotation after removal, escrow) and reports each step. The stand-in platform (§12) passes it
+   first; the real platform must pass it before any computer uses it.
+4. **The final gate** is §11's lab run against the real platform, with the owner shown the result.
+
 ## 8. Hardening found by the review
 
 1. **School membership instead of email domains** (§6.3.4): domains can be shared or reused; the platform's `org`
