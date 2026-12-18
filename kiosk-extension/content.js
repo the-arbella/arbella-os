@@ -1,12 +1,13 @@
 // Content script of the Arbella OS exam extension (plan 9 Task 7, design §4.7): every page of a locked session gets a
 // small icon-only "Options" handle docked to the middle of the right edge (exam pages keep Next / Submit bottom right
-// and status top right). It opens a small menu of actions ("Feedback", "Exit"); Exit asks to confirm in a dialog, then
+// and status top right). It opens a small menu of actions (just "Exit" now); Exit asks to confirm in a dialog, then
 // asks the background (background.js) to end the locked session over native messaging. Exiting and failure show in
 // that same dialog. Actions are the ACTIONS list below: adding one is one more entry there.
-// Feedback (plan 2026-11-05 Task 7; design 2026-12-18 §6.11) opens a second dialog: a description (required), Send. The
+// Feedback (plan 2026-11-05 Task 7; design 2026-12-18 §6.11) is its own small round button, always on screen at the bottom
+// (left: Next / Submit are bottom right), not in the menu. It opens a second dialog: a description (required), Send. The
 // background passes it to the local support service, which queues it and sends it to the platform's support; this script
 // then asks for its status every 3 s for up to 60 s and shows the ticket number, or that it is saved for later. No
-// screenshot and no answer email here (Ruling P1). The item is always in the menu.
+// screenshot and no answer email here (Ruling P1).
 //
 // It must not break the exam page:
 //   - The handle, menu and dialog live in a closed shadow root (page scripts cannot reach it, page style sheets do not
@@ -135,6 +136,15 @@ button::-moz-focus-inner { border: 0; }
 .fab:hover, .fab:focus-visible, .fab[aria-expanded="true"] { width: 44px; background: #1b1d2a; }
 .dock.dragging .fab { cursor: grabbing; border-radius: 12px; }
 .fab svg { width: 20px; height: 20px; display: block; pointer-events: none; }
+.feedback-fab {
+  position: fixed; z-index: 2147483647; left: 16px; bottom: 16px; box-sizing: border-box; display: flex;
+  align-items: center; justify-content: center; margin: 0; padding: 0; width: 40px; height: 40px; border-radius: 50%;
+  color: #fff; background: rgba(27, 29, 42, .85); border: 1px solid rgba(255, 255, 255, .55);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .3); cursor: pointer; user-select: none; visibility: visible;
+  transition: background-color .12s ease;
+}
+.feedback-fab:hover, .feedback-fab:focus-visible { background: #1b1d2a; }
+.feedback-fab svg { width: 20px; height: 20px; display: block; pointer-events: none; }
 .menu {
   position: absolute; top: 50%; transform: translateY(-50%); box-sizing: border-box; min-width: 11rem; margin: 0;
   padding: 6px; display: block; background: #fff; color: #1b1d2a; border-radius: 12px;
@@ -312,6 +322,12 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   menu.hidden = true;
   dock.append(fab, menu);
 
+  // The Feedback button: separate from the handle and its menu, fixed at the bottom left, opens the feedback dialog.
+  const feedbackFab = button("feedback-fab");
+  feedbackFab.append(svgIcon(ICONS.feedback));
+  feedbackFab.setAttribute("aria-label", TEXT.feedback);
+  feedbackFab.title = TEXT.feedback;
+
   // ---- Exit dialog: confirm, then exiting / failed in the same card ------------
   const overlay = el("div", "overlay");
   overlay.hidden = true;
@@ -381,7 +397,7 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
   feedbackActions.append(...feedbackButtons);
   feedbackDialog.append(feedbackText, form, feedbackActions);
   feedbackOverlay.append(feedbackDialog);
-  root.append(style, dock, overlay, feedbackOverlay);
+  root.append(style, dock, feedbackFab, overlay, feedbackOverlay);
 
   // Events on our own elements end at the shadow root and are not seen by page handlers (only ours are stopped; the
   // page's events are left alone).
@@ -408,7 +424,6 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
    * menu until something shows it (none now).
    */
   const ACTIONS = [
-    { id: "feedback", label: TEXT.feedback, icon: "feedback", run: openFeedback },
     { id: "exit", label: TEXT.exit, icon: "exit", danger: true, run: openConfirm },
   ];
 
@@ -683,12 +698,13 @@ textarea:focus-visible { outline: 2px solid #d9653b; outline-offset: 2px; }
     feedbackView("form");
     area.focus();
   }
+  feedbackFab.addEventListener("click", openFeedback);
   function closeFeedback() {
     feedbackRun += 1;
     stopPolling();
     feedbackState = "closed";
     feedbackOverlay.hidden = true;
-    fab.focus();
+    feedbackFab.focus();
   }
   const STATUS_ICON = { sent: "statusSent", queued: "statusQueued", info: "statusInfo", failed: "statusFailed" };
   /**

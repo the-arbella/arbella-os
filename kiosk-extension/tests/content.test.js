@@ -100,6 +100,7 @@ afterEach(() => {
 });
 
 const fab = (root) => root.querySelector("button.fab");
+const feedbackFab = (root) => root.querySelector("button.feedback-fab");
 const dock = (root) => root.querySelector(".dock");
 const menu = (root) => root.querySelector("[role=menu]");
 const items = (root) => [...root.querySelectorAll("[role=menuitem]:not([hidden])")];
@@ -345,12 +346,12 @@ describe("floating handle", () => {
 });
 
 describe("menu", () => {
-  it("clicking the button opens a menu with Feedback and Exit, Feedback focused; nothing is sent", () => {
+  it("clicking the button opens a menu with Exit only, focused; nothing is sent", () => {
     const { root, sendMessage } = inject();
     fab(root).click();
     expect(menu(root).hidden).toBe(false);
     expect(fab(root).getAttribute("aria-expanded")).toBe("true");
-    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Feedback", "Exit"]);
+    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Exit"]);
     expect(root.activeElement).toBe(items(root)[0]);
     expect(overlay(root).hidden).toBe(true);
     expect(sendMessage).not.toHaveBeenCalled();
@@ -393,8 +394,9 @@ describe("menu", () => {
   it("arrow keys, Home/End and Tab move within the menu (focus stays in it)", () => {
     const { root } = inject();
     fab(root).click();
-    const [first, last] = items(root);
-    expect(items(root)).toHaveLength(2);
+    const [first] = items(root);
+    const last = first;
+    expect(items(root)).toHaveLength(1);
     for (const [k, init, want] of [
       ["ArrowDown", {}, last],
       ["ArrowDown", {}, first],
@@ -674,10 +676,8 @@ describe("Feedback", () => {
     area(root).dispatchEvent(new Event("input", { bubbles: true }));
   }
   async function openFeedback(root) {
-    fab(root).click();
+    feedbackFab(root).click();
     await flush();
-    expect(items(root)[0].textContent.trim()).toBe("Feedback");
-    items(root)[0].click();
   }
   async function fillAndSend(root, text = "something is wrong") {
     type(root, text);
@@ -685,21 +685,22 @@ describe("Feedback", () => {
     await flush();
   }
 
-  it("menu_has_feedback_before_exit: always there, neutral item with an icon, nothing asked of the background", async () => {
+  it("feedback_button_not_in_menu: a separate round button at the bottom, always there, with a label and an icon, nothing asked of the background", async () => {
     const { root, feedback } = inject(undefined, { feedback: host() });
+    const b = feedbackFab(root);
+    expect(b).not.toBeNull();
+    expect(b.getAttribute("aria-label")).toBe("Feedback");
+    expect(b.title).toBe("Feedback");
+    expect(b.querySelector("svg")).not.toBeNull();
+    expect(b.closest(".dock")).toBeNull();
+    expect(b.closest("[role=menu]")).toBeNull();
+    const css = root.querySelector("style").textContent;
+    expect(css).toMatch(/\.feedback-fab \{[^}]*position: fixed;[^}]*bottom: 16px;[^}]*border-radius: 50%;/);
+    // the menu holds Exit only
     fab(root).click();
     await flush();
-    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Feedback", "Exit"]);
-    const g = items(root)[0];
-    expect(g.querySelector("svg")).not.toBeNull();
-    expect(g.classList.contains("danger")).toBe(false);
-    expect(items(root)[1].classList.contains("danger")).toBe(true);
-    // arrow keys move between the two
-    key(root.activeElement, "Home");
-    expect(root.activeElement).toBe(g);
-    key(g, "ArrowDown");
-    expect(root.activeElement).toBe(items(root)[1]);
-    fab(root).click();
+    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Exit"]);
+    expect(items(root)[0].classList.contains("danger")).toBe(true);
     fab(root).click();
     await flush();
     expect(feedback).not.toHaveBeenCalled();
@@ -707,9 +708,8 @@ describe("Feedback", () => {
 
   it("the old switch is gone: no help-enabled message, whatever the background would answer", async () => {
     const { root, feedback } = inject(undefined, { feedback: (_m, cb) => cb({ ok: true, enabled: false }) });
-    fab(root).click();
+    expect(feedbackFab(root)).not.toBeNull();
     await flush();
-    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Feedback", "Exit"]);
     expect(feedback).not.toHaveBeenCalled();
     expect(SRC).not.toMatch(/help-enabled|help-submit|help-status|Get help/);
   });
@@ -801,7 +801,7 @@ describe("Feedback", () => {
     expect(calls(feedback, "feedback-status")).toHaveLength(2);
     fOk(root).click();
     expect(fOverlay(root).hidden).toBe(true);
-    expect(root.activeElement).toBe(fab(root));
+    expect(root.activeElement).toBe(feedbackFab(root));
   });
 
   it("shows_ticket_or_queued_text: no ticket within 60 s shows the Saved text and stops polling", async () => {
@@ -880,7 +880,7 @@ describe("Feedback", () => {
     expect(SRC).not.toMatch(/innerHTML\s*=|outerHTML\s*=|insertAdjacentHTML|DOMParser|createContextualFragment/);
   });
 
-  it("keyboard: Esc closes and focus goes back to the handle; Tab is trapped in the dialog", async () => {
+  it("keyboard: Esc closes and focus goes back to the Feedback button; Tab is trapped in the dialog", async () => {
     const { root, feedback } = inject(undefined, { feedback: host() });
     await openFeedback(root);
     type(root, "abc");
@@ -909,7 +909,7 @@ describe("Feedback", () => {
     const esc = key(area(root), "Escape");
     expect(esc.defaultPrevented).toBe(true);
     expect(fOverlay(root).hidden).toBe(true);
-    expect(root.activeElement).toBe(fab(root));
+    expect(root.activeElement).toBe(feedbackFab(root));
     expect(calls(feedback, "feedback-submit")).toEqual([]);
   });
 
@@ -919,7 +919,7 @@ describe("Feedback", () => {
     type(root, "abc");
     fCancel(root).click();
     expect(fOverlay(root).hidden).toBe(true);
-    expect(root.activeElement).toBe(fab(root));
+    expect(root.activeElement).toBe(feedbackFab(root));
     await openFeedback(root);
     expect(area(root).value).toBe("");
     expect(send(root).disabled).toBe(true);
@@ -935,7 +935,7 @@ describe("Feedback", () => {
     expect(visibleButtons(root)).toEqual(["Close"]);
     key(fd(root), "Escape");
     expect(fOverlay(root).hidden).toBe(true);
-    expect(root.activeElement).toBe(fab(root));
+    expect(root.activeElement).toBe(feedbackFab(root));
     await vi.advanceTimersByTimeAsync(60000);
     expect(calls(feedback, "feedback-status")).toEqual([]);
     expect(fOverlay(root).hidden).toBe(true);

@@ -1,7 +1,7 @@
 # Arbella OS 考试扩展
 
 锁定会话（`[group.apps.kiosk]` 的网页 / PWA 应用，设计 `docs/superpowers/specs/2026-10-26-mastersos-kiosk-apps-design.md`
-§4.5、§4.7、§4.9）里强制安装的 MV3 扩展。它做两件事：页面右边缘一个浮动的「Options」把手，菜单里「Feedback」给平台的支持发反馈单、「Exit」确认后结束锁定会话；以及替应用的
+§4.5、§4.7、§4.9）里强制安装的 MV3 扩展。它做两件事：页面右边缘一个浮动的「Options」把手（菜单里「Exit」确认后结束锁定会话），以及左下角一个小圆形的「Feedback」按钮（给平台的支持发反馈单）；以及替应用的
 **平台扩展**（`platform = "chromeos"` 与 `inject`，见下文，设计 `docs/specs/2026-11-06-kiosk-platform-inject-design.md`）把退出转给
 退出宿主。按应用写死的模拟环境（mock env）只剩 NWEA 的一个，已弃用。
 
@@ -25,7 +25,7 @@
   边与高度记在页面的 `sessionStorage`（`os-exit-pos`，`{"side":"l"|"r","y":0..1}`，`y` 是可用高度的比例，
   所以窗口变大变小都还在视口里）；上一版的 `os-exit-corner` 不认。存储不可用（沙箱页面）时照样显示，只是不记。
 - 点把手弹出一个小菜单（`role="menu"`，在把手旁边、朝屏幕内侧展开、与把手竖直居中；白底、12 px 圆角、每项 44 px 高，
-  前面 18 px 图标），两项：「Feedback」（圆圈问号的图标，深色字，一直显示）与「Exit」（门与箭头的图标，红字）。菜单项是 `content.js` 里的 `ACTIONS` 列表，
+  前面 18 px 图标），一项：「Exit」（门与箭头的图标，红字）；Feedback 不在菜单里，见下。菜单项是 `content.js` 里的 `ACTIONS` 列表，
   以后加一项就是加一条。
 - 键盘：按钮能拿到焦点，Enter / Space 开关菜单，↓ / ↑ 打开并聚焦第一项 / 最后一项；菜单里 ↑ ↓ Home End Tab 在菜单项之间移动
   （焦点不出菜单），Esc 收起、焦点回到按钮。菜单开着时点页面别处就收起（`document` 上捕获阶段的 `pointerdown`，
@@ -43,7 +43,10 @@
 
 ### Feedback（计划 2026-11-05 Task 7；设计 2026-12-18 §6.11）
 
-- 菜单项「Feedback」一直在 Exit 前面，不再问后台开没开（没有 `help-enabled`，也没有 `support.json` 开关）。
+- Feedback is its own small round button (40 px, circled question mark, `aria-label` and `title` "Feedback"), fixed at the bottom left of every page
+  and always shown, inside the same closed shadow root (so it is raised with the handle). Bottom left, not bottom right: exam pages keep
+  Next / Submit at the bottom right. It is not in the menu, which holds Exit only. Nothing asks the background whether it is enabled (no
+  `help-enabled`, no `support.json` switch); clicking it opens the dialog, and closing the dialog puts focus back on it.
 - 对话框与 Exit 的确认卡片同一套样式，在同一个 shadow root 里：标题「Send feedback」；一个必填的描述（`maxlength` 1000，
   占位「What happened? Please don't include passwords or personal details.」）；Cancel / Send。没有话题（分类已取消）。
   描述去掉首尾空白后为空时 Send 不可点。**没有截图选项**（Ruling P1：截图要放宽扩展的 host 权限），也**没有回信邮箱**（只有登录屏有）。
