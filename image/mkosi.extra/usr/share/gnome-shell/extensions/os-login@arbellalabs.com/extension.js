@@ -338,14 +338,16 @@ export default class OsLoginExtension extends Extension {
     _patchGreeter() {
         const ext = this;
 
-        // The agent writes the banner in English (dconf has no language): show its sentence in the screen's language.
+        // The agent writes the banner in English (dconf has no language): show its sentence in the screen's language. GNOME 50's
+        // _updateBanner is async (it reads the text first) and its callers chain .catch on what it returns.
         if (typeof LoginDialog.LoginDialog.prototype._updateBanner === 'function') {
             this._patch(LoginDialog.LoginDialog.prototype, '_updateBanner', original =>
-                function (...args) {
-                    original.apply(this, args);
+                async function (...args) {
+                    const result = await original.apply(this, args);
                     const text = this._bannerLabel?.get_text?.();
                     if (text)
                         this._bannerLabel.set_text(bannerText(text));
+                    return result;
                 });
         } else {
             log('os-login: LoginDialog._updateBanner is missing; the banner stays in English');
@@ -354,10 +356,8 @@ export default class OsLoginExtension extends Extension {
         this._patch(AuthPrompt.AuthPrompt.prototype, '_openWebLoginDialog', original =>
             function (verifier, service, message, url, code, autoAck, customButton) {
                 // A login code means the broker runs the device flow: that is what the stock dialog is for.
-                if (code || !url?.startsWith('https://')) {
-                    original.call(this, verifier, service, message, url, code, autoAck, customButton);
-                    return;
-                }
+                if (code || !url?.startsWith('https://'))
+                    return original.call(this, verifier, service, message, url, code, autoAck, customButton);
                 if (this._queryingService)
                     this.clear();
                 this._closeWebLoginDialog();
@@ -373,7 +373,7 @@ export default class OsLoginExtension extends Extension {
         this._patch(AuthPrompt.AuthPrompt.prototype, '_closeWebLoginDialog', original =>
             function () {
                 ext._card.close();
-                original.call(this);
+                return original.call(this);
             });
 
         // No broker or auth mode lists: the person only ever sees their sign-in.
@@ -381,7 +381,7 @@ export default class OsLoginExtension extends Extension {
             function (id, prompt, choices) {
                 const key = pickChoice(id, choices, ext._userName());
                 if (key === null)
-                    original.call(this, id, prompt, choices);
+                    return original.call(this, id, prompt, choices);
                 else if (id === BROKER_CHOICE)
                     this._selectBroker(key);
                 else
@@ -411,7 +411,7 @@ export default class OsLoginExtension extends Extension {
                         (response.access === AUTH_DENIED && ext._noteDenied(response.msg));
                     response.msg = noted ? '' : ext._say(response.msg);
                 }
-                original.call(this, response);
+                return original.call(this, response);
             });
 
         // pam-check speaks through pam_exec, which reaches the shell as an info message. Those are dropped for gdm-authd (not
@@ -419,13 +419,13 @@ export default class OsLoginExtension extends Extension {
         this._patch(GdmUtil.ShellUserVerifier.prototype, '_onInfo', original =>
             function (client, service, info) {
                 if (!ext._noteRefusal(info))
-                    original.call(this, client, service, info);
+                    return original.call(this, client, service, info);
             });
 
         this._patch(AuthPrompt.AuthPrompt.prototype, '_onShowMessage', original =>
             function (verifier, service, message, type) {
                 if (!message || !ext._noteRefusal(message))
-                    original.call(this, verifier, service, ext._say(message), type);
+                    return original.call(this, verifier, service, ext._say(message), type);
             });
 
         // Going back leaves the sign-in, it does not step back through lists that are never shown.
@@ -439,21 +439,22 @@ export default class OsLoginExtension extends Extension {
             function () {
                 if (this._uiLayout?.label)
                     this._uiLayout.label = ext._say(this._uiLayout.label);
-                original.call(this);
+                return original.call(this);
             });
 
         this._patch(LoginDialog.LoginDialog.prototype, '_askForUsernameAndBeginVerification', original =>
             function () {
-                original.call(this);
+                const result = original.call(this);
                 this._authPrompt.setQuestion(ext._text.email);
                 ext._takeUsernameStep(this);
+                return result;
             });
 
         this._patch(LoginDialog.LoginDialog.prototype, '_beginVerification', original =>
             function (params) {
                 ext._hideMatches();
                 ext._clearNotice();
-                original.call(this, params);
+                return original.call(this, params);
             });
 
         // The stock layout stays (the accessibility button keeps its corner); only the centre goes into the login area.
@@ -554,7 +555,7 @@ export default class OsLoginExtension extends Extension {
         this._patch(list, 'addUser', original =>
             function (user) {
                 if (!hidden(user))
-                    original.call(this, user);
+                    return original.call(this, user);
             });
         if (dlg._userManager?.is_loaded) {
             for (const u of dlg._userManager.list_users()) {
@@ -575,8 +576,9 @@ export default class OsLoginExtension extends Extension {
             this._patch(sessions, 'show', () => () => {});
             this._patch(sessions, 'updateSensitivity', original =>
                 function (sensitive) {
-                    original.call(this, sensitive);
+                    const result = original.call(this, sensitive);
                     this.hide();
+                    return result;
                 });
             if (typeof dlg._shouldShowSessionMenuButton === 'function')
                 this._patch(dlg, '_shouldShowSessionMenuButton', () => () => false);
@@ -591,8 +593,9 @@ export default class OsLoginExtension extends Extension {
         this._patch(options, 'show', () => () => {});
         this._patch(options, 'updateSensitivity', original =>
             function (sensitive) {
-                original.call(this, sensitive);
+                const result = original.call(this, sensitive);
                 this.hide();
+                return result;
             });
 
         const prompt = dlg._authPrompt;
