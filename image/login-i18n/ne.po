@@ -17,6 +17,9 @@ msgstr "अतिथिका रूपमा ब्राउज गर्नु
 msgid "Apps"
 msgstr "एपहरू"
 
+msgid "Bottom Bar"
+msgstr "तल्लो पट्टी"
+
 msgid "Cancel"
 msgstr "रद्द गर्नुहोस्"
 

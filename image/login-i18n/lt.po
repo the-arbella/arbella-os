@@ -17,6 +17,9 @@ msgstr "Naršyti kaip svečiui"
 msgid "Apps"
 msgstr "Programos"
 
+msgid "Bottom Bar"
+msgstr "Apatinė juosta"
+
 msgid "Cancel"
 msgstr "Atšaukti"
 

@@ -17,6 +17,9 @@ msgstr "Περιήγηση ως επισκέπτης"
 msgid "Apps"
 msgstr "Εφαρμογές"
 
+msgid "Bottom Bar"
+msgstr "Κάτω γραμμή"
+
 msgid "Cancel"
 msgstr "Ακύρωση"
 

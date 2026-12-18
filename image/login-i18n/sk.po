@@ -17,6 +17,9 @@ msgstr "Prehliadať ako hosť"
 msgid "Apps"
 msgstr "Aplikácie"
 
+msgid "Bottom Bar"
+msgstr "Spodný panel"
+
 msgid "Cancel"
 msgstr "Zrušiť"
 

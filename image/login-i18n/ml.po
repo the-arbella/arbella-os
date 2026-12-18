@@ -17,6 +17,9 @@ msgstr "അതിഥിയായി ബ്രൗസ് ചെയ്യുക"
 msgid "Apps"
 msgstr "ആപ്പുകൾ"
 
+msgid "Bottom Bar"
+msgstr "താഴത്തെ ബാർ"
+
 msgid "Cancel"
 msgstr "റദ്ദാക്കുക"
 

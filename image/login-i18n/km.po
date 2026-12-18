@@ -17,6 +17,9 @@ msgstr "រុករកជាភ្ញៀវ"
 msgid "Apps"
 msgstr "កម្មវិធី"
 
+msgid "Bottom Bar"
+msgstr "របារក្រោម"
+
 msgid "Cancel"
 msgstr "បោះបង់"
 

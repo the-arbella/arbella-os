@@ -17,6 +17,9 @@ msgstr "Vafra sem gestur"
 msgid "Apps"
 msgstr "Forrit"
 
+msgid "Bottom Bar"
+msgstr "Neðri stika"
+
 msgid "Cancel"
 msgstr "Hætta við"
 

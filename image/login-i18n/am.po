@@ -17,6 +17,9 @@ msgstr "እንደ እንግዳ አስስ"
 msgid "Apps"
 msgstr "መተግበሪያዎች"
 
+msgid "Bottom Bar"
+msgstr "የታችኛው አሞሌ"
+
 msgid "Cancel"
 msgstr "ተው"
 

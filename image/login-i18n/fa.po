@@ -17,6 +17,9 @@ msgstr "مرور به‌عنوان مهمان"
 msgid "Apps"
 msgstr "برنامه‌ها"
 
+msgid "Bottom Bar"
+msgstr "نوار پایین"
+
 msgid "Cancel"
 msgstr "لغو"
 

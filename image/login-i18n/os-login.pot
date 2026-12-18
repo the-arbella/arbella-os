@@ -17,6 +17,9 @@ msgstr ""
 msgid "Apps"
 msgstr ""
 
+msgid "Bottom Bar"
+msgstr ""
+
 msgid "Cancel"
 msgstr ""
 

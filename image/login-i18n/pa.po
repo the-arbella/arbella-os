@@ -17,6 +17,9 @@ msgstr "ਮਹਿਮਾਨ ਵਜੋਂ ਬ੍ਰਾਊਜ਼ ਕਰੋ"
 msgid "Apps"
 msgstr "ਐਪਾਂ"
 
+msgid "Bottom Bar"
+msgstr "ਹੇਠਲੀ ਪੱਟੀ"
+
 msgid "Cancel"
 msgstr "ਰੱਦ ਕਰੋ"
 

@@ -17,6 +17,9 @@ msgstr "Brug som gæst"
 msgid "Apps"
 msgstr "Apps"
 
+msgid "Bottom Bar"
+msgstr "Nederste bjælke"
+
 msgid "Cancel"
 msgstr "Annuller"
 

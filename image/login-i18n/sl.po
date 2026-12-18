@@ -17,6 +17,9 @@ msgstr "Brskaj kot gost"
 msgid "Apps"
 msgstr "Aplikacije"
 
+msgid "Bottom Bar"
+msgstr "Spodnja vrstica"
+
 msgid "Cancel"
 msgstr "Prekliči"
 

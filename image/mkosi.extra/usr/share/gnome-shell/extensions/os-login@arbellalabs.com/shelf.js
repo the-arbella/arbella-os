@@ -10,6 +10,7 @@ import Pango from 'gi://Pango';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {setShelfHeight} from './area.js';
@@ -136,6 +137,10 @@ export class Shelf {
         // Lives in the shield group, so it goes away together with the login dialog when the card is up.
         Main.layoutManager.screenShieldGroup.add_child(this.actor);
         Main.layoutManager.screenShieldGroup.add_child(this._noticeBox);
+        // Tab moves the focus only inside a focus group, and the login dialog is one of its own: the shelf is another, reached
+        // with Ctrl+Alt+Tab like GNOME's top bar. addGroup makes it a focus group and drops it when the actor is destroyed.
+        Main.ctrlAltTabManager.addGroup(this.actor, text.bottomBar, 'system-shutdown-symbolic',
+            {sortGroup: CtrlAltTab.SortGroup.BOTTOM});
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
         this._allocId = this.actor.connect('notify::height', () => this._reposition());
         this.actor.connect('notify::width', () => this._reposition());

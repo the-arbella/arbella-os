@@ -18,6 +18,9 @@ msgstr "Khangela njengendwendwe"
 msgid "Apps"
 msgstr "Ii-app"
 
+msgid "Bottom Bar"
+msgstr "Ibha Esezantsi"
+
 msgid "Cancel"
 msgstr "Rhoxisa"
 

@@ -17,6 +17,9 @@ msgstr "Ҳамчун меҳмон ворид шудан"
 msgid "Apps"
 msgstr "Барномаҳо"
 
+msgid "Bottom Bar"
+msgstr "Навори поёнӣ"
+
 msgid "Cancel"
 msgstr "Бекор кардан"
 

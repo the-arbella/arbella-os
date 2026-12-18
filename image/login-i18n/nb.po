@@ -17,6 +17,9 @@ msgstr "Surf som gjest"
 msgid "Apps"
 msgstr "Apper"
 
+msgid "Bottom Bar"
+msgstr "Bunnfelt"
+
 msgid "Cancel"
 msgstr "Avbryt"
 

@@ -17,6 +17,9 @@ msgstr "Разглеждане като гост"
 msgid "Apps"
 msgstr "Приложения"
 
+msgid "Bottom Bar"
+msgstr "Долна лента"
+
 msgid "Cancel"
 msgstr "Отказ"
 

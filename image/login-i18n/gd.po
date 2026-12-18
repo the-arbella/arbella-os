@@ -17,6 +17,9 @@ msgstr "Brabhsaich mar aoigh"
 msgid "Apps"
 msgstr "Aplacaidean"
 
+msgid "Bottom Bar"
+msgstr "Bàr aig a’ bhonn"
+
 msgid "Cancel"
 msgstr "Sguir dheth"
 

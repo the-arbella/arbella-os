@@ -17,6 +17,9 @@ msgstr "เรียกดูในฐานะผู้เยี่ยมชม
 msgid "Apps"
 msgstr "แอป"
 
+msgid "Bottom Bar"
+msgstr "แถบด้านล่าง"
+
 msgid "Cancel"
 msgstr "ยกเลิก"
 

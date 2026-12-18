@@ -17,6 +17,9 @@ msgstr "விருந்தினராக உலாவு"
 msgid "Apps"
 msgstr "பயன்பாடுகள்"
 
+msgid "Bottom Bar"
+msgstr "கீழ் பட்டை"
+
 msgid "Cancel"
 msgstr "ரத்துசெய்"
 

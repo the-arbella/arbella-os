@@ -18,6 +18,9 @@ msgstr "མགྲོན་པོ་སྦེ་ བརྟག་ཞིབ་འ�
 msgid "Apps"
 msgstr "ཨེཔ་ཚུ།"
 
+msgid "Bottom Bar"
+msgstr "འོག་གི་ཕྲ་རིང་"
+
 msgid "Cancel"
 msgstr "ཆ་མེད་བཟོ།"
 

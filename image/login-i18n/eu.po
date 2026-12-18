@@ -17,6 +17,9 @@ msgstr "Arakatu gonbidatu gisa"
 msgid "Apps"
 msgstr "Aplikazioak"
 
+msgid "Bottom Bar"
+msgstr "Beheko barra"
+
 msgid "Cancel"
 msgstr "Utzi"
 

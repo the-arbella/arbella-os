@@ -17,6 +17,9 @@ msgstr "Қонақ ретінде шолу"
 msgid "Apps"
 msgstr "Қолданбалар"
 
+msgid "Bottom Bar"
+msgstr "Төменгі панель"
+
 msgid "Cancel"
 msgstr "Бас тарту"
 

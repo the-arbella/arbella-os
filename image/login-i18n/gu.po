@@ -17,6 +17,9 @@ msgstr "મહેમાન તરીકે બ્રાઉઝ કરો"
 msgid "Apps"
 msgstr "એપ્સ"
 
+msgid "Bottom Bar"
+msgstr "નીચેની પટ્ટી"
+
 msgid "Cancel"
 msgstr "રદ કરો"
 

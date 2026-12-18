@@ -17,6 +17,9 @@ msgstr "Navighe come ospit"
 msgid "Apps"
 msgstr "Aplicazions"
 
+msgid "Bottom Bar"
+msgstr "Sbare inferiôr"
+
 msgid "Cancel"
 msgstr "Anule"
 

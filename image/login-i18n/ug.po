@@ -17,6 +17,9 @@ msgstr "مېھمان سۈپىتىدە زىيارەت قىل"
 msgid "Apps"
 msgstr "ئەپلەر"
 
+msgid "Bottom Bar"
+msgstr "ئاستى بالداق"
+
 msgid "Cancel"
 msgstr "ئىناۋەتسىز"
 

@@ -17,6 +17,9 @@ msgstr "Duyệt với tư cách khách"
 msgid "Apps"
 msgstr "Ứng dụng"
 
+msgid "Bottom Bar"
+msgstr "Thanh dưới"
+
 msgid "Cancel"
 msgstr "Hủy"
 

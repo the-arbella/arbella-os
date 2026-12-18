@@ -17,6 +17,9 @@ msgstr "التصفح كضيف"
 msgid "Apps"
 msgstr "التطبيقات"
 
+msgid "Bottom Bar"
+msgstr "الشريط السفلي"
+
 msgid "Cancel"
 msgstr "إلغاء"
 

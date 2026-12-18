@@ -17,6 +17,9 @@ msgstr "Als Gast surfen"
 msgid "Apps"
 msgstr "Apps"
 
+msgid "Bottom Bar"
+msgstr "Untere Leiste"
+
 msgid "Cancel"
 msgstr "Abbrechen"
 

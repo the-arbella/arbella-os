@@ -30,6 +30,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as AuthPrompt from 'resource:///org/gnome/shell/gdm/authPrompt.js';
+import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 import * as Authd from 'resource:///org/gnome/shell/gdm/authd.js';
 import * as GdmUtil from 'resource:///org/gnome/shell/gdm/util.js';
 import * as LoginDialog from 'resource:///org/gnome/shell/gdm/loginDialog.js';
@@ -635,6 +636,9 @@ export default class OsLoginExtension extends Extension {
             removeSchool: school => this._openRemove(school),
         });
         this._fab = new FeedbackFab(this._text.feedback, () => this._openFeedback(), Main.layoutManager.screenShieldGroup, CORNER_RESERVE);
+        // Out of the login dialog's focus group like the shelf: Ctrl+Alt+Tab reaches it.
+        Main.ctrlAltTabManager.addGroup(this._fab, this._text.feedback, 'help-browser-symbolic',
+            {sortGroup: CtrlAltTab.SortGroup.BOTTOM});
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.

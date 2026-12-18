@@ -21,6 +21,7 @@ export function strings() {
         shutDown: _('Shut down'),
         guest: _('Browse as Guest'),
         apps: _('Apps'),
+        bottomBar: _('Bottom Bar'),
         cancel: _('Cancel'),
         cancelKey: 'Ctrl+Esc',
         retry: _('Retry'),

@@ -17,6 +17,9 @@ msgstr "Переглядати як гість"
 msgid "Apps"
 msgstr "Застосунки"
 
+msgid "Bottom Bar"
+msgstr "Нижня панель"
+
 msgid "Cancel"
 msgstr "Скасувати"
 

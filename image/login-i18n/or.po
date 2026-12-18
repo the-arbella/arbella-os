@@ -17,6 +17,9 @@ msgstr "ଅତିଥି ଭାବରେ ବ୍ରାଉଜ୍ କରନ୍ତୁ
 msgid "Apps"
 msgstr "ଆପ୍ସ"
 
+msgid "Bottom Bar"
+msgstr "ତଳ ଦଣ୍ଡିକା"
+
 msgid "Cancel"
 msgstr "ବାତିଲ୍ କରନ୍ତୁ"
 

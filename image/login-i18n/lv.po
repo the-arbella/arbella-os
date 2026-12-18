@@ -17,6 +17,9 @@ msgstr "Pārlūkot kā viesim"
 msgid "Apps"
 msgstr "Lietotnes"
 
+msgid "Bottom Bar"
+msgstr "Apakšējā josla"
+
 msgid "Cancel"
 msgstr "Atcelt"
 

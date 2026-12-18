@@ -17,6 +17,9 @@ msgstr "Jelajahi sebagai Tamu"
 msgid "Apps"
 msgstr "Aplikasi"
 
+msgid "Bottom Bar"
+msgstr "Bilah Bawah"
+
 msgid "Cancel"
 msgstr "Batal"
 

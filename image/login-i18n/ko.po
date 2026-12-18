@@ -17,6 +17,9 @@ msgstr "게스트로 사용"
 msgid "Apps"
 msgstr "앱"
 
+msgid "Bottom Bar"
+msgstr "하단 막대"
+
 msgid "Cancel"
 msgstr "취소"
 
