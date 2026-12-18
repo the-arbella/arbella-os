@@ -970,7 +970,7 @@ scripts = [{ path = "files/d.sh" }]
 [[user_group]]
 id = "teachers"
 name = "Teachers"
-match = { admin = true }
+match = { user = ["it@school.ac.th"] }
 scripts = [{ path = "files/t.sh", timeout_secs = 60 }, { path = "files/d.sh" }]
 
 [[user_group]]

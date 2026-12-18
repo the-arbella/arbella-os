@@ -116,11 +116,7 @@ const GETENT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The policy file. `LoginPolicy` has no `deny_unknown_fields`: a field an older agent wrote is ignored.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct LoginPolicy {
-    /// `[school] admins`, lowercase.
-    #[serde(default)]
-    pub admin_users: Vec<String>,
-    /// Written from accepted settings (`admin_users` is the school's list); false on a free computer. The home tidy acts
-    /// only when it is true: with the administrators unknown it removes nothing.
+    /// Written from accepted settings; false on a free computer. The home cleanup acts only when it is true.
     #[serde(default)]
     pub from_bundle: bool,
     /// The accounts of the locked exam apps offered on the sign-in screen, sorted by `user`.
@@ -341,16 +337,10 @@ fn decide_kiosk(service: &str, policy: Option<&LoginPolicy>, listed: bool) -> De
     Decision::Allow
 }
 
-/// The policy of a computer joined to the school of `settings`: the school's administrators (lowercase) and the accounts
-/// of the exam apps it offers on the sign-in screen.
+/// The policy of a computer joined to the school of `settings`: the accounts of the exam apps it offers on the
+/// sign-in screen.
 pub fn policy_from_settings(settings: &Settings, device: &DeviceView) -> LoginPolicy {
     LoginPolicy {
-        admin_users: settings
-            .school
-            .admins
-            .iter()
-            .map(|u| u.to_ascii_lowercase())
-            .collect(),
         from_bundle: true,
         kiosk_users: kiosk_users(device),
         user_layer: true,
@@ -360,7 +350,6 @@ pub fn policy_from_settings(settings: &Settings, device: &DeviceView) -> LoginPo
 /// The policy of a free computer: school accounts (they join the computer as they sign in) and the guest.
 pub fn free_policy() -> LoginPolicy {
     LoginPolicy {
-        admin_users: Vec::new(),
         from_bundle: false,
         kiosk_users: Vec::new(),
         user_layer: false,
@@ -975,11 +964,10 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     const GDM: &str = GUEST_SERVICES[0];
-    const ADMIN: &str = "boss@school.example";
     const RESTART: &str = "systemctl try-restart authd-oidc.service authd.service";
     const ISSUER: &str = "https://sso.school.example";
 
-    /// A joined computer's policy without administrators or exam apps.
+    /// A joined computer's policy without exam apps.
     fn joined() -> LoginPolicy {
         LoginPolicy {
             from_bundle: true,
@@ -988,9 +976,12 @@ mod tests {
         }
     }
 
-    fn with_admin() -> LoginPolicy {
+    fn with_kiosk() -> LoginPolicy {
         LoginPolicy {
-            admin_users: vec![ADMIN.into()],
+            kiosk_users: vec![KioskUser {
+                user: "kiosk-x".into(),
+                name: "X".into(),
+            }],
             ..joined()
         }
     }
@@ -1026,7 +1017,7 @@ mod tests {
     fn free_policy_allows_school_accounts_and_the_guest() {
         let p = free_policy();
         assert!(!p.from_bundle && !p.user_layer);
-        assert!(p.admin_users.is_empty() && p.kiosk_users.is_empty());
+        assert!(p.kiosk_users.is_empty());
         for svc in GUEST_SERVICES {
             assert_eq!(
                 on(&p, svc, "alice@school.example"),
@@ -1311,17 +1302,6 @@ mod tests {
     }
 
     #[test]
-    fn admin_has_no_override_of_the_marker() {
-        let a = active(2000, crate::user_layer::ActiveState::Open);
-        let mut p = joined();
-        p.admin_users = vec![ADMIN.into()];
-        assert_eq!(
-            with_marker(GDM, &p, ADMIN, Some(20001), Marker::Present(&a)),
-            Decision::Deny(DENY_SESSION_BUSY)
-        );
-    }
-
-    #[test]
     fn session_refusals_are_translated_with_the_system_language() {
         let root = tempfile::tempdir().unwrap();
         let r = FakeRunner::new();
@@ -1525,13 +1505,9 @@ mod tests {
     }
 
     #[test]
-    fn policy_carries_the_school_admins_lowercase() {
-        let fx = Fixture::with_school(
-            "admins = [\"Boss@School.Example\", \"it@school.example\"]\n",
-            "",
-        );
+    fn a_joined_computers_policy_is_from_the_bundle_with_the_user_layer() {
+        let fx = Fixture::new("");
         let p = policy_from_settings(&fx.settings, &fx.device);
-        assert_eq!(p.admin_users, ["boss@school.example", "it@school.example"]);
         assert!(p.from_bundle && p.user_layer);
         assert_eq!(on(&p, GDM, "BOSS@school.example"), Decision::Allow);
     }
@@ -1899,8 +1875,8 @@ mod tests {
         let p = paths(root.path());
         assert!(write_policy(&p, &joined()).unwrap());
         assert!(!write_policy(&p, &joined()).unwrap());
-        assert!(write_policy(&p, &with_admin()).unwrap());
-        assert_eq!(policy_at(&p), Some(with_admin()));
+        assert!(write_policy(&p, &with_kiosk()).unwrap());
+        assert_eq!(policy_at(&p), Some(with_kiosk()));
         assert_eq!(
             Path::new(POLICY_PATH),
             SysPaths::default()

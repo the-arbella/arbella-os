@@ -5,7 +5,6 @@ issued_at = "2027-01-05T08:00:00Z"    # written by the platform at publish
 [school]
 id = "0193a0c2-0000-7000-8000-000000000001"   # written by the platform at publish
 name = "Example School"
-admins = ["it@example.org"]
 timezone = "Asia/Bangkok"
 locale = "en_US.UTF-8"
 logo = "files/logo.png"
@@ -65,6 +64,6 @@ chrome_policy = { URLBlocklist = [] }
 [[user_group]]
 id = "it"
 name = "IT"
-match = { admin = true }
+match = { user = ["it@example.org"] }
 preset = "full"
 home = "keep"

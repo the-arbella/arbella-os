@@ -71,7 +71,7 @@ fn pam_check_exit_codes() {
     ));
 
     // A free computer: school accounts and the guest; no local account; the guest only from GDM.
-    let free = r#"{"admin_users":[],"from_bundle":false,"kiosk_users":[],"user_layer":false}"#;
+    let free = r#"{"from_bundle":false,"kiosk_users":[],"user_layer":false}"#;
     fs::write(&d.policy, free).unwrap();
     assert_allowed(&login(&d, "alice@school.example"));
     assert_allowed(&login(&d, "guest"));
@@ -81,7 +81,7 @@ fn pam_check_exit_codes() {
 
     // A policy an older agent wrote with a lock: the lock does nothing.
     let policy =
-        r#"{"admin_users":["boss@school.example"],"locked":true,"lock_message":"Return to IT"}"#;
+        r#"{"locked":true,"lock_message":"Return to IT"}"#;
     fs::write(&d.policy, policy).unwrap();
     assert_allowed(&login(&d, "alice@school.example"));
     assert_allowed(&login(&d, "guest"));
@@ -175,8 +175,7 @@ fn pam_check_kiosk_accounts() {
 #[test]
 fn pam_check_kiosk_prefixed_school_account() {
     let d = dirs();
-    let policy = r#"{"admin_users":["kiosk-it@school.example"],
-        "kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
+    let policy = r#"{"kiosk_users":[{"user":"kiosk-nwea","name":"NWEA MAP"}]}"#;
     fs::write(&d.policy, policy).unwrap();
     assert_allowed(&login(&d, "kiosk-it@school.example"));
     assert_allowed(&login(&d, "kiosk-x@school.example"));

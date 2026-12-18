@@ -24,12 +24,9 @@ fn any_of<T>(c: &Option<Vec<T>>, any: impl Fn(&T) -> bool) -> bool {
 
 impl Match {
     /// Whether `p` on a computer of group `device_group` meets every written condition of `self`.
-    pub(super) fn holds(&self, s: &Settings, p: &Person, device_group: Option<&str>) -> bool {
+    pub(super) fn holds(&self, p: &Person, device_group: Option<&str>) -> bool {
         let login = p.login_name.as_deref();
-        let is_admin =
-            login.is_some_and(|l| s.school.admins.iter().any(|a| a.eq_ignore_ascii_case(l)));
         if !(self.guest.is_none_or(|g| g == p.guest)
-            && self.admin.is_none_or(|a| a == is_admin)
             && any_of(&self.user, |u| {
                 login.is_some_and(|l| l.eq_ignore_ascii_case(u))
             })
@@ -67,6 +64,6 @@ pub(super) fn pick_group<'a>(
     s.user_group.iter().find(|g| {
         g.match_
             .as_ref()
-            .is_some_and(|m| m.holds(s, p, device_group))
+            .is_some_and(|m| m.holds(p, device_group))
     })
 }

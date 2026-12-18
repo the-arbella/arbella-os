@@ -85,9 +85,6 @@ pub struct School {
     pub id: String,
     /// Shown on the sign-in screen and in the quick menu.
     pub name: String,
-    /// Sign-in names of the school's administrators, written by the platform from its roles.
-    #[serde(default)]
-    pub admins: Vec<String>,
     /// The computer's time zone.
     #[serde(default)]
     pub timezone: Option<String>,
@@ -476,9 +473,6 @@ pub struct Match {
     /// The person is (`true`) or is not (`false`) a guest.
     #[serde(default)]
     pub guest: Option<bool>,
-    /// The person is in `[school] admins`.
-    #[serde(default)]
-    pub admin: Option<bool>,
     /// Sign-in names, compared ignoring case.
     #[serde(default)]
     pub user: Option<Vec<String>>,

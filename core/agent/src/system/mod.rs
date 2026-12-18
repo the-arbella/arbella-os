@@ -10,7 +10,6 @@
 //! 写系统文件一律经 [`crate::safefs`]；每个写入的目录都列在 [`WRITE_ROOTS`] 里，
 //! 其中 `/etc` 下的由测试与镜像的 `/etc` 策略表交叉核对。
 
-pub mod admins;
 pub mod banner;
 pub mod branding;
 pub mod chrome_policy;
@@ -48,8 +47,6 @@ pub const WRITE_ROOTS: &[&str] = &[
     // the broker's expected-org file (login.rs EXPECTED_ORG_FILE)
     "/etc/authd/oidc",
     "/etc/authd/brokers.d",
-    "/etc/sudoers.d",
-    "/etc/polkit-1/rules.d",
     "/var/lib/os-system",
     "/var/lib/os-public",
     "/etc/dconf/db/arbella-os.d",
@@ -249,7 +246,6 @@ pub fn steps() -> Vec<Step> {
         guest::step(),
         // 锁定应用的账号：排在 guest 之后（设计 §4.1），在 login 之后（登录策略的名单先写好，清理单元才认得新账号）
         kiosk::step(),
-        admins::step(),
         desktop::step(),
         // Format 3: every reachable user config pre-rendered; runs the round's one `dconf update` (after desktop).
         crate::user_layer::render::step(),

@@ -11,7 +11,6 @@ issued_at = "2027-01-05T08:00:00Z"
 [school]
 id = "00000000-0000-4000-8000-00000000000a"
 name = "Test School A"
-admins = ["admin@a.example"]
 "#;
 
 fn files() -> BTreeSet<String> {
@@ -62,7 +61,7 @@ fn kiosk(extra: &str) -> String {
 fn minimal_text_parses_clean() {
     let s = parse(HEAD, &BTreeSet::new()).unwrap();
     assert_eq!(s.format, 1);
-    assert_eq!(s.school.admins, ["admin@a.example"]);
+    assert_eq!(s.school.name, "Test School A");
 }
 
 #[test]
@@ -201,7 +200,7 @@ deb = { tool = { name = "Tool", url = "https://dl.example.org/t.deb", sha256 = "
 [[user_group]]
 id = "g"
 name = "G"
-match = { guest = false, admin = false, user = ["a"], device_group = ["x"], org_role = ["owner"], class_role = ["teacher"], class = ["c"], org_node = ["n"], age_band = ["18+"], sub = ["s"] }
+match = { guest = false, user = ["a"], device_group = ["x"], org_role = ["owner"], class_role = ["teacher"], class = ["c"], org_node = ["n"], age_band = ["18+"], sub = ["s"] }
 preset = "full"
 home = "keep"
 "#);
@@ -233,6 +232,7 @@ fn removed_top_level_and_school_keys_are_refused() {
         "escrow_recipients = []",
         "allowed_domains = []",
         "admin_users = []",
+        "admins = [\"a@b.example\"]",
         "login_methods = []",
         "local_users_admin = true",
         "it_account = {}",
@@ -290,6 +290,17 @@ fn removed_computer_keys_are_refused_as_unknown() {
             "{key}: {e:?}"
         );
     }
+}
+
+#[test]
+fn administrators_are_refused_as_unknown_keys() {
+    for extra in ["[[user_group]]\nid = \"g\"\nname = \"g\"\nmatch = { admin = true }\n"] {
+        let e = err(extra);
+        assert!(e.contains("unknown field") && e.contains("admin"), "{e:?}");
+    }
+    let t = HEAD.to_string() + "admins = [\"a@b.example\"]\n";
+    let e = parse(&t, &files()).unwrap_err().to_string();
+    assert!(e.contains("unknown field") && e.contains("admins"), "{e}");
 }
 
 #[test]
@@ -582,10 +593,6 @@ fn school_rules() {
             "id = \"00000000-0000-4000-8000-00000000000a\"",
             "id = \"nope\"",
         ),
-        (
-            "admins = [\"admin@a.example\"]",
-            "admins = [\"no-at-sign\"]",
-        ),
         ("name = \"Test School A\"", "name = \"\""),
     ] {
         assert!(parse(&HEAD.replace(from, to), &files()).is_err(), "{to}");
@@ -730,7 +737,7 @@ chrome_policy = { URLBlocklist = [] }
 [[user_group]]
 id = "it"
 name = "IT"
-match = { admin = true }
+match = { user = ["admin@a.example"] }
 preset = "full"
 home = "keep"
 allow = []
@@ -818,9 +825,9 @@ fn chrome_policy_merges_per_policy_name() {
 }
 
 #[test]
-fn admin_means_login_name_in_school_admins_and_first_match_wins() {
+fn a_person_in_two_groups_gets_the_first_in_file_order() {
     let s = user_settings();
-    // admin@a.example is an admin and also a teacher: "teachers" comes first in the file.
+    // admin@a.example is named by "it" and also a teacher: "teachers" comes first in the file.
     let v = user_effective(&s, &person("ADMIN@a.example", Some(teacher_facts())), None);
     assert_eq!(v.group.as_deref(), Some("teachers"));
     let v = user_effective(&s, &person("Admin@A.example", None), None);
@@ -897,7 +904,7 @@ preset = "full"
 [[user_group]]
 id = "anywhere"
 name = "Anywhere"
-match = { admin = true }
+match = { guest = false }
 home = "keep"
 
 [[device_group]]

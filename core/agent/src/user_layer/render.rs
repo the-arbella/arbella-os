@@ -137,7 +137,7 @@ pub struct Rendered {
 /// `<var_dir>/user-layer/index.json`: everything the sign-in needs besides the facts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Index {
-    /// The settings reduced to what picks a person's group: `school` id, name and admins, and each people group's
+    /// The settings reduced to what picks a person's group: `school` id, name, and each people group's
     /// id, name and `match`; every other setting is empty ([`stripped`]). `user_effective` of it names the group.
     pub settings: Settings,
     /// The id of this computer's group, which a group's `match` may name.
@@ -148,7 +148,7 @@ pub struct Index {
 }
 
 /// `s` reduced to what [`bundle::settings::user_effective`] needs to pick a group: no setting of any layer, only the
-/// people groups' ids, names and `match`, and the school's id, name and admins.
+/// people groups' ids, names and `match`, and the school's id and name.
 pub fn stripped(s: &Settings) -> Settings {
     Settings {
         format: s.format,
@@ -157,7 +157,6 @@ pub fn stripped(s: &Settings) -> Settings {
         school: School {
             id: s.school.id.clone(),
             name: s.school.name.clone(),
-            admins: s.school.admins.clone(),
             timezone: None,
             locale: None,
             logo: None,

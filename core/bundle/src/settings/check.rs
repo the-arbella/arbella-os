@@ -106,19 +106,6 @@ pub(super) fn check(s: &Settings, files: &BTreeSet<String>) -> R {
 fn school(s: &School, files: &BTreeSet<String>) -> R {
     at("school.id", rules::school_id(&s.id))?;
     at("school.name", rules::school_name(&s.name))?;
-    if s.admins.len() > rules::MAX_ADMINS {
-        return fail(
-            "school.admins",
-            format!(
-                "there are {}, at most {} are allowed",
-                s.admins.len(),
-                rules::MAX_ADMINS
-            ),
-        );
-    }
-    for (i, a) in s.admins.iter().enumerate() {
-        at(&format!("school.admins[{i}]"), rules::admin_user(a))?;
-    }
     if let Some(t) = &s.timezone {
         at("school.timezone", rules::timezone(t))?;
     }
@@ -560,7 +547,6 @@ fn deb_app(p: &str, id: &str, d: &DebApp, files: &BTreeSet<String>) -> R {
 fn match_conditions(p: &str, m: &Match) -> R {
     let written = [
         ("guest", m.guest.is_some()),
-        ("admin", m.admin.is_some()),
         ("user", m.user.is_some()),
         ("device_group", m.device_group.is_some()),
         ("org_role", m.org_role.is_some()),

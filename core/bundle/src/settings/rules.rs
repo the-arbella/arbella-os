@@ -5,10 +5,8 @@
 
 use serde_json::{json, Value};
 
-/// A longest accepted `update_mirror`, `admins` entry and the like, in bytes.
+/// A longest accepted `update_mirror` and the like, in bytes.
 pub(super) const MAX_ENTRY_LEN: usize = 254;
-/// At most this many administrators.
-pub(super) const MAX_ADMINS: usize = 200;
 /// A URL is at most this many bytes.
 const MAX_URL_LEN: usize = 2048;
 /// A kiosk app name is at most this many characters.
@@ -114,34 +112,6 @@ pub(super) fn school_name(s: &str) -> R {
         Ok(())
     } else {
         Err("the school name must be 1-100 characters without line breaks or other control characters".into())
-    }
-}
-
-/// `^[a-z0-9._%+-]+@[a-z0-9.-]+$` (lowercased), at most [`MAX_ENTRY_LEN`] bytes; the part before
-/// `@` does not start with `%` or `+` (sudoers would read it as a group).
-pub(super) fn admin_user(u: &str) -> R {
-    let l = u.to_ascii_lowercase();
-    let ok = l.len() <= MAX_ENTRY_LEN
-        && match l.split_once('@') {
-            Some((local, host)) => {
-                !local.starts_with(['%', '+'])
-                    && all_of(local, |b| {
-                        b.is_ascii_lowercase()
-                            || b.is_ascii_digit()
-                            || matches!(b, b'.' | b'_' | b'%' | b'+' | b'-')
-                    })
-                    && all_of(host, |b| {
-                        b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-')
-                    })
-            }
-            None => false,
-        };
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "admin {u:?} must look like name@school.example (letters, digits and . _ % + -, not starting with % or +)"
-        ))
     }
 }
 
