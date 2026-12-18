@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["cli", "bundle", "agent", "installer"]
+members = ["cli", "bundle", "agent", "installer", "standin"]
 
 [workspace.package]
 version = "0.2.0"

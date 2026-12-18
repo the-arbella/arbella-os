@@ -1,0 +1,33 @@
+[package]
+name = "standin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Stand-in platform for protocol v2 (test and lab use only; never shipped in the image)"
+publish = false
+
+[lib]
+name = "standin"
+
+[[bin]]
+name = "standin"
+path = "src/main.rs"
+
+[dependencies]
+bundle = { path = "../bundle" }
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+bundle = { path = "../bundle", features = ["test-util"] }
+reqwest.workspace = true
+uuid.workspace = true
+tempfile.workspace = true
