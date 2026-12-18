@@ -80,9 +80,6 @@ msgstr "Det gick inte att hämta åtkomsttoken. Försök igen."
 msgid "Invalid user name"
 msgstr "Ogiltigt användarnamn"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Den här datorn har låsts av skolan. Kontakta IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gästinloggning är inte tillåten på den här datorn"
 

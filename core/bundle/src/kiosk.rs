@@ -218,12 +218,10 @@ pub fn platform_config(app: &KioskApp, exam_id: &str) -> Result<Value, KioskErro
 }
 
 /// What a Device knows about itself for the device attribute methods of `managed.js` (design
-/// docs/specs/2026-11-10-kiosk-managed-apis-design.md §4): the matched `[[device]]`'s annotations,
-/// the device id, `/etc/hostname` and the hardware serial. `None` where there is no value.
+/// docs/specs/2026-11-10-kiosk-managed-apis-design.md §4): the device id, `/etc/hostname` and the
+/// hardware serial. `None` where there is no value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeviceValues {
-    pub asset_id: Option<String>,
-    pub location: Option<String>,
     pub directory_id: Option<String>,
     pub hostname: Option<String>,
     pub serial: Option<String>,
@@ -232,7 +230,7 @@ pub struct DeviceValues {
 /// The `DATA` of the platform extension's `managed.js` (design §4, §5): `None` when the app writes
 /// none of `platform`, `device_attributes` and `managed_config` (no `managed.js`). Otherwise
 /// `{"v":1,"origin":…,"device_methods":…}` (`origin`: [`url_origin`], the only origin
-/// `managed.js` acts on), with `"device"` (all five values, `null` where there is none)
+/// `managed.js` acts on), with `"device"` (the three values, `null` where there is none)
 /// when `device_attributes = true`, and `"managed"` (`managed`, the checked `managed_config`
 /// file) when there is one. The five methods are there with `platform` or `device_attributes`.
 pub fn managed_values(
@@ -255,8 +253,6 @@ pub fn managed_values(
         data.insert(
             "device".into(),
             json!({
-                "asset_id": device.asset_id,
-                "location": device.location,
                 "directory_id": device.directory_id,
                 "hostname": device.hostname,
                 "serial": device.serial,
@@ -2212,8 +2208,6 @@ url = "https://test.mapnwea.org/"
 
     fn values() -> DeviceValues {
         DeviceValues {
-            asset_id: Some("A-1".into()),
-            location: None,
             directory_id: Some("dev-1".into()),
             hostname: Some("lab-07".into()),
             serial: None,
@@ -2236,14 +2230,14 @@ url = "https://test.mapnwea.org/"
             d,
             json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": true})
         );
-        // device_attributes: all five values, null where there is none
+        // device_attributes: the three values, null where there is none
         let d = managed_values(&web("device_attributes = true"), &values(), None)
             .unwrap()
             .unwrap();
         assert_eq!(
             d,
             json!({"v": 1, "origin": "https://test.mapnwea.org", "device_methods": true,
-                "device": {"asset_id": "A-1", "location": null, "directory_id": "dev-1",
+                "device": {"directory_id": "dev-1",
                     "hostname": "lab-07", "serial": null}})
         );
         // managed_config: the object as it is, no device methods

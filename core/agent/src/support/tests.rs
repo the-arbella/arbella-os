@@ -124,23 +124,7 @@ impl Rig {
             os_release: self.dir.path().join("os-release"),
             who: Box::new(who()),
             runner: self.runner.clone(),
-            paths: self.sys_paths(),
         }
-    }
-
-    fn sys_paths(&self) -> crate::system::SysPaths {
-        crate::system::SysPaths {
-            root: self.dir.path().to_path_buf(),
-            var_dir: self.dir.path().join("var"),
-            public_dir: self.public(),
-            state_dir: self.dir.path().join("state"),
-        }
-    }
-
-    fn set_policy(&self, json: &str) {
-        let d = self.dir.path().join("var/login");
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("policy.json"), json).unwrap();
     }
 
     fn ask(&self, req: Value, uid: u32, at: DateTime<Utc>) -> Value {
@@ -1052,7 +1036,7 @@ fn erase_is_for_the_login_screen_only() {
 }
 
 #[test]
-fn the_login_screen_may_erase_a_free_or_unlocked_computer() {
+fn the_login_screen_may_erase() {
     let rig = Rig::new();
     assert_eq!(
         rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
@@ -1070,30 +1054,6 @@ fn the_login_screen_may_erase_a_free_or_unlocked_computer() {
             .count(),
         1
     );
-    rig.set_policy(r#"{"methods":["sso"],"locked":false}"#);
-    assert_eq!(
-        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
-        json!({"ok": true, "erase": true})
-    );
-}
-
-#[test]
-fn a_locked_computer_does_not_erase() {
-    let rig = Rig::new();
-    rig.set_policy(r#"{"methods":["sso"],"locked":true}"#);
-    assert_eq!(
-        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
-        json!({"ok": true, "erase": false})
-    );
-    assert_eq!(
-        rig.ask(json!({"op": "erase"}), GREETER, now()),
-        json!({"ok": false, "error": "locked"})
-    );
-    assert!(!rig
-        .runner
-        .calls()
-        .iter()
-        .any(|c| c.starts_with(START_ERASE)));
 }
 
 #[test]

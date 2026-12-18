@@ -47,17 +47,14 @@ fn icon(files: &BTreeSet<String>, path: &str, icon: &str) -> R {
 }
 
 pub(super) fn check(s: &Settings, files: &BTreeSet<String>) -> R {
-    let issued = chrono::DateTime::parse_from_rfc3339(&s.issued_at)
-        .map_err(|_| {
-            format!(
-                "issued_at: {:?} must be an RFC 3339 time such as 2027-01-05T08:00:00Z",
-                s.issued_at
-            )
-        })?
-        .with_timezone(&chrono::Utc)
-        .date_naive();
+    chrono::DateTime::parse_from_rfc3339(&s.issued_at).map_err(|_| {
+        format!(
+            "issued_at: {:?} must be an RFC 3339 time such as 2027-01-05T08:00:00Z",
+            s.issued_at
+        )
+    })?;
     school(&s.school, files)?;
-    device_layer("device_defaults", &s.device_defaults, issued, files)?;
+    device_layer("device_defaults", &s.device_defaults, files)?;
     let mut ids = BTreeSet::new();
     for (i, g) in s.device_group.iter().enumerate() {
         let p = format!("device_group[{i}]");
@@ -69,7 +66,7 @@ pub(super) fn check(s: &Settings, files: &BTreeSet<String>) -> R {
                 format!("{:?} is used by an earlier group", g.id),
             );
         }
-        device_layer(&p, &DeviceSettings::from(g), issued, files)?;
+        device_layer(&p, &DeviceSettings::from(g), files)?;
     }
     devices(s)?;
     user_layer("user_defaults", &s.user_defaults, files)?;
@@ -146,12 +143,7 @@ fn school(s: &School, files: &BTreeSet<String>) -> R {
     Ok(())
 }
 
-fn device_layer(
-    p: &str,
-    d: &DeviceSettings,
-    issued: chrono::NaiveDate,
-    files: &BTreeSet<String>,
-) -> R {
+fn device_layer(p: &str, d: &DeviceSettings, files: &BTreeSet<String>) -> R {
     if let Some(list) = &d.wifi {
         let mut seen = BTreeSet::new();
         for (i, w) in list.iter().enumerate() {
@@ -210,20 +202,6 @@ fn device_layer(
     }
     if let Some(m) = &d.ubuntu_mirror {
         at(&format!("{p}.ubuntu_mirror"), rules::mirror_url(m, 2048))?;
-    }
-    if let Some(c) = &d.update_channel {
-        if !rules::UPDATE_CHANNELS.contains(&c.as_str()) {
-            return fail(
-                &format!("{p}.update_channel"),
-                format!("{c:?} must be one of {}", rules::UPDATE_CHANNELS.join(", ")),
-            );
-        }
-    }
-    if let Some(date) = &d.chrome_pause_until {
-        at(
-            &format!("{p}.chrome_pause_until"),
-            rules::chrome_pause(date, issued),
-        )?;
     }
     if let Some(list) = &d.files {
         for (i, f) in list.iter().enumerate() {
@@ -316,17 +294,6 @@ fn devices(s: &Settings) -> R {
                     &format!("{p}.group"),
                     format!("{g:?} is not a [[device_group]]"),
                 );
-            }
-        }
-        if let Some(l) = &d.locked {
-            at(
-                &format!("{p}.locked.message"),
-                rules::lock_message(&l.message),
-            )?;
-        }
-        for (k, v) in [("asset_id", &d.asset_id), ("location", &d.location)] {
-            if let Some(v) = v {
-                at(&format!("{p}.{k}"), rules::device_annotation(v))?;
             }
         }
     }

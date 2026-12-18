@@ -80,9 +80,6 @@ msgstr "Fejl ved hentning af adgangstoken. Prøv igen."
 msgid "Invalid user name"
 msgstr "Ugyldigt brugernavn"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Denne computer er blevet låst af skolen. Kontakt IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gæstelogin er ikke tilladt på denne computer"
 

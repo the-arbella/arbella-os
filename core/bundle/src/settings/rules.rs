@@ -3,7 +3,6 @@
 //! `kiosk.rs`, `deb.rs`), which this module must outlive. **Secrets** (Wi-Fi passwords) are never
 //! echoed.
 
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// A longest accepted `update_mirror`, `admins` entry and the like, in bytes.
@@ -22,10 +21,6 @@ pub(super) const PLATFORM_CHROMEOS: &str = "chromeos";
 pub(super) const MAX_PACKAGES: usize = 32;
 /// The app id no `.deb` app may have: the computer keeps the apps' shared dependencies under it.
 pub(super) const RESERVED_DEB_ID: &str = "deps";
-/// Chrome may be paused until at most this many days after publish.
-pub(super) const MAX_CHROME_PAUSE_DAYS: i64 = 14;
-/// The update channels.
-pub(super) const UPDATE_CHANNELS: &[&str] = &["stable", "beta"];
 
 /// Chrome policies a locked exam app's own `chrome_policy` must not set: the session's locks.
 pub(super) const LOCKED_KEYS: &[&str] = &[
@@ -72,25 +67,6 @@ pub(super) fn has_control(s: &str) -> bool {
 
 fn all_of(s: &str, f: impl Fn(u8) -> bool) -> bool {
     !s.is_empty() && s.bytes().all(f)
-}
-
-/// A string is taken as is; a TOML date (`chrome_pause_until = 2027-01-12`) becomes its text.
-pub(super) fn date_or_string<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<Option<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum V {
-        S(String),
-        D(toml::value::Datetime),
-    }
-    let v = Option::<V>::deserialize(d).map_err(|_| {
-        serde::de::Error::custom("chrome_pause_until must be a date, for example 2027-01-12")
-    })?;
-    Ok(v.map(|v| match v {
-        V::S(s) => s,
-        V::D(t) => t.to_string(),
-    }))
 }
 
 /// A group or person id: 1-64 ASCII letters, digits, `-` or `_`.
@@ -521,32 +497,6 @@ pub(super) fn sha256_ok(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// `[[device]]` `asset_id` / `location`: 1-128 characters, no control characters.
-pub(super) fn device_annotation(s: &str) -> R {
-    let n = s.chars().count();
-    if !(1..=128).contains(&n) {
-        Err(format!(
-            "the value has {n} characters, it must have 1 to 128"
-        ))
-    } else if has_control(s) {
-        Err("the value must not contain control characters".into())
-    } else {
-        Ok(())
-    }
-}
-
-/// A lock message: at most 500 characters.
-pub(super) fn lock_message(m: &str) -> R {
-    let n = m.chars().count();
-    if n > 500 {
-        Err(format!(
-            "the message has {n} characters, at most 500 are allowed"
-        ))
-    } else {
-        Ok(())
-    }
-}
-
 /// A user agent: at most 512 bytes, no control characters.
 pub(super) fn user_agent(ua: &str) -> R {
     if ua.len() > MAX_USER_AGENT_LEN || has_control(ua) {
@@ -569,23 +519,6 @@ pub(super) fn files_member_with_suffix(f: &str, suffix: &str) -> bool {
 /// A bundle member under `files/`, a safe path.
 pub(super) fn files_member(f: &str) -> bool {
     files_member_with_suffix(f, "")
-}
-
-/// `chrome_pause_until`: a date `YYYY-MM-DD` at most [`MAX_CHROME_PAUSE_DAYS`] days after the
-/// day of `issued_at`. A date in the past is no error (it has no effect).
-pub(super) fn chrome_pause(date: &str, issued: chrono::NaiveDate) -> R {
-    let ok = date.len() == 10 && date.as_bytes()[4] == b'-' && date.as_bytes()[7] == b'-';
-    let d = ok
-        .then(|| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
-        .flatten()
-        .ok_or_else(|| format!("{date:?} must look like 2027-01-12"))?;
-    let days = (d - issued).num_days();
-    if days > MAX_CHROME_PAUSE_DAYS {
-        return Err(format!(
-            "Chrome updates are paused until {date}, {days} days after the settings were issued, but at most {MAX_CHROME_PAUSE_DAYS} days are allowed: pausing longer would miss security updates"
-        ));
-    }
-    Ok(())
 }
 
 /// A TOML table as a Chrome JSON policy; the reason when it cannot be (a date, a non-finite

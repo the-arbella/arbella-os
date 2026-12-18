@@ -80,9 +80,6 @@ msgstr "Fazi en ur gavout ar jeton moned. Klaskit en-dro mar plij."
 msgid "Invalid user name"
 msgstr "Anv implijer direizh"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Prennet eo bet ar mikrourzhiataer-mañ gant ar skol; darempredit an TIC mar plij"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "N'eo ket aotreet ar gevreadur evel den pedet er mikrourzhiataer-mañ"
 

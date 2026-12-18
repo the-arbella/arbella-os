@@ -80,9 +80,6 @@ msgstr "เกิดข้อผิดพลาดในการรับโท
 msgid "Invalid user name"
 msgstr "ชื่อผู้ใช้ไม่ถูกต้อง"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "โรงเรียนล็อกคอมพิวเตอร์เครื่องนี้ไว้ โปรดติดต่อฝ่าย IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "คอมพิวเตอร์เครื่องนี้ไม่อนุญาตให้ลงชื่อเข้าใช้ในฐานะผู้เยี่ยมชม"
 

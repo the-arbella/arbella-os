@@ -80,9 +80,6 @@ msgstr "Error al obtener el token de acceso. Inténtalo de nuevo."
 msgid "Invalid user name"
 msgstr "Nombre de usuario no válido"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "La escuela ha bloqueado este equipo; ponte en contacto con TI"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "No se permite iniciar sesión como invitado en este equipo"
 

@@ -80,9 +80,6 @@ msgstr "Fout met die verkryging van toegangstoken. Probeer asseblief weer."
 msgid "Invalid user name"
 msgstr "Ongeldige gebruikernaam"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Hierdie rekenaar is deur die skool gesluit; kontak asseblief IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gasaanmelding word nie op hierdie rekenaar toegelaat nie"
 

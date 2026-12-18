@@ -80,9 +80,6 @@ msgstr "Napaka pri pridobivanju dostopnega žetona. Poskusite znova."
 msgid "Invalid user name"
 msgstr "Neveljavno uporabniško ime"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Šola je zaklenila ta računalnik; obrnite se na informatike"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Prijava gosta v tem računalniku ni dovoljena"
 

@@ -80,9 +80,6 @@ msgstr "取得存取權杖時發生錯誤。請重試。"
 msgid "Invalid user name"
 msgstr "使用者名稱無效"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "這部電腦已被學校鎖定，請聯絡 IT 人員"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "這部電腦不允許訪客登入"
 

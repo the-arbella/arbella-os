@@ -80,9 +80,6 @@ msgstr "Грешка при преземање на токенот за прис
 msgid "Invalid user name"
 msgstr "Неважечко корисничко име"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Училиштето го заклучи овој компјутер; контактирајте со IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Најавата како гостин не е дозволена на овој компјутер"
 

@@ -28,7 +28,7 @@
 //! `source.sha256` into `PUBLIC_DIR/<id>/`[`EXT_DIR`] when the content changed. ECDSA signatures differ every time, so
 //! the content is compared by the digest of what goes in, not by the CRX. All of it is 0644 and world-readable on the
 //! Device, the inject script included (manifest-spec: no secrets in it), and so are `managed.js`'s values: with
-//! `device_attributes = true` the serial number, device id, hostname, asset tag and location are in a 0644 CRX any
+//! `device_attributes = true` the serial number, device id and hostname are in a 0644 CRX any
 //! local account can read, and the managed configuration always is (it is not secret either).
 
 use std::os::fd::OwnedFd;
@@ -36,7 +36,7 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
 use bundle::kiosk::{self, DeviceValues, PlatformExtension};
-use bundle::settings::{DeviceIdent, DeviceView, KioskApp};
+use bundle::settings::{DeviceIdent, KioskApp};
 use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
 use sha2::{Digest, Sha256};
@@ -98,8 +98,7 @@ pub fn start_url(ext_id: &str) -> String {
 
 /// Reads the app's inject script and managed configuration (if any) from the bundle, checks them
 /// ([`kiosk::check_inject_source`], [`kiosk::check_managed_config`]) and builds the platform extension that sends
-/// `{cmd:"exit"}` to the exam extension `exam_id`. The device values come from `device` (`device`: its `[[device]]` entry),
-/// `ident` and `<root>/etc/hostname`. Makes the app's key on first use.
+/// `{cmd:"exit"}` to the exam extension `exam_id`. The device values come from `ident` and `<root>/etc/hostname`. Makes the app's key on first use.
 #[allow(clippy::too_many_arguments)]
 pub fn prepare(
     bundle_dir: &Path,
@@ -108,7 +107,6 @@ pub fn prepare(
     id: &str,
     app: &KioskApp,
     exam_id: &str,
-    device: &DeviceView,
     ident: &DeviceIdent,
 ) -> Result<Prepared> {
     let script = match app.inject.as_deref() {
@@ -133,8 +131,6 @@ pub fn prepare(
         None => None,
     };
     let values = DeviceValues {
-        asset_id: device.asset_id.clone(),
-        location: device.location.clone(),
         directory_id: Some(ident.device_id.clone()).filter(|s| !s.is_empty()),
         hostname: hostname(root),
         serial: ident.serial.clone(),
@@ -547,7 +543,6 @@ fn hex(b: &[u8]) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use bundle::settings::device_effective;
     use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
 
     const EXAM: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
@@ -844,7 +839,7 @@ mod tests {
 
     fn device_data() -> serde_json::Value {
         serde_json::json!({"v": 1, "origin": "https://home.testnav.com", "device_methods": true,
-            "device": {"asset_id": "A-1", "location": "Room 2", "directory_id": "dev-1", "hostname": "lab-07",
+            "device": {"directory_id": "dev-1", "hostname": "lab-07",
                 "serial": null}})
     }
 
@@ -917,7 +912,7 @@ mod tests {
         let p = build(&a).unwrap();
         assert_eq!(build(&a).unwrap().digest, p.digest);
         let mut other = data.clone();
-        other["device"]["asset_id"] = "A-2".into();
+        other["device"]["hostname"] = "lab-08".into();
         a.managed = Some(&other);
         assert_ne!(build(&a).unwrap().digest, p.digest);
     }
@@ -1015,12 +1010,6 @@ mod tests {
         }
     }
 
-    /// What the computer `PF2ABC12` (device id `dev-1`) gets of settings with `rest` after the `[school]` table.
-    fn device(rest: &str) -> DeviceView {
-        let s = crate::testutil::settings(rest);
-        device_effective(&s, ident().serial.as_deref(), &ident().device_id)
-    }
-
     fn prepared_data(p: &Prepared) -> Option<serde_json::Value> {
         let (files, _) = manifest_of(p);
         file_of(&files, "managed.js").map(|js| data_of(&js))
@@ -1028,40 +1017,27 @@ mod tests {
 
     #[test]
     fn prepare_embeds_the_device_values_and_the_managed_configuration() {
-        let dev =
-            device("[[device]]\nserial = \"PF2ABC12\"\nasset_id = \"A-1\"\nlocation = \"Room 2\"");
         let (_t, bundle, var, root) = prepare_dirs(
             Some(" lab-07 \nsecond\n"),
             Some(br#"{"server": "https://x.example/"}"#),
         );
         let app = kiosk_app("device_attributes = true\nmanaged_config = \"files/testnav.json\"");
-        let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &dev, &ident()).unwrap();
+        let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &ident()).unwrap();
         assert_eq!(
             prepared_data(&p).unwrap(),
             serde_json::json!({"v": 1, "origin": "https://home.testnav.com", "device_methods": true,
-                "device": {"asset_id": "A-1", "location": "Room 2", "directory_id": "dev-1",
+                "device": {"directory_id": "dev-1",
                     "hostname": "lab-07", "serial": "PF2ABC12"},
                 "managed": {"server": "https://x.example/"}})
         );
-        // no [[device]] entry, no hostname: null
+        // no hostname: null
         for h in [None, Some(""), Some(" \n")] {
             let (_t, bundle, var, root) = prepare_dirs(h, None);
             let app = kiosk_app("device_attributes = true");
-            let p = prepare(
-                &bundle,
-                &var,
-                &root,
-                "testnav",
-                &app,
-                EXAM,
-                &device(""),
-                &ident(),
-            )
-            .unwrap();
+            let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &ident()).unwrap();
             let d = prepared_data(&p).unwrap();
             assert_eq!(d["device"]["hostname"], serde_json::Value::Null, "{h:?}");
-            assert_eq!(d["device"]["asset_id"], serde_json::Value::Null);
-            assert_eq!(d["device"]["location"], serde_json::Value::Null);
+            assert!(d["device"].get("asset_id").is_none() && d["device"].get("location").is_none());
             assert_eq!(d["device"]["serial"], "PF2ABC12");
         }
         // platform only: managed.js with the device methods, without values or a managed configuration
@@ -1073,7 +1049,6 @@ mod tests {
             "testnav",
             &kiosk_app("platform = \"chromeos\""),
             EXAM,
-            &device(""),
             &ident(),
         )
         .unwrap();
@@ -1090,7 +1065,6 @@ mod tests {
             "testnav",
             &kiosk_app("inject = \"files/a.js\""),
             EXAM,
-            &device(""),
             &ident(),
         )
         .unwrap();
@@ -1111,17 +1085,7 @@ mod tests {
                 "name = \"TestNav\"\nurl = \"{extra_url}\"\nallow = [\"act.org\", \"cdn.example\"]\ndevice_attributes = true"
             ))
             .unwrap();
-            let p = prepare(
-                &bundle,
-                &var,
-                &root,
-                "testnav",
-                &app,
-                EXAM,
-                &device(""),
-                &ident(),
-            )
-            .unwrap();
+            let p = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &ident()).unwrap();
             assert_eq!(prepared_data(&p).unwrap()["origin"], origin);
             let (_, m) = manifest_of(&p);
             let cs = m["content_scripts"].as_array().unwrap();
@@ -1136,32 +1100,13 @@ mod tests {
         let app = kiosk_app("managed_config = \"files/testnav.json\"");
         for bad in [&b"[1, 2]"[..], b"{", b"\xff"] {
             let (_t, bundle, var, root) = prepare_dirs(None, Some(bad));
-            let e = prepare(
-                &bundle,
-                &var,
-                &root,
-                "testnav",
-                &app,
-                EXAM,
-                &device(""),
-                &ident(),
-            )
-            .err()
-            .unwrap();
+            let e = prepare(&bundle, &var, &root, "testnav", &app, EXAM, &ident())
+                .err()
+                .unwrap();
             assert!(format!("{e:#}").contains("files/testnav.json"), "{e:#}");
         }
         let (_t, bundle, var, root) = prepare_dirs(None, None);
-        assert!(prepare(
-            &bundle,
-            &var,
-            &root,
-            "testnav",
-            &app,
-            EXAM,
-            &device(""),
-            &ident()
-        )
-        .is_err());
+        assert!(prepare(&bundle, &var, &root, "testnav", &app, EXAM, &ident()).is_err());
     }
 
     #[test]

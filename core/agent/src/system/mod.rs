@@ -4,7 +4,7 @@
 //!   （`panic = "abort"`）：步骤自己不得 panic，进程因 bug 退出由 `Restart=on-failure` 拉起。
 //! - `Phase::Boot`（`apply-local`，在 GDM 之前）只跑 `fast` 的步骤。
 //! - 每一步之前看 `superseded`：应用任务收到了更新的请求就停下，由应用任务从第一步重来
-//!   （Ruling 17；4b 的 `lock` 永远排第一，挂失锁定最多等一个步骤）。`quiet` (the exam quiet started) stops it the same way.
+//!   （Ruling 17）。`quiet` (the exam quiet started) stops it the same way.
 //! - 步骤之间共享的持久状态是 [`SysState`]，每次应用读写各一次；后台任务的状态各存各的文件。
 //!
 //! 写系统文件一律经 [`crate::safefs`]；每个写入的目录都列在 [`WRITE_ROOTS`] 里，
@@ -22,9 +22,9 @@ pub mod guest;
 pub mod home_tidy;
 pub mod kiosk;
 pub mod locale;
-pub mod lock;
 pub mod login;
 pub mod printing;
+pub mod sessions;
 pub mod text;
 pub mod update_channel;
 pub mod wifi;
@@ -140,10 +140,6 @@ pub struct SysState {
     /// `scanners` 步骤上次写进 `airscan.d/arbella-os.conf` 的扫描仪：名称 → URI。清单里某一项改坏了，照这里保留它原来那一行。
     #[serde(default)]
     pub scanners: std::collections::BTreeMap<String, String>,
-    /// The Chrome version pause date (`YYYY-MM-DD`): the `chrome_update` step writes it, `agent chrome` reads it with
-    /// [`SysState::peek`] (it may run before the agent and does not read the settings package).
-    #[serde(default)]
-    pub chrome_pause_until: Option<String>,
     /// `kiosk` 步骤建过的锁定应用账号：id → uid 与名字（[`kiosk::KioskAccountState`]）。应用从清单里删掉时凭它结束会话、
     /// 清理、删账号；在 `useradd` 之前就记下，删完才去掉。
     #[serde(default)]
@@ -242,13 +238,11 @@ pub struct Step {
     pub free: Option<FreeFn>,
 }
 
-/// 全部步骤，按顺序。4b 往这里追加，`lock` 永远排第一。
+/// 全部步骤，按顺序。
 pub fn steps() -> Vec<Step> {
     vec![
-        // 第一步（Ruling 11）：先写锁定的策略、再结束会话。
-        lock::step(),
         login::step(),
-        // After lock and login: the school name and logo for the login screen (fast: no network).
+        // After login: the school name and logo for the login screen (fast: no network).
         branding::step(),
         locale::timezone_step(),
         locale::locale_step(),
@@ -259,7 +253,6 @@ pub fn steps() -> Vec<Step> {
         desktop::step(),
         // Format 3: every reachable user config pre-rendered; runs the round's one `dconf update` (after desktop).
         crate::user_layer::render::step(),
-        chrome_policy::update_step(),
         update_channel::step(),
         // login 脚本导出到用户读得到的地方（Task 18）；快，开机在 GDM 之前也跑
         crate::login_queue::step(),

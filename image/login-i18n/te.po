@@ -80,9 +80,6 @@ msgstr "యాక్సెస్ టోకెన్‌ను పొందడం�
 msgid "Invalid user name"
 msgstr "చెల్లని వినియోగదారు పేరు"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ఈ కంప్యూటర్‌ను పాఠశాల లాక్ చేసింది; దయచేసి IT ని సంప్రదించండి"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "ఈ కంప్యూటర్‌లో అతిథి సైన్ ఇన్ అనుమతించబడదు"
 

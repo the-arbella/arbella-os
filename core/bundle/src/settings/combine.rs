@@ -10,9 +10,6 @@ use super::{
     Preset, Script, Settings, UserGroup, UserSettings, WebApp, Wifi,
 };
 
-/// The channel when none is written.
-pub const DEFAULT_UPDATE_CHANNEL: &str = "stable";
-
 /// The effective computer settings: the defaults with the group's whole-value replacements.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceEffective {
@@ -26,10 +23,6 @@ pub struct DeviceEffective {
     pub scanners: Vec<NetDevice>,
     /// Where `.deb` dependencies come from; `None`: the image's snapshot.
     pub ubuntu_mirror: Option<String>,
-    /// `stable` or `beta`.
-    pub update_channel: String,
-    /// No Chrome version change until this date (`YYYY-MM-DD`).
-    pub chrome_pause_until: Option<String>,
     /// Files placed on the computer.
     pub files: Vec<FileEntry>,
     /// Scripts run when settings are applied.
@@ -43,12 +36,6 @@ pub struct DeviceView {
     pub settings: DeviceEffective,
     /// The id of the computer's group, if its `[[device]]` entry names one.
     pub group: Option<String>,
-    /// The lock message, if the computer is locked.
-    pub locked: Option<String>,
-    /// The school's asset tag.
-    pub asset_id: Option<String>,
-    /// Where the computer is.
-    pub location: Option<String>,
 }
 
 impl From<&DeviceGroup> for DeviceSettings {
@@ -59,8 +46,6 @@ impl From<&DeviceGroup> for DeviceSettings {
             printers: g.printers.clone(),
             scanners: g.scanners.clone(),
             ubuntu_mirror: g.ubuntu_mirror.clone(),
-            update_channel: g.update_channel.clone(),
-            chrome_pause_until: g.chrome_pause_until.clone(),
             files: g.files.clone(),
             scripts: g.scripts.clone(),
         }
@@ -82,8 +67,6 @@ fn effective(d: &DeviceSettings, g: Option<&DeviceSettings>) -> DeviceEffective 
         printers: pick!(printers).unwrap_or_default(),
         scanners: pick!(scanners).unwrap_or_default(),
         ubuntu_mirror: pick!(ubuntu_mirror),
-        update_channel: pick!(update_channel).unwrap_or_else(|| DEFAULT_UPDATE_CHANNEL.into()),
-        chrome_pause_until: pick!(chrome_pause_until),
         files: pick!(files).unwrap_or_default(),
         scripts: pick!(scripts).unwrap_or_default(),
     }
@@ -105,7 +88,7 @@ fn find_device<'a>(
 }
 
 /// What the computer with this serial number and device id gets: `[device_defaults]` with its
-/// group's settings laid over, the group id, the lock, asset id and location. A computer that is
+/// group's settings laid over, and the group id. A computer that is
 /// not listed, or listed without a group, gets `[device_defaults]` only.
 pub fn device_effective(s: &Settings, serial: Option<&str>, device_id: &str) -> DeviceView {
     let entry = find_device(s, serial, device_id);
@@ -116,9 +99,6 @@ pub fn device_effective(s: &Settings, serial: Option<&str>, device_id: &str) -> 
     DeviceView {
         settings: effective(&s.device_defaults, layer.as_ref()),
         group: group.map(|g| g.id.clone()),
-        locked: entry.and_then(|e| e.locked.as_ref().map(|l| l.message.clone())),
-        asset_id: entry.and_then(|e| e.asset_id.clone()),
-        location: entry.and_then(|e| e.location.clone()),
     }
 }
 

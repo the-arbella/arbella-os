@@ -80,9 +80,6 @@ msgstr "Gaunant prieigos raktą įvyko klaida. Bandykite dar kartą."
 msgid "Invalid user name"
 msgstr "Netinkamas naudotojo vardas"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Mokykla užrakino šį kompiuterį; kreipkitės į IT specialistus"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Šiame kompiuteryje prisijungti kaip svečiui negalima"
 

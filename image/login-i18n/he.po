@@ -80,9 +80,6 @@ msgstr "שגיאה בקבלת אסימון הגישה. נסו שוב."
 msgid "Invalid user name"
 msgstr "שם משתמש לא תקין"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "המחשב הזה ננעל על ידי בית הספר; פנו לצוות ה-IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "כניסה כאורח אינה מותרת במחשב הזה"
 

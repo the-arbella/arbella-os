@@ -80,9 +80,6 @@ msgstr "এক্সেছ টোকেন আনোতে ত্ৰুটি �
 msgid "Invalid user name"
 msgstr "অবৈধ ব্যৱহাৰকাৰীৰ নাম"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "এই কমপিউটাৰটো বিদ্যালয়ৰ দ্বাৰা লক কৰা হৈছে; অনুগ্ৰহ কৰি আই.টি.ৰ সৈতে যোগাযোগ কৰক"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "এই কমপিউটাৰত অতিথি হিচাপে ছাইন ইন কৰাৰ অনুমতি নাই"
 

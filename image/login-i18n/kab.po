@@ -81,9 +81,6 @@ msgstr "Tuccḍa deg wawway n token n unekcum. Ɛreḍ i tikelt-nniḍen."
 msgid "Invalid user name"
 msgstr "Isem n useqdac arameɣtu"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Aselkim-agi yettwasekkeṛ sɣur uɣerbaz; ma ulac aɣilif, nermes IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Anekcum am anebgi ur yettwasireg ara ɣef uselkim-agi"
 

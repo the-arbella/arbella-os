@@ -80,9 +80,6 @@ msgstr "ප්‍රවේශ ටෝකනය ලබා ගැනීමේ ද�
 msgid "Invalid user name"
 msgstr "වලංගු නොවන පරිශීලක නාමයකි"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "මෙම පරිගණකය පාසල විසින් අගුළු දමා ඇත; කරුණාකර IT අමතන්න"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "මෙම පරිගණකයේ අමුත්තන්ට පිවිසීමට ඉඩ නැත"
 

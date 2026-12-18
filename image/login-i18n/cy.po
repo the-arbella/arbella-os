@@ -80,9 +80,6 @@ msgstr "Gwall wrth nôl y tocyn mynediad. Ceisiwch eto."
 msgid "Invalid user name"
 msgstr "Enw defnyddiwr annilys"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Mae'r ysgol wedi cloi'r cyfrifiadur hwn; cysylltwch â TG"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Ni chaniateir mewngofnodi fel gwestai ar y cyfrifiadur hwn"
 

@@ -114,8 +114,8 @@ mirror_cdn=<CloudFront DistributionId>
 
 - 每个通道只留**最近 3 个版本**（`publish.sh` / `promote.sh` 收尾时删旧的）。
 - 镜像里的 `/usr/lib/sysupdate.d/*.transfer`（四个：三个分区 + UKI）指向 `<base>/stable/`；
-  `/usr/lib/arbella-os/sysupdate.d.in/` 是同一份模板，源是 `<base>/@CHANNEL@/`。清单选 `beta` 时 agent
-  （Task 6）把模板渲染成 `beta`、写到 `/etc/sysupdate.d/` 同名文件覆盖；选回 `stable` 时删掉覆盖。
+  `/usr/lib/arbella-os/sysupdate.d.in/` 是同一份模板，源是 `<base>/@CHANNEL@/`。每台电脑都在 `stable`，设置里没有通道；
+  只有 `[school] update_mirror` 写了时，agent 才把模板渲染成 `stable`、换上校内缓存，写到 `/etc/sysupdate.d/` 同名文件覆盖。
   覆盖机制在 VM 166 上手工验过：写入 `/etc/sysupdate.d/` 后 `os-update` 从 `beta/` 下载并验签成功。
 - `<base>` 是构建时的 `ARBELLA_OS_UPDATE_BASE`，由 `mkosi.finalize` 换进 transfer 的 `@BASE@`。
   **正式镜像只收 `https://<域名>/…`**（`build.sh` 与 `mkosi.finalize` 都拒绝 http、IP、localhost）；
@@ -186,7 +186,7 @@ rejects). What happens on a machine:
 
 - The agent (`system/update_channel.rs`) writes same-named transfers to `/etc/sysupdate.d/` (via safefs). They
   differ from the originals only in the root of the `[Source]` `Path=` line, so `Verify=yes` and every other
-  setting are unchanged. Without `update_mirror` (and with channel `stable`) the overrides are removed.
+  setting are unchanged. Without `update_mirror` the overrides are removed.
 - **The cache is not trusted.** `SHA256SUMS` is verified against `SHA256SUMS.gpg`, every file against its
   sha256, `/usr` by dm-verity and the UKI by Secure Boot. If a cached file is altered the machine refuses to
   install it (and falls back, see below); putting the file back makes updates work again.
@@ -378,7 +378,7 @@ stable 只留最近 3 个版本，重写并重签 `stable/SHA256SUMS`。stable �
 - **故意做坏的版本只发到 lab 根的 `beta` 或一棵一次性的 lab 根，永远不发 lab 的 `stable`**：lab 的 stable 是所有试验 VM 的
   默认通道，坏版本排在最新，任何一台跑 `os-update` 的 VM 都会装上它、白白重启三次再退回，后面的更新试验就会被误读
   （Task 4 复审 M-4：`20261013.10` 曾这样留在 stable，之后发了好的 `20261013.12` 盖过去）。做回滚试验的 VM 用
-  `/etc/sysupdate.d/` 的 beta 覆盖（同 agent 选 beta 时写的那一份）去拉 beta。
+  手工写的 `/etc/sysupdate.d/` 覆盖（模板渲染成 `beta`）去拉 beta。
 - 坏版本只在 lab 做：`build.sh <v> --profile lab --broken userspace`（`/usr/lib/arbella-os/health-broken`
   让健康检查一直失败）或 `--broken initrd`（`mkosi.finalize` 往 `$ARTIFACTDIR/io.mkosi.initrd/` 追加一段
   cpio：一个 `RequiredBy=initrd.target`、必然失败的单元）。正式 profile 拒绝 `--broken`。
@@ -404,13 +404,6 @@ stable 只留最近 3 个版本，重写并重签 `stable/SHA256SUMS`。stable �
 - 一次更新被打断（断电、断网）会不会留下「指向已被覆盖分区的回退 UKI」：VM 166 的日志里 sysupdate 先
   `Removing old` 另一个槽的三个分区**和**它的 UKI（如 `ArbellaOS_20261012.3_x86-64+0-3.efi`），再下载、写分区，
   最后才放新 UKI。所以打断后 ESP 上只剩正在运行的版本，不会有坏的回退项；下次更新从头再来。
-
-## beta 切回 stable 不降级（Ruling 5）
-
-机器从 beta 切回 stable 时 agent 只删掉 `/etc/sysupdate.d/` 的覆盖，**不降级**：sysupdate 只装比当前更新
-的版本，机器停在 beta 的版本，直到 stable 出现更高的版本号（通常就是 promote 上来的同一版本或更新的）。
-所以 beta 上发出去的版本号必须是「将来 stable 也能接受的」——不要在 beta 上发一个永远不会 promote、
-版本号又比之后 stable 版本都高的构建。
 
 ## 每次 1.46 GB：第一期不做增量（Ruling 6）
 

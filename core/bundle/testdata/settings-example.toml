@@ -13,10 +13,8 @@ update_mirror = "https://mirror.example.org/arbella/"   # optional
 
 # ---------- computers ----------
 [device_defaults]
-update_channel = "stable"
 wifi = [{ ssid = "Example-Staff", password = "correct horse battery staple" }]
 printers = [{ name = "Library", uri = "ipp://printer.example.org/ipp/print" }]
-chrome_pause_until = 2027-01-12
 
 [device_defaults.apps.kiosk.exam]
 name = "Exam"
@@ -45,12 +43,6 @@ scripts = [{ path = "files/setup-lab.sh", timeout_secs = 300 }]
 [[device]]
 serial = "PF2ABC12"
 group = "grade-3"
-asset_id = "A-1043"
-location = "Room 12"
-
-[[device]]
-serial = "PF2ABC99"
-locked = { message = "This computer is reported lost. Please return it to the school office." }
 
 # ---------- people ----------
 [user_defaults]

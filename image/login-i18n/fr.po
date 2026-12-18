@@ -80,9 +80,6 @@ msgstr "Erreur lors de la récupération du jeton d'accès. Veuillez réessayer.
 msgid "Invalid user name"
 msgstr "Nom d'utilisateur non valide"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Cet ordinateur a été verrouillé par l'école ; veuillez contacter le service informatique"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "La connexion en invité n'est pas autorisée sur cet ordinateur"
 

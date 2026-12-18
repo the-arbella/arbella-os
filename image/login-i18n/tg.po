@@ -80,9 +80,6 @@ msgstr "Ҳангоми гирифтани токени дастрасӣ хато
 msgid "Invalid user name"
 msgstr "Номи корбар нодуруст аст"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Ин компютер аз ҷониби мактаб қулф карда шудааст; бо шӯъбаи IT тамос гиред"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Воридшавии меҳмон дар ин компютер иҷозат нест"
 

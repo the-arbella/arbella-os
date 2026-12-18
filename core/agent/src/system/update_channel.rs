@@ -1,16 +1,12 @@
-//! Update channel (Ruling 5) and school cache (plan 5 Task 12).
+//! The school's update cache (plan 5 Task 12).
 //!
-//! The channel is the computer's `update_channel` (`ctx.device.settings.update_channel`, `stable` unless the settings
-//! say otherwise): a group of test computers can run beta while the school stays on stable. The cache is
-//! `[school] update_mirror`. The settings parser has already refused any other channel and an invalid cache address.
-//! A free computer (no settings) is on stable with no cache: [`free`] removes the overrides.
+//! The channel is the image's: `stable`, from the official update source (the image's `/usr/lib/sysupdate.d/`). The
+//! cache is `[school] update_mirror`; the settings parser has already refused an invalid cache address. A free
+//! computer (no settings) has no cache: [`free`] removes the overrides.
 //!
-//! The image's `/usr/lib/sysupdate.d/` is stable and points at the official update source. When the manifest
-//! picks `beta` or sets `update_mirror`, the templates in `/usr/lib/arbella-os/sysupdate.d.in/` get the channel
-//! (`@CHANNEL@`) filled in, optionally with the `[Source]` root replaced by the school cache, and are written
-//! as same-named files under `/etc/sysupdate.d/`, which override the originals. With neither, the overrides
-//! are removed. Going from beta back to stable does not downgrade: the
-//! machine stays on the beta version until stable has a higher one.
+//! When `update_mirror` is set, the templates in `/usr/lib/arbella-os/sysupdate.d.in/` get the channel
+//! (`@CHANNEL@`) filled in and the `[Source]` root replaced by the school cache, and are written as same-named files
+//! under `/etc/sysupdate.d/`, which override the originals. Without a cache the overrides are removed.
 //!
 //! The cache is not trusted: `Verify=yes`, `SHA256SUMS.gpg`, per-file sha256, dm-verity and the signed UKI are
 //! all unchanged, so a cache cannot alter or downgrade content. It can still serve a stale listing and so
@@ -47,6 +43,8 @@ pub const FALLBACK_DIR: &str = "sysupdate-fallback.d";
 /// same name).
 pub const MIRROR_STATUS: &str = "update-mirror-failed";
 const PLACEHOLDER: &str = "@CHANNEL@";
+/// The channel of every computer.
+const CHANNEL: &str = "stable";
 
 pub fn step() -> Step {
     Step {
@@ -57,9 +55,9 @@ pub fn step() -> Step {
     }
 }
 
-/// Replaces `@CHANNEL@` in the template with `channel`.
-pub fn render(template: &str, channel: &str) -> String {
-    template.replace(PLACEHOLDER, channel)
+/// Replaces `@CHANNEL@` in the template with [`CHANNEL`].
+pub fn render(template: &str) -> String {
+    template.replace(PLACEHOLDER, CHANNEL)
 }
 
 /// Replaces the `[Source]` `Path=<root>/@CHANNEL@/` line of a template with `Path=<mirror>/@CHANNEL@/`;
@@ -88,31 +86,24 @@ pub fn with_mirror(template: &str, mirror: &str) -> Result<String> {
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    converge(
-        env,
-        &ctx.device.settings.update_channel,
-        ctx.settings.school.update_mirror.as_deref(),
-    )
+    converge(env, ctx.settings.school.update_mirror.as_deref())
 }
 
-/// A free computer is on the stable channel with no cache.
+/// A free computer has no cache.
 fn free(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
-    converge(env, "stable", None)
+    converge(env, None)
 }
 
-fn converge(env: &mut Env, channel: &str, mirror: Option<&str>) -> Vec<ItemResult> {
+fn converge(env: &mut Env, mirror: Option<&str>) -> Vec<ItemResult> {
     let root = &env.paths.root;
-    let beta = channel == "beta";
-    let eff_channel = if beta { "beta" } else { "stable" };
     let mut out = Vec::new();
-    let r = if beta || mirror.is_some() {
-        write_overrides(root, eff_channel, mirror)
-    } else {
-        remove_overrides(root)
+    let r = match mirror {
+        Some(m) => write_overrides(root, m),
+        None => remove_overrides(root),
     };
     // Whether the overrides exist is what was actually done this time; a failure keeps the old record.
     if r.is_ok() {
-        env.sys.channel_override = beta || mirror.is_some();
+        env.sys.channel_override = mirror.is_some();
     }
     out.push(match r {
         Ok(()) => ok(ITEM),
@@ -120,7 +111,7 @@ fn converge(env: &mut Env, channel: &str, mirror: Option<&str>) -> Vec<ItemResul
     });
     // Fallback directory and the "cache not used" record.
     match mirror {
-        Some(_) => out.extend(mirror_report(root, env.paths, eff_channel)),
+        Some(_) => out.extend(mirror_report(root, env.paths)),
         None => {
             if let Err(e) = clear_fallback(env.paths) {
                 out.push(failed(MIRROR_ITEM, format!("{e:#}")));
@@ -150,16 +141,13 @@ fn templates(root: &Path) -> Result<Vec<(String, String)>> {
     Ok(out)
 }
 
-fn write_overrides(root: &Path, channel: &str, mirror: Option<&str>) -> Result<()> {
+fn write_overrides(root: &Path, mirror: &str) -> Result<()> {
     let tpl = templates(root)?;
     // Compute everything before touching the disk, so a bad template leaves no half-written override set.
     let mut files = Vec::new();
     for (name, text) in tpl {
-        let text = match mirror {
-            Some(m) => with_mirror(&text, m).with_context(|| name.clone())?,
-            None => text,
-        };
-        files.push((name, render(&text, channel)));
+        let text = with_mirror(&text, mirror).with_context(|| name.clone())?;
+        files.push((name, render(&text)));
     }
     let dir = safefs::open_dir(root, Path::new(TARGET), true)?;
     for (name, text) in files {
@@ -184,13 +172,13 @@ fn remove_overrides(root: &Path) -> Result<()> {
 
 /// Cache set: write the fallback directory (originals with only the channel filled in), read the record
 /// `update-run` left behind, and yield one `update:mirror` item.
-fn mirror_report(root: &Path, paths: &SysPaths, channel: &str) -> Vec<ItemResult> {
+fn mirror_report(root: &Path, paths: &SysPaths) -> Vec<ItemResult> {
     let r = (|| -> Result<Option<String>> {
         let tpl = templates(root)?;
         let var = var_dir(paths)?;
         let fb = safefs::open_dir_at(&var, Path::new(FALLBACK_DIR), true)?;
         for (name, text) in tpl {
-            safefs::write_at(&fb, &name, render(&text, channel).as_bytes(), 0o644)
+            safefs::write_at(&fb, &name, render(&text).as_bytes(), 0o644)
                 .with_context(|| format!("writing {FALLBACK_DIR}/{name}"))?;
         }
         let status = safefs::read_at(&var, MIRROR_STATUS)?;
@@ -242,7 +230,7 @@ mod tests {
         "20-uki.transfer",
     ];
 
-    /// 临时根，模板取自镜像树里的真文件。
+    /// A temporary root; the templates are the real files of the image tree.
     fn root_with_templates() -> tempfile::TempDir {
         let root = tmp_root();
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -256,26 +244,14 @@ mod tests {
         root
     }
 
-    fn apply_channel(root: &Path, channel: &str, sys: &mut SysState) -> Vec<ItemResult> {
-        apply_with(root, channel, None, sys)
-    }
-
-    fn apply_with(
-        root: &Path,
-        channel: &str,
-        mirror: Option<&str>,
-        sys: &mut SysState,
-    ) -> Vec<ItemResult> {
+    fn apply_with(root: &Path, mirror: Option<&str>, sys: &mut SysState) -> Vec<ItemResult> {
         let p = paths(root);
         let runner = FakeRunner::new();
         let mut school_keys = String::new();
         if let Some(m) = mirror {
             school_keys = format!("update_mirror = \"{m}\"\n");
         }
-        let fx = Fixture::with_school(
-            &school_keys,
-            &format!("[device_defaults]\nupdate_channel = \"{channel}\"\n"),
-        );
+        let fx = Fixture::with_school(&school_keys, "");
         with_ctx(&fx, Phase::Boot, |ctx| {
             run(
                 ctx,
@@ -288,43 +264,11 @@ mod tests {
         })
     }
 
-    /// A computer's group channel wins over the default, both ways.
-    #[test]
-    fn group_channel_overrides_default() {
-        for (default_ch, group_ch, beta) in [("stable", "beta", true), ("beta", "stable", false)] {
-            let root = root_with_templates();
-            let p = paths(root.path());
-            let runner = FakeRunner::new();
-            let fx = Fixture::new(&format!(
-                "[device_defaults]\nupdate_channel = \"{default_ch}\"\n\
-                 [[device_group]]\nid = \"g\"\nname = \"G\"\nupdate_channel = \"{group_ch}\"\n\
-                 [[device]]\ndevice_id = \"test-device\"\ngroup = \"g\"\n"
-            ));
-            let mut sys = SysState::default();
-            let r = with_ctx(&fx, Phase::Boot, |ctx| {
-                run(
-                    ctx,
-                    &mut Env {
-                        paths: &p,
-                        runner: &runner,
-                        sys: &mut sys,
-                    },
-                )
-            });
-            assert_eq!(r, vec![ok(ITEM)], "default {default_ch}, group {group_ch}");
-            assert_eq!(
-                sys.channel_override, beta,
-                "default {default_ch}, group {group_ch}"
-            );
-            assert_eq!(etc(root.path()).join("12-usr.transfer").exists(), beta);
-        }
-    }
-
     #[test]
     fn a_free_computer_has_no_overrides() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        apply_with(root.path(), "beta", Some("https://cache.lan/os"), &mut sys);
+        apply_with(root.path(), Some("https://cache.lan/os"), &mut sys);
         assert!(etc(root.path()).join("12-usr.transfer").exists());
         let p = paths(root.path());
         let runner = FakeRunner::new();
@@ -347,52 +291,23 @@ mod tests {
     }
 
     #[test]
-    fn beta_writes_four_transfers_with_channel() {
+    fn without_a_mirror_there_are_no_overrides() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        let r = apply_channel(root.path(), "beta", &mut sys);
-        assert_eq!(r, vec![ok(ITEM)]);
-        assert!(sys.channel_override);
-        let mut found: Vec<String> = fs::read_dir(etc(root.path()))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        found.sort();
-        assert_eq!(found, NAMES);
-        for n in NAMES {
-            let p = etc(root.path()).join(n);
-            let text = fs::read_to_string(&p).unwrap();
-            assert!(!text.contains(PLACEHOLDER), "{n}");
-            let path = text
-                .lines()
-                .find(|l| l.starts_with("Path=@BASE@"))
-                .unwrap_or_else(|| panic!("{n} 没有源 Path="));
-            assert!(path.ends_with("/beta/"), "{n}: {path}");
-            assert_eq!(
-                fs::metadata(&p).unwrap().permissions().mode() & 0o7777,
-                0o644
-            );
-        }
-    }
-
-    #[test]
-    fn back_to_stable_removes_overrides() {
-        let root = root_with_templates();
-        let mut sys = SysState::default();
-        apply_channel(root.path(), "beta", &mut sys);
-        // 别人放的文件不动。
+        apply_with(root.path(), Some(MIRROR), &mut sys);
+        // Files somebody else put there stay.
         fs::write(etc(root.path()).join("99-other.transfer"), b"x").unwrap();
-        let r = apply_channel(root.path(), "stable", &mut sys);
+        let r = apply_with(root.path(), None, &mut sys);
         assert_eq!(r, vec![ok(ITEM)]);
         assert!(!sys.channel_override);
         for n in NAMES {
             assert!(!etc(root.path()).join(n).exists(), "{n}");
         }
         assert!(etc(root.path()).join("99-other.transfer").exists());
-        // 本来就没有覆盖（目录都没有）：也是成功。
+        // No overrides to begin with (not even the directory): also a success.
         let fresh = root_with_templates();
         assert_eq!(
-            apply_channel(fresh.path(), "stable", &mut SysState::default()),
+            apply_with(fresh.path(), None, &mut SysState::default()),
             vec![ok(ITEM)]
         );
         assert!(!etc(fresh.path()).exists());
@@ -407,7 +322,7 @@ mod tests {
 
     #[test]
     fn render_replaces_every_placeholder() {
-        assert_eq!(render("a/@CHANNEL@/b/@CHANNEL@", "beta"), "a/beta/b/beta");
+        assert_eq!(render("a/@CHANNEL@/b/@CHANNEL@"), "a/stable/b/stable");
     }
 
     const MIRROR: &str = "https://cache.school.ac.th/arbella-os";
@@ -453,15 +368,22 @@ mod tests {
     }
 
     #[test]
-    fn mirror_writes_overrides_differing_only_in_source_root() {
+    fn mirror_writes_four_overrides_differing_only_in_source_root() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        let r = apply_with(root.path(), "stable", Some(MIRROR), &mut sys);
+        let r = apply_with(root.path(), Some(MIRROR), &mut sys);
         assert_eq!(r, vec![ok(ITEM), ok(MIRROR_ITEM)]);
         assert!(sys.channel_override);
+        let mut found: Vec<String> = fs::read_dir(etc(root.path()))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        found.sort();
+        assert_eq!(found, NAMES);
         for n in NAMES {
-            let orig = render(&template(root.path(), n), "stable");
+            let orig = render(&template(root.path(), n));
             let over = read(&etc(root.path()).join(n));
+            assert!(!over.contains(PLACEHOLDER), "{n}");
             let d = diff_lines(&orig, &over);
             assert_eq!(d.len(), 1, "{n}: {d:?}");
             assert_eq!(d[0].0, "Path=@BASE@/stable/");
@@ -484,13 +406,13 @@ mod tests {
     }
 
     #[test]
-    fn mirror_with_beta_uses_beta_dir_and_trailing_slash_is_normalised() {
+    fn a_trailing_slash_of_the_mirror_is_normalised() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        apply_with(root.path(), "beta", Some("http://10.0.0.5/os/"), &mut sys);
+        apply_with(root.path(), Some("http://10.0.0.5/os/"), &mut sys);
         for n in NAMES {
             let text = read(&etc(root.path()).join(n));
-            assert!(text.contains("\nPath=http://10.0.0.5/os/beta/\n"), "{n}");
+            assert!(text.contains("\nPath=http://10.0.0.5/os/stable/\n"), "{n}");
         }
     }
 
@@ -498,39 +420,31 @@ mod tests {
     fn changing_and_removing_mirror_rewrites_then_deletes() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        apply_with(root.path(), "stable", Some(MIRROR), &mut sys);
-        apply_with(root.path(), "stable", Some("http://10.1.1.1/x"), &mut sys);
+        apply_with(root.path(), Some(MIRROR), &mut sys);
+        apply_with(root.path(), Some("http://10.1.1.1/x"), &mut sys);
         for n in NAMES {
             let text = read(&etc(root.path()).join(n));
             assert!(text.contains("Path=http://10.1.1.1/x/stable/"), "{n}");
             assert!(!text.contains("cache.school.ac.th"), "{n}");
         }
-        // Cache removed, channel stable: overrides deleted, and so are the fallback transfers.
-        let r = apply_with(root.path(), "stable", None, &mut sys);
+        // Cache removed: overrides deleted, and so are the fallback transfers.
+        let r = apply_with(root.path(), None, &mut sys);
         assert_eq!(r, vec![ok(ITEM)]);
         assert!(!sys.channel_override);
         for n in NAMES {
             assert!(!etc(root.path()).join(n).exists(), "{n}");
             assert!(!fallback(root.path()).join(n).exists(), "{n}");
         }
-        // Beta with the cache removed: the beta override stays, the root goes back to the original.
-        apply_with(root.path(), "beta", Some(MIRROR), &mut sys);
-        apply_with(root.path(), "beta", None, &mut sys);
-        for n in NAMES {
-            let text = read(&etc(root.path()).join(n));
-            assert!(text.contains("Path=@BASE@/beta/"), "{n}");
-        }
-        assert!(sys.channel_override);
     }
 
     #[test]
-    fn mirror_writes_fallback_equal_to_original_for_channel() {
+    fn mirror_writes_fallback_equal_to_the_original() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        apply_with(root.path(), "beta", Some(MIRROR), &mut sys);
+        apply_with(root.path(), Some(MIRROR), &mut sys);
         for n in NAMES {
             let fb = read(&fallback(root.path()).join(n));
-            assert_eq!(fb, render(&template(root.path(), n), "beta"), "{n}");
+            assert_eq!(fb, render(&template(root.path(), n)), "{n}");
         }
     }
 
@@ -538,14 +452,14 @@ mod tests {
     fn mirror_failure_record_is_reported_until_update_run_clears_it() {
         let root = root_with_templates();
         let mut sys = SysState::default();
-        apply_with(root.path(), "stable", Some(MIRROR), &mut sys);
+        apply_with(root.path(), Some(MIRROR), &mut sys);
         let status = root.path().join("var/lib/os-system").join(MIRROR_STATUS);
         fs::write(
             &status,
             "2026-10-19T15:00:00Z school cache not used: sysupdate exit code 1; this round updated from the official source\n",
         )
         .unwrap();
-        let r = apply_with(root.path(), "stable", Some(MIRROR), &mut sys);
+        let r = apply_with(root.path(), Some(MIRROR), &mut sys);
         assert_eq!(r.len(), 2);
         assert_eq!(r[1].item, MIRROR_ITEM);
         assert!(!r[1].ok);
@@ -556,11 +470,11 @@ mod tests {
             .contains("school cache not used"));
         // Next round the cache works (update-run deletes the record): back to ok.
         fs::remove_file(&status).unwrap();
-        let r = apply_with(root.path(), "stable", Some(MIRROR), &mut sys);
+        let r = apply_with(root.path(), Some(MIRROR), &mut sys);
         assert_eq!(r[1], ok(MIRROR_ITEM));
         // When the cache is removed, a leftover record is deleted and no longer reported.
         fs::write(&status, "stale record\n").unwrap();
-        let r = apply_with(root.path(), "stable", None, &mut sys);
+        let r = apply_with(root.path(), None, &mut sys);
         assert_eq!(r, vec![ok(ITEM)]);
         assert!(!status.exists());
     }
@@ -574,7 +488,7 @@ mod tests {
         )
         .unwrap();
         let mut sys = SysState::default();
-        let r = apply_with(root.path(), "stable", Some(MIRROR), &mut sys);
+        let r = apply_with(root.path(), Some(MIRROR), &mut sys);
         assert!(r.iter().any(|i| i.item == ITEM && !i.ok), "{r:?}");
         assert!(!etc(root.path()).exists());
     }

@@ -80,9 +80,6 @@ msgstr "Σφάλμα κατά τη λήψη του διακριτικού πρό
 msgid "Invalid user name"
 msgstr "Μη έγκυρο όνομα χρήστη"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Αυτός ο υπολογιστής έχει κλειδωθεί από το σχολείο· επικοινωνήστε με το τμήμα IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Η σύνδεση επισκέπτη δεν επιτρέπεται σε αυτόν τον υπολογιστή"
 

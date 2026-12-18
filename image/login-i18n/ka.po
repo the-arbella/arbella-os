@@ -80,9 +80,6 @@ msgstr "წვდომის ტოკენის მიღების შე
 msgid "Invalid user name"
 msgstr "მომხმარებლის სახელი არასწორია"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ეს კომპიუტერი სკოლამ დაბლოკა; დაუკავშირდით IT განყოფილებას"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "ამ კომპიუტერზე სტუმრად შესვლა დაშვებული არ არის"
 

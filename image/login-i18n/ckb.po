@@ -80,9 +80,6 @@ msgstr "هەڵە ڕوویدا لە وەرگرتنی تۆکنی دەستپێگە�
 msgid "Invalid user name"
 msgstr "ناوی بەکارهێنەر دروست نییە"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ئەم کۆمپیوتەرە لەلایەن قوتابخانەوە قفڵ کراوە؛ تکایە پەیوەندی بە IT بکە"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "چوونەژوورەوەی میوان لەسەر ئەم کۆمپیوتەرە ڕێگەپێدراو نییە"
 

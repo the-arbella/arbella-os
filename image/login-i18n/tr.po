@@ -80,9 +80,6 @@ msgstr "Erişim belirteci alınırken hata oluştu. Lütfen yeniden deneyin."
 msgid "Invalid user name"
 msgstr "Geçersiz kullanıcı adı"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Bu bilgisayar okul tarafından kilitlendi; lütfen BT birimiyle iletişime geçin"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Bu bilgisayarda misafir girişine izin verilmiyor"
 

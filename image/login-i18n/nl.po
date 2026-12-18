@@ -80,9 +80,6 @@ msgstr "Fout bij het ophalen van het toegangstoken. Probeer het opnieuw."
 msgid "Invalid user name"
 msgstr "Ongeldige gebruikersnaam"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Deze computer is door de school vergrendeld; neem contact op met ICT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Aanmelden als gast is op deze computer niet toegestaan"
 

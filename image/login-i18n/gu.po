@@ -80,9 +80,6 @@ msgstr "એક્સેસ ટોકન મેળવવામાં ભૂલ. �
 msgid "Invalid user name"
 msgstr "અમાન્ય વપરાશકર્તા નામ"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "આ કમ્પ્યુટર શાળા દ્વારા લૉક કરવામાં આવ્યું છે; કૃપા કરીને IT નો સંપર્ક કરો"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "આ કમ્પ્યુટર પર મહેમાન સાઇન-ઇનની મંજૂરી નથી"
 

@@ -80,9 +80,6 @@ msgstr "មានបញ្ហាក្នុងការទាញយកថូខ
 msgid "Invalid user name"
 msgstr "ឈ្មោះអ្នកប្រើមិនត្រឹមត្រូវ"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "កុំព្យូទ័រនេះត្រូវបានសាលាចាក់សោ សូមទាក់ទងផ្នែក IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "មិនអនុញ្ញាតឱ្យចូលជាភ្ញៀវក្នុងកុំព្យូទ័រនេះទេ"
 

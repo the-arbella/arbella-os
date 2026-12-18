@@ -80,9 +80,6 @@ msgstr "Eraro dum akiro de la alirsigno. Bonvolu reprovi."
 msgid "Invalid user name"
 msgstr "Nevalida uzantnomo"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Ĉi tiu komputilo estas ŝlosita de la lernejo; bonvolu kontakti IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gasta saluto ne estas permesita en ĉi tiu komputilo"
 

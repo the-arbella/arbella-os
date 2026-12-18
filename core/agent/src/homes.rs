@@ -47,8 +47,8 @@ use rustix::fs::{AtFlags, FileType};
 use crate::jobs::{Job, JobCtx};
 use crate::runner::{Cmd, Runner};
 use crate::safefs;
-use crate::system::lock::{self, LOGIN_CMD_TIMEOUT};
 use crate::system::login::{LoginPolicy, MAX_POLICY_BYTES};
+use crate::system::sessions::{self, LOGIN_CMD_TIMEOUT};
 use crate::system::SysPaths;
 pub use trash::Removal;
 
@@ -354,7 +354,7 @@ fn slice_active(uid: u32, runner: &dyn Runner) -> bool {
 
 /// 登录着的 uid（`loginctl list-users`）；列不出、解析不了是错误。
 fn logged_in(runner: &dyn Runner) -> Result<BTreeSet<u32>> {
-    lock::list_users(runner).and_then(|j| lock::logged_in_uids(&j))
+    sessions::list_users(runner).and_then(|j| sessions::logged_in_uids(&j))
 }
 
 /// 登录记录在这么久之内的人当作正在用（复审 T19 N1）。

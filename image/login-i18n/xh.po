@@ -81,9 +81,6 @@ msgstr "Kubekho impazamo ekufumaneni i-token yokufikelela. Nceda uzame kwakhona.
 msgid "Invalid user name"
 msgstr "Igama lomsebenzisi alivumelekanga"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Le khompyutha ivalwe sisikolo; nceda uqhagamshelane ne-IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Ukungena njengendwendwe akuvumelekanga kule khompyutha"
 

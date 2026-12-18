@@ -1,5 +1,5 @@
 // The erase confirmation (settings design 6.6): Ctrl+Alt+Shift+R on the sign-in screen asks the agent whether this computer
-// may be erased (not when the school locks it), then opens this dialog; the Erase button works only while the entry says
+// may be erased, then opens this dialog; the Erase button works only while the entry says
 // ERASE. The request goes over the Get help socket (help.js request); the logic is erase-model.js.
 
 import Clutter from 'gi://Clutter';

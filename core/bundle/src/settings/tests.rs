@@ -72,10 +72,7 @@ fn example_fixture_parses_clean_with_its_files() {
     assert_eq!(s.version, 12);
     assert_eq!(s.device_group[0].wifi.as_ref().unwrap().len(), 2);
     assert_eq!(s.user_group.len(), 2);
-    assert_eq!(
-        s.device_defaults.chrome_pause_until.as_deref(),
-        Some("2027-01-12")
-    );
+    assert_eq!(s.device[0].serial.as_deref(), Some("PF2ABC12"));
     let kiosk = s.device_defaults.apps.unwrap().kiosk.unwrap();
     assert_eq!(
         kiosk["geometry"].show_on,
@@ -127,12 +124,10 @@ fn issued_at_must_be_rfc3339() {
 fn every_computer_key_is_accepted() {
     let s = ok(r#"
 [device_defaults]
-update_channel = "beta"
 ubuntu_mirror = "https://archive.example.org/ubuntu"
 wifi = [{ ssid = "Open" }, { ssid = "Hidden", hidden = true, password = "12345678" }]
 printers = [{ name = "Library", uri = "ipp://printer.example.org/ipp/print" }]
 scanners = [{ name = "Office", uri = "https://scan.example.org/eSCL" }]
-chrome_pause_until = "2027-01-19"
 files = [
   { dest = "/etc/skel/a.pdf", src = "files/rules.pdf" },
   { dest = "/opt/x.bin", url = "https://dl.example.org/x.bin", sha256 = "0000000000000000000000000000000000000000000000000000000000000000" },
@@ -254,6 +249,46 @@ fn removed_top_level_and_school_keys_are_refused() {
         let t = HEAD.to_string() + key + "\n";
         let e = parse(&t, &files()).unwrap_err().to_string();
         assert!(e.contains("unknown field"), "{key}: {e}");
+    }
+}
+
+#[test]
+fn removed_computer_keys_are_refused_as_unknown() {
+    for (extra, key) in [
+        (
+            "[device_defaults]\nupdate_channel = \"stable\"\n",
+            "update_channel",
+        ),
+        (
+            "[device_defaults]\nchrome_pause_until = 2027-01-12\n",
+            "chrome_pause_until",
+        ),
+        (
+            "[[device_group]]\nid = \"g\"\nname = \"g\"\nupdate_channel = \"beta\"\n",
+            "update_channel",
+        ),
+        (
+            "[[device_group]]\nid = \"g\"\nname = \"g\"\nchrome_pause_until = 2027-01-12\n",
+            "chrome_pause_until",
+        ),
+        (
+            "[[device]]\nserial = \"a\"\nlocked = { message = \"x\" }\n",
+            "locked",
+        ),
+        (
+            "[[device]]\nserial = \"a\"\nasset_id = \"A-1\"\n",
+            "asset_id",
+        ),
+        (
+            "[[device]]\nserial = \"a\"\nlocation = \"Room\"\n",
+            "location",
+        ),
+    ] {
+        let e = err(extra);
+        assert!(
+            e.contains("unknown field") && e.contains(key),
+            "{key}: {e:?}"
+        );
     }
 }
 
@@ -510,33 +545,16 @@ fn kiosk_app_count_and_ids() {
 }
 
 #[test]
-fn chrome_pause_is_at_most_14_days_after_issue() {
-    ok("[device_defaults]\nchrome_pause_until = 2027-01-19\n");
-    err_has(
-        "[device_defaults]\nchrome_pause_until = 2027-01-20\n",
-        "chrome_pause_until",
-    );
-    err_has(
-        "[[device_group]]\nid = \"g\"\nname = \"g\"\nchrome_pause_until = \"soon\"\n",
-        "device_group[0].chrome_pause_until",
-    );
-}
-
-#[test]
 fn device_entries() {
     err_has("[[device]]\ngroup = \"x\"\n", "serial or device_id");
     err_has(
         "[[device]]\nserial = \"a\"\ngroup = \"nope\"\n",
         "device[0].group",
     );
-    ok("[[device_group]]\nid = \"g\"\nname = \"g\"\n[[device]]\ndevice_id = \"d1\"\ngroup = \"g\"\nasset_id = \"A\"\nlocation = \"R\"\nlocked = { message = \"lost\" }\n");
+    ok("[[device_group]]\nid = \"g\"\nname = \"g\"\n[[device]]\ndevice_id = \"d1\"\ngroup = \"g\"\n");
     err_has(
         "[[device]]\nserial = \"a\"\n[[device]]\nserial = \" A \"\n",
         "device[1].serial",
-    );
-    err_has(
-        "[[device]]\nserial = \"a\"\nlocked = { message = \"x\" }\nasset_id = \"\"\n",
-        "asset_id",
     );
 }
 
@@ -605,7 +623,7 @@ fn user_apps_rules() {
 fn group_settings() -> Settings {
     ok(r#"
 [device_defaults]
-update_channel = "beta"
+ubuntu_mirror = "https://m.example.org/default"
 wifi = [{ ssid = "A" }]
 printers = [{ name = "P", uri = "ipp://p.example.org/" }]
 
@@ -622,7 +640,7 @@ printers = []
 [[device_group]]
 id = "h"
 name = "H"
-update_channel = "stable"
+ubuntu_mirror = "https://m.example.org/h"
 
 [device_group.apps.kiosk.other]
 name = "Other"
@@ -631,16 +649,13 @@ flatpak = "org.example.O"
 [[device]]
 serial = "PF2ABC12"
 group = "g"
-asset_id = "A-1"
-location = "Room"
 
 [[device]]
 device_id = "dev-9"
 group = "h"
 
 [[device]]
-serial = "LOST"
-locked = { message = "return me" }
+serial = "LISTED"
 "#)
 }
 
@@ -654,13 +669,11 @@ fn device_lists_are_replaced_whole_and_absent_is_default() {
         v.settings.printers.is_empty(),
         "empty list replaces the default"
     );
-    assert_eq!(v.settings.update_channel, "beta");
-    assert!(v.settings.kiosk.contains_key("exam"));
     assert_eq!(
-        (v.asset_id.as_deref(), v.location.as_deref()),
-        (Some("A-1"), Some("Room"))
+        v.settings.ubuntu_mirror.as_deref(),
+        Some("https://m.example.org/default")
     );
-    assert_eq!(v.locked, None);
+    assert!(v.settings.kiosk.contains_key("exam"));
 }
 
 #[test]
@@ -669,7 +682,10 @@ fn device_group_replaces_the_kiosk_map_whole() {
     let v = device_effective(&s, None, "dev-9");
     assert_eq!(v.group.as_deref(), Some("h"));
     assert_eq!(v.settings.kiosk.keys().collect::<Vec<_>>(), ["other"]);
-    assert_eq!(v.settings.update_channel, "stable");
+    assert_eq!(
+        v.settings.ubuntu_mirror.as_deref(),
+        Some("https://m.example.org/h")
+    );
     assert_eq!(v.settings.wifi.len(), 1);
 }
 
@@ -678,20 +694,19 @@ fn unlisted_or_groupless_computer_gets_defaults_only() {
     let s = group_settings();
     for v in [
         device_effective(&s, Some("nobody"), "none"),
-        device_effective(&s, Some("lost"), "z"),
+        device_effective(&s, Some("listed"), "z"),
     ] {
         assert_eq!(v.group, None);
         assert_eq!(v.settings.wifi.len(), 1);
-        assert_eq!(v.settings.update_channel, "beta");
+        assert_eq!(
+            v.settings.ubuntu_mirror.as_deref(),
+            Some("https://m.example.org/default")
+        );
     }
-    assert_eq!(
-        device_effective(&s, Some("LOST"), "z").locked.as_deref(),
-        Some("return me")
-    );
     let bare = ok("");
     assert_eq!(
-        device_effective(&bare, None, "x").settings.update_channel,
-        "stable"
+        device_effective(&bare, None, "x").settings.ubuntu_mirror,
+        None
     );
 }
 

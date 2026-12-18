@@ -708,8 +708,8 @@ pub fn notify_if_stale(
 /// accounts). One try each, no waiting for a session that is still starting: the login screen
 /// shows its own line from `status.json` ([`crate::status::set_collecting`]). Best effort.
 pub fn notify_sessions(text: &str, runner: &dyn Runner) {
-    let uids = crate::system::lock::list_users(runner)
-        .and_then(|out| crate::system::lock::sessions_to_end(&out, &[]));
+    let uids = crate::system::sessions::list_users(runner)
+        .and_then(|out| crate::system::sessions::person_uids(&out));
     match uids {
         Ok(uids) => {
             for uid in uids {

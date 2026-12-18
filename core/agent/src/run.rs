@@ -1279,6 +1279,7 @@ impl Agent {
         );
         // read for every report: update-run writes it whenever a round installs a newer version
         r.os_pending_version = report::os_pending_version(&self.cfg.root, r.os_version.as_deref());
+        r.chrome_version = crate::chrome_sysext::installed_version(&self.cfg.root);
         r.quiet_since = self.quiet.borrow().map(|t| t.to_rfc3339());
         r.user_group = report::active_user_config(&self.cfg.root);
         r
@@ -1720,6 +1721,22 @@ mod tests {
         assert!(stale(last, Utc::now() + days + chrono::Duration::hours(1)));
         let saved = crate::state::load(&pc.state()).unwrap().last_fetch_ok;
         assert_eq!(saved, last);
+    }
+
+    /// The status carries the installed Chrome version, null without Chrome.
+    #[tokio::test]
+    async fn status_carries_the_installed_chrome_version() {
+        let p = Platform::start().await;
+        let pc = joined(&p, "PF-CHROME").await;
+        let agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        assert_eq!(agent.status_report().chrome_version, None);
+        let ext = pc.root().join("var/lib/extensions/google-chrome");
+        std::fs::create_dir_all(&ext).unwrap();
+        std::fs::write(ext.join(".os-version"), "155.0.8059.39-1\n").unwrap();
+        assert_eq!(
+            agent.status_report().chrome_version.as_deref(),
+            Some("155.0.8059.39-1")
+        );
     }
 
     /// A refused envelope is reported as the `settings` item with its §5.4 code, also after a restart.

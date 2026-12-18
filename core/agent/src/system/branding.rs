@@ -1,6 +1,6 @@
 //! The school's name and logo on the sign-in screen and in the quick menu (settings design 2026-12-18 §5).
 //!
-//! The `branding` step (fast, after `lock` and `login`) writes, under `<public_dir>/branding` (0755, readable by the
+//! The `branding` step (fast, after `login`) writes, under `<public_dir>/branding` (0755, readable by the
 //! greeter and by user sessions; nothing secret):
 //! - `branding.json`: `{"school_name", "logo", "logo_icon", "locale_managed"}` for the login-screen extension and the
 //!   quick menu. `school_name` is `[school] name`; `locale_managed` says the settings set `[school] locale` (the login
@@ -417,11 +417,11 @@ mod tests {
     }
 
     #[test]
-    fn step_is_fast_and_runs_after_lock_and_login() {
+    fn step_is_fast_and_runs_after_login() {
         let s = step();
         assert!(s.fast && s.free.is_some());
         let names: Vec<_> = crate::system::steps().iter().map(|s| s.name).collect();
         let at = |n| names.iter().position(|x| *x == n).unwrap();
-        assert!(at("branding") > at("lock") && at("branding") > at("login"));
+        assert!(at("branding") > at("login"));
     }
 }

@@ -80,9 +80,6 @@ msgstr "Қолжетімділік токенін алу қатесі. Қайт�
 msgid "Invalid user name"
 msgstr "Пайдаланушы аты жарамсыз"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Бұл компьютерді мектеп құлыптаған; IT бөліміне хабарласыңыз"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Бұл компьютерде қонақ ретінде кіруге рұқсат жоқ"
 

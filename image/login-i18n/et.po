@@ -80,9 +80,6 @@ msgstr "Pääsuloa hankimisel tekkis viga. Proovige uuesti."
 msgid "Invalid user name"
 msgstr "Kehtetu kasutajanimi"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Kool on selle arvuti lukustanud; võtke ühendust IT-osakonnaga"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Külalisena sisselogimine pole selles arvutis lubatud"
 

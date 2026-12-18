@@ -80,9 +80,6 @@ msgstr "Lỗi khi lấy mã thông báo truy cập. Vui lòng thử lại."
 msgid "Invalid user name"
 msgstr "Tên người dùng không hợp lệ"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Máy tính này đã bị nhà trường khóa; vui lòng liên hệ bộ phận IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Máy tính này không cho phép đăng nhập với tư cách khách"
 

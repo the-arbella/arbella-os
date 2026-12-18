@@ -80,9 +80,6 @@ msgstr "Kļūda, iegūstot piekļuves pilnvaru. Lūdzu, mēģiniet vēlreiz."
 msgid "Invalid user name"
 msgstr "Nederīgs lietotājvārds"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Skola ir bloķējusi šo datoru; sazinieties ar IT speciālistiem"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Šajā datorā pieteikšanās kā viesim nav atļauta"
 

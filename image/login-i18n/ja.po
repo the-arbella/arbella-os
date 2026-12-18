@@ -80,9 +80,6 @@ msgstr "アクセストークンの取得でエラーが発生しました。も
 msgid "Invalid user name"
 msgstr "ユーザー名が正しくありません"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "このコンピューターは学校によってロックされています。IT 担当者に連絡してください"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "このコンピューターではゲストとしてログインできません"
 

@@ -248,8 +248,6 @@ fn at(s: &str) -> chrono::DateTime<chrono::FixedOffset> {
 
 struct Lab {
     _dir: tempfile::TempDir,
-    /// The main agent's `SysState` lives here (`chrome_pause_until`).
-    sys: SysPaths,
     work: PathBuf,
     ext: PathBuf,
     fake: Arc<FakeRunner>,
@@ -295,15 +293,8 @@ impl Lab {
         fs::create_dir_all(work.parent().unwrap()).unwrap();
         let fake = Arc::new(FakeRunner::new());
         let runner = Arc::new(LabRunner::new(fake.clone(), release, desktop, &ext));
-        let sys = SysPaths {
-            root: dir.path().into(),
-            var_dir: dir.path().join("var/lib/os-system"),
-            public_dir: dir.path().join("var/lib/os-public"),
-            state_dir: dir.path().join("var/lib/arbella-os"),
-        };
         let job = ChromeJob::with_paths(runner.clone(), &srv.uri(), work.clone(), ext.clone())
             .with_boot_id(|| Some("this-boot".into()))
-            .with_settings(sys.clone())
             .with_now(lab_noon);
         let cx = JobCtx {
             ident: DeviceIdent {
@@ -321,7 +312,6 @@ impl Lab {
         };
         Lab {
             _dir: dir,
-            sys,
             work,
             ext,
             fake,
@@ -337,16 +327,6 @@ impl Lab {
         fs::create_dir_all(self.ext.join("opt/google/chrome")).unwrap();
         fs::write(self.ext.join(".os-version"), format!("{version}\n")).unwrap();
         fs::write(self.ext.join("opt/google/chrome/chrome"), b"old").unwrap();
-    }
-
-    /// The Chrome pause the main agent wrote when it applied the settings.
-    fn settings(&self, pause: Option<&str>) {
-        crate::system::SysState {
-            chrome_pause_until: pause.map(Into::into),
-            ..Default::default()
-        }
-        .save(&self.sys)
-        .unwrap();
     }
 
     /// 上一次真的查过源（取到并核对了索引）是 `ago` 之前（相对 [`lab_noon`]）。
@@ -1240,53 +1220,10 @@ async fn index_fetch_is_retried() {
     assert!(r.ok, "第三次取到了：{r:?}");
 }
 
-// ---- Task 23：更新时段与暂停 ----
-
 #[tokio::test]
-async fn paused_skips_download() {
-    let lab = Lab::new(b"new deb", b"new deb", true).await;
-    lab.installed("154.0.1-1");
-    // 暂停到今天（含）：今天也不换
-    lab.settings(Some("2026-11-10"));
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    let d = r.detail.as_deref().unwrap();
-    assert!(
-        d.contains("paused until 2026-11-10") && d.contains("154.0.1-1"),
-        "{d}"
-    );
-    assert!(lab.paths_requested().await.is_empty());
-    lab.old_untouched();
-    // 暂停已过（昨天为止）、又在时段内：照常查源
-    lab.settings(Some("2026-11-09"));
-    let r = lab.run().await;
-    assert!(
-        lab.paths_requested()
-            .await
-            .iter()
-            .any(|p| p.ends_with("/InRelease")),
-        "{r:?}"
-    );
-}
-
-#[tokio::test]
-async fn first_install_ignores_the_pause() {
-    let lab = Lab::new(b"good deb", b"good deb", true).await;
-    lab.settings(Some("2026-11-20"));
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
-    assert_eq!(
-        fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
-        b"good deb"
-    );
-}
-
-#[tokio::test]
-async fn no_downgrade_unchanged_when_the_pause_ends() {
+async fn an_older_source_does_not_downgrade() {
     let lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("160.0");
-    lab.settings(Some("2026-11-01"));
     lab.fake.respond("dpkg --compare-versions", Output::ok(""));
     let r = lab.run().await;
     assert!(!r.ok, "{r:?}");
@@ -1305,56 +1242,11 @@ async fn no_downgrade_unchanged_when_the_pause_ends() {
     lab.old_untouched();
 }
 
-#[tokio::test]
-async fn unmanaged_machine_unaffected() {
-    // 没有种子的机器：没有 system-state.json（连目录都没有）→ 照常查源
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    assert!(!lab.sys.var_dir.exists());
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
-    assert!(lab
-        .paths_requested()
-        .await
-        .iter()
-        .any(|p| p.ends_with("/InRelease")));
-    assert!(!lab.sys.var_dir.exists(), "只读，不建目录");
-    // 受管但这两项没设、或状态文件坏了：同样照常（宁可更新，也不因读不懂而一直不更新）
-    for text in [&b"{}"[..], b"{garbage"] {
-        fs::create_dir_all(&lab.sys.var_dir).unwrap();
-        fs::write(lab.sys.var_dir.join("system-state.json"), text).unwrap();
-        let before = lab.paths_requested().await.len();
-        let r = lab.run().await;
-        assert!(r.ok, "{r:?}");
-        assert!(lab.paths_requested().await.len() > before);
-    }
-    // 设了、但值读不懂（只可能是手改的）：不限制
-    lab.settings(Some("bad"));
-    let before = lab.paths_requested().await.len();
-    assert!(lab.run().await.ok);
-    assert!(lab.paths_requested().await.len() > before);
-}
-
 // ---- Task 23 复审修复 1 ----
 
-const DAY: Duration = Duration::from_secs(86_400);
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// 暂停不破例（它本来最多 14 天）。
-#[tokio::test]
-async fn pause_is_never_overridden() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.settings(Some("2026-11-12"));
-    lab.checked_ago(30 * DAY);
-    let r = lab.run().await;
-    assert!(r.detail.unwrap().contains("paused until 2026-11-12"));
-    assert!(!lab.asked_source().await);
-}
-
-/// 定时器触发（`--scheduled`）、没设时段：上一次查源不到 6 小时就不联网；手动跑（不带 --scheduled）照查；
-/// 设了时段的机器在时段内每小时都查。
+/// 定时器触发（`--scheduled`）：上一次查源不到 6 小时就不联网；手动跑（不带 --scheduled）照查。
 #[tokio::test]
 async fn scheduled_round_checks_at_most_every_6_hours() {
     let mut lab = Lab::new(b"deb", b"deb", true).await;
@@ -1378,24 +1270,6 @@ async fn scheduled_round_checks_at_most_every_6_hours() {
     lab.checked_ago(HOUR);
     assert!(lab.run().await.ok);
     assert!(lab.asked_source().await);
-}
-
-/// The pause judgment (a pure function): the last day is inclusive, and an absurd date written into SysState is not
-/// believed.
-#[test]
-fn hold_reason_edges() {
-    let sys = |p: Option<&str>| crate::system::SysState {
-        chrome_pause_until: p.map(Into::into),
-        ..Default::default()
-    };
-    assert!(hold_reason(&sys(None), at("2026-11-10 12:00")).is_none());
-    assert!(
-        hold_reason(&sys(Some("2026-11-10")), at("2026-11-10 23:59"))
-            .is_some_and(|d| d.contains("paused until 2026-11-10"))
-    );
-    assert!(hold_reason(&sys(Some("2026-11-09")), at("2026-11-10 00:00")).is_none());
-    assert!(hold_reason(&sys(Some("2026-11-25")), at("2026-11-10 12:00")).is_some());
-    assert!(hold_reason(&sys(Some("2027-01-01")), at("2026-11-10 12:00")).is_none());
 }
 
 // ---- Task 23 复审修复 2 ----
@@ -1442,21 +1316,18 @@ async fn checked_at_only_after_a_successful_round() {
     assert_eq!(lab.checked_at(), None);
 }
 
-/// 复审 N1：被时段挡下的一轮，上一轮失败时仍回报失败（带上在等的原因）。
-#[tokio::test]
-async fn held_round_keeps_a_previous_failure() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("160.0");
-    lab.fake.respond("dpkg --compare-versions", Output::ok(""));
-    assert!(!lab.run().await.ok, "refusing to downgrade");
-    lab.settings(Some("2026-11-12"));
-    let r = lab.run().await;
-    assert!(!r.ok, "{r:?}");
-    let d = r.detail.unwrap();
-    assert!(
-        d.contains("refusing to downgrade") && d.contains("paused until 2026-11-12"),
-        "{d}"
+#[test]
+fn installed_version_reads_the_record_of_the_last_round() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(installed_version(root.path()), None, "no Chrome");
+    let ext = root.path().join(EXT_DIR.trim_start_matches('/'));
+    fs::create_dir_all(&ext).unwrap();
+    assert_eq!(installed_version(root.path()), None, "no record");
+    fs::write(ext.join(".os-version"), "155.0.8059.39-1\n").unwrap();
+    assert_eq!(
+        installed_version(root.path()).as_deref(),
+        Some("155.0.8059.39-1")
     );
-    let again = lab.run().await;
-    assert_eq!(again.detail.unwrap(), d, "连着被挡下不越接越长");
+    fs::write(ext.join(".os-version"), "not a version; rm -rf\n").unwrap();
+    assert_eq!(installed_version(root.path()), None, "garbage");
 }
