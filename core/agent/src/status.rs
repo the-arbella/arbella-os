@@ -567,7 +567,14 @@ pub fn refresh_once(
     has_bundle: bool,
     fetch_error: Option<&str>,
 ) {
-    refresh_once_at(paths, runner, joined, has_bundle, fetch_error, boot_uptime());
+    refresh_once_at(
+        paths,
+        runner,
+        joined,
+        has_bundle,
+        fetch_error,
+        boot_uptime(),
+    );
 }
 
 /// [`refresh_once`] with the time since boot passed in.
