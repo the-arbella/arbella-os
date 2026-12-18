@@ -14,7 +14,7 @@ function event() {
 const PLATFORM = "aaaabbbbccccddddaaaabbbbccccdddd";
 
 /**
- * `native(host, msg, cb, chrome)` answers chrome.runtime.sendNativeMessage (the Get help host). `managed` is the
+ * `native(host, msg, cb, chrome)` answers chrome.runtime.sendNativeMessage (the Feedback host). `managed` is the
  * managed storage at start (the agent's policy: {platform_extension}); `later` arrives through onChanged afterwards.
  */
 function load({ connectThrows = false, native = () => {}, managed = { platform_extension: PLATFORM } } = {}) {
@@ -140,44 +140,36 @@ describe("后台", () => {
   });
 });
 
-// Get help (plan 2026-11-05 Task 7): the content script's {cmd:"help-…"} messages become one native message each to
-// com.arbellalabs.os.support (agent support native-host, which forwards to /run/os-support/support.sock and fills
-// in the real kiosk:<app id> session). No screenshot in kiosk (Ruling P1). Only known fields go either way.
-describe("Get help", () => {
+// Feedback (plan 2026-11-05 Task 7; design 2026-12-18 §6.11): the content script's {cmd:"feedback-…"} messages become one
+// native message each to com.arbellalabs.os.support (agent support native-host, which forwards to
+// /run/os-support/support.sock and fills in the real kiosk:<app id> session). No screenshot and no answer email in
+// kiosk. Only known fields go either way.
+describe("Feedback", () => {
   const HOST = "com.arbellalabs.os.support";
   const answer = (reply) => (_h, _m, cb) => cb(reply);
 
-  it("help-enabled asks the host {op:\"enabled\"} and passes a boolean back", () => {
-    const { chrome, send } = load({ native: answer({ ok: true, enabled: true, extra: 1 }) });
-    const { keep, sendResponse } = send({ cmd: "help-enabled" });
-    expect(keep).toBe(true);
-    expect(chrome.runtime.sendNativeMessage).toHaveBeenCalledTimes(1);
-    expect(chrome.runtime.sendNativeMessage.mock.calls[0].slice(0, 2)).toEqual([HOST, { op: "enabled" }]);
-    expect(sendResponse).toHaveBeenCalledWith({ ok: true, enabled: true });
-    expect(chrome.runtime.connectNative).not.toHaveBeenCalled();
-  });
-
-  it("sends_native_message_shape: submit carries session \"kiosk\" and screenshot_png_b64 null", () => {
+  it("sends_native_message_shape: submit carries session \"kiosk\", reply_email null and screenshot_png_b64 null", () => {
     const { chrome, send } = load({
       native: answer({ ok: true, client_id: "0b0c-1", state: "queued", user: "x" }),
     });
-    const { keep, sendResponse } = send({ cmd: "help-submit", category: "hardware", text: "no sound" });
+    const { keep, sendResponse } = send({ cmd: "feedback-submit", text: "no sound" });
     expect(keep).toBe(true);
     const [h, m] = chrome.runtime.sendNativeMessage.mock.calls[0];
     expect(h).toBe(HOST);
-    expect(m).toEqual({ op: "submit", category: "hardware", text: "no sound", session: "kiosk", screenshot_png_b64: null });
-    expect(Object.keys(m)).toEqual(["op", "category", "text", "session", "screenshot_png_b64"]);
+    expect(m).toEqual({ op: "submit", text: "no sound", session: "kiosk", reply_email: null, screenshot_png_b64: null });
+    expect(Object.keys(m)).toEqual(["op", "text", "session", "reply_email", "screenshot_png_b64"]);
     expect(sendResponse).toHaveBeenCalledWith({ ok: true, client_id: "0b0c-1", state: "queued" });
+    expect(chrome.runtime.connectNative).not.toHaveBeenCalled();
   });
 
   it("submit errors pass through as a short code", () => {
-    for (const e of ["rate_limited", "disabled", "invalid"]) {
+    for (const e of ["rate_limited", "invalid"]) {
       const { send } = load({ native: answer({ ok: false, error: e }) });
-      const { sendResponse } = send({ cmd: "help-submit", category: "wifi", text: "" });
+      const { sendResponse } = send({ cmd: "feedback-submit", text: "x" });
       expect(sendResponse).toHaveBeenCalledWith({ ok: false, error: e });
     }
     const { send } = load({ native: answer({ ok: false, error: "<b>not a code</b>" }) });
-    const { sendResponse } = send({ cmd: "help-submit", category: "wifi", text: "" });
+    const { sendResponse } = send({ cmd: "feedback-submit", text: "x" });
     expect(sendResponse).toHaveBeenCalledWith({ ok: false });
   });
 
@@ -187,12 +179,12 @@ describe("Get help", () => {
       [1042, "1042"],
     ]) {
       const { chrome, send } = load({ native: answer({ ok: true, state: "sent", ticket }) });
-      const { sendResponse } = send({ cmd: "help-status", client_id: "c1" });
+      const { sendResponse } = send({ cmd: "feedback-status", client_id: "c1" });
       expect(chrome.runtime.sendNativeMessage.mock.calls[0][1]).toEqual({ op: "status", client_id: "c1" });
       expect(sendResponse).toHaveBeenCalledWith({ ok: true, state: "sent", ticket: want });
     }
     const { send } = load({ native: answer({ ok: true, state: "queued" }) });
-    const { sendResponse } = send({ cmd: "help-status", client_id: "c1" });
+    const { sendResponse } = send({ cmd: "feedback-status", client_id: "c1" });
     expect(sendResponse).toHaveBeenCalledWith({ ok: true, state: "queued" });
   });
 
@@ -212,7 +204,7 @@ describe("Get help", () => {
     ];
     for (const native of cases) {
       const { send } = load({ native });
-      const { sendResponse } = send({ cmd: "help-enabled" });
+      const { sendResponse } = send({ cmd: "feedback-status", client_id: "c1" });
       expect(sendResponse).toHaveBeenCalledWith({ ok: false, error: "unreachable" });
     }
   });
@@ -220,19 +212,23 @@ describe("Get help", () => {
   it("malformed messages are ignored and reach no host", () => {
     const { chrome, send } = load({ native: answer({ ok: true }) });
     const bad = [
-      { cmd: "help-enabled", x: 1 },
-      { cmd: "help-submit", category: "printer", text: "" },
-      { cmd: "help-submit", category: "wifi" },
-      { cmd: "help-submit", category: "wifi", text: 3 },
-      { cmd: "help-submit", category: "wifi", text: "x".repeat(1001) },
-      { cmd: "help-submit", category: "wifi", text: "", session: "login" },
-      { cmd: "help-submit", category: "wifi", text: "", screenshot_png_b64: "iVBOR" },
-      { cmd: "help-submit", category: "wifi", text: "", user: "teacher" },
-      { cmd: "help-status" },
-      { cmd: "help-status", client_id: "" },
-      { cmd: "help-status", client_id: 5 },
-      { cmd: "help-status", client_id: "x".repeat(200) },
-      { cmd: "help" },
+      { cmd: "feedback-submit" },
+      { cmd: "feedback-submit", text: "" },
+      { cmd: "feedback-submit", text: "  \n " },
+      { cmd: "feedback-submit", text: 3 },
+      { cmd: "feedback-submit", text: "x".repeat(1001) },
+      { cmd: "feedback-submit", category: "wifi", text: "x" },
+      { cmd: "feedback-submit", text: "x", session: "login" },
+      { cmd: "feedback-submit", text: "x", reply_email: "a@b.example" },
+      { cmd: "feedback-submit", text: "x", screenshot_png_b64: "iVBOR" },
+      { cmd: "feedback-submit", text: "x", user: "teacher" },
+      { cmd: "feedback-status" },
+      { cmd: "feedback-status", client_id: "" },
+      { cmd: "feedback-status", client_id: 5 },
+      { cmd: "feedback-status", client_id: "x".repeat(200) },
+      { cmd: "feedback-enabled" },
+      { cmd: "help-submit", text: "x" },
+      { cmd: "feedback" },
     ];
     for (const m of bad) {
       const { keep, sendResponse } = send(m);
@@ -241,13 +237,13 @@ describe("Get help", () => {
     }
     expect(chrome.runtime.sendNativeMessage).not.toHaveBeenCalled();
     // 1000 characters is still fine
-    const { keep } = send({ cmd: "help-submit", category: "wifi", text: "x".repeat(1000) });
+    const { keep } = send({ cmd: "feedback-submit", text: "x".repeat(1000) });
     expect(keep).toBe(true);
   });
 
-  it("help messages from another extension are ignored", () => {
-    const { chrome, send } = load({ native: answer({ ok: true, enabled: true }) });
-    const { keep } = send({ cmd: "help-enabled" }, { id: "pppppppppppppppppppppppppppppppp", tab: { id: 1 } });
+  it("feedback messages from another extension are ignored", () => {
+    const { chrome, send } = load({ native: answer({ ok: true }) });
+    const { keep } = send({ cmd: "feedback-status", client_id: "c1" }, { id: "pppppppppppppppppppppppppppppppp", tab: { id: 1 } });
     expect(keep).toBe(false);
     expect(chrome.runtime.sendNativeMessage).not.toHaveBeenCalled();
   });
@@ -321,9 +317,9 @@ describe("exit from the platform extension", () => {
     }
   });
 
-  it("only exactly {cmd:\"exit\"}; help and anything else from outside is ignored", () => {
+  it("only exactly {cmd:\"exit\"}; feedback and anything else from outside is ignored", () => {
     const { chrome, external } = load();
-    for (const m of [{ cmd: "exit", x: 1 }, { cmd: "help-enabled" }, { cmd: "launch" }, "exit", null]) {
+    for (const m of [{ cmd: "exit", x: 1 }, { cmd: "feedback-status", client_id: "c1" }, { cmd: "launch" }, "exit", null]) {
       const { keep, sendResponse } = external(m);
       expect(keep).toBe(false);
       expect(sendResponse).not.toHaveBeenCalled();

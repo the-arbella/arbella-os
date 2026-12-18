@@ -1,6 +1,6 @@
 {
   "name": "com.arbellalabs.os.support",
-  "description": "Arbella OS 考试扩展的求助宿主 / Arbella OS exam extension Get help host",
+  "description": "Arbella OS 考试扩展的反馈宿主 / Arbella OS exam extension Feedback host",
   "path": "/usr/lib/arbella-os/support-host",
   "type": "stdio",
   "allowed_origins": ["chrome-extension://__EXAM_EXTENSION_ID__/"]

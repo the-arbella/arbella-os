@@ -17,19 +17,17 @@ const cleanups = [];
 
 /**
  * Run the content script once; returns the attached host, the peeked closed shadow root and the chrome stub.
- * `reply` answers the Exit message; `help` answers the Get help messages ({cmd:"help-…"}), by default
- * "turned off" (so the menu shows only Exit). `sendMessage` records only the Exit messages, `help` the others.
+ * `reply` answers the Exit message; `feedback` answers the Feedback messages ({cmd:"feedback-…"}), by default
+ * "not ok". `sendMessage` records only the Exit messages, `feedback` the others.
  */
-function inject(reply = { ok: true }, { help: helpReply } = {}) {
+function inject(reply = { ok: true }, { feedback: feedbackReply } = {}) {
   const exitSend = vi.fn((_msg, cb) => {
     if (typeof reply === "function") reply(cb);
     else cb(reply);
   });
-  const help = vi.fn(
-    helpReply || ((msg, cb) => cb(msg.cmd === "help-enabled" ? { ok: true, enabled: false } : { ok: false })),
-  );
+  const feedback = vi.fn(feedbackReply || ((_msg, cb) => cb({ ok: false })));
   const route = (msg, cb) =>
-    (msg && typeof msg.cmd === "string" && msg.cmd.startsWith("help-") ? help : exitSend)(msg, cb);
+    (msg && typeof msg.cmd === "string" && msg.cmd.startsWith("feedback-") ? feedback : exitSend)(msg, cb);
   const sendMessage = exitSend;
   const chrome = { runtime: { sendMessage: route, lastError: undefined } };
   let root = null;
@@ -66,7 +64,7 @@ function inject(reply = { ok: true }, { help: helpReply } = {}) {
     globalThis.setInterval = realSetInterval;
     document.addEventListener = realAdd;
   }
-  return { host, root, chrome, sendMessage, help };
+  return { host, root, chrome, sendMessage, feedback };
 }
 
 /** Stubs for jsdom's missing Popover API and :popover-open / :modal. */
@@ -105,6 +103,7 @@ const fab = (root) => root.querySelector("button.fab");
 const dock = (root) => root.querySelector(".dock");
 const menu = (root) => root.querySelector("[role=menu]");
 const items = (root) => [...root.querySelectorAll("[role=menuitem]:not([hidden])")];
+const exitItem = (root) => items(root).find((i) => i.dataset.action === "exit");
 const dialog = (root) => root.querySelector("[role=dialog]");
 const overlay = (root) => root.querySelector(".overlay");
 const title = (root) => root.querySelector(".title").textContent;
@@ -124,7 +123,7 @@ function pointer(el, type, x, y) {
 /** Open the menu and pick Exit. */
 function chooseExit(root) {
   fab(root).click();
-  items(root)[0].click();
+  exitItem(root).click();
 }
 
 beforeEach(() => {
@@ -346,12 +345,12 @@ describe("floating handle", () => {
 });
 
 describe("menu", () => {
-  it("clicking the button opens a menu with exactly one action, Exit, focused; nothing is sent", () => {
+  it("clicking the button opens a menu with Feedback and Exit, Feedback focused; nothing is sent", () => {
     const { root, sendMessage } = inject();
     fab(root).click();
     expect(menu(root).hidden).toBe(false);
     expect(fab(root).getAttribute("aria-expanded")).toBe("true");
-    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Exit"]);
+    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Feedback", "Exit"]);
     expect(root.activeElement).toBe(items(root)[0]);
     expect(overlay(root).hidden).toBe(true);
     expect(sendMessage).not.toHaveBeenCalled();
@@ -379,7 +378,7 @@ describe("menu", () => {
     const { root } = inject();
     key(fab(root), "ArrowUp");
     expect(menu(root).hidden).toBe(false);
-    expect(root.activeElement).toBe(items(root).at(-1));
+    expect(root.activeElement).toBe(exitItem(root));
   });
 
   it("Escape closes the menu and gives focus back to the button", () => {
@@ -394,18 +393,20 @@ describe("menu", () => {
   it("arrow keys, Home/End and Tab move within the menu (focus stays in it)", () => {
     const { root } = inject();
     fab(root).click();
-    const only = items(root)[0];
-    for (const [k, init] of [
-      ["ArrowDown", {}],
-      ["ArrowUp", {}],
-      ["Home", {}],
-      ["End", {}],
-      ["Tab", {}],
-      ["Tab", { shiftKey: true }],
+    const [first, last] = items(root);
+    expect(items(root)).toHaveLength(2);
+    for (const [k, init, want] of [
+      ["ArrowDown", {}, last],
+      ["ArrowDown", {}, first],
+      ["ArrowUp", {}, last],
+      ["Home", {}, first],
+      ["End", {}, last],
+      ["Tab", {}, first],
+      ["Tab", { shiftKey: true }, last],
     ]) {
       const e = key(root.activeElement, k, init);
       expect(e.defaultPrevented).toBe(true);
-      expect(root.activeElement).toBe(only);
+      expect(root.activeElement).toBe(want);
       expect(menu(root).hidden).toBe(false);
     }
   });
@@ -459,7 +460,7 @@ describe("Exit confirmation", () => {
 
   it("the Exit item has an icon and the label Exit", () => {
     const { root } = inject();
-    const exit = items(root)[0];
+    const exit = exitItem(root);
     expect(exit.querySelector("svg")).not.toBeNull();
     expect(exit.textContent.trim()).toBe("Exit");
   });
@@ -617,28 +618,24 @@ describe("Exit confirmation", () => {
   });
 });
 
-describe("Get help", () => {
-  const CATS = ["Wi-Fi", "Can't sign in", "An app", "Screen, keys or sound", "Battery", "Other"];
+describe("Feedback", () => {
   const PLACEHOLDER = "What happened? Please don't include passwords or personal details.";
-  const SENT = "Sent. Ticket #1042. IT has been told.";
+  const SENT = "Sent. Ticket #1042. Support has been told.";
   const QUEUED = "Saved. It will be sent when this computer is online.";
   const LIMITED = "You've sent 3 requests this hour. Please try again later.";
-  const OFF = "Help requests are turned off at this school.";
   const FAILED = "Couldn't send. Please tell a teacher.";
 
-  const hd = (root) => root.querySelector(".help-dialog");
-  const hOverlay = (root) => hd(root).parentNode;
-  const pills = (root) => [...hd(root).querySelectorAll("[role=radio]")];
-  const area = (root) => hd(root).querySelector("textarea");
-  const send = (root) => hd(root).querySelector("button.send");
-  const hCancel = (root) => hd(root).querySelector("button.help-cancel");
-  const hOk = (root) => hd(root).querySelector("button.help-ok");
-  const hTitle = (root) => hd(root).querySelector(".title").textContent;
-  const hBody = (root) => hd(root).querySelector(".body").textContent;
-  const hError = (root) => hd(root).querySelector(".error");
+  const fd = (root) => root.querySelector(".feedback-dialog");
+  const fOverlay = (root) => fd(root).parentNode;
+  const area = (root) => fd(root).querySelector("textarea");
+  const send = (root) => fd(root).querySelector("button.send");
+  const fCancel = (root) => fd(root).querySelector("button.feedback-cancel");
+  const fOk = (root) => fd(root).querySelector("button.feedback-ok");
+  const fTitle = (root) => fd(root).querySelector(".title").textContent;
+  const fBody = (root) => fd(root).querySelector(".body").textContent;
   /** The result's status icon: [data-status, inline svg, before the message]. */
-  const hStatus = (root) => {
-    const icon = hd(root).querySelector(".body svg.status");
+  const fStatus = (root) => {
+    const icon = fd(root).querySelector(".body svg.status");
     if (!icon) return null;
     expect(icon.parentNode.firstElementChild).toBe(icon); // left of the message
     expect(icon.getAttribute("aria-hidden")).toBe("true");
@@ -649,12 +646,9 @@ describe("Get help", () => {
     return true;
   };
   const visible = (root) =>
-    [...hd(root).querySelectorAll("button, textarea, input")].filter((e) => shown(e) && !e.disabled);
-  const visibleButtons = (root) =>
-    visible(root)
-      .filter((b) => b.localName === "button" && !b.getAttribute("role"))
-      .map((b) => b.textContent);
-  const calls = (help, cmd) => help.mock.calls.map((c) => c[0]).filter((m) => m.cmd === cmd);
+    [...fd(root).querySelectorAll("button, textarea, input")].filter((e) => shown(e) && !e.disabled);
+  const visibleButtons = (root) => visible(root).filter((b) => b.localName === "button").map((b) => b.textContent);
+  const calls = (feedback, cmd) => feedback.mock.calls.map((c) => c[0]).filter((m) => m.cmd === cmd);
   // promise callbacks only (works with fake timers too)
   const flush = async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -665,40 +659,42 @@ describe("Get help", () => {
     document.documentElement.querySelectorAll("os-exit").forEach((e) => e.remove());
   };
 
-  /** A support host that is on and answers submit and each status poll from the lists given. */
-  function host({ enabled = true, submit = { ok: true, client_id: "c1", state: "queued" }, status = [] } = {}) {
+  /** A support host that answers submit and each status poll from the lists given. */
+  function host({ submit = { ok: true, client_id: "c1", state: "queued" }, status = [] } = {}) {
     const left = [...status];
     return (msg, cb) => {
-      if (msg.cmd === "help-enabled") cb({ ok: true, enabled });
-      else if (msg.cmd === "help-submit") {
+      if (msg.cmd === "feedback-submit") {
         if (submit !== null) cb(submit); // null: never answers
-      } else if (msg.cmd === "help-status") cb(left.length ? left.shift() : { ok: true, state: "queued" });
+      } else if (msg.cmd === "feedback-status") cb(left.length ? left.shift() : { ok: true, state: "queued" });
     };
   }
-  async function openHelp(root) {
+  /** Type into the details field the way a person does: the value changes, then an input event. */
+  function type(root, text) {
+    area(root).value = text;
+    area(root).dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  async function openFeedback(root) {
     fab(root).click();
     await flush();
-    expect(items(root)[0].textContent.trim()).toBe("Get help");
+    expect(items(root)[0].textContent.trim()).toBe("Feedback");
     items(root)[0].click();
   }
-  async function fillAndSend(root, cat = 0, text = "") {
-    pills(root)[cat].click();
-    area(root).value = text;
+  async function fillAndSend(root, text = "something is wrong") {
+    type(root, text);
     send(root).click();
     await flush();
   }
 
-  it("menu_has_get_help_before_exit: neutral item with an icon, the enabled query is made once", async () => {
-    const { root, help } = inject(undefined, { help: host() });
-    expect(help).not.toHaveBeenCalled(); // asked only when the menu first opens
+  it("menu_has_feedback_before_exit: always there, neutral item with an icon, nothing asked of the background", async () => {
+    const { root, feedback } = inject(undefined, { feedback: host() });
     fab(root).click();
     await flush();
-    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Get help", "Exit"]);
+    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Feedback", "Exit"]);
     const g = items(root)[0];
     expect(g.querySelector("svg")).not.toBeNull();
     expect(g.classList.contains("danger")).toBe(false);
     expect(items(root)[1].classList.contains("danger")).toBe(true);
-    // arrow keys now move between the two
+    // arrow keys move between the two
     key(root.activeElement, "Home");
     expect(root.activeElement).toBe(g);
     key(g, "ArrowDown");
@@ -706,238 +702,196 @@ describe("Get help", () => {
     fab(root).click();
     fab(root).click();
     await flush();
-    expect(calls(help, "help-enabled")).toEqual([{ cmd: "help-enabled" }]);
+    expect(feedback).not.toHaveBeenCalled();
   });
 
-  it("hidden_when_disabled: turned off, an error, no host or no answer all keep Get help hidden", async () => {
-    const answers = [
-      (_m, cb) => cb({ ok: true, enabled: false }),
-      (_m, cb) => cb({ ok: false }),
-      (_m, cb) => cb({ ok: true, enabled: "yes" }),
-      (_m, cb) => cb(undefined),
-      () => {
-        throw new Error("Extension context invalidated.");
-      },
-      () => {}, // never answers
-    ];
-    for (const a of answers) {
-      const { root } = inject(undefined, { help: a });
-      fab(root).click();
-      await flush();
-      expect(items(root).map((i) => i.textContent.trim())).toEqual(["Exit"]);
-      reset();
-    }
-    // lastError (the background is gone)
-    const { root, chrome } = inject(undefined, {
-      help: (_m, cb) => {
-        chrome.runtime.lastError = { message: "Could not establish connection." };
-        cb({ ok: true, enabled: true });
-        chrome.runtime.lastError = undefined;
-      },
-    });
+  it("the old switch is gone: no help-enabled message, whatever the background would answer", async () => {
+    const { root, feedback } = inject(undefined, { feedback: (_m, cb) => cb({ ok: true, enabled: false }) });
     fab(root).click();
     await flush();
-    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Exit"]);
+    expect(items(root).map((i) => i.textContent.trim())).toEqual(["Feedback", "Exit"]);
+    expect(feedback).not.toHaveBeenCalled();
+    expect(SRC).not.toMatch(/help-enabled|help-submit|help-status|Get help/);
   });
 
-  it("opens a dialog in English: title, six topics, the placeholder, Cancel / Send; menu closed", async () => {
-    const { root } = inject(undefined, { help: host() });
-    await openHelp(root);
+  it("opens a dialog in English: title, details field with the placeholder, Cancel / Send; menu closed", async () => {
+    const { root } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
     expect(menu(root).hidden).toBe(true);
-    expect(hOverlay(root).hidden).toBe(false);
-    expect(hd(root).getAttribute("role")).toBe("dialog");
-    expect(hd(root).getAttribute("aria-modal")).toBe("true");
-    expect(hTitle(root)).toBe("Get help from IT");
-    expect(hd(root).querySelector("[role=radiogroup]")).not.toBeNull();
-    expect(pills(root).map((p) => p.textContent)).toEqual(CATS);
-    expect(pills(root).map((p) => p.getAttribute("aria-checked"))).toEqual(Array(6).fill("false"));
+    expect(fOverlay(root).hidden).toBe(false);
+    expect(fd(root).getAttribute("role")).toBe("dialog");
+    expect(fd(root).getAttribute("aria-modal")).toBe("true");
+    expect(fTitle(root)).toBe("Send feedback");
+    expect(fd(root).querySelector("[role=radiogroup]")).toBeNull();
     expect(area(root).placeholder).toBe(PLACEHOLDER);
     expect(area(root).maxLength).toBe(1000);
-    expect(visibleButtons(root)).toEqual(["Cancel", "Send"]);
-    expect(root.activeElement).toBe(pills(root)[0]);
+    expect(area(root).required).toBe(true);
+    expect(visibleButtons(root)).toEqual(["Cancel"]); // Send waits for some text
+    expect(send(root).disabled).toBe(true);
+    expect(root.activeElement).toBe(area(root));
     // the Exit dialog stays closed
     expect(overlay(root).hidden).toBe(true);
   });
 
-  it("no_screenshot_option_in_kiosk: no checkbox, no screenshot wording, nothing about it in the message", async () => {
-    const { root, help } = inject(undefined, { help: host() });
-    await openHelp(root);
-    expect(hd(root).querySelector("input")).toBeNull();
-    expect(hd(root).textContent).not.toMatch(/screenshot/i);
-    await fillAndSend(root, 0, "");
-    const [m] = calls(help, "help-submit");
-    expect(Object.keys(m).sort()).toEqual(["category", "cmd", "text"]);
+  it("no_screenshot_option_in_kiosk: no checkbox, no screenshot wording, no answer email, no topic", async () => {
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    expect(fd(root).querySelector("input")).toBeNull();
+    expect(fd(root).textContent).not.toMatch(/screenshot|e-?mail|topic/i);
+    await fillAndSend(root, "x");
+    const [m] = calls(feedback, "feedback-submit");
+    expect(Object.keys(m).sort()).toEqual(["cmd", "text"]);
   });
 
-  it("dialog_requires_category: Send without a topic sends nothing and says so; picking one clears it", async () => {
-    const { root, help } = inject(undefined, { help: host() });
-    await openHelp(root);
-    expect(shown(hError(root))).toBe(false);
-    area(root).value = "no wifi";
+  it("dialog_requires_text: Send stays disabled for an empty or blank field and sends nothing", async () => {
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    expect(send(root).disabled).toBe(true);
     send(root).click();
     await flush();
-    expect(calls(help, "help-submit")).toEqual([]);
-    expect(shown(hError(root))).toBe(true);
-    expect(hError(root).textContent).toBe("Choose a topic first.");
-    expect(root.activeElement).toBe(pills(root)[0]);
-    pills(root)[1].click();
-    expect(shown(hError(root))).toBe(false);
-    expect(pills(root)[1].getAttribute("aria-checked")).toBe("true");
-    // one topic at a time
-    pills(root)[2].click();
-    expect(pills(root).map((p) => p.getAttribute("aria-checked"))).toEqual([
-      "false",
-      "false",
-      "true",
-      "false",
-      "false",
-      "false",
-    ]);
+    expect(calls(feedback, "feedback-submit")).toEqual([]);
+    type(root, "  \n\t ");
+    expect(send(root).disabled).toBe(true);
     send(root).click();
     await flush();
-    expect(calls(help, "help-submit")).toHaveLength(1);
+    expect(calls(feedback, "feedback-submit")).toEqual([]);
+    type(root, "no wifi");
+    expect(send(root).disabled).toBe(false);
+    expect(visibleButtons(root)).toEqual(["Cancel", "Send"]);
+    type(root, "");
+    expect(send(root).disabled).toBe(true);
+    type(root, "no wifi");
+    send(root).click();
+    await flush();
+    expect(calls(feedback, "feedback-submit")).toHaveLength(1);
   });
 
-  it("sends_native_message_shape: the topic's wire id and the trimmed text; an empty description is fine", async () => {
-    const ids = ["wifi", "sign_in", "app", "hardware", "battery", "other"];
-    for (let i = 0; i < 6; i++) {
-      const { root, help } = inject(undefined, { help: host() });
-      await openHelp(root);
-      await fillAndSend(root, i, i === 3 ? "  the screen is black \n" : "");
-      expect(calls(help, "help-submit")).toEqual([
-        { cmd: "help-submit", category: ids[i], text: i === 3 ? "the screen is black" : "" },
-      ]);
-      reset();
-    }
+  it("sends_native_message_shape: {cmd:\"feedback-submit\", text} with the text trimmed", async () => {
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    await fillAndSend(root, "  the screen is black \n");
+    expect(calls(feedback, "feedback-submit")).toEqual([{ cmd: "feedback-submit", text: "the screen is black" }]);
   });
 
   it("shows_ticket_or_queued_text: polls every 3 s; a ticket shows the Sent text, then polling stops", async () => {
     vi.useFakeTimers();
-    const { root, help } = inject(undefined, {
-      help: host({ status: [{ ok: true, state: "queued" }, { ok: true, state: "sent", ticket: "1042" }] }),
+    const { root, feedback } = inject(undefined, {
+      feedback: host({ status: [{ ok: true, state: "queued" }, { ok: true, state: "sent", ticket: "1042" }] }),
     });
-    await openHelp(root);
-    await fillAndSend(root, 0, "");
+    await openFeedback(root);
+    await fillAndSend(root);
     // waiting: a spinner, the form gone
-    expect(shown(hd(root).querySelector(".spinner"))).toBe(true);
+    expect(shown(fd(root).querySelector(".spinner"))).toBe(true);
     expect(shown(area(root))).toBe(false);
-    expect(calls(help, "help-status")).toHaveLength(0);
+    expect(calls(feedback, "feedback-status")).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(calls(help, "help-status")).toEqual([{ cmd: "help-status", client_id: "c1" }]);
+    expect(calls(feedback, "feedback-status")).toEqual([{ cmd: "feedback-status", client_id: "c1" }]);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(calls(help, "help-status")).toHaveLength(2);
-    expect(hBody(root)).toBe(SENT);
-    expect(hStatus(root)).toBe("sent");
+    expect(calls(feedback, "feedback-status")).toHaveLength(2);
+    expect(fBody(root)).toBe(SENT);
+    expect(fStatus(root)).toBe("sent");
     // only the ticket is bold
-    const bold = [...hd(root).querySelectorAll(".body strong")];
+    const bold = [...fd(root).querySelectorAll(".body strong")];
     expect(bold.map((b) => b.textContent)).toEqual(["Ticket #1042"]);
-    expect(hd(root).querySelector(".body .message").childNodes[0].nodeValue).toBe("Sent. ");
-    expect(shown(hd(root).querySelector(".spinner"))).toBe(false);
+    expect(fd(root).querySelector(".body .message").childNodes[0].nodeValue).toBe("Sent. ");
+    expect(shown(fd(root).querySelector(".spinner"))).toBe(false);
     expect(visibleButtons(root)).toEqual(["OK"]);
-    expect(root.activeElement).toBe(hOk(root));
+    expect(root.activeElement).toBe(fOk(root));
     await vi.advanceTimersByTimeAsync(30000);
-    expect(calls(help, "help-status")).toHaveLength(2);
-    hOk(root).click();
-    expect(hOverlay(root).hidden).toBe(true);
+    expect(calls(feedback, "feedback-status")).toHaveLength(2);
+    fOk(root).click();
+    expect(fOverlay(root).hidden).toBe(true);
     expect(root.activeElement).toBe(fab(root));
   });
 
   it("shows_ticket_or_queued_text: no ticket within 60 s shows the Saved text and stops polling", async () => {
     vi.useFakeTimers();
-    const { root, help } = inject(undefined, { help: host() });
-    await openHelp(root);
-    await fillAndSend(root, 5, "x");
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    await fillAndSend(root, "x");
     await vi.advanceTimersByTimeAsync(57000);
-    expect(shown(hd(root).querySelector(".spinner"))).toBe(true);
+    expect(shown(fd(root).querySelector(".spinner"))).toBe(true);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(hBody(root)).toBe(QUEUED);
-    expect(hStatus(root)).toBe("queued");
-    const n = calls(help, "help-status").length;
+    expect(fBody(root)).toBe(QUEUED);
+    expect(fStatus(root)).toBe("queued");
+    const n = calls(feedback, "feedback-status").length;
     expect(n).toBe(20);
     await vi.advanceTimersByTimeAsync(30000);
-    expect(calls(help, "help-status")).toHaveLength(n);
+    expect(calls(feedback, "feedback-status")).toHaveLength(n);
   });
 
   it("status answers that fail on the way are retried; a later ticket still shows", async () => {
     vi.useFakeTimers();
     const { root } = inject(undefined, {
-      help: host({ status: [{ ok: false }, { ok: false, error: "unreachable" }, { ok: true, state: "sent", ticket: "7" }] }),
+      feedback: host({
+        status: [{ ok: false }, { ok: false, error: "unreachable" }, { ok: true, state: "sent", ticket: "7" }],
+      }),
     });
-    await openHelp(root);
-    await fillAndSend(root, 0, "");
+    await openFeedback(root);
+    await fillAndSend(root);
     await vi.advanceTimersByTimeAsync(9000);
-    expect(hBody(root)).toBe("Sent. Ticket #7. IT has been told.");
+    expect(fBody(root)).toBe("Sent. Ticket #7. Support has been told.");
   });
 
-  it("errors map to their texts: rate limited, turned off, refused, host unreachable, turned off later", async () => {
+  it("errors map to their texts: rate limited, refused, host unreachable, failed later; never a spinner forever", async () => {
     vi.useFakeTimers();
     const cases = [
       [{ submit: { ok: false, error: "rate_limited" } }, LIMITED, 0, "info"],
-      [{ submit: { ok: false, error: "disabled" } }, OFF, 0, "info"],
       [{ submit: { ok: false, error: "invalid" } }, FAILED, 0, "failed"],
       [{ submit: { ok: false, error: "unreachable" } }, FAILED, 0, "failed"],
       [{ submit: { ok: false } }, FAILED, 0, "failed"],
       [{ submit: { ok: true, state: "queued" } }, FAILED, 0, "failed"], // no client_id
-      [{ status: [{ ok: true, state: "disabled" }] }, OFF, 3000, "info"],
       [{ status: [{ ok: true, state: "failed" }] }, FAILED, 3000, "failed"],
-      [{ submit: null }, FAILED, 20000, "failed"], // never answers: not a spinner forever
+      [{ submit: null }, FAILED, 20000, "failed"], // never answers
     ];
     for (const [h, text, wait, status] of cases) {
-      const { root } = inject(undefined, { help: host(h) });
-      await openHelp(root);
-      await fillAndSend(root, 0, "");
+      const { root } = inject(undefined, { feedback: host(h) });
+      await openFeedback(root);
+      await fillAndSend(root);
       await vi.advanceTimersByTimeAsync(wait);
-      expect(hBody(root), JSON.stringify(h)).toBe(text);
-      expect(hStatus(root), JSON.stringify(h)).toBe(status);
-      expect(hd(root).querySelector(".body strong")).toBeNull();
+      expect(fBody(root), JSON.stringify(h)).toBe(text);
+      expect(fStatus(root), JSON.stringify(h)).toBe(status);
+      expect(fd(root).querySelector(".body strong")).toBeNull();
       expect(visibleButtons(root)).toEqual(["OK"]);
       reset();
     }
   });
 
   it("result icons: 24px, coloured per state; none while waiting or on the form; no HTML parsing in the source", async () => {
-    const { root } = inject(undefined, { help: host({ status: [{ ok: true, state: "sent", ticket: "1042" }] }) });
+    const { root } = inject(undefined, { feedback: host({ status: [{ ok: true, state: "sent", ticket: "1042" }] }) });
     const css = root.querySelector("style").textContent;
     expect(css).toMatch(/\.result \.status \{[^}]*width: 24px; height: 24px;[^}]*color: #5b6170/);
     expect(css).toMatch(/\.status\[data-status="sent"\] \{ color: #1e7d45; \}/);
     expect(css).toMatch(/\.status\[data-status="failed"\] \{ color: #b3261e; \}/);
     expect(css).toMatch(/\.body\.result \{[^}]*align-items: center; gap: 12px; margin-top: 4px; font-size: 15px;/);
     vi.useFakeTimers();
-    await openHelp(root);
-    expect(hd(root).querySelector("svg.status")).toBeNull();
-    await fillAndSend(root, 0, "");
-    expect(hd(root).querySelector("svg.status")).toBeNull();
-    expect(hd(root).querySelector(".body").classList.contains("result")).toBe(false);
+    await openFeedback(root);
+    expect(fd(root).querySelector("svg.status")).toBeNull();
+    await fillAndSend(root);
+    expect(fd(root).querySelector("svg.status")).toBeNull();
+    expect(fd(root).querySelector(".body").classList.contains("result")).toBe(false);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(hStatus(root)).toBe("sent");
-    expect(hd(root).querySelector(".title").textContent).toBe("Get help from IT");
+    expect(fStatus(root)).toBe("sent");
+    expect(fd(root).querySelector(".title").textContent).toBe("Send feedback");
     // opening again: the form, no leftover icon
-    hOk(root).click();
-    await openHelp(root);
-    expect(hd(root).querySelector("svg.status")).toBeNull();
+    fOk(root).click();
+    await openFeedback(root);
+    expect(fd(root).querySelector("svg.status")).toBeNull();
     expect(SRC).not.toMatch(/innerHTML\s*=|outerHTML\s*=|insertAdjacentHTML|DOMParser|createContextualFragment/);
   });
 
   it("keyboard: Esc closes and focus goes back to the handle; Tab is trapped in the dialog", async () => {
-    const { root, help } = inject(undefined, { help: host() });
-    await openHelp(root);
-    // the topics are one Tab stop (a radio group); arrows move and pick
-    const e = key(pills(root)[0], "ArrowRight");
-    expect(e.defaultPrevented).toBe(true);
-    expect(root.activeElement).toBe(pills(root)[1]);
-    expect(pills(root)[1].getAttribute("aria-checked")).toBe("true");
-    key(pills(root)[1], "ArrowLeft");
-    key(pills(root)[0], "ArrowLeft");
-    expect(root.activeElement).toBe(pills(root)[5]);
-    expect(pills(root).filter((p) => p.tabIndex === 0)).toEqual([pills(root)[5]]);
-    // Tab: topic -> text -> Cancel -> Send -> topic
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    type(root, "abc");
+    // Tab: text -> Cancel -> Send -> text
     const order = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const t = key(root.activeElement, "Tab");
       expect(t.defaultPrevented).toBe(true);
       order.push(root.activeElement);
     }
-    expect(order).toEqual([area(root), hCancel(root), send(root), pills(root)[5]]);
+    expect(order).toEqual([fCancel(root), send(root), area(root)]);
     key(root.activeElement, "Tab", { shiftKey: true });
     expect(root.activeElement).toBe(send(root));
     // typing in the text does not reach the page and does not close the dialog
@@ -951,41 +905,40 @@ describe("Get help", () => {
       document.removeEventListener("keydown", onPage);
     }
     expect(seen).toEqual([]);
-    expect(hOverlay(root).hidden).toBe(false);
+    expect(fOverlay(root).hidden).toBe(false);
     const esc = key(area(root), "Escape");
     expect(esc.defaultPrevented).toBe(true);
-    expect(hOverlay(root).hidden).toBe(true);
+    expect(fOverlay(root).hidden).toBe(true);
     expect(root.activeElement).toBe(fab(root));
-    expect(calls(help, "help-submit")).toEqual([]);
+    expect(calls(feedback, "feedback-submit")).toEqual([]);
   });
 
   it("Cancel closes without sending; opening again starts from an empty form", async () => {
-    const { root, help } = inject(undefined, { help: host() });
-    await openHelp(root);
-    pills(root)[2].click();
-    area(root).value = "abc";
-    hCancel(root).click();
-    expect(hOverlay(root).hidden).toBe(true);
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    type(root, "abc");
+    fCancel(root).click();
+    expect(fOverlay(root).hidden).toBe(true);
     expect(root.activeElement).toBe(fab(root));
-    await openHelp(root);
-    expect(pills(root).every((p) => p.getAttribute("aria-checked") === "false")).toBe(true);
+    await openFeedback(root);
     expect(area(root).value).toBe("");
+    expect(send(root).disabled).toBe(true);
     expect(shown(area(root))).toBe(true);
-    expect(calls(help, "help-submit")).toEqual([]);
+    expect(calls(feedback, "feedback-submit")).toEqual([]);
   });
 
   it("closing while waiting stops polling; a late answer does not reopen anything", async () => {
     vi.useFakeTimers();
-    const { root, help } = inject(undefined, { help: host() });
-    await openHelp(root);
-    await fillAndSend(root, 0, "");
+    const { root, feedback } = inject(undefined, { feedback: host() });
+    await openFeedback(root);
+    await fillAndSend(root);
     expect(visibleButtons(root)).toEqual(["Close"]);
-    key(hd(root), "Escape");
-    expect(hOverlay(root).hidden).toBe(true);
+    key(fd(root), "Escape");
+    expect(fOverlay(root).hidden).toBe(true);
     expect(root.activeElement).toBe(fab(root));
     await vi.advanceTimersByTimeAsync(60000);
-    expect(calls(help, "help-status")).toEqual([]);
-    expect(hOverlay(root).hidden).toBe(true);
+    expect(calls(feedback, "feedback-status")).toEqual([]);
+    expect(fOverlay(root).hidden).toBe(true);
   });
 });
 
