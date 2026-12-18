@@ -32,9 +32,6 @@ msgstr "Kunne ikke åpne påloggingssiden."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Får ikke kontakt med skolen. Koble til Wi-Fi fra linjen øverst og prøv igjen."
 
-msgid "IT maintenance sign-in"
-msgstr "Pålogging for IT-vedlikehold"
-
 msgid "Username"
 msgstr "Brukernavn"
 

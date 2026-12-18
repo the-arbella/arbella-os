@@ -1,6 +1,5 @@
 // The row of pill buttons at the bottom left of the login screen: Shut down, Browse as Guest, Apps, Get help, under the
-// "Managed by <school>" line, which is also the way into the IT maintenance account (it looks like text until hovered or
-// focused, and works only on the username step). The notice
+// "Managed by <school>" line. The notice
 // (why a sign-in did not go through, with Retry when trying again can help) sits beside it, outside the login area.
 // Apps lists the locked apps the school shows on the login screen, read from /var/lib/os-public/kiosk/<id>/.
 // Get help (help.js) shows only when the school allows it. Above everything, while IT collects diagnostics, one line says so.
@@ -80,12 +79,11 @@ function pill(iconName, label, onClick) {
 }
 
 export class Shelf {
-    // actions: {shutDown(), guest(), openApp(app), itSignIn(), help()}
+    // actions: {shutDown(), guest(), openApp(app), help()}
     constructor(text, managedLine, actions) {
         this._actions = actions;
         this._text = text;
         this._apps = [];
-        this._itSignIn = false;
 
         this.actor = new St.BoxLayout({style_class: 'os-shelf', orientation: Clutter.Orientation.VERTICAL});
         const collecting = new St.BoxLayout({style_class: 'os-login-collecting', x_align: Clutter.ActorAlign.START,
@@ -95,20 +93,11 @@ export class Shelf {
         collecting.add_child(new St.Label({text: text.collecting, y_align: Clutter.ActorAlign.CENTER}));
         this._collecting = collecting;
         this.actor.add_child(collecting);
-        // A button that starts out inert: setItSignIn turns it on (St.Button handles Enter and Space when focused).
-        this._managedLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER});
-        this._managed = new St.Button({
+        this._managed = new St.Label({
             style_class: 'os-login-managed',
-            child: this._managedLabel,
             x_align: Clutter.ActorAlign.START,
-            reactive: false,
-            can_focus: false,
-            track_hover: false,
+            y_align: Clutter.ActorAlign.CENTER,
             visible: false,
-        });
-        this._managed.connect('clicked', () => {
-            if (this._itSignIn)
-                actions.itSignIn();
         });
         this.actor.add_child(this._managed);
         this._row = new St.BoxLayout({style_class: 'os-shelf-row'});
@@ -156,25 +145,9 @@ export class Shelf {
 
     // "Managed by <school>", or nothing when there is no school name.
     setManaged(line) {
-        this._managedLabel.text = line ?? '';
+        this._managed.text = line ?? '';
         this._managed.visible = !!line;
-        this.setItSignIn(this._itSignIn);
         this._reposition();
-    }
-
-    // On: the Managed-by line takes clicks, hover and keyboard focus and opens the IT maintenance sign-in. Off (a sign-in
-    // has started, or the card is open): plain text again.
-    setItSignIn(on) {
-        this._itSignIn = on;
-        const line = this._managedLabel.text;
-        this._managed.set({
-            reactive: on,
-            can_focus: on,
-            track_hover: on,
-            accessible_name: on && line ? `${line}. ${this._text.itSignIn}` : line,
-        });
-        if (!on)
-            this._managed.hover = false;
     }
 
     // onRetry null: no Retry button.

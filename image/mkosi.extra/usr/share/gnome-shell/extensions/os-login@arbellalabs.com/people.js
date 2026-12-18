@@ -5,7 +5,7 @@
 export const LIMIT = 5;
 
 // Guest, the locked apps and the IT account have their own ways in and are never offered.
-export const HIDDEN = name => name === 'guest' || name === 'itadmin' || name.startsWith('kiosk-');
+export const HIDDEN = name => name === 'guest' || name.startsWith('kiosk-');
 
 // Scripts written without spaces between words (Thai, Chinese ...): any part of the name may be what the person types.
 const UNSPACED = /[^\u0000-\u024f]/u;

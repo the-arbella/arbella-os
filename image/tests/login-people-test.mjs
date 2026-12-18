@@ -44,13 +44,11 @@ test('substring for names without spaces', () => {
 });
 
 test('hidden accounts never match', () => {
-    const all = [...P, person('guest', 'Guest'), person('kiosk-nwea', 'NWEA'), person('itadmin', 'IT admin')];
+    const all = [...P, person('guest', 'Guest'), person('kiosk-nwea', 'NWEA')];
     assert.deepEqual(names(matchPeople(all, 'g')), []);
     assert.deepEqual(names(matchPeople(all, 'nwea')), []);
-    assert.deepEqual(names(matchPeople(all, 'it')), []);
     assert.equal(HIDDEN('guest'), true);
     assert.equal(HIDDEN('kiosk-x'), true);
-    assert.equal(HIDDEN('itadmin'), true);
     assert.equal(HIDDEN('ann@school.org'), false);
 });
 

@@ -52,8 +52,6 @@ const BROKER_CHOICE = 'authd-broker-selection';
 const MODE_CHOICE = 'authd-auth-mode-selection';
 const LOCAL_BROKER = 'local';
 const GUEST = 'guest';
-// The device's IT maintenance account (the agent's IT_ACCOUNT_USER, phase B design §10.4).
-const IT_ACCOUNT = 'itadmin';
 // How often the first-run state is read again, in ticks of 400 ms.
 const FIRST_RUN_TICKS = 5;
 const OFFLINE_PROBLEM = /connecting to provider/i;
@@ -140,7 +138,6 @@ export default class OsLoginExtension extends Extension {
         this._picked = null;
         this._dismissed = false;
         this._pollId = 0;
-        this._itSignIn = false;
         this._dialog = null;
         this._shelf = null;
         this._restore = [];
@@ -388,14 +385,12 @@ export default class OsLoginExtension extends Extension {
             function () {
                 original.call(this);
                 this._authPrompt.setQuestion(ext._text.email);
-                ext._setItSignIn(true);
                 ext._takeUsernameStep(this);
             });
 
         this._patch(LoginDialog.LoginDialog.prototype, '_beginVerification', original =>
             function (params) {
                 ext._hideMatches();
-                ext._setItSignIn(false);
                 ext._clearNotice();
                 original.call(this, params);
             });
@@ -567,11 +562,8 @@ export default class OsLoginExtension extends Extension {
             shutDown: () => SystemActions.getDefault().activatePowerOff(),
             guest: () => this._signInAs(GUEST),
             openApp: app => this._openApp(app),
-            // "Managed by <school>" goes straight to the IT account's password: nobody types its user name.
-            itSignIn: () => this._signInAs(IT_ACCOUNT),
             help: () => this._openHelp(),
         });
-        this._shelf.setItSignIn(this._itSignIn);
         this._publicChanged();
 
         // A long list scrolls inside the area; the box around it grows to the whole dialog.
@@ -652,12 +644,6 @@ export default class OsLoginExtension extends Extension {
         this._languageItem = new PopupMenu.PopupMenuItem(this._text.language);
         this._languageItem.connect('activate', () => this._showLanguageScreen(true));
         indicator.menu.addMenuItem(this._languageItem, 0);
-    }
-
-    // The IT maintenance sign-in behind "Managed by" is there on the username step only.
-    _setItSignIn(on) {
-        this._itSignIn = on;
-        this._shelf?.setItSignIn(on);
     }
 
     _leaveCurrentSignIn() {
@@ -822,7 +808,7 @@ export default class OsLoginExtension extends Extension {
 
     // The person Enter takes when none was chosen with the arrow keys or the mouse, worked out from the text itself.
     // Never a different account than the text names: not after Escape put the list away, and not when the text is
-    // exactly an account of this computer (hidden ones such as itadmin and guest included).
+    // exactly an account of this computer (hidden ones such as guest included).
     _defaultPick(typed) {
         if (this._dismissed || this._sel >= 0 || this._matchBox?.visible)
             return null; // the list was shown and nobody is chosen in it: Enter means what was typed

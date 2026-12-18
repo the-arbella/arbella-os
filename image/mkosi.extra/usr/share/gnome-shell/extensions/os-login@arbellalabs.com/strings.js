@@ -25,7 +25,6 @@ export function strings() {
         appOffline: _('This app needs a network. Connect to Wi-Fi from the top bar, then retry.'),
         email: _('Name or school email'),
         narrow: _('Keep typing to narrow down'),
-        itSignIn: _('IT maintenance sign-in'),
         notAllowed: _('This account cannot sign in on this computer.'),
         notVerified: _('This account cannot sign in on this computer. Its email address has not been verified.'),
         wrongAccount: _('You signed in with a different account. Sign in again with the account you chose here.'),
