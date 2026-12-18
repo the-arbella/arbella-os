@@ -178,3 +178,15 @@ msgstr "Ezin izan da bidali. Esan irakasle bati."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT saila ordenagailu honetako diagnostiko-informazioa biltzen ari da."
+
+msgid "Erase this computer?"
+msgstr "Ordenagailu hau ezabatu?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Honek ordenagailu honetako guztia ezabatuko du: kontu, fitxategi eta ezarpen guztiak. Ezin da desegin. Idatzi ERASE berresteko."
+
+msgid "Erase"
+msgstr "Ezabatu"
+
+msgid "Couldn't erase this computer."
+msgstr "Ezin izan da ordenagailu hau ezabatu."

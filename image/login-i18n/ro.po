@@ -178,3 +178,15 @@ msgstr "Nu s-a putut trimite. Spune-i unui profesor."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Departamentul IT colectează informații de diagnosticare de la acest computer."
+
+msgid "Erase this computer?"
+msgstr "Ștergeți acest computer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Aceasta șterge tot ce se află pe acest computer: toate conturile, fișierele și setările. Nu poate fi anulată. Tastați ERASE pentru a confirma."
+
+msgid "Erase"
+msgstr "Șterge"
+
+msgid "Couldn't erase this computer."
+msgstr "Computerul nu a putut fi șters."

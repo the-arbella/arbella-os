@@ -178,3 +178,15 @@ msgstr "មិនអាចផ្ញើបានទេ។ សូមប្រា�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ផ្នែក IT កំពុងប្រមូលព័ត៌មានវិនិច្ឆ័យពីកុំព្យូទ័រនេះ។"
+
+msgid "Erase this computer?"
+msgstr "លុបកុំព្យូទ័រនេះឬ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "សកម្មភាពនេះនឹងលុបអ្វីៗទាំងអស់នៅលើកុំព្យូទ័រនេះ៖ គណនី ឯកសារ និងការកំណត់ទាំងអស់។ មិនអាចត្រឡប់វិញបានទេ។ សូមវាយ ERASE ដើម្បីបញ្ជាក់។"
+
+msgid "Erase"
+msgstr "លុប"
+
+msgid "Couldn't erase this computer."
+msgstr "មិនអាចលុបកុំព្យូទ័រនេះបានទេ។"

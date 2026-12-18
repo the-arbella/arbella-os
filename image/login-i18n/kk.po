@@ -178,3 +178,15 @@ msgstr "Жіберу мүмкін болмады. Мұғалімге айтың�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT бөлімі осы компьютерден диагностикалық деректер жинап жатыр."
+
+msgid "Erase this computer?"
+msgstr "Бұл компьютерді тазалау керек пе?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Бұл осы компьютердегі барлық нәрсені жояды: барлық тіркелгілерді, файлдарды және параметрлерді. Мұны қайтару мүмкін емес. Растау үшін ERASE деп теріңіз."
+
+msgid "Erase"
+msgstr "Тазалау"
+
+msgid "Couldn't erase this computer."
+msgstr "Бұл компьютерді тазалау мүмкін болмады."

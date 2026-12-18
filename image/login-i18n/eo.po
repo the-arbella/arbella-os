@@ -178,3 +178,15 @@ msgstr "Sendo ne eblis. Bonvolu diri al instruisto."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT kolektas diagnozajn informojn de ĉi tiu komputilo."
+
+msgid "Erase this computer?"
+msgstr "Ĉu forviŝi ĉi tiun komputilon?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ĉi tio forigos ĉion en ĉi tiu komputilo: ĉiujn kontojn, dosierojn kaj agordojn. Ĝi ne malfareblas. Tajpu ERASE por konfirmi."
+
+msgid "Erase"
+msgstr "Forviŝi"
+
+msgid "Couldn't erase this computer."
+msgstr "Ne eblis forviŝi ĉi tiun komputilon."

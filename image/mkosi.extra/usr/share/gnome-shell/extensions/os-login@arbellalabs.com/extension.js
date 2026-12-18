@@ -35,6 +35,8 @@ import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.j
 import {loginArea} from './area.js';
 import {addBrandMark} from './brand.js';
 import {LoginCard} from './card.js';
+import {EraseDialog, askAllowed} from './erase.js';
+import {isEraseShortcut} from './erase-model.js';
 import {HelpDialog, readSupportEnabled} from './help.js';
 import {collectingFor} from './help-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
@@ -160,6 +162,8 @@ export default class OsLoginExtension extends Extension {
         this._firstRun = false;
         this._firstRunTicks = 0;
         this._helpDialog = null;
+        this._eraseDialog = null;
+        this._eraseAsking = false;
         this._collectingId = 0;
         const b = readBranding();
         const name = schoolName(b);
@@ -178,6 +182,14 @@ export default class OsLoginExtension extends Extension {
         } catch (e) {
             log(`os-login: patching the greeter failed: ${e.message ?? e}`);
         }
+        // Ctrl+Alt+Shift+R anywhere on this screen (design 6.6): captured before the focused entry sees it.
+        this._eraseKeyId = global.stage.connect('captured-event', (stage, event) => {
+            if (event.type() !== Clutter.EventType.KEY_PRESS ||
+                !isEraseShortcut(event.get_key_symbol(), event.get_state()))
+                return Clutter.EVENT_PROPAGATE;
+            this._openErase();
+            return Clutter.EVENT_STOP;
+        });
         // The agent may apply new settings while this screen is up (a new settings version on a computer left at login).
         this._watch = new Watch([BRANDING_DIR, KIOSK_DIR], () => this._settingsChanged());
         // support.json (Get help on or off) and status.json (IT collecting) sit in the public directory itself.
@@ -230,6 +242,22 @@ export default class OsLoginExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             });
         }
+    }
+
+    // The agent says whether this computer may be erased (not when the school locks it); only a yes opens the dialog.
+    async _openErase() {
+        if (this._eraseDialog || this._eraseAsking)
+            return;
+        this._eraseAsking = true;
+        const allowed = await askAllowed();
+        this._eraseAsking = false;
+        if (!allowed || !this._dialog || this._eraseDialog)
+            return;
+        this._eraseDialog = new EraseDialog({gettext: tr});
+        this._eraseDialog.connect('destroy', () => {
+            this._eraseDialog = null;
+        });
+        this._eraseDialog.open();
     }
 
     _openHelp() {
@@ -952,6 +980,12 @@ export default class OsLoginExtension extends Extension {
         }
         this._helpDialog?.destroy();
         this._helpDialog = null;
+        this._eraseDialog?.destroy();
+        this._eraseDialog = null;
+        if (this._eraseKeyId) {
+            global.stage.disconnect(this._eraseKeyId);
+            this._eraseKeyId = 0;
+        }
         this._brand?.destroy();
         this._brand = null;
         if (this._pollId) {

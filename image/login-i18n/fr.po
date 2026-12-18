@@ -178,3 +178,15 @@ msgstr "Envoi impossible. Prévenez un enseignant."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Le service informatique collecte des informations de diagnostic sur cet ordinateur."
+
+msgid "Erase this computer?"
+msgstr "Effacer cet ordinateur ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Cette action supprime tout sur cet ordinateur : tous les comptes, fichiers et réglages. Elle est irréversible. Saisissez ERASE pour confirmer."
+
+msgid "Erase"
+msgstr "Effacer"
+
+msgid "Couldn't erase this computer."
+msgstr "Impossible d'effacer cet ordinateur."

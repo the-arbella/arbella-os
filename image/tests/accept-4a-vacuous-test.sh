@@ -2,7 +2,7 @@
 # lab/accept-4a.sh 的负向测试（不碰 VM）：guest agent 的调用失败、或者远端块什么都没打印时，
 # 「没有输出就算全部成立」的那几个 check 必须 FAIL，不能空着通过（Task 12 复审 I-2）。
 # 用 A4_LIB=1 source 脚本，把碰 PVE / VM / 服务端的函数都换成假的，再分两种情形跑 etc_policy、
-# seed_and_agent、offline_first_boot、factory_reset：
+# seed_and_agent、offline_first_boot：
 #   empty  gx 成功但什么都不打印（远端块被截掉、标记丢了）
 #   fail   gx 返回非零（guest agent 超时）
 #   bash image/tests/accept-4a-vacuous-test.sh [accept-4a.sh 的路径]
@@ -10,9 +10,9 @@ set -euo pipefail
 script=${1:-$(cd "$(dirname "$0")/../lab" && pwd)/accept-4a.sh}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-checks=(etc_policy seed_and_agent offline_first_boot factory_reset)
+checks=(etc_policy seed_and_agent offline_first_boot)
 # 每个 check 的 FAIL 原因里必须有的那一句（只「FAIL」不够：要是因为别的原因失败，就证明不了这一处）
-declare -A why=([etc_policy]="远端检查块没有跑完" [seed_and_agent]="远端检查块没有跑完" [offline_first_boot]="拿不到 GDM" [factory_reset]="journal 没查成")
+declare -A why=([etc_policy]="远端检查块没有跑完" [seed_and_agent]="远端检查块没有跑完" [offline_first_boot]="拿不到 GDM")
 total=0 bad=0
 for mode in empty fail; do
 	out=$(

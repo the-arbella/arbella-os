@@ -178,3 +178,15 @@ msgstr "تعذّر الإرسال. يرجى إخبار أحد المعلمين."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "يجمع قسم تقنية المعلومات معلومات تشخيصية من هذا الحاسوب."
+
+msgid "Erase this computer?"
+msgstr "هل تريد مسح هذا الكمبيوتر؟"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "سيؤدي هذا إلى حذف كل شيء على هذا الكمبيوتر: جميع الحسابات والملفات والإعدادات. لا يمكن التراجع عن ذلك. اكتب ERASE للتأكيد."
+
+msgid "Erase"
+msgstr "مسح"
+
+msgid "Couldn't erase this computer."
+msgstr "تعذّر مسح هذا الكمبيوتر."

@@ -179,3 +179,15 @@ msgstr "གཏང་མ་ཚུགས། གནངམ་འབད་ སློ�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT གིས་ གློག་ཀླད་འདི་ལས་ བརྟག་དཔྱད་ཀྱི་ བརྡ་དོན་ བསྡུ་དོ།"
+
+msgid "Erase this computer?"
+msgstr "ཀོམ་པིའུ་ཊར་འདི་བསུབ་ནི་ཨིན་ན?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "འདི་གིས་ཀོམ་པིའུ་ཊར་འདི་ཐོག་གི་ཅ་ཆ་ཆ་མཉམ་བསུབ་འོང་: རྩིས་ཐོ་ཆ་མཉམ་དང་། ཡིག་སྣོད་ཆ་མཉམ། སྒྲིག་བཀོད་ཆ་མཉམ། འདི་ཕྱིར་ལོག་འབད་མི་ཚུགས། ངེས་གཏན་བཟོ་ནི་ལུ་ ERASE ཟེར་ཡིག་འབད།"
+
+msgid "Erase"
+msgstr "བསུབ།"
+
+msgid "Couldn't erase this computer."
+msgstr "ཀོམ་པིའུ་ཊར་འདི་བསུབ་མ་ཚུགས།"

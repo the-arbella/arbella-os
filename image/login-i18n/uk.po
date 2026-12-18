@@ -178,3 +178,15 @@ msgstr "Не вдалося надіслати. Скажіть учителю."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ІТ-відділ збирає діагностичні дані з цього комп’ютера."
+
+msgid "Erase this computer?"
+msgstr "Стерти цей комп’ютер?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Це видалить усе на цьому комп’ютері: усі облікові записи, файли та налаштування. Скасувати це неможливо. Для підтвердження введіть ERASE."
+
+msgid "Erase"
+msgstr "Стерти"
+
+msgid "Couldn't erase this computer."
+msgstr "Не вдалося стерти цей комп’ютер."

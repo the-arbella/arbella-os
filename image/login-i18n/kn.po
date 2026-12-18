@@ -178,3 +178,15 @@ msgstr "ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯ
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ಈ ಕಂಪ್ಯೂಟರ್‌ನಿಂದ ರೋಗನಿರ್ಣಯ ಮಾಹಿತಿಯನ್ನು ಸಂಗ್ರಹಿಸುತ್ತಿದೆ."
+
+msgid "Erase this computer?"
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ಅನ್ನು ಅಳಿಸಬೇಕೆ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ಇದು ಈ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿರುವ ಎಲ್ಲವನ್ನೂ ಅಳಿಸುತ್ತದೆ: ಎಲ್ಲಾ ಖಾತೆಗಳು, ಫೈಲ್‌ಗಳು ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳು. ಇದನ್ನು ಹಿಂತಿರುಗಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಖಚಿತಪಡಿಸಲು ERASE ಎಂದು ಟೈಪ್ ಮಾಡಿ."
+
+msgid "Erase"
+msgstr "ಅಳಿಸು"
+
+msgid "Couldn't erase this computer."
+msgstr "ಈ ಕಂಪ್ಯೂಟರ್ ಅನ್ನು ಅಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."

@@ -178,3 +178,15 @@ msgstr "無法傳送。請告訴老師。"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT 人員正在收集這部電腦的診斷資訊。"
+
+msgid "Erase this computer?"
+msgstr "要清除這台電腦嗎？"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "這會刪除這台電腦上的所有內容：所有帳號、檔案和設定。此操作無法復原。請輸入 ERASE 以確認。"
+
+msgid "Erase"
+msgstr "清除"
+
+msgid "Couldn't erase this computer."
+msgstr "無法清除這台電腦。"

@@ -178,3 +178,15 @@ msgstr "Δεν ήταν δυνατή η αποστολή. Ενημερώστε �
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Το τμήμα IT συλλέγει διαγνωστικές πληροφορίες από αυτόν τον υπολογιστή."
+
+msgid "Erase this computer?"
+msgstr "Διαγραφή αυτού του υπολογιστή;"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Αυτό διαγράφει τα πάντα σε αυτόν τον υπολογιστή: όλους τους λογαριασμούς, τα αρχεία και τις ρυθμίσεις. Δεν μπορεί να αναιρεθεί. Πληκτρολογήστε ERASE για επιβεβαίωση."
+
+msgid "Erase"
+msgstr "Διαγραφή"
+
+msgid "Couldn't erase this computer."
+msgstr "Δεν ήταν δυνατή η διαγραφή αυτού του υπολογιστή."

@@ -178,3 +178,15 @@ msgstr "ပို့၍ မရပါ။ ဆရာ/ဆရာမ တစ်ဦး�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT သည် ဤကွန်ပျူတာမှ ချို့ယွင်းချက်ရှာဖွေရေး အချက်အလက်များကို စုဆောင်းနေသည်။"
+
+msgid "Erase this computer?"
+msgstr "ဤကွန်ပျူတာကို ဖျက်မလား။"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ဤသို့လုပ်ပါက ဤကွန်ပျူတာပေါ်ရှိ အကောင့်များ၊ ဖိုင်များနှင့် ဆက်တင်များအားလုံးကို ဖျက်ပစ်မည်။ ပြန်ပြင်၍ မရပါ။ အတည်ပြုရန် ERASE ဟု ရိုက်ထည့်ပါ။"
+
+msgid "Erase"
+msgstr "ဖျက်ရန်"
+
+msgid "Couldn't erase this computer."
+msgstr "ဤကွန်ပျူတာကို ဖျက်၍ မရခဲ့ပါ။"

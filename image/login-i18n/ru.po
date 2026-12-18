@@ -178,3 +178,15 @@ msgstr "Не удалось отправить. Сообщите учителю.
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ИТ-отдел собирает диагностические данные с этого компьютера."
+
+msgid "Erase this computer?"
+msgstr "Стереть этот компьютер?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Это удалит всё на этом компьютере: все учётные записи, файлы и настройки. Отменить это действие нельзя. Для подтверждения введите ERASE."
+
+msgid "Erase"
+msgstr "Стереть"
+
+msgid "Couldn't erase this computer."
+msgstr "Не удалось стереть этот компьютер."

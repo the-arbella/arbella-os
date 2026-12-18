@@ -34,9 +34,7 @@ files=(
   image/mkosi.extra/usr/lib/arbella-os/support-host
   image/mkosi.extra/etc/security/namespace.init
   image/mkosi.profiles/lab.extra/usr/lib/arbella-os/create-lab-user
-  image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/tpm-probe
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/golden-lib
-  image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/factory-reset-confirm
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/luks-bootstrap-key
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/luks-bootstrap-persist
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/usr-repair

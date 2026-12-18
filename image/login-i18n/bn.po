@@ -178,3 +178,15 @@ msgstr "পাঠানো যায়নি। অনুগ্রহ করে
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "আইটি বিভাগ এই কম্পিউটার থেকে ডায়াগনস্টিক তথ্য সংগ্রহ করছে।"
+
+msgid "Erase this computer?"
+msgstr "এই কম্পিউটার মুছে ফেলবেন?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "এটি এই কম্পিউটারের সবকিছু মুছে ফেলবে: সব অ্যাকাউন্ট, ফাইল ও সেটিংস। এটি আর ফেরানো যাবে না। নিশ্চিত করতে ERASE টাইপ করুন।"
+
+msgid "Erase"
+msgstr "মুছুন"
+
+msgid "Couldn't erase this computer."
+msgstr "এই কম্পিউটার মুছে ফেলা যায়নি।"

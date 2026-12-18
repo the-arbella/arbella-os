@@ -178,3 +178,15 @@ msgstr "Nun se pudo unviar. Avisa a un profesor."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "TI ta recoyendo información de diagnósticu d'esti ordenador."
+
+msgid "Erase this computer?"
+msgstr "¿Desaniciar esti ordenador?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Esto desanicia too nesti ordenador: toles cuentes, ficheros y axustes. Nun se pue desfacer. Escribi ERASE pa confirmar."
+
+msgid "Erase"
+msgstr "Desaniciar"
+
+msgid "Couldn't erase this computer."
+msgstr "Nun se pudo desaniciar esti ordenador."

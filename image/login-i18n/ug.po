@@ -178,3 +178,15 @@ msgstr "يوللىغىلى بولمىدى. ئوقۇتقۇچىغا ئېيتىڭ."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT بۇ كومپيۇتېردىن دىياگنوز ئۇچۇرى توپلاۋاتىدۇ."
+
+msgid "Erase this computer?"
+msgstr "بۇ كومپيۇتېرنى ئۆچۈرەمسىز؟"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "بۇ مەشغۇلات بۇ كومپيۇتېردىكى بارلىق نەرسىنى ئۆچۈرىدۇ: بارلىق ھېساباتلار، ھۆججەتلەر ۋە تەڭشەكلەر. ئەسلىگە كەلتۈرگىلى بولمايدۇ. جەزملەش ئۈچۈن ERASE دەپ كىرگۈزۈڭ."
+
+msgid "Erase"
+msgstr "ئۆچۈر"
+
+msgid "Couldn't erase this computer."
+msgstr "بۇ كومپيۇتېرنى ئۆچۈرگىلى بولمىدى."

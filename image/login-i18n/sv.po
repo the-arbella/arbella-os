@@ -178,3 +178,15 @@ msgstr "Det gick inte att skicka. Säg till en lärare."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT samlar in diagnostikinformation från den här datorn."
+
+msgid "Erase this computer?"
+msgstr "Radera den här datorn?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Det här raderar allt på datorn: alla konton, filer och inställningar. Det går inte att ångra. Skriv ERASE för att bekräfta."
+
+msgid "Erase"
+msgstr "Radera"
+
+msgid "Couldn't erase this computer."
+msgstr "Det gick inte att radera datorn."

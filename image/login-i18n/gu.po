@@ -178,3 +178,15 @@ msgstr "મોકલી શકાયું નથી. કૃપા કરીન�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT આ કમ્પ્યુટરમાંથી નિદાન માહિતી એકત્ર કરી રહ્યું છે."
+
+msgid "Erase this computer?"
+msgstr "આ કમ્પ્યુટર ભૂંસી નાખવું છે?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "આ આ કમ્પ્યુટર પરનું બધું ભૂંસી નાખશે: બધા એકાઉન્ટ, ફાઇલો અને સેટિંગ્સ. આ પાછું ફેરવી શકાતું નથી. પુષ્ટિ કરવા માટે ERASE લખો."
+
+msgid "Erase"
+msgstr "ભૂંસી નાખો"
+
+msgid "Couldn't erase this computer."
+msgstr "આ કમ્પ્યુટર ભૂંસી શકાયું નથી."

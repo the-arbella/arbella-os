@@ -178,3 +178,15 @@ msgstr "نەتوانرا بنێردرێت. تکایە بە مامۆستایەک 
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT زانیاریی دەستنیشانکردن لەم کۆمپیوتەرە کۆدەکاتەوە."
+
+msgid "Erase this computer?"
+msgstr "ئەم کۆمپیوتەرە بسڕدرێتەوە؟"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ئەمە هەموو شتێک لەسەر ئەم کۆمپیوتەرە دەسڕێتەوە: هەموو ئەکاونتەکان، پەڕگەکان و ڕێکخستنەکان. ناتوانرێت پاشگەز بکرێتەوە. بۆ دڵنیابوون ERASE بنووسە."
+
+msgid "Erase"
+msgstr "بسڕەوە"
+
+msgid "Couldn't erase this computer."
+msgstr "نەتوانرا ئەم کۆمپیوتەرە بسڕدرێتەوە."

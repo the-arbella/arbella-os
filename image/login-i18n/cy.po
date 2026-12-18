@@ -178,3 +178,15 @@ msgstr "Methu anfon. Dywedwch wrth athro."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Mae TG yn casglu gwybodaeth ddiagnostig o'r cyfrifiadur hwn."
+
+msgid "Erase this computer?"
+msgstr "Dileu popeth ar y cyfrifiadur hwn?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Bydd hyn yn dileu popeth ar y cyfrifiadur hwn: pob cyfrif, ffeil a gosodiad. Ni ellir ei ddadwneud. Teipiwch ERASE i gadarnhau."
+
+msgid "Erase"
+msgstr "Dileu"
+
+msgid "Couldn't erase this computer."
+msgstr "Methwyd dileu'r cyfrifiadur hwn."

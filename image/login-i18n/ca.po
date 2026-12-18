@@ -178,3 +178,15 @@ msgstr "No s'ha pogut enviar. Digueu-ho a un docent."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "TI està recollint informació de diagnòstic d'aquest ordinador."
+
+msgid "Erase this computer?"
+msgstr "Voleu esborrar aquest ordinador?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Això esborrarà tot el que hi ha en aquest ordinador: tots els comptes, fitxers i paràmetres. No es pot desfer. Escriviu ERASE per confirmar."
+
+msgid "Erase"
+msgstr "Esborra"
+
+msgid "Couldn't erase this computer."
+msgstr "No s'ha pogut esborrar aquest ordinador."

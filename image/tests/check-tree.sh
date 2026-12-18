@@ -457,13 +457,6 @@ if ! grep -qxE 'JobRunningTimeoutSec=3[0-9]{2}' "$dt" 2>/dev/null ||
 	bad 13 "$dt 应把根设备的等待放宽到比口令提示的 300 秒长（否则 90 秒后就重启）"
 	r=1
 fi
-# 根设备与加密根分区的等待都排在恢复出厂的确认之后（Task 5 复审 I1）：否则 330 秒在问恢复密钥时就在走
-for d in "$dt" "$initrd_sysd/"'dev-disk-by\x2ddesignator-root\x2dluks.device.d'/50-os-factory-reset.conf; do
-	if ! grep -qx 'After=os-factory-reset-confirm.service' "$d" 2>/dev/null; then
-		bad 13 "$d 应有 After=os-factory-reset-confirm.service（问恢复密钥时设备等待不能计时）"
-		r=1
-	fi
-done
 # TPM 2.0 是前提（4b Task 3，Ruling 17）：没有可用 TPM 的降级路径不许回来。查镜像树（lab/results/ 是验收记录，
 # 本脚本自己列着这些词，都不算）与 core
 pat='try-empty-password|notpm|--unlock-key-file=/dev/null|--wipe-slot=password'
@@ -474,11 +467,6 @@ nt=$(git ls-files -co --exclude-standard -- "$rel" "$core" |
 if [ -n "$nt" ]; then
 	bad 13 "没有 TPM 的降级路径（空口令、notpm）不许回来："
 	printf '%s\n' "$nt" | sed 's/^/    /' >&2
-	r=1
-fi
-tp=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/tpm-probe
-if [ ! -x "$tp" ] || [ "$(git ls-files -s -- "$tp" | cut -c1-6)" = 100644 ]; then
-	bad 13 "initrd 树里应有可执行的 usr/lib/arbella-os/tpm-probe（恢复出厂的确认用它）"
 	r=1
 fi
 # 用户态不再用 TPM 解锁（4b Task 4，Ruling 28）：进镜像的树（mkosi.extra、mkosi.initrd.conf）与 core 里
@@ -545,23 +533,11 @@ for pair in "keys keys/retired" "keys/lab keys/lab/retired"; do
 		r=1
 	fi
 done
-frd=$initrd_sysd/systemd-repart.service.d/50-os-factory-reset-confirm.conf
-if ! grep -qx 'Requires=os-factory-reset-confirm.service' "$frd" 2>/dev/null ||
-	! grep -qx 'ConditionKernelCommandLine=systemd.factory_reset' "$initrd_sysd/os-factory-reset-confirm.service" 2>/dev/null; then
-	bad 13 "恢复出厂要先确认：$frd 应 Requires= os-factory-reset-confirm.service（条件只写键名 systemd.factory_reset，=yes/=true/裸键名都要问）"
-	r=1
-fi
 if [ "$(grep -cvE '^[[:space:]]*(#|$)' "$rel/systemd-version.verified" 2>/dev/null)" != 1 ]; then
 	bad 13 "$rel/systemd-version.verified 应恰好一行 systemd 版本（initrd drop-in 照抄的 ExecStart 核对过的版本）"
 	r=1
 fi
-fr=$rel/uki-profiles/factory-reset.conf
-if ! grep -qE '^UnifiedKernelImageProfiles=uki-profiles/factory-reset\.conf$' "$rel/mkosi.conf" ||
-	! grep -qE '^Cmdline=systemd\.factory_reset=1$' "$fr" 2>/dev/null; then
-	bad 13 "mkosi.conf 应以 UnifiedKernelImageProfiles= 带上 ${fr}（Cmdline=systemd.factory_reset=1）"
-	r=1
-fi
-[ "$r" = 0 ] && ok 13 "pcrlock 只锁 PCR 7、根分区解锁选项与等待、没有无 TPM 的降级路径与 --unlock-tpm2-device、tpm-probe、首次开机临时钥匙单元、Encrypt=key-file+tpm2、退役 PCR 公钥、恢复出厂 profile 与确认、systemd 版本都接上了"
+[ "$r" = 0 ] && ok 13 "pcrlock 只锁 PCR 7、根分区解锁选项与等待、没有无 TPM 的降级路径与 --unlock-tpm2-device、首次开机临时钥匙单元、Encrypt=key-file+tpm2、退役 PCR 公钥、没有启动菜单的恢复出厂项、systemd 版本都接上了"
 
 # 14. Secure Boot 与引导程序更新（Task 4）：MOK 证书是 DER 的 X.509；更新单元只在被标好的开机之后跑
 #     （Requisite=，不是 Requires=），由 /usr/lib 的链接启用；finalize 把签好的三个文件放进 /usr/lib/arbella-os/esp
@@ -2434,8 +2410,7 @@ fi
 
 # 52. Boot splash (design 2026-11-04 visual identity §5.2): the arbella-os two-step theme is in the image and in the initrd, the two
 #     copies identical (the initrd is built from packages and does not see mkosi.extra); both trees make it the default theme; the
-#     kernel command line has quiet and splash; the factory reset confirmation (it reads the keyboard in the initrd) quits Plymouth
-#     first; the initrd gets Plymouth with the text label plugin (the recovery key prompt needs it); the installer keeps Plymouth off.
+#     kernel command line has quiet and splash; the initrd gets Plymouth with the text label plugin (the recovery key prompt needs it); the installer keeps Plymouth off.
 r=0
 th=usr/share/plymouth/themes/arbella-os
 ix=$rel/mkosi.initrd.conf/mkosi.extra
@@ -2489,18 +2464,6 @@ for pkg in plymouth plymouth-label plymouth-theme-spinner; do
 		r=1
 	}
 done
-# The confirmation asks through systemd-ask-password. Once Plymouth runs, the console agent's path unit was skipped at boot
-# (ConditionPathExists=!/run/plymouth/pid) and the Plymouth agent has no daemon after the quit: hand the questions back to the
-# console agent, or nobody can answer (and the recovery key prompt after keep_data hangs until emergency).
-frc=$ix/usr/lib/systemd/system/os-factory-reset-confirm.service
-for k in 'ExecStartPre=-/usr/bin/plymouth --wait quit' \
-	'ExecStartPre=-/usr/bin/systemctl --no-block stop systemd-ask-password-plymouth.path systemd-ask-password-plymouth.service' \
-	'ExecStartPre=-/usr/bin/systemctl --no-block start systemd-ask-password-console.path'; do
-	grep -qxF -- "$k" "$frc" || {
-		bad 52 "os-factory-reset-confirm.service lacks $k"
-		r=1
-	}
-done
 # The initrd failure message must not sit behind the splash (upstream's emergency.service quits Plymouth; our drop-in empties
 # ExecStartPre= and must put the quit back).
 grep -qxF 'ExecStartPre=-/usr/bin/plymouth --wait quit' "$ix/usr/lib/systemd/system/emergency.service.d/50-os-reboot.conf" || {
@@ -2526,7 +2489,7 @@ grep -qx 'plymouth.enable=0' "$rel/installer/installer.cmdline" || {
 	bad 52 "installer.cmdline must keep plymouth.enable=0"
 	r=1
 }
-[ "$r" = 0 ] && ok 52 "boot splash: arbella-os two-step theme in the image and the initrd (identical), default theme, quiet splash, factory reset confirm quits plymouth, installer keeps plymouth off"
+[ "$r" = 0 ] && ok 52 "boot splash: arbella-os two-step theme in the image and the initrd (identical), default theme, quiet splash, installer keeps plymouth off"
 
 # 53. Login screen and lock screen look (design 2026-11-04 visual identity §5.4–5.5): the login background is the night picture,
 #     both extensions put the Arbella OS mark (class os-brand-corner) in the top bar, no Google-blue focus ring is left in
@@ -3797,5 +3760,42 @@ if grep -n "github.repository ==" .github/workflows/*.yml >&2; then
 	r=1
 fi
 [ "$r" = 0 ] && ok 86 "the old product name is only where old-name-check.py allows it; workflows know the repository by its id"
+
+# 87. Erase from the sign-in screen (settings design 6.6): the shortcut is wired in the login extension, every text the model
+#     marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue), the agent has the erase unit and the
+#     boot-menu reset (UKI profile, initrd confirmation) stays gone.
+r=0
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+if ! grep -qF "captured-event" "$ld/extension.js" || ! grep -qF "isEraseShortcut" "$ld/extension.js"; then
+	bad 87 "$ld/extension.js should catch the erase shortcut on the stage (captured-event, isEraseShortcut)"
+	r=1
+fi
+if ! why=$(python3 -I - "$ld/erase-model.js" "$rel/login-i18n/os-login.pot" 2>&1 <<'ERASEI18N'
+import re, sys
+model = open(sys.argv[1], encoding="utf-8").read()
+ids = [x or y for x, y in re.findall(r"""N_\((?:'([^'\\]*)'|"([^"\\]*)")\)""", model)]
+if len(ids) != 4:
+    sys.exit(f"erase-model.js marks {len(ids)} texts with N_, want 4")
+pot = open(sys.argv[2], encoding="utf-8").read()
+missing = [i for i in ids if f'msgid "{i}"' not in pot]
+if missing:
+    sys.exit(f"not in os-login.pot: {missing}")
+ERASEI18N
+); then
+	bad 87 "erase: $why"
+	r=1
+fi
+eu=$rel/mkosi.extra/usr/lib/systemd/system/os-erase.service
+if ! grep -qx 'ExecStart=/usr/lib/arbella-os/agent erase' "$eu" 2>/dev/null ||
+	! grep -qF 'pub const UNIT: &str = "os-erase.service";' "$core/agent/src/erase.rs"; then
+	bad 87 "$eu should run 'agent erase' and match erase::UNIT"
+	r=1
+fi
+gone=$(git ls-files -co --exclude-standard -- "$rel" | grep -E 'uki-profiles/|factory-reset-confirm' || true)
+if [ -n "$gone" ] || grep -qE '^UnifiedKernelImageProfiles=' "$rel/mkosi.conf"; then
+	bad 87 "the boot-menu factory reset must stay removed: $gone"
+	r=1
+fi
+[ "$r" = 0 ] && ok 87 "erase: shortcut wired on the sign-in screen, texts in the template, erase unit matches the agent, no boot-menu reset"
 
 exit $fail

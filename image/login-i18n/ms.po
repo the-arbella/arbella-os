@@ -178,3 +178,15 @@ msgstr "Tidak dapat dihantar. Sila beritahu guru."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT sedang mengumpul maklumat diagnostik daripada komputer ini."
+
+msgid "Erase this computer?"
+msgstr "Padam komputer ini?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ini memadam segala-galanya pada komputer ini: semua akaun, fail dan tetapan. Ia tidak boleh dibuat asal. Taip ERASE untuk mengesahkan."
+
+msgid "Erase"
+msgstr "Padam"
+
+msgid "Couldn't erase this computer."
+msgstr "Tidak dapat memadam komputer ini."

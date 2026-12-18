@@ -178,3 +178,15 @@ msgstr "Išsiųsti nepavyko. Pasakykite mokytojui."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT specialistai renka diagnostinę informaciją iš šio kompiuterio."
+
+msgid "Erase this computer?"
+msgstr "Ištrinti šį kompiuterį?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Bus ištrinta viskas šiame kompiuteryje: visos paskyros, failai ir nustatymai. Šio veiksmo atšaukti negalima. Patvirtinimui įveskite ERASE."
+
+msgid "Erase"
+msgstr "Ištrinti"
+
+msgid "Couldn't erase this computer."
+msgstr "Nepavyko ištrinti šio kompiuterio."

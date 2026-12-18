@@ -178,3 +178,15 @@ msgstr "השליחה נכשלה. ספרו למורה."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "צוות ה-IT אוסף מידע אבחוני מהמחשב הזה."
+
+msgid "Erase this computer?"
+msgstr "למחוק את המחשב הזה?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "פעולה זו תמחק את כל מה שיש במחשב הזה: כל החשבונות, הקבצים וההגדרות. אי אפשר לבטל אותה. יש להקליד ERASE לאישור."
+
+msgid "Erase"
+msgstr "מחיקה"
+
+msgid "Couldn't erase this computer."
+msgstr "לא ניתן היה למחוק את המחשב הזה."

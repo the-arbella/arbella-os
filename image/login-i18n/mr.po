@@ -178,3 +178,15 @@ msgstr "पाठवता आले नाही. कृपया शिक्�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT या संगणकावरून निदान माहिती गोळा करत आहे."
+
+msgid "Erase this computer?"
+msgstr "हा संगणक पुसायचा?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "यामुळे या संगणकावरील सर्व काही हटवले जाईल: सर्व खाती, फाइल्स आणि सेटिंग्ज. हे पूर्ववत करता येणार नाही. पुष्टी करण्यासाठी ERASE टाइप करा."
+
+msgid "Erase"
+msgstr "पुसा"
+
+msgid "Couldn't erase this computer."
+msgstr "हा संगणक पुसता आला नाही."

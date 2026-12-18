@@ -178,3 +178,15 @@ msgstr "Nem sikerült elküldeni. Szólj egy tanárnak."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Az informatikus diagnosztikai adatokat gyűjt erről a számítógépről."
+
+msgid "Erase this computer?"
+msgstr "Törli ezt a számítógépet?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ez mindent töröl ezen a számítógépen: az összes fiókot, fájlt és beállítást. A művelet nem vonható vissza. A megerősítéshez írja be: ERASE."
+
+msgid "Erase"
+msgstr "Törlés"
+
+msgid "Couldn't erase this computer."
+msgstr "Nem sikerült törölni ezt a számítógépet."

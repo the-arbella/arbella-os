@@ -178,3 +178,15 @@ msgstr "পঠিয়াব পৰা নগ'ল। অনুগ্ৰহ ক�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "আই.টি.য়ে এই কমপিউটাৰৰ পৰা ডায়াগনষ্টিক তথ্য সংগ্ৰহ কৰি আছে।"
+
+msgid "Erase this computer?"
+msgstr "এই কম্পিউটাৰ মচিব নেকি?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ইয়াৰ ফলত এই কম্পিউটাৰৰ সকলো মচি পেলোৱা হ'ব: সকলো একাউণ্ট, ফাইল আৰু ছেটিং। এইটো পূৰ্বাৱস্থালৈ ঘূৰাব নোৱাৰি। নিশ্চিত কৰিবলৈ ERASE টাইপ কৰক।"
+
+msgid "Erase"
+msgstr "মচক"
+
+msgid "Couldn't erase this computer."
+msgstr "এই কম্পিউটাৰ মচিব পৰা নগ'ল।"

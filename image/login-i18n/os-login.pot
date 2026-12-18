@@ -178,3 +178,15 @@ msgstr ""
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr ""
+
+msgid "Erase this computer?"
+msgstr ""
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr ""
+
+msgid "Erase"
+msgstr ""
+
+msgid "Couldn't erase this computer."
+msgstr ""

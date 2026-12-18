@@ -178,3 +178,15 @@ msgstr "Sennen hett nich klappt. Segg dat bitte en Lehrer."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT sammelt Diagnose-Infos vun dissen Reekner."
+
+msgid "Erase this computer?"
+msgstr "Disse Reekner wegmaken?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Dat maakt allns op disse Reekner weg: all Konten, Dateien un Instellen. Dat lett sik nich torüggnehmen. Schriev ERASE, um dat to bestätigen."
+
+msgid "Erase"
+msgstr "Wegmaken"
+
+msgid "Couldn't erase this computer."
+msgstr "Disse Reekner leet sik nich wegmaken."

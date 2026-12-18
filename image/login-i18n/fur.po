@@ -178,3 +178,15 @@ msgstr "No si à rivât a mandâ. Par plasê dîsilu a un insegnant."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Il IT al sta tirant dongje informazions diagnostichis di chest computer."
+
+msgid "Erase this computer?"
+msgstr "Cancelâ chest computer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Chest al cancele dut ce che al è su chest computer: ducj i account, i file e lis impostazions. No si pues tornâ indaûr. Scrîf ERASE par confermâ."
+
+msgid "Erase"
+msgstr "Cancele"
+
+msgid "Couldn't erase this computer."
+msgstr "Impussibil cancelâ chest computer."

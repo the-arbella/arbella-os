@@ -178,3 +178,15 @@ msgstr "Versturen is mislukt. Vertel het aan een leraar."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ICT verzamelt diagnostische gegevens van deze computer."
+
+msgid "Erase this computer?"
+msgstr "Deze computer wissen?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Hiermee wordt alles op deze computer gewist: alle accounts, bestanden en instellingen. Dit kan niet ongedaan worden gemaakt. Typ ERASE om te bevestigen."
+
+msgid "Erase"
+msgstr "Wissen"
+
+msgid "Couldn't erase this computer."
+msgstr "Kan deze computer niet wissen."

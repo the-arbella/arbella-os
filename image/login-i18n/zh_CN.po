@@ -178,3 +178,15 @@ msgstr "发送失败。请告诉老师。"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT 正在收集这台电脑的诊断信息。"
+
+msgid "Erase this computer?"
+msgstr "要清除这台电脑吗？"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "这将删除这台电脑上的所有内容：所有账户、文件和设置。此操作无法撤销。请输入 ERASE 以确认。"
+
+msgid "Erase"
+msgstr "清除"
+
+msgid "Couldn't erase this computer."
+msgstr "无法清除这台电脑。"

@@ -4,10 +4,9 @@
 # 每个 check 是下面的一个函数，打印「PASS <名字>」或「FAIL <名字>：<原因>」；全部输出 tee 到
 # results/<日期>-4a/<vmid>.txt，截图放同一目录；退出码 = 失败个数。
 #   165 all = install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted rollback
-#             bad_bundle_no_rollback bootloader_update factory_reset tpm_matrix tamper chrome
+#             bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome
 #   168 all = offline_first_boot online_first_boot unmanaged local_password_change
-#   （factory_reset 只对 4a 的镜像：4b 的镜像用 accept-4b.sh 的 reset_local。
-#    4a 在 VM 166 上验的「没有 TPM 装成空口令」已去掉：4b 起 TPM 2.0 是前提，没有 TPM 的机器安装器拒装，
+#   （4a 在 VM 166 上验的「没有 TPM 装成空口令」已去掉：4b 起 TPM 2.0 是前提，没有 TPM 的机器安装器拒装，
 #    这条验收换成 4b Task 20 的 no_tpm_refused。）
 # Commands go through gx.sh, shot.sh, keys.sh, serial.sh and the protocol v1 `arbella-os` command line on VM 161 (accept-cli.sh).
 # Required environment: LAB_SERVER_URL, LAB_SCHOOL_ID, LAB_CONTROL_URL, LAB_ARBELLA_STUB (the server team's lab harness).
@@ -179,7 +178,6 @@ test ! -e /usr/libexec/gnome-initial-setup || echo '有 gnome-initial-setup'
 mokutil --test-key /usr/share/arbella-os/mok.der 2>&1 | grep -q 'already enrolled' || echo 'MOK 没登记'
 [ -z \"\$(mokutil --list-new 2>/dev/null)\" ] || echo '还有待登记的 MOK（安装器 mokutil --import 了？）'
 bootctl list --no-pager 2>/dev/null | grep -qi installer && echo '启动菜单里有安装器'
-bootctl list --no-pager 2>/dev/null | grep -qi 'factory reset' || echo '启动菜单里没有恢复出厂'
 ") || o="远端检查块没有跑完（guest agent），一条都不算通过"
 [ -z "$o" ] || bad="$bad${o//$'\n'/；}；"
 id=$(device_id)
@@ -335,101 +333,6 @@ c_bootloader_update() {
 	log "坏版本（计数未用完）那次开机：${o:-没有记录（先跑 rollback）}"
 	[ "$(grep -c 'health_failed=[1-9] marked_good=0 bootloader_update_lines=0' <<<"$o")" = 3 ] ||
 		bad="${bad}坏版本（计数未用完）的三次开机里 os-bootloader-update 跑过、被标好，或者没有记录；"
-	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
-}
-
-# 4a 的恢复出厂只打 ERASE。4b Task 5 起受管机器先问恢复密钥（错的不清数据），这一条已由 accept-4b.sh 的 reset_local
-# （与 reset_remote）取代，不再对 4b 的镜像跑；留着只为 4a 的镜像与 tests/accept-4a-vacuous-test.sh。
-c_factory_reset() {
-	local name=factory_reset bad="" o before after id rows0 v0 uki
-	start_wait || {
-		fail "$name" "起不来"
-		return
-	}
-	# 包里放一个往 /var/lib/os-system/ran 追加一行的脚本
-	printf '#!/bin/sh\nset -e\necho "ran $(date -u +%%FT%%TZ) boot=$(cat /proc/sys/kernel/random/boot_id)" >> /var/lib/os-system/ran\n' >"$state/ran.sh"
-	publish_manifest "$(manifest beta script)" "scripts/ran.sh=$state/ran.sh"
-	local t0=$SECONDS
-	until gx 'test -s /var/lib/os-system/ran' 2>/dev/null || [ $((SECONDS - t0)) -gt 120 ]; do sleep 3; done
-	sleep 5
-	id=$(device_id)
-	rows0=$(recovery_rows "$id")
-	before=$(gx 'cd /var/lib/os-seed && sha256sum seed.toml cache/current.bundle identity.json; echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"; echo "machine-id $(cat /etc/machine-id)"; echo "version $(jq -r .version /var/lib/arbella-os/state.json)"; echo "ran $(wc -l < /var/lib/os-system/ran)"')
-	echo "$before" | sed 's/^/  之前：/'
-	v0=$(awk '/^version/{print $2}' <<<"$before")
-	log "之前：device_id ${id}，服务端恢复密钥 $rows0 行"
-	link 1
-	uki=$(gx '. /usr/lib/os-release; bootctl list --no-pager | sed -n "s/^ *id: \(ArbellaOS_${IMAGE_VERSION}_x86-64\.efi@[^ ]*\).*/\1/p" | grep -v "@main" | head -1' | tr -d '\n')
-	log "恢复出厂的启动项：$uki"
-	gx "bootctl set-oneshot '$uki' && bootctl status --no-pager | grep -iE 'oneshot|One-shot'" | sed 's/^/  /'
-	m=$(serial_mark)
-	pve "qm reboot $vmid --timeout 180" >/dev/null
-	if o=$(printf 'ERASE\n' | serial_answer 'Type ERASE to continue' 240); then
-		log "串口：确认提示出现，敲了 ERASE；之后：${o//$'\n'/ | }"
-	else
-		bad="${bad}没有出现恢复出厂的确认提示；"
-	fi
-	sleep 20
-	wait_up 400 || bad="${bad}恢复出厂后起不来；"
-	sleep 30
-	after=$(gx 'cd /var/lib/os-seed && sha256sum seed.toml cache/current.bundle identity.json; echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"; echo "machine-id $(cat /etc/machine-id)"; echo "version $(jq -r .version /var/lib/arbella-os/state.json 2>/dev/null)"; echo "ran $(wc -l < /var/lib/os-system/ran 2>/dev/null || echo 0)"; grep -o "systemd.factory_reset=1" /proc/cmdline')
-	echo "$after" | sed 's/^/  之后（断网）：/'
-	log "串口：$(serial_since "$m" | grep -aE 'factory reset|Removing partition' | head -3 | tr '\n' ' ')"
-	[ "$(head -3 <<<"$before")" = "$(head -3 <<<"$after")" ] || bad="${bad}种子分区的三个文件变了；"
-	[ "$(grep ^luks <<<"$before")" != "$(grep ^luks <<<"$after")" ] || bad="${bad}LUKS UUID 没变；"
-	if [ "$(grep ^machine-id <<<"$before")" = "$(grep ^machine-id <<<"$after")" ]; then
-		# systemd 在虚拟机里用 SMBIOS/DMI 的 UUID 初始化 machine-id（journal：Initializing machine ID from SMBIOS/DMI UUID），
-		# 所以 VM 上恢复出厂之后它不变；真机（不是虚拟机）是随机生成的。只在它确实等于 VM UUID 时放过
-		if gx '[ "$(cat /etc/machine-id)" = "$(tr -d - < /sys/class/dmi/id/product_uuid)" ] && journalctl -b -o cat --no-pager | grep -q "Initializing machine ID from SMBIOS/DMI UUID"'; then
-			log "machine-id 没变：它取自 VM 的 SMBIOS UUID（systemd 在虚拟机里的做法），真机上是随机的——这一条留给 4b 的 Dell"
-		else
-			bad="${bad}machine-id 没变；"
-		fi
-	fi
-	[ "$(awk '/^version/{print $2}' <<<"$after")" = "$v0" ] || bad="${bad}断网时设置没按缓存包回来（version 不是 ${v0}）；"
-	[ "$(awk '/^ran/{print $2}' <<<"$after")" -ge 1 ] 2>/dev/null || bad="${bad}apply 脚本没有重跑；"
-	shot factory-reset-offline-gdm
-	link 0
-	local t1=$SECONDS rows1=$rows0
-	while [ $((SECONDS - t1)) -lt 180 ]; do
-		rows1=$(recovery_rows "$id" 2>/dev/null || echo "$rows0")
-		[ "$rows1" -gt "$rows0" ] && break
-		sleep 5
-	done
-	o=$(device_json "$id")
-	log "联网后：服务端 $id last_seen $(jq -r .last_seen <<<"$o")，恢复密钥 $rows0 → $rows1 行；luks:escrow $(jq -c '.results[]? | select(.item=="luks:escrow")' <<<"$o")"
-	[ "$rows1" -eq $((rows0 + 1)) ] || bad="${bad}服务端恢复密钥没有多一行（$rows0 → ${rows1}）；"
-	gx 'journalctl -b -u os-agent --no-pager -o cat | grep -E "403|托管|escrow" | tail -3' | sed 's/^/  /'
-	o=$(gxm 'journalctl -b -u os-agent --no-pager -o cat | grep -c " 403"') || o=""
-	[ "$o" = 0 ] || bad="${bad}托管被 403，或 journal 没查成（${o:-无输出}）；"
-	local t2=$SECONDS
-	until gx 'systemd-sysext status --no-pager 2>/dev/null | grep -q google-chrome' 2>/dev/null || [ $((SECONDS - t2)) -gt 300 ]; do sleep 10; done
-	gx 'systemd-sysext status --no-pager' | sed 's/^/  /'
-	gx 'systemd-sysext status --no-pager | grep -q google-chrome' || bad="${bad}Chrome 没有重新装上；"
-
-	# 手工一次：开机按空格出菜单、选恢复出厂（截图）
-	m=$(serial_mark)
-	pve "qm reboot $vmid --timeout 180" >/dev/null
-	local i
-	for i in $(seq 1 40); do
-		pve "qm sendkey $vmid spc" >/dev/null 2>&1 || true
-		sleep 0.5
-	done
-	shot factory-reset-menu
-	keys down wait:1
-	shot factory-reset-menu-selected
-	keys ret
-	if o=$(printf 'ERASE\n' | serial_answer 'Type ERASE to continue' 240); then
-		shot factory-reset-confirm
-		log "手工路线：确认提示出现，敲了 ERASE；之后：${o//$'\n'/ | }"
-	else
-		bad="${bad}手工路线没有出现确认提示；"
-	fi
-	sleep 20
-	wait_up 400 || bad="${bad}手工恢复出厂后起不来；"
-	o=$(gx 'echo "luks $(cryptsetup luksUUID /dev/gpt-auto-root-luks)"')
-	log "手工路线之后：$o"
-	[ "$o" != "$(grep ^luks <<<"$after")" ] || bad="${bad}手工路线 LUKS UUID 没变；"
 	[ -z "$bad" ] && pass "$name" || fail "$name" "$bad"
 }
 
@@ -701,7 +604,7 @@ c_unmanaged() {
 
 # ==================================================================================
 case "$vmid" in
-165) all="install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted rollback bad_bundle_no_rollback bootloader_update factory_reset tpm_matrix tamper chrome" ;;
+165) all="install etc_policy seed_and_agent luks_sealed channel_beta update_interrupted rollback bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome" ;;
 168) all="offline_first_boot online_first_boot unmanaged local_password_change" ;;
 esac
 checks=()

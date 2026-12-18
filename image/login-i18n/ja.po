@@ -178,3 +178,15 @@ msgstr "送信できませんでした。先生に伝えてください。"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT 担当者がこのコンピューターの診断情報を収集しています。"
+
+msgid "Erase this computer?"
+msgstr "このコンピューターを消去しますか？"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "このコンピューター上のすべてのアカウント、ファイル、設定が削除されます。この操作は元に戻せません。確認のため ERASE と入力してください。"
+
+msgid "Erase"
+msgstr "消去"
+
+msgid "Couldn't erase this computer."
+msgstr "このコンピューターを消去できませんでした。"

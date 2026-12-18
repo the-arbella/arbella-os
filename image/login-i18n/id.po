@@ -178,3 +178,15 @@ msgstr "Tidak dapat mengirim. Silakan beri tahu guru."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT sedang mengumpulkan info diagnostik dari komputer ini."
+
+msgid "Erase this computer?"
+msgstr "Hapus komputer ini?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Tindakan ini menghapus semua isi komputer ini: semua akun, berkas, dan pengaturan. Tindakan ini tidak dapat dibatalkan. Ketik ERASE untuk mengonfirmasi."
+
+msgid "Erase"
+msgstr "Hapus"
+
+msgid "Couldn't erase this computer."
+msgstr "Tidak dapat menghapus komputer ini."
