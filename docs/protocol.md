@@ -83,7 +83,7 @@ escrow_recipient = "age1..."                 # age X25519 recipient for recovery
 ### 4.1 `POST join`
 
 The only call that registers a credential. Made by the agent while a person signs in to a school the computer has not
-joined (on a free computer, or through "Add a school"), before the session opens, with a new credential for that
+joined (on a free computer, or when a person new to the computer signs in), before the session opens, with a new credential for that
 school.
 
 Request:
@@ -165,9 +165,11 @@ Body: `{"luks_uuid": "<lowercase UUID>", "recipient": "age1…", "recovery_key_a
   stanza, for that recipient. A plaintext recovery key is refused `400 invalid`. Body ≤ 4 KiB.
 - The same (device, `luks_uuid`, sha256 of `recovery_key_age`) again → `204` (idempotent). At most 20 stored per
   device in 30 days → `429 too_many`.
-- The computer's one recovery key is escrowed to every joined school, each with its own credential (design §6.5).
+- The computer's one recovery key is escrowed once, with the credential of the school it joined first (design §6.5).
+  The platform keeps it for the computer, not for that school: no school sees it, and removing the computer from the
+  school does not delete it.
 - Answer `204` only once the key is durably stored. The computer binds pcrlock only after its first `204` (design
-  §6.5) and retries escrow until every joined school has answered one.
+  §6.5) and retries escrow until it gets one.
 
 ### 4.6 Add-ons
 
@@ -181,6 +183,13 @@ joined school, with that school's credential headers:
 | `POST inbox/{seq}/result` | `InboxResult` |
 | `POST diagnostics`, `POST diagnostics/{id}/complete` | `DiagUploadRequest` → `DiagUploadResponse` |
 | `POST support` | `SupportRequest` → `SupportResponse` |
+
+`POST support` carries the feedback of design §6.11. Every ticket is handled by the platform's support. It belongs to
+the school whose credential sends it (the session's school, or the selected school on the sign-in screen) and to the
+person the computer names as signed in (none on the sign-in screen or in a guest session); that school sees the
+ticket but never its logs (`POST diagnostics`), which only the platform's support reads. A free computer sends its
+ticket without credential headers, with no school, under the platform's abuse limits. The fields for an answer email
+and the limits of a ticket without a credential are settled with the platform and pinned by vectors (plan Task 12).
 
 A platform that does not offer one answers `404` with code `not_available`; the agent retries after 6 h (± 20 %
 jitter) without a user-visible error. The logo is part of the settings package (`[school] logo`); there is no logo
@@ -204,7 +213,7 @@ paths canonical, no duplicates. The vectors in `digest-vectors.json` pin `conten
   ```
 
 - The platform writes `format`, `version` (1, 2, … per school, never reused), `issued_at` and `[school] id` into the
-  text before checking and signing. `[school] admins` is written from its roles.
+  text before checking and signing.
 
 ### 5.2 The envelope
 
@@ -258,7 +267,7 @@ Reported in `status` (§4.4) and pinned by vectors:
 - The broker signs in at `issuer` with `client_id` (authorization code with PKCE in the sign-in card).
 - Scopes: `openid`, `profile`, `email`, `arbella.facts`, and, when signing in to the selected school of a joined
   computer, `org:<selected school id>` (the platform then signs the person in to that school, or refuses). On a free
-  computer and through "Add a school" no `org:` scope: a person in several schools picks one on the platform's page.
+  computer, and for a person new to the computer, no `org:` scope: a person in several schools picks one on the platform's page.
 - ID token claims used: `sub`, `org` (the school id, lowercase UUID; absent when the person has no school),
   `login_name` (`^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,253}$`, the local user name).
 - Userinfo (with the access token) gives the facts of the user-layer design
@@ -275,7 +284,8 @@ Reported in `status` (§4.4) and pinned by vectors:
 3. Remove a computer from a school: its credential for that school stops working at once (`401`), the school's
    content key rotates and the latest version is sealed again (§5.2). The computer's records in other schools are
    untouched.
-4. Recovery keys are decrypted only on an administrator's request, with an audit record.
+4. Recovery keys are decrypted only by the platform's support staff, for a person at that computer, with an audit
+   record; never shown to a school.
 
 ## 8. Verification
 
