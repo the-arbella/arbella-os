@@ -143,6 +143,7 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
     if let Some(s) =
         school::load(cx.state_dir).map_err(|e| failed("reading the school record", e))?
     {
+        discard_token(cx, user);
         return joined_before(cx, user, now, &s);
     }
     let token = take_token(cx, user, now)?;
@@ -300,6 +301,18 @@ fn take_token(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Token,
         org: f.org,
         access_token: f.access_token,
     })
+}
+
+/// Deletes the join file the broker left at this sign-in, unread: on a joined computer it is a live access token
+/// nobody needs (the entry is unlinked, a symlink is not followed). Nothing to delete is no error.
+fn discard_token(cx: &JoinCtx<'_>, user: &str) {
+    if !crate::system::login::user_name_ok(user) || user.contains('/') || user.starts_with('.') {
+        return;
+    }
+    let name = format!("{}.json", user.to_ascii_lowercase());
+    if let Ok(dir) = safefs::open_dir(cx.root, Path::new(JOIN_DIR), false) {
+        let _ = rustix::fs::unlinkat(&dir, name.as_str(), rustix::fs::AtFlags::empty());
+    }
 }
 
 /// `fd` is owned by `owner` with no group or other access.

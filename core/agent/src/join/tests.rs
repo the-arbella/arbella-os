@@ -772,3 +772,21 @@ async fn joined_computer_refuses_another_schools_member() {
         "this computer belongs to another school"
     );
 }
+
+// The join file holds a live access token: a joined computer does not join, and deletes the file the broker left at
+// every sign-in, also when it refuses the person (another school's member).
+#[tokio::test]
+async fn joined_computer_discards_the_join_file() {
+    let p = Platform::start().await;
+    let pc = Computer::new(&p.base, "S1");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    assert_eq!(pc.join_as(USER).await, Ok(Joined::Before));
+    assert!(!pc.join_file(USER).exists(), "the token is gone");
+    let bob = "bob@b.example";
+    put_facts(&pc, bob, SCHOOL_B);
+    pc.hand_over(bob, SCHOOL_B, &p.token(bob, Some(SCHOOL_B)).await);
+    assert_eq!(pc.join_as(bob).await, Err(Refusal::OtherSchool));
+    assert!(!pc.join_file(bob).exists(), "the token is gone");
+}
