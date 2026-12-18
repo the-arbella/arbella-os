@@ -433,7 +433,7 @@ mod tests {
         let cases = [
             base.replace(r#"[{"id":"c","role":"student"}]"#, "null"),
             base.replace(r#"["n"]"#, "null"),
-            base.replace(r#""member""#, "null"),
+            base.replace(r#""org_role":"student""#, r#""org_role":null"#),
             r#"{"age_band":null,"classes":null,"org":"org-1","org_nodes":null,"org_role":null,"sub":"alice-id"}"#
                 .to_string(),
         ];
