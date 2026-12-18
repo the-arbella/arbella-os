@@ -152,21 +152,16 @@ struct LabRunner {
     fake: Arc<FakeRunner>,
     release: String,
     desktop: bool,
-    /// `<ext>.new`：每次合并时记下它在不在（先合并、后删）。
-    new_dir: PathBuf,
-    new_at_refresh: std::sync::Mutex<Vec<bool>>,
     /// 这个程序起不来（Runner 返回错误，例如找不到可执行文件）。
     spawn_fail: std::sync::Mutex<Option<String>>,
 }
 
 impl LabRunner {
-    fn new(fake: Arc<FakeRunner>, release: String, desktop: bool, ext: &Path) -> Self {
+    fn new(fake: Arc<FakeRunner>, release: String, desktop: bool) -> Self {
         LabRunner {
             fake,
             release,
             desktop,
-            new_dir: ext.with_file_name("google-chrome.new"),
-            new_at_refresh: Default::default(),
             spawn_fail: Default::default(),
         }
     }
@@ -174,12 +169,6 @@ impl LabRunner {
 
 impl Runner for LabRunner {
     fn run(&self, cmd: &Cmd) -> Result<Output> {
-        if cmd.line() == REFRESH {
-            self.new_at_refresh
-                .lock()
-                .unwrap()
-                .push(self.new_dir.exists());
-        }
         if self.spawn_fail.lock().unwrap().as_deref() == Some(cmd.program.as_str()) {
             self.fake.run(cmd)?;
             anyhow::bail!("{} 无法运行", cmd.program);
@@ -293,7 +282,7 @@ impl Lab {
         // 真机上 /var/lib/arbella-os 与 /var/lib 本来就在
         fs::create_dir_all(work.parent().unwrap()).unwrap();
         let fake = Arc::new(FakeRunner::new());
-        let runner = Arc::new(LabRunner::new(fake.clone(), release, desktop, &ext));
+        let runner = Arc::new(LabRunner::new(fake.clone(), release, desktop));
         let job = ChromeJob::with_paths(runner.clone(), &srv.uri(), work.clone(), ext.clone())
             .with_boot_id(|| Some("this-boot".into()))
             .with_now(lab_noon);
@@ -328,6 +317,14 @@ impl Lab {
         fs::create_dir_all(self.ext.join("opt/google/chrome")).unwrap();
         fs::write(self.ext.join(".os-version"), format!("{version}\n")).unwrap();
         fs::write(self.ext.join("opt/google/chrome/chrome"), b"old").unwrap();
+    }
+
+    /// A complete waiting tree `<ext>.new` of `version`.
+    fn staged(&self, version: &str) {
+        let new = self.ext.with_file_name("google-chrome.new");
+        fs::create_dir_all(new.join("opt/google/chrome")).unwrap();
+        fs::write(new.join("opt/google/chrome/chrome"), b"staged").unwrap();
+        fs::write(new.join(".os-version"), format!("{version}\n")).unwrap();
     }
 
     /// 上一次真的查过源（取到并核对了索引）是 `ago` 之前（相对 [`lab_noon`]）。
@@ -420,12 +417,7 @@ async fn packages_hash_mismatch_stops_before_download() {
     lab.installed("154.0.1-1");
     // Release 里写的 Packages 哈希换成别的
     let job = ChromeJob::with_paths(
-        Arc::new(LabRunner::new(
-            lab.fake.clone(),
-            RELEASE.to_string(),
-            true,
-            &lab.ext,
-        )),
+        Arc::new(LabRunner::new(lab.fake.clone(), RELEASE.to_string(), true)),
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
@@ -618,61 +610,108 @@ async fn missing_desktop_file_is_an_error() {
 }
 
 #[tokio::test]
-async fn leftover_new_dir_is_cleared_and_refreshed() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    // 上一轮在互换之后、refresh 之前断电：换下来的旧目录还在 .new
-    fs::create_dir_all(lab.ext.with_file_name("google-chrome.new").join("opt")).unwrap();
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert!(!lab.ext.with_file_name("google-chrome.new").exists());
-    // 先合并（.new 可能正是合并着的那一层）、再删
-    assert_eq!(*lab.runner.new_at_refresh.lock().unwrap(), vec![true]);
-    assert!(!lab.ran("dpkg-deb"));
-}
-
-#[cfg(target_os = "linux")]
-#[tokio::test]
-async fn upgrade_swaps_and_removes_old() {
+async fn upgrade_waits_for_the_next_start() {
     let lab = Lab::new(b"new deb", b"new deb", true).await;
     lab.installed("154.0.1-1");
     lab.fake
         .respond("dpkg --compare-versions", Output::fail(1, ""));
     let r = lab.run().await;
     assert!(r.ok, "{r:?}");
+    assert!(r.detail.as_deref().unwrap().contains("155.0.8059.39-1"));
+    // nothing running is touched: the current tree stays, no swap, no refresh
+    assert!(!lab.ran(REFRESH), "{:?}", lab.fake.calls());
     assert_eq!(
         fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
-        b"new deb"
+        b"old"
     );
-    assert!(
-        !lab.ext.with_file_name("google-chrome.new").exists(),
-        "换下来的旧目录删掉"
-    );
-    let calls = lab.fake.calls();
-    let refresh = calls.iter().position(|c| c == REFRESH).unwrap();
-    assert_eq!(refresh, calls.len() - 1);
-}
-
-#[cfg(target_os = "linux")]
-#[tokio::test]
-async fn refresh_failure_swaps_back() {
-    let lab = Lab::new(b"new deb", b"new deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.fake
-        .respond("dpkg --compare-versions", Output::fail(1, ""));
-    lab.fake.respond(REFRESH, Output::fail(1, "boom"));
-    let r = lab.run().await;
-    assert!(!r.ok, "{r:?}");
-    assert!(r.detail.as_deref().unwrap().contains("systemctl"), "{r:?}");
-    // 换回旧的之后再合并一次（失败的那次可能已经卸下了旧的），成功了才删 .new
-    assert_eq!(*lab.runner.new_at_refresh.lock().unwrap(), vec![true, true]);
-    lab.old_untouched();
     assert_eq!(
         fs::read_to_string(lab.ext.join(".os-version"))
             .unwrap()
             .trim(),
         "154.0.1-1"
     );
+    let new = lab.ext.with_file_name("google-chrome.new");
+    assert_eq!(
+        fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
+        b"new deb"
+    );
+    assert_eq!(
+        fs::read_to_string(new.join(".os-version")).unwrap().trim(),
+        "155.0.8059.39-1"
+    );
+    // the start unit makes it current
+    crate::sysext::apply_waiting(lab.ext.parent().unwrap()).unwrap();
+    assert_eq!(
+        fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
+        b"new deb"
+    );
+    assert!(!new.exists());
+}
+
+#[tokio::test]
+async fn a_waiting_tree_of_the_source_version_is_kept_and_not_built_again() {
+    let lab = Lab::new(b"new deb", b"new deb", true).await;
+    lab.installed("154.0.1-1");
+    lab.staged("155.0.8059.39-1");
+    lab.fake
+        .respond("dpkg --compare-versions", Output::fail(1, ""));
+    let r = lab.run().await;
+    assert!(r.ok, "{r:?}");
+    assert!(
+        !lab.ran("dpkg-deb") && !lab.ran(REFRESH),
+        "{:?}",
+        lab.fake.calls()
+    );
+    assert!(!lab
+        .paths_requested()
+        .await
+        .iter()
+        .any(|p| p.ends_with(".deb")));
+    let new = lab.ext.with_file_name("google-chrome.new");
+    assert_eq!(
+        fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
+        b"staged"
+    );
+}
+
+#[tokio::test]
+async fn a_newer_source_replaces_the_waiting_tree() {
+    let lab = Lab::new(b"newer deb", b"newer deb", true).await;
+    lab.installed("154.0.1-1");
+    lab.staged("154.0.2-1");
+    lab.fake
+        .respond("dpkg --compare-versions", Output::fail(1, ""));
+    let r = lab.run().await;
+    assert!(r.ok, "{r:?}");
+    assert!(!lab.ran(REFRESH));
+    let new = lab.ext.with_file_name("google-chrome.new");
+    assert_eq!(
+        fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
+        b"newer deb"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_build_leaves_the_current_tree_and_no_waiting_one() {
+    let lab = Lab::new(b"good deb", b"good deb", false).await;
+    lab.installed("154.0.1-1");
+    lab.fake
+        .respond("dpkg --compare-versions", Output::fail(1, ""));
+    let r = lab.run().await;
+    assert!(!r.ok, "{r:?}");
+    assert!(!lab.ran(REFRESH));
+    lab.old_untouched();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn first_install_merge_failure_leaves_nothing_installed() {
+    let lab = Lab::new(b"good deb", b"good deb", true).await;
+    lab.fake.respond(REFRESH, Output::fail(1, "boom"));
+    let r = lab.run().await;
+    assert!(!r.ok, "{r:?}");
+    assert!(r.detail.as_deref().unwrap().contains("systemctl"), "{r:?}");
+    assert!(!lab.ext.exists());
 }
 
 #[test]
@@ -832,7 +871,6 @@ async fn release_without_date_refuses() {
             lab.fake.clone(),
             RELEASE.replace("Date: ", "X-Date: "),
             true,
-            &lab.ext,
         )),
         &lab.srv.uri(),
         lab.work.clone(),

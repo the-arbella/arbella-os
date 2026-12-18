@@ -46,6 +46,9 @@ enum Cmd {
         #[arg(long)]
         scheduled: bool,
     },
+    /// While the computer starts, before systemd-sysext merges (os-sysext-swap.service): puts every waiting `<ext>.new`
+    /// (Chrome, .deb apps) in place of `<ext>` and deletes the extensions marked for removal. Exit code 1 when a step failed.
+    SysextSwap,
     /// Builds and merges the .deb app extensions once, then exits (os-deb-apps.service). Exit code 1 when an app failed.
     DebApps,
     /// Runs the protocol v2 conformance run against a platform and prints one JSON report
@@ -335,6 +338,16 @@ async fn agent_main() -> anyhow::Result<()> {
             if !job.update_once().await.ok {
                 std::process::exit(1);
             }
+            Ok(())
+        }
+        Cmd::SysextSwap => {
+            let done = agent::sysext::apply_waiting(std::path::Path::new("/var/lib/extensions"))?;
+            log::info!(
+                "sysext-swap: switched {:?}, removed {:?}, discarded incomplete {:?}",
+                done.swapped,
+                done.removed,
+                done.discarded
+            );
             Ok(())
         }
         Cmd::DebApps => {

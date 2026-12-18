@@ -21,9 +21,13 @@ use anyhow::{bail, Context, Result};
 use crate::runner::Cmd;
 use crate::safefs;
 
+mod boot;
 mod download;
 mod swap;
 
+pub use boot::{
+    apply_waiting, cancel_removal, queue_removal, removals, Applied, READY_MARKER, REMOVE_LIST,
+};
 pub use download::{download, download_sized, download_with, FetchOutcome, Fetched, ShaMismatch};
 pub use swap::{recover_leftover, remove_ext, swap_in, swap_in_all};
 

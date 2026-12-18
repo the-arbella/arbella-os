@@ -17,13 +17,14 @@
 //! 源里的版本比已装的旧（`dpkg --compare-versions <新> lt <旧>`）就拒绝；一样就什么都不做。
 //! 冻结（一直回放同一份最新见过的索引）挡不住——那只等于网络断了，回报的版本号停着不动，IT 看得到。
 //!
-//! 换版本：解到 `<ext>.new`、补上 sysext 要的元数据与图标，`renameat2(RENAME_EXCHANGE)` 原子互换
-//! `<ext>` 与 `<ext>.new`（第一次安装直接改名），让 systemd 重新合并（见 [`sysext::refresh_cmd`]），**然后**才删换下来的旧目录。
-//! refresh 失败就换回去、再合并一次（失败的那次可能已经卸下了旧的），成功了才删 `<ext>.new`。上一轮中途断掉留下的
-//! `<ext>.new` 开轮先合并、再删（互换之后、合并之前断掉时，`.new` 正是合并着的那一层，先删会从开着的 Chrome 脚下抽走文件）。
-//! 下载、互换、回滚与开轮的清理都是共用的 [`crate::sysext`]（.deb 应用也用）。锁的顺序：先拿 `<work>` 的 flock（整轮），
-//! 只在合并的那几步（[`sysext::recover_leftover`]、[`sysext::swap_in`] 里面）才拿全局的合并锁 [`sysext::MERGE_LOCK`]，
-//! 从不反过来，所以与 .deb 应用的任务不会互相卡死。
+//! A new version waits for the next start (design §6.9): it is unpacked into `<ext>.new`, with the metadata and icons sysext
+//! needs, and the round ends there. Nothing running is replaced and nothing is refreshed; `os-sysext-swap.service` puts
+//! `<ext>.new` in place of `<ext>` while the computer starts, before `systemd-sysext` merges ([`sysext::apply_waiting`]).
+//! The one exception is the first install (no Chrome yet): `<ext>.new` is renamed to `<ext>` at once and merged, and a
+//! failed merge puts it back ([`sysext::swap_in`]). A waiting `<ext>.new` of the source's version is not built again.
+//! Download, swap and the swap's rollback are the shared [`crate::sysext`] (the .deb apps use it too). Lock order: the
+//! `<work>` flock for the whole round first, the global merge lock [`sysext::MERGE_LOCK`] only inside [`sysext::swap_in`],
+//! never the other way round, so the job and the .deb apps' job cannot block each other for good.
 //!
 //! A timer round (`--scheduled`) stays offline and keeps the last round's result when the last successful check of the
 //! source is less than 6 hours old; running `agent chrome` by hand in a shell is not limited. A throttled round does not
@@ -77,6 +78,9 @@ const DEB_STAMP: &str = "download-started";
 const CHECKED_FILE: &str = "checked-at";
 /// A timer round (`--scheduled`): when the source was checked less than this long ago it stays offline.
 pub const SCHEDULED_MIN_GAP: Duration = Duration::from_secs(6 * 3600);
+
+/// What the result says of a version that waits for the next start.
+const WAITS: &str = "(takes effect at the next start)";
 
 const MAX_INDEX_BYTES: usize = 16 * 1024 * 1024;
 /// 现在约 140 MB。
@@ -599,14 +603,6 @@ impl ChromeJob {
         safefs::set_mode(&work, 0o700)?;
         let ext_dir = safefs::open_abs_dir(ext_parent, true)?;
 
-        // 上一轮中途断掉留下的 .new：它可能正是合并着的那一层（互换之后、合并之前断掉），先合并、再删。
-        {
-            let new_name = new_name.clone();
-            self.blocking(&ext_dir, move |r, d| {
-                sysext::recover_leftover(r, d, &new_name)
-            })
-            .await?;
-        }
         let _ = safefs::remove_at(&work, DEB_FILE);
 
         // 扩展目录在、却读不出版本：不当成「没装过」（那样任何签名过的旧版本都会被装上），拒绝
@@ -723,6 +719,13 @@ impl ChromeJob {
                 1 => {}
                 c => bail!("dpkg --compare-versions exit code {c}"),
             }
+            // a complete waiting tree of this version stays as it is (not downloaded and built again)
+            let staged = safefs::open_child_dir(&ext_dir, &new_name)?
+                .and_then(|d| safefs::read_at(&d, sysext::READY_MARKER).ok().flatten())
+                .map(|b| String::from_utf8_lossy(&b).trim().to_string());
+            if staged.as_deref() == Some(entry.version.as_str()) {
+                return done(format!("{} {WAITS}", entry.version));
+            }
         }
 
         // 4. 下载、核对、解开、装好
@@ -734,23 +737,26 @@ impl ChromeJob {
             return Err(e);
         }
 
-        // 5. 换上：已装过就原子互换，第一次直接改名；合并失败就换回去、再合并一次，这次也成功了才删 .new——它可能已被
-        // 合并了一半，留着的话下一轮开头先合并再删（[`sysext::swap_in`]，持合并锁）
+        // 5. A computer with Chrome keeps running its version: the new tree waits as `<ext>.new` for the next start. The
+        // first install is merged at once (nothing of Chrome runs yet); when the merge fails it is put back and
+        // `<ext>.new` is removed once the system is merged again ([`sysext::swap_in`], with the merge lock).
+        if installed.is_some() {
+            log::info!(
+                "chrome: {} is ready and takes effect at the next start (running {})",
+                entry.version,
+                installed.as_deref().unwrap_or_default()
+            );
+            return done(format!("{} {WAITS}", entry.version));
+        }
         {
             let (name, new_name) = (ext_name.to_string(), new_name.clone());
             self.blocking(&ext_dir, move |r, d| {
                 sysext::swap_in(r, d, &name, &new_name)
             })
             .await
-            .map_err(|e| {
-                e.context("merging the new Chrome version failed; keeping the current version")
-            })?;
+            .map_err(|e| e.context("merging the first Chrome install failed"))?;
         }
-        log::info!(
-            "chrome: installed {} (was {})",
-            entry.version,
-            installed.as_deref().unwrap_or("none")
-        );
+        log::info!("chrome: installed {}", entry.version);
         done(entry.version)
     }
 

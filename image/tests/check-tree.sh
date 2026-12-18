@@ -3707,4 +3707,19 @@ if ! grep -qF 'platform-descriptor-test' .labtest.yml || ! grep -qF 'bash image/
 fi
 [ "$r" = 0 ] && ok 88 "platform descriptor: script executable, called by build.sh, five variables passed to the release build, test wired"
 
+# 89. The switch at start (settings design 6.9): os-sysext-swap.service runs the agent's sysext-swap before systemd-sysext merges
+#     and before sysinit.target, is enabled by a sysinit.target.wants link, and waits for nothing that comes after the merge.
+r=0
+ss=$rel/mkosi.extra/usr/lib/systemd/system/os-sysext-swap.service
+if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap' "$ss" 2>/dev/null ||
+	! grep -qE '^Before=.*systemd-sysext\.service' "$ss" || ! grep -qE '^Before=.*sysinit\.target' "$ss" ||
+	! grep -qxF 'DefaultDependencies=no' "$ss" || ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$ss" ||
+	grep -hE '^(After|Requires|Wants|BindsTo|Requisite)=' "$ss" | grep -qE '(^|[= ])(systemd-sysext|systemd-tmpfiles-setup|sysinit\.target|basic\.target)(\.service)?( |$)' ||
+	[ ! -L "$rel/mkosi.extra/usr/lib/systemd/system/sysinit.target.wants/os-sysext-swap.service" ] ||
+	! grep -qF 'SysextSwap' "$core/agent/src/main.rs"; then
+	bad 89 "$ss should run 'agent sysext-swap' before systemd-sysext.service and sysinit.target, without default dependencies, outside the installer, after nothing that follows the merge, enabled by a sysinit.target.wants link"
+	r=1
+fi
+[ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges"
+
 exit $fail
