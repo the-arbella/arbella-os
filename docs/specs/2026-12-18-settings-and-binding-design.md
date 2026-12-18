@@ -88,7 +88,7 @@ Each choice below was made by the owner on 2026-12-18 in conversation.
 | Guest | (a) a real switch; (b) always on, as today | (b) (owner). The setting is removed. |
 | Wi-Fi | (a) personal (PSK) and enterprise; (b) personal only | (b) (owner). |
 | School Wi-Fi versus a person's own | (a) the school's settings own the computer's networks; (b) the school's networks are an aid | (b) (owner, 2026-12-18): a person's own networks always come first; the school never deletes or changes them (§6.8). The same rule on every computer. |
-| When the system and Chrome change version | (a) a school update channel, a Chrome pause and an update window; (b) always in the background, the new version taking effect at the next restart | (b) (owner, 2026-12-18): people never notice an update, so nothing needs a school setting; no pause, no window; `update_channel` and `chrome_pause_until` are removed. Proposed, not yet confirmed by the owner: §6.9. |
+| When the system and Chrome change version | (a) a school update channel, a Chrome pause and an update window; (b) always in the background, the new version taking effect at the next restart | (b) (owner, 2026-12-18): people never notice an update, so nothing needs a school setting; no pause, no window; `update_channel` and `chrome_pause_until` are removed. The details of §6.9 confirmed by the owner the same day. |
 
 ## 5. The settings
 
@@ -404,7 +404,7 @@ The owner's rule (2026-12-18): the system and Chrome are downloaded in the backg
 effect only when the computer restarts, so a person never notices an update. There is no pause and no update window,
 and the settings have no `update_channel` or `chrome_pause_until`.
 
-Proposed with that rule, not yet confirmed by the owner (reversible): the switch is made while the computer starts,
+Confirmed by the owner with that rule (2026-12-18): the switch is made while the computer starts,
 not while it shuts down; there is no "restart to update" button; Chrome's new versions come from Google's stable
 channel without passing through our beta, as on ChromeOS; `.deb` apps follow the same rule (below).
 
@@ -414,7 +414,7 @@ channel without passing through our beta, as on ChromeOS; `.deb` apps follow the
 - **Chrome**: downloaded, checked and unpacked into `<ext>.new` in the background as today; the swap of `<ext>` and
   `<ext>.new` happens only at the next start, before `systemd-sysext` merges. No swap and refresh while running. A
   computer without Chrome installs it at once (first install).
-- **`.deb` apps** (my call, pending with the rest of the proposal): built into `<ext>.new` in the background; a new
+- **`.deb` apps**: built into `<ext>.new` in the background; a new
   version, and the removal of an app, take effect at the next start before the merge. An app added to the settings is installed at once (first
   install), since nothing of it runs yet. This removes the in-use detection and the exam-quiet check at swap time:
   nothing that runs is ever replaced under it.
