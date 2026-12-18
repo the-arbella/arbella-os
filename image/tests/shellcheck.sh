@@ -7,7 +7,6 @@ cd "$(dirname "$0")/../.."
 files=(
   image/*.sh
   image/lab/*.sh
-  image/lab/idp/*.sh
   image/tests/*.sh
   image/ceremony/*.sh
   image/mkosi.finalize

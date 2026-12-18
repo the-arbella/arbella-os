@@ -175,8 +175,6 @@ jobs:
       - run: bash image/tests/etc-migrate-test.sh
       # UKI 的 PCR 签名把关（只签 enter-initrd）：build.sh / make-installer.sh / check_uki 共用的 keyset_check_uki
       - run: bash image/tests/uki-check-test.sh
-      # accept-4a.sh 在 guest agent 失败或远端块没打印时不许空着通过（不碰 VM）
-      - run: bash image/tests/accept-4a-vacuous-test.sh
       # 缺 sbsigntool / systemd-boot-efi 时算失败，不是整套跳过（复审 Minor 2）
       - run: bash image/tests/publish-test.sh
         env:

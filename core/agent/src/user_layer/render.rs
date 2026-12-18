@@ -40,11 +40,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use crate::user_layer::{Capability, Caps};
 use anyhow::{bail, Context, Result};
 use bundle::settings::{
     user_views, HomeMode, Preset, School, Settings, UserGroup, UserSettings, UserView,
 };
-use bundle::{Capability, Caps, ItemResult};
+use bundle::ItemResult;
 use serde::{Deserialize, Serialize};
 
 use super::switch::{self, switch_to};

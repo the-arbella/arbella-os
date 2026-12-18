@@ -26,9 +26,8 @@ paths that are not in this repository.
 
 ## Rust crates
 
-- `bundle`: settings bundle manifest, packing, signing and verification (Ed25519; old WebAuthn
-  signatures are still verified, never made), the monthly check-in (heartbeat), pre-publish lint. Shared by the
-  agent and `arbella-os`.
+- `bundle`: the settings format and its checker, the signed package (Ed25519, sealed to a school key), the
+  platform descriptor and the wire types of protocol v2. Shared by the agent and `arbella-os`.
 - `agent`: runs on each device. It fetches, verifies and applies settings.
 - `cli`: the `arbella-os` command line. It has one command, `check`, which validates a settings package against the
   settings format; settings are edited and published on the platform.
@@ -36,11 +35,11 @@ paths that are not in this repository.
 
 ## Trust model in brief
 
-A device applies only a bundle approved with one of the school's trusted keys. The **school key** (a small file plus
-a printed copy) is the one key type: IT approves with it. The trusted keys come only from school key files
-IT holds, never from the server. The cloud stores and delivers bundles but cannot forge one, and an AI assistant can
-prepare a change but a person has to approve it. (The command line no longer signs or publishes; settings v2 changes this
-model, see `docs/specs/2026-12-18-settings-and-binding-design.md`.)
+A computer applies only a package signed with one of the platform keys listed in the platform descriptor that the
+image carries, and sealed to the content key of the school it joined. A person joins by signing in with a school
+account; there is no seed and no school key file. The platform signs and distributes settings and cannot read a
+recovery key sealed to the escrow recipient of the descriptor. See
+`docs/specs/2026-12-18-settings-and-binding-design.md` and `docs/protocol.md`.
 
 ## Build and test
 

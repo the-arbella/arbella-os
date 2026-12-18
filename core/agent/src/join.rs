@@ -25,8 +25,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use bundle::package;
+use bundle::settings::DeviceIdent;
 use bundle::wire::{self, JoinRequest};
-use bundle::{Descriptor, DeviceIdent};
+use bundle::Descriptor;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 

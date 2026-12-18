@@ -1,8 +1,9 @@
 //! The status report (protocol §4.4, `wire::Status`). Only facts about the machine and its settings: no people,
 //! browsing, user files or location.
 
+use bundle::settings::DeviceIdent;
 use bundle::wire::Status;
-use bundle::{DeviceIdent, ItemResult};
+use bundle::ItemResult;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
 use crate::config::{AgentConfig, STALE_WARN_DAYS};
@@ -277,7 +278,7 @@ mod tests {
             user: "alice".into(),
             user_config: "grade-7".into(),
             dir: crate::user_layer::config_dir_name("grade-7"),
-            caps: bundle::Caps::new(),
+            caps: crate::user_layer::Caps::new(),
             state,
             opened_at: 0,
             seen: false,

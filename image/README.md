@@ -489,31 +489,6 @@ lab 的试验用户 `student`（与 root 口令、`authorized_keys`）由 lab �
 不同同样拒绝，除非 `--allow-bootloader-change`（通道最新的版本是这道闸门之前发的、没有 `sdboot_sha256=` 时放行并警告；去掉签名后与签名证书都相同的重签不算换，见 `sdboot_unsigned_sha256` / `sdboot_signer_sha256`）
 （`docs/secure-boot.md`「引导程序更新与 TPM」）。
 
-## 验收（计划 4a Task 12）
-
-第一级是主机测试（`core` 的 `cargo test --workspace`、clippy `-D warnings`、`tests/check-tree.sh`），第二级是
-`lab/accept-4a.sh` 在 PVE 的试验机上跑的 VM 验收；真机 Dell 在计划 4b 的最后一个任务。
-
-```bash
-image/lab/sync.sh                               # 构建机上的树与当前提交一致
-image/lab/accept-4a.sh 165 all                  # install etc_policy install_state luks_sealed channel_beta update_interrupted
-                                                       # rollback bad_bundle_no_rollback bootloader_update tpm_matrix tamper chrome
-image/lab/accept-4a.sh 166 no_tpm               # 166 没有 vTPM
-image/lab/accept-4a.sh 168 offline_first_boot online_first_boot
-```
-
-- 每个 check 打印 `PASS <名字>` 或 `FAIL <名字>：<原因>`，输出与截图在 `lab/results/<日期>-4a/`（`<vmid>.txt`），退出码 = 失败个数。
-  单个 check 也能单独跑（`accept-4a.sh 165 tpm_matrix`），但 165 的顺序有依赖：`bootloader_update` 读 `rollback` 记下的
-  「坏版本开机时引导程序更新没跑」。`local_password_change`（4b 用它）要 `state/owner.pw`（4b 的 `newpw owner` 写）。
-- 要的版本由脚本在 VM 161 上构建（`ARBELLA_OS_SNAPSHOT` 固定为 `A4_SNAPSHOT`，默认 `20261013T000000Z`），只发 lab 根的 **beta**
-  （坏版本也只进 beta），发完删掉构建产物；版本号见脚本开头的 `A4_V_*`。U 盘镜像做在 PVE 的 `/var/lib/vz/os-lab/a4-<版本>.img`。
-- 设置、设备、恢复密钥与种子经 VM 161 上的 protocol v1 命令行 `arbella-os`（`lab/accept-cli.sh`）；环境变量 `LAB_SERVER_URL`、
-  `LAB_SCHOOL_ID`、`LAB_CONTROL_URL`、`LAB_ARBELLA_STUB` 必填，指向服务端团队的 lab harness（用之前要起好）。学校钥匙文件从 Mac 的
-  `~/.config/testlab/arbella-os/os-lab-school.kit` and `os-lab-school-2.kit` 读、经 stdin 交给构建机（0600）；恢复密钥只经 stdin（`qm guest exec --pass-stdin`、串口）。
-  跨 check 的中间值（试验口令）在仓库外的 `~/.cache/os-accept-4a/<日期>/`。
-- 断网用 `qm set <vmid> --net0 …,link_down=1`；恢复密钥提示与恢复出厂的 `ERASE` 确认从串口读（lab 命令行最后是
-  `console=ttyS0`），脚本往串口 socket 写之前先停掉 `serial.sh` 的记录器（QEMU 的串口 socket 只接一个客户端）。
-
 ## 检查
 
 ```bash
@@ -528,7 +503,6 @@ bash image/tests/user-units-test.sh        # /etc/systemd/user 的启用链接�
 bash image/tests/pam-hooks-test.sh         # pam-check / pam-session 钩子与锁定应用的 pam_namespace 的插行位置
 bash image/tests/namespace-init-test.sh    # 锁定应用的 namespace.init：kiosk 账号的 Chrome 策略实例怎么填、哪些情形拒绝
 bash image/tests/uki-check-test.sh        # make-installer 一段要构建机上的工具，缺了就跳过
-bash image/tests/accept-4a-vacuous-test.sh   # accept-4a.sh 在 guest agent 失败或远端块没打印时必须 FAIL（不碰 VM）
 bash image/tests/publish-test.sh        # 要 flock，macOS 上跳过
 bash image/tests/sync-s3-test.sh        # sync-s3.sh 的顺序与拒绝，假 aws；要 flock，macOS 上跳过
 sudo bash image/tests/bootloader-update-test.sh   # loop 挂载的 FAT32 上注入失败与断电；要 root、dosfstools、mtools

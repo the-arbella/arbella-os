@@ -69,6 +69,17 @@ impl PackageError {
     }
 }
 
+/// Whether `s` is a school id: a UUID in its canonical text form, lowercase hex in 8-4-4-4-12
+/// groups (36 characters). One spelling only, so comparing ids is plain string equality.
+pub fn valid_school_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 36
+        && b.iter().enumerate().all(|(i, &c)| match i {
+            8 | 13 | 18 | 23 => c == b'-',
+            _ => c.is_ascii_digit() || (b'a'..=b'f').contains(&c),
+        })
+}
+
 /// The id of a platform settings key: `pk-` and the first 4 bytes of sha256(raw key) in hex.
 pub fn platform_key_id(public_key: &[u8]) -> String {
     let d = Sha256::digest(public_key);
@@ -93,8 +104,6 @@ pub fn sign_package(c: &Contents, signer: &Ed25519Signer) -> Result<Vec<u8>, cra
         key_id: signer.key_id().to_string(),
         alg: KeyAlg::Ed25519,
         sig: STANDARD.encode(signer.sign(&settings_message(c))),
-        authenticator_data: None,
-        client_data_json: None,
     };
     write_archive(c, &sig.to_toml())
 }

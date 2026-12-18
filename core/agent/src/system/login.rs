@@ -1255,7 +1255,7 @@ mod tests {
             user: "bob".into(),
             user_config: "teacher".into(),
             dir: crate::user_layer::config_dir_name("teacher"),
-            caps: bundle::Caps::new(),
+            caps: crate::user_layer::Caps::new(),
             state,
             opened_at: 1,
             seen: true,

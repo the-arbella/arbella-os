@@ -105,7 +105,6 @@ impl Descriptor {
                 id: platform_key_id(&STANDARD.decode(k).expect("checked by parse")),
                 alg: KeyAlg::Ed25519,
                 public_key: k.clone(),
-                rp_id: None,
             })
             .collect()
     }
