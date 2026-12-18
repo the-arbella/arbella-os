@@ -221,8 +221,11 @@ impl Computer {
         }
     }
 
+    /// The school os-expected-org names (its last line; a comment comes before it).
     pub(crate) fn expected_org(&self) -> Option<String> {
-        std::fs::read_to_string(self.root().join(ORG_DIR).join(EXPECTED_ORG_FILE)).ok()
+        std::fs::read_to_string(self.root().join(ORG_DIR).join(EXPECTED_ORG_FILE))
+            .ok()
+            .map(|t| t.lines().last().unwrap_or("").to_string())
     }
 
     pub(crate) fn device_id(&self) -> String {

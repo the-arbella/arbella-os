@@ -1804,8 +1804,9 @@ mod tests {
         assert_eq!(
             fs::read_to_string(expected_org(root.path()))
                 .unwrap()
-                .trim(),
-            SCHOOL_ID
+                .lines()
+                .last(),
+            Some(SCHOOL_ID)
         );
         // It cannot be written: the round fails.
         fs::remove_file(expected_org(root.path())).unwrap();
