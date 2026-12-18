@@ -28,6 +28,7 @@ mod swap;
 
 pub use boot::{
     apply_waiting, cancel_removal, queue_removal, removals, Applied, READY_MARKER, REMOVE_LIST,
+    STAGED_DIR,
 };
 pub use download::{download, download_sized, download_with, FetchOutcome, Fetched, ShaMismatch};
 pub use swap::{swap_in, swap_in_all};

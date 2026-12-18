@@ -37,7 +37,7 @@ ProtectSystem=strict
 StateDirectory=arbella-os/chrome
 StateDirectoryMode=0700
 # /run/arbella-os: the sysext merge lock (sysext.lock) shared with os-deb-apps.service
-ReadWritePaths=/var/lib/extensions /run/arbella-os
+ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/sysext-staged /run/arbella-os
 ProtectHome=yes
 PrivateDevices=yes
 NoNewPrivileges=yes

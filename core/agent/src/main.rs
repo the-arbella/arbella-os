@@ -341,7 +341,10 @@ async fn agent_main() -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::SysextSwap => {
-            let done = agent::sysext::apply_waiting(std::path::Path::new("/var/lib/extensions"))?;
+            let done = agent::sysext::apply_waiting(
+                std::path::Path::new("/var/lib/extensions"),
+                std::path::Path::new(agent::sysext::STAGED_DIR),
+            )?;
             log::info!(
                 "sysext-swap: switched {:?}, removed {:?}, discarded incomplete {:?}",
                 done.swapped,

@@ -1,30 +1,38 @@
-//! The switch at start (design §6.9): every extension tree that waits as `<name>.new` in `/var/lib/extensions` takes the
-//! place of `<name>`, and every extension marked for removal is deleted, before `systemd-sysext.service` merges anything.
+//! The switch at start (design §6.9): every extension tree that waits in the staging directory takes the place of the
+//! installed one, and every extension marked for removal is deleted, before `systemd-sysext.service` merges anything.
 //!
-//! Nothing is merged yet when this runs, so there is no refresh, no merge lock and no tree in use; a plain function over
-//! the extension directory (`agent sysext-swap`, `os-sysext-swap.service`).
+//! A waiting tree is kept in [`STAGED_DIR`], outside every systemd-sysext search path (so whatever sysext does with a stray
+//! directory cannot matter) but on the same file system as `/var/lib/extensions`, so moving it in is a rename. Nothing is
+//! merged yet when this runs, so there is no refresh, no merge lock and no tree in use; a plain function over the two
+//! directories (`agent sysext-swap`, `os-sysext-swap.service`).
 //!
-//! The order of one swap is: `<name>` -> `<name>.old`, `<name>.new` -> `<name>`, delete `<name>.old`. Cut at any point,
-//! the leftovers mean one thing each:
+//! **Why this order.** One swap is three renames: `<ext>/<name>` -> `<ext>/<name>.old`, `<staged>/<name>` ->
+//! `<ext>/<name>`, delete `<name>.old`. A power cut after any of them leaves a state that says what to do, and `.old`
+//! never survives a start (it would sit in the search path):
 //!
-//! - `<name>.old` and `<name>`: the swap is done; delete `<name>.old`.
-//! - `<name>.old`, `<name>.new` and no `<name>`: cut between the two renames; finish it.
-//! - `<name>.old` alone: cut with nothing waiting; the old tree is put back.
-//! - `<name>.new` alone: a waiting tree; it is swapped in when it is complete (it holds [`READY_MARKER`], written last by
-//!   the builder) and deleted otherwise, leaving `<name>` as it is.
+//! - `<name>.old` and `<name>`: the swap was done; delete `<name>.old`.
+//! - `<name>.old`, a staged `<name>` and no `<name>`: cut between the two renames; finish it.
+//! - `<name>.old` alone: cut with nothing to take its place; the old tree is put back.
+//! - a staged `<name>` alone: a waiting tree; swapped in when it is complete (it holds [`READY_MARKER`], written last by
+//!   the builder) and deleted otherwise, leaving the installed one as it is.
+//!
+//! An exchange (`RENAME_EXCHANGE`) followed by deleting the staged copy would not do: cut in between, the staged copy is
+//! the *old* version and the next start would swap it back in.
 
 use std::collections::BTreeSet;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::safefs;
 
 /// The file a builder writes into a tree as its last step; a `<name>.new` without it is not complete.
 pub const READY_MARKER: &str = ".os-version";
-/// The names (one per line) of the extensions to delete at the next start; a hidden file, which systemd-sysext ignores.
-pub const REMOVE_LIST: &str = ".os-remove";
+/// The names (one per line) of the extensions to delete at the next start; a file in the staging directory.
+pub const REMOVE_LIST: &str = ".remove";
+/// Where waiting trees are kept (`<STAGED_DIR>/<name>`); created by tmpfiles, 0700 root.
+pub const STAGED_DIR: &str = "/var/lib/arbella-os/sysext-staged";
 
 /// What one start did, by extension name.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -40,9 +48,9 @@ fn valid_name(n: &str) -> bool {
     !n.is_empty() && !n.starts_with('.') && !n.contains('/') && !n.contains('\0')
 }
 
-/// The extension names marked for removal (invalid lines are ignored).
-pub fn removals(ext: &OwnedFd) -> Result<BTreeSet<String>> {
-    Ok(safefs::read_at(ext, REMOVE_LIST)?
+/// The extension names marked for removal (invalid lines are ignored); `staged` is the staging directory.
+pub fn removals(staged: &OwnedFd) -> Result<BTreeSet<String>> {
+    Ok(safefs::read_at(staged, REMOVE_LIST)?
         .map(|b| {
             String::from_utf8_lossy(&b)
                 .lines()
@@ -55,99 +63,119 @@ pub fn removals(ext: &OwnedFd) -> Result<BTreeSet<String>> {
 }
 
 /// Marks `name` for removal at the next start.
-pub fn queue_removal(ext: &OwnedFd, name: &str) -> Result<()> {
-    let mut all = removals(ext)?;
+pub fn queue_removal(staged: &OwnedFd, name: &str) -> Result<()> {
+    let mut all = removals(staged)?;
     if all.insert(name.to_string()) {
-        write_removals(ext, &all)?;
+        write_removals(staged, &all)?;
     }
     Ok(())
 }
 
 /// Takes `name` off the removal list (the app is wanted again before the restart).
-pub fn cancel_removal(ext: &OwnedFd, name: &str) -> Result<()> {
-    let mut all = removals(ext)?;
+pub fn cancel_removal(staged: &OwnedFd, name: &str) -> Result<()> {
+    let mut all = removals(staged)?;
     if all.remove(name) {
-        write_removals(ext, &all)?;
+        write_removals(staged, &all)?;
     }
     Ok(())
 }
 
-fn write_removals(ext: &OwnedFd, all: &BTreeSet<String>) -> Result<()> {
+fn write_removals(staged: &OwnedFd, all: &BTreeSet<String>) -> Result<()> {
     if all.is_empty() {
-        return safefs::remove_at(ext, REMOVE_LIST);
+        return safefs::remove_at(staged, REMOVE_LIST);
     }
     let text: String = all.iter().map(|n| format!("{n}\n")).collect();
-    safefs::write_at(ext, REMOVE_LIST, text.as_bytes(), 0o644).map(drop)
+    safefs::write_at(staged, REMOVE_LIST, text.as_bytes(), 0o600).map(drop)
 }
 
-fn is_ready(ext: &OwnedFd, name: &str) -> Result<bool> {
-    Ok(match safefs::open_child_dir(ext, name)? {
+fn is_ready(dir: &OwnedFd, name: &str) -> Result<bool> {
+    Ok(match safefs::open_child_dir(dir, name)? {
         Some(d) => safefs::read_at(&d, READY_MARKER)?.is_some(),
         None => false,
     })
 }
 
-fn exists(ext: &OwnedFd, name: &str) -> Result<bool> {
-    Ok(safefs::open_child_dir(ext, name)?.is_some())
+fn exists(dir: &OwnedFd, name: &str) -> Result<bool> {
+    Ok(safefs::open_child_dir(dir, name)?.is_some())
 }
 
-/// Does what the module docs say, on `ext_dir` (`/var/lib/extensions`). A missing directory is nothing waiting. A step that
-/// fails stops the start and is returned; the next start picks up from the leftovers.
-pub fn apply_waiting(ext_dir: &Path) -> Result<Applied> {
+/// Renames `<from_dir>/<from>` to `<to_dir>/<to>` (one file system) and makes both directories durable.
+pub(crate) fn move_tree(from_dir: &OwnedFd, from: &str, to_dir: &OwnedFd, to: &str) -> Result<()> {
+    rustix::fs::renameat(from_dir, from, to_dir, to)
+        .map_err(std::io::Error::from)
+        .with_context(|| format!("moving {from} to {to}"))?;
+    for d in [from_dir, to_dir] {
+        rustix::fs::fsync(d)
+            .map_err(std::io::Error::from)
+            .context("fsync of the directory")?;
+    }
+    Ok(())
+}
+
+/// Does what the module docs say, on `ext_dir` (`/var/lib/extensions`) and `staged_dir` ([`STAGED_DIR`]). A missing
+/// extension directory is nothing waiting. A step that fails stops the start and is returned; the next start picks up from the leftovers.
+pub fn apply_waiting(ext_dir: &Path, staged_dir: &Path) -> Result<Applied> {
     let mut done = Applied::default();
     if !ext_dir.is_dir() {
         return Ok(done);
     }
     let ext = safefs::open_abs_dir(ext_dir, false)?;
+    // tmpfiles makes it at every boot; made here too when this runs before it
+    let staged = safefs::open_abs_dir(staged_dir, true)?;
+    safefs::set_mode(&staged, 0o700)?;
 
-    // 1. removals, with whatever a swap or removal left of them
-    let marked = removals(&ext)?;
+    // 1. removals, with whatever a swap left of them
+    let marked = removals(&staged)?;
     for name in &marked {
-        for n in [name.clone(), format!("{name}.new"), format!("{name}.old")] {
+        for n in [name.clone(), format!("{name}.old")] {
             safefs::remove_tree_at(&ext, &n)?;
         }
+        safefs::remove_tree_at(&staged, name)?;
         done.removed.push(name.clone());
     }
-    safefs::remove_at(&ext, REMOVE_LIST)?;
+    safefs::remove_at(&staged, REMOVE_LIST)?;
 
-    // 2. every `<name>.new` and `<name>.old`
-    let mut bases = BTreeSet::new();
+    // 2. every waiting tree and every `.old`
+    let mut names = BTreeSet::new();
     for n in safefs::list_at(&ext)? {
-        if n.starts_with('.') {
-            continue;
-        }
-        if let Some(b) = n.strip_suffix(".new").or_else(|| n.strip_suffix(".old")) {
-            bases.insert(b.to_string());
+        if let Some(b) = n.strip_suffix(".old") {
+            if !b.starts_with('.') {
+                names.insert(b.to_string());
+            }
         }
     }
-    for base in bases {
-        let (old, new) = (format!("{base}.old"), format!("{base}.new"));
-        let mut have_new = exists(&ext, &new)?;
-        if have_new && !is_ready(&ext, &new)? {
-            log::warn!("sysext: {new} is not complete; deleting it and keeping {base}");
-            safefs::remove_tree_at(&ext, &new)?;
-            done.discarded.push(base.clone());
-            have_new = false;
+    for n in safefs::list_at(&staged)? {
+        if !n.starts_with('.') {
+            names.insert(n);
         }
-        let have_cur = exists(&ext, &base)?;
+    }
+    for name in names {
+        let old = format!("{name}.old");
+        let mut waiting = exists(&staged, &name)?;
+        if waiting && !is_ready(&staged, &name)? {
+            log::warn!("sysext: the waiting {name} is not complete; deleting it and keeping the installed one");
+            safefs::remove_tree_at(&staged, &name)?;
+            done.discarded.push(name.clone());
+            waiting = false;
+        }
         if exists(&ext, &old)? {
-            if have_cur {
+            if exists(&ext, &name)? {
                 // the swap was done; only the old tree is left
                 safefs::remove_tree_at(&ext, &old)?;
-            } else if !have_new {
+            } else if !waiting {
                 // cut with nothing to take its place
-                safefs::rename_at(&ext, &old, &base)?;
+                safefs::rename_at(&ext, &old, &name)?;
             }
             // else: cut between the two renames; the swap below finishes it
         }
-        if have_new {
-            if exists(&ext, &base)? {
-                safefs::rename_at(&ext, &base, &old)?;
+        if waiting {
+            if exists(&ext, &name)? {
+                safefs::rename_at(&ext, &name, &old)?;
             }
-            safefs::rename_at(&ext, &new, &base)?;
+            move_tree(&staged, &name, &ext, &name)?;
             safefs::remove_tree_at(&ext, &old)?;
-            log::info!("sysext: {base} is now the version that was waiting");
-            done.swapped.push(base);
+            log::info!("sysext: {name} is now the version that was waiting");
+            done.swapped.push(name);
         }
     }
     Ok(done)
@@ -156,9 +184,30 @@ pub fn apply_waiting(ext_dir: &Path) -> Result<Applied> {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use super::*;
+
+    /// `/var/lib/extensions` and the staging directory, side by side on one file system.
+    struct Lay {
+        _t: tempfile::TempDir,
+        ext: PathBuf,
+        staged: PathBuf,
+    }
+
+    fn lay() -> Lay {
+        let t = tempfile::tempdir().unwrap();
+        let (ext, staged) = (t.path().join("ext"), t.path().join("staged"));
+        fs::create_dir(&ext).unwrap();
+        fs::create_dir(&staged).unwrap();
+        Lay { _t: t, ext, staged }
+    }
+
+    impl Lay {
+        fn run(&self) -> Applied {
+            apply_waiting(&self.ext, &self.staged).unwrap()
+        }
+    }
 
     fn tree(root: &Path, name: &str, what: &str, ready: bool) {
         fs::create_dir_all(root.join(name).join("opt")).unwrap();
@@ -183,146 +232,182 @@ mod tests {
 
     #[test]
     fn nothing_waiting_changes_nothing() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome", "old", true);
-        assert_eq!(apply_waiting(t.path()).unwrap(), Applied::default());
-        assert_eq!(names(t.path()), vec!["google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "old");
+        let l = lay();
+        tree(&l.ext, "google-chrome", "old", true);
+        assert_eq!(l.run(), Applied::default());
+        assert_eq!(names(&l.ext), vec!["google-chrome"]);
+        assert_eq!(what(&l.ext, "google-chrome"), "old");
     }
 
     #[test]
-    fn a_missing_directory_is_nothing_waiting() {
+    fn missing_directories_are_nothing_waiting() {
         let t = tempfile::tempdir().unwrap();
         let none = t.path().join("absent");
-        assert_eq!(apply_waiting(&none).unwrap(), Applied::default());
+        assert_eq!(
+            apply_waiting(&none, &t.path().join("staged")).unwrap(),
+            Applied::default()
+        );
         assert!(!none.exists());
     }
 
     #[test]
-    fn a_waiting_tree_replaces_the_current_one() {
+    fn the_staging_directory_is_made_private_when_missing() {
+        use std::os::unix::fs::PermissionsExt;
         let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome", "old", true);
-        tree(t.path(), "google-chrome.new", "new", true);
-        tree(t.path(), "app-x", "keep", true);
-        let a = apply_waiting(t.path()).unwrap();
-        assert_eq!(a.swapped, vec!["google-chrome"]);
-        assert_eq!(names(t.path()), vec!["app-x", "google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "new");
-        assert_eq!(what(t.path(), "app-x"), "keep");
+        let (ext, staged) = (t.path().join("ext"), t.path().join("staged"));
+        fs::create_dir(&ext).unwrap();
+        apply_waiting(&ext, &staged).unwrap();
+        assert_eq!(
+            fs::metadata(&staged).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 
     #[test]
-    fn a_waiting_tree_without_a_current_one_is_a_first_install() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "app-x.new", "new", true);
-        let a = apply_waiting(t.path()).unwrap();
-        assert_eq!(a.swapped, vec!["app-x"]);
-        assert_eq!(names(t.path()), vec!["app-x"]);
+    fn a_waiting_tree_replaces_the_installed_one() {
+        let l = lay();
+        tree(&l.ext, "google-chrome", "old", true);
+        tree(&l.staged, "google-chrome", "new", true);
+        tree(&l.ext, "app-x", "keep", true);
+        let a = l.run();
+        assert_eq!(a.swapped, vec!["google-chrome"]);
+        assert_eq!(names(&l.ext), vec!["app-x", "google-chrome"]);
+        assert!(names(&l.staged).is_empty());
+        assert_eq!(what(&l.ext, "google-chrome"), "new");
+        assert_eq!(what(&l.ext, "app-x"), "keep");
+    }
+
+    #[test]
+    fn a_waiting_tree_without_an_installed_one_is_a_first_install() {
+        let l = lay();
+        tree(&l.staged, "app-x", "new", true);
+        assert_eq!(l.run().swapped, vec!["app-x"]);
+        assert_eq!(names(&l.ext), vec!["app-x"]);
     }
 
     #[test]
     fn every_waiting_tree_is_swapped() {
-        let t = tempfile::tempdir().unwrap();
+        let l = lay();
         for n in ["app-a", "app-deps", "google-chrome"] {
-            tree(t.path(), n, "old", true);
-            tree(t.path(), &format!("{n}.new"), "new", true);
+            tree(&l.ext, n, "old", true);
+            tree(&l.staged, n, "new", true);
         }
-        let a = apply_waiting(t.path()).unwrap();
+        let a = l.run();
         assert_eq!(a.swapped, vec!["app-a", "app-deps", "google-chrome"]);
-        assert_eq!(names(t.path()), vec!["app-a", "app-deps", "google-chrome"]);
-        assert_eq!(what(t.path(), "app-deps"), "new");
+        assert_eq!(names(&l.ext), vec!["app-a", "app-deps", "google-chrome"]);
+        assert_eq!(what(&l.ext, "app-deps"), "new");
     }
 
     #[test]
-    fn a_broken_waiting_tree_leaves_the_current_one() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome", "old", true);
-        tree(t.path(), "google-chrome.new", "half", false);
-        let a = apply_waiting(t.path()).unwrap();
+    fn an_incomplete_waiting_tree_leaves_the_installed_one() {
+        let l = lay();
+        tree(&l.ext, "google-chrome", "old", true);
+        tree(&l.staged, "google-chrome", "half", false);
+        let a = l.run();
         assert_eq!(a.swapped, Vec::<String>::new());
         assert_eq!(a.discarded, vec!["google-chrome"]);
-        assert_eq!(names(t.path()), vec!["google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "old");
+        assert_eq!(names(&l.ext), vec!["google-chrome"]);
+        assert!(names(&l.staged).is_empty());
+        assert_eq!(what(&l.ext, "google-chrome"), "old");
     }
 
     #[test]
     fn cut_after_both_renames_deletes_the_old_tree() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome", "new", true);
-        tree(t.path(), "google-chrome.old", "old", true);
-        apply_waiting(t.path()).unwrap();
-        assert_eq!(names(t.path()), vec!["google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "new");
+        let l = lay();
+        tree(&l.ext, "google-chrome", "new", true);
+        tree(&l.ext, "google-chrome.old", "old", true);
+        l.run();
+        assert_eq!(names(&l.ext), vec!["google-chrome"]);
+        assert_eq!(what(&l.ext, "google-chrome"), "new");
     }
 
     #[test]
     fn cut_between_the_renames_finishes_the_swap() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome.old", "old", true);
-        tree(t.path(), "google-chrome.new", "new", true);
-        let a = apply_waiting(t.path()).unwrap();
-        assert_eq!(a.swapped, vec!["google-chrome"]);
-        assert_eq!(names(t.path()), vec!["google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "new");
+        let l = lay();
+        tree(&l.ext, "google-chrome.old", "old", true);
+        tree(&l.staged, "google-chrome", "new", true);
+        assert_eq!(l.run().swapped, vec!["google-chrome"]);
+        assert_eq!(names(&l.ext), vec!["google-chrome"]);
+        assert!(names(&l.staged).is_empty());
+        assert_eq!(what(&l.ext, "google-chrome"), "new");
     }
 
     #[test]
-    fn cut_between_the_renames_with_a_broken_new_tree_puts_the_old_one_back() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome.old", "old", true);
-        tree(t.path(), "google-chrome.new", "half", false);
-        apply_waiting(t.path()).unwrap();
-        assert_eq!(names(t.path()), vec!["google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "old");
+    fn cut_before_the_first_rename_swaps_normally() {
+        let l = lay();
+        tree(&l.ext, "google-chrome", "old", true);
+        tree(&l.staged, "google-chrome", "new", true);
+        // nothing moved yet: this is the plain case, and a second start after it changes nothing
+        l.run();
+        assert_eq!(l.run(), Applied::default());
+        assert_eq!(what(&l.ext, "google-chrome"), "new");
+    }
+
+    #[test]
+    fn cut_between_the_renames_with_an_incomplete_waiting_tree_puts_the_old_one_back() {
+        let l = lay();
+        tree(&l.ext, "google-chrome.old", "old", true);
+        tree(&l.staged, "google-chrome", "half", false);
+        l.run();
+        assert_eq!(names(&l.ext), vec!["google-chrome"]);
+        assert_eq!(what(&l.ext, "google-chrome"), "old");
+        assert!(names(&l.staged).is_empty());
     }
 
     #[test]
     fn an_old_tree_alone_is_put_back() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome.old", "old", true);
-        apply_waiting(t.path()).unwrap();
-        assert_eq!(names(t.path()), vec!["google-chrome"]);
-        assert_eq!(what(t.path(), "google-chrome"), "old");
-    }
-
-    #[test]
-    fn a_second_start_changes_nothing() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "google-chrome", "old", true);
-        tree(t.path(), "google-chrome.new", "new", true);
-        apply_waiting(t.path()).unwrap();
-        assert_eq!(apply_waiting(t.path()).unwrap(), Applied::default());
-        assert_eq!(what(t.path(), "google-chrome"), "new");
+        let l = lay();
+        tree(&l.ext, "google-chrome.old", "old", true);
+        l.run();
+        assert_eq!(names(&l.ext), vec!["google-chrome"]);
+        assert_eq!(what(&l.ext, "google-chrome"), "old");
     }
 
     #[test]
     fn marked_extensions_are_removed_with_their_leftovers_and_the_list_goes() {
-        let t = tempfile::tempdir().unwrap();
-        tree(t.path(), "app-x", "old", true);
-        tree(t.path(), "app-x.old", "older", true);
-        tree(t.path(), "app-deps", "deps", true);
-        tree(t.path(), "app-y", "y", true);
-        fs::write(t.path().join(REMOVE_LIST), "app-x\napp-deps\n").unwrap();
-        let a = apply_waiting(t.path()).unwrap();
+        let l = lay();
+        tree(&l.ext, "app-x", "old", true);
+        tree(&l.ext, "app-x.old", "older", true);
+        tree(&l.ext, "app-deps", "deps", true);
+        tree(&l.ext, "app-y", "y", true);
+        tree(&l.staged, "app-x", "waiting", true);
+        fs::write(l.staged.join(REMOVE_LIST), "app-x\napp-deps\n").unwrap();
+        let a = l.run();
         assert_eq!(a.removed, vec!["app-deps", "app-x"]);
-        assert_eq!(names(t.path()), vec!["app-y"]);
+        assert_eq!(names(&l.ext), vec!["app-y"]);
+        assert!(names(&l.staged).is_empty());
     }
 
     #[test]
     fn the_removal_list_never_reaches_outside_the_directory() {
-        let t = tempfile::tempdir().unwrap();
-        let ext = t.path().join("ext");
-        fs::create_dir(&ext).unwrap();
-        tree(t.path(), "victim", "v", true);
-        tree(&ext, "app-y", "y", true);
+        let l = lay();
+        let victim = l.ext.parent().unwrap().join("victim");
+        tree(l.ext.parent().unwrap(), "victim", "v", true);
+        tree(&l.ext, "app-y", "y", true);
         fs::write(
-            ext.join(REMOVE_LIST),
-            "../victim\n/etc\n.\n\n.hidden\napp-y\n",
+            l.staged.join(REMOVE_LIST),
+            "../ext/../victim\n../victim\n/etc\n.\n\n.hidden\napp-y\n",
         )
         .unwrap();
-        let a = apply_waiting(&ext).unwrap();
+        let a = l.run();
         assert_eq!(a.removed, vec!["app-y"]);
-        assert!(t.path().join("victim").exists());
-        assert_eq!(names(&ext), Vec::<String>::new());
+        assert!(victim.exists());
+        assert!(names(&l.ext).is_empty());
+    }
+
+    #[test]
+    fn removals_are_listed_and_cancelled_in_the_staging_directory() {
+        let l = lay();
+        let st = safefs::open_abs_dir(&l.staged, false).unwrap();
+        queue_removal(&st, "app-x").unwrap();
+        queue_removal(&st, "app-x").unwrap();
+        queue_removal(&st, "app-deps").unwrap();
+        assert_eq!(
+            fs::read_to_string(l.staged.join(REMOVE_LIST)).unwrap(),
+            "app-deps\napp-x\n"
+        );
+        cancel_removal(&st, "app-x").unwrap();
+        cancel_removal(&st, "app-deps").unwrap();
+        assert!(!l.staged.join(REMOVE_LIST).exists());
     }
 }

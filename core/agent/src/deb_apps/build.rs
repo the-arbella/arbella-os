@@ -1,4 +1,4 @@
-//! Building one round's extension trees (spec §4.3) into `<ext>.new`, outside the merge lock; [`super::round`] then
+//! Building one round's extension trees (spec §4.3) into the staging directory, outside the merge lock; [`super::round`] then
 //! checks overlaps and swaps them in. Everything here is blocking (file system walks and `dpkg-deb -x`).
 //!
 //! **The root partition's `/opt`.** [`drop_image_files`] must not let a tree cover what the root partition has in
@@ -140,9 +140,6 @@ pub(crate) fn mirror_root_opt(merged_opt: &Path, ext_dir: &Path, work: &Path) ->
     let ext = safefs::open_abs_dir(ext_dir, true)?;
     let mut exts = vec![];
     for n in safefs::list_at(&ext)? {
-        if n.ends_with(".new") || n.ends_with(".old") {
-            continue;
-        }
         if let Some(opt) = safefs::open_child_dir(&ext, &n)
             .ok()
             .flatten()
@@ -180,9 +177,9 @@ fn mirror(merged: &OwnedFd, exts: &[OwnedFd], out: &OwnedFd, at: &str, depth: us
     Ok(())
 }
 
-/// Removes `<ext_dir>/<name>` if it is there (best effort, logged).
-pub(crate) fn discard(ext_dir: &Path, name: &str) {
-    let r = safefs::open_abs_dir(ext_dir, false).and_then(|d| safefs::remove_tree_at(&d, name));
+/// Removes `<dir>/<name>` if it is there (best effort, logged).
+pub(crate) fn discard(dir: &Path, name: &str) {
+    let r = safefs::open_abs_dir(dir, false).and_then(|d| safefs::remove_tree_at(&d, name));
     if let Err(e) = r {
         log::warn!("deb-apps: removing {name}: {e:#}");
     }
@@ -204,7 +201,7 @@ fn unpack(b: &Build, new_name: &str, debs: &[PathBuf]) -> Result<(OwnedFd, Owned
     }
     check_space(
         b.free,
-        &[work, b.ext_dir],
+        &[work, b.staged_dir],
         size,
         &format!("unpacking {new_name}"),
     )?;
@@ -232,15 +229,16 @@ fn unpack(b: &Build, new_name: &str, debs: &[PathBuf]) -> Result<(OwnedFd, Owned
     Ok((stage, tree))
 }
 
-/// Moves the sanitized `<work>/stage/<new_name>` to `<ext_dir>/<new_name>` (one file system: both are on `/var`), its root
+/// Moves the sanitized `<work>/stage/<new_name>` to `<staged_dir>/<new_name>` (one file system: both are on `/var`), its root
 /// made 0755 first.
-fn publish(stage: &OwnedFd, tree: &OwnedFd, ext_dir: &Path, new_name: &str) -> Result<()> {
+fn publish(stage: &OwnedFd, tree: &OwnedFd, staged_dir: &Path, new_name: &str) -> Result<()> {
     safefs::set_mode(tree, 0o755)?;
-    let ext = safefs::open_abs_dir(ext_dir, true)?;
-    safefs::remove_tree_at(&ext, new_name)?;
-    rustix::fs::renameat(stage, new_name, &ext, new_name)
+    let dest = safefs::open_abs_dir(staged_dir, true)?;
+    safefs::set_mode(&dest, 0o700)?;
+    safefs::remove_tree_at(&dest, new_name)?;
+    rustix::fs::renameat(stage, new_name, &dest, new_name)
         .map_err(std::io::Error::from)
-        .with_context(|| format!("moving {new_name} into {}", ext_dir.display()))
+        .with_context(|| format!("moving {new_name} into {}", staged_dir.display()))
 }
 
 /// Runs `f` on a freshly unpacked tree, gives everything in it the agent's own owner (root) without group/other write
@@ -258,7 +256,7 @@ fn staged(
     );
     let r = f(&tree)
         .and_then(|()| normalize_owners(&tree, uid, gid).map(drop))
-        .and_then(|()| publish(&stage, &tree, b.ext_dir, new_name));
+        .and_then(|()| publish(&stage, &tree, b.staged_dir, new_name));
     if r.is_err() {
         let _ = safefs::remove_tree_at(&stage, new_name);
     }
@@ -268,7 +266,8 @@ fn staged(
 /// What every build of a round shares.
 pub(crate) struct Build<'a> {
     pub runner: &'a dyn Runner,
-    pub ext_dir: &'a Path,
+    /// Where finished trees wait ([`crate::sysext::STAGED_DIR`]).
+    pub staged_dir: &'a Path,
     pub work: &'a Path,
     pub owned: &'a ImageOwned,
     pub opt_root: &'a Path,
@@ -276,68 +275,63 @@ pub(crate) struct Build<'a> {
     pub free: &'a FreeSpace,
 }
 
-/// Builds `app-<id>.new`: unpack the main package, keep the allowlist, drop what covers the system, clear setuid bits,
-/// find the launcher, add IT's icon, write our `.desktop` and the extension-release. The caller removes `.new` on error.
+/// Builds `app-<id>` in the staging directory: unpack the main package, keep the allowlist, drop what covers the system, clear setuid bits,
+/// find the launcher, add IT's icon, write our `.desktop` and the extension-release. The caller removes it on error.
 pub(crate) fn build_app(b: &Build, s: &AppSpec) -> Result<BuiltApp> {
     let name = app_ext(&s.id);
     let mut out = None;
-    staged(
-        b,
-        &format!("{name}.new"),
-        std::slice::from_ref(&s.deb),
-        |root| {
-            let mut pruned = prune(
-                root,
-                &Policy::VendorAllow {
-                    package: s.package.clone(),
-                },
-            )?;
-            pruned.extend(drop_image_lib_dir(root, &s.package, b.owned)?);
-            pruned.extend(drop_image_files(root, b.owned, b.opt_root)?);
-            if !pruned.is_empty() {
-                log::info!("deb-apps: {}: removed {}", s.id, pruned.join(", "));
-            }
-            let setid = strip_setid(root)?;
-            let launcher = pick_launcher(root, s.exec.as_deref())?;
-            // a locked app's program goes through the kiosk step's rule too (bundle::kiosk::check)
-            ensure!(
+    staged(b, &name, std::slice::from_ref(&s.deb), |root| {
+        let mut pruned = prune(
+            root,
+            &Policy::VendorAllow {
+                package: s.package.clone(),
+            },
+        )?;
+        pruned.extend(drop_image_lib_dir(root, &s.package, b.owned)?);
+        pruned.extend(drop_image_files(root, b.owned, b.opt_root)?);
+        if !pruned.is_empty() {
+            log::info!("deb-apps: {}: removed {}", s.id, pruned.join(", "));
+        }
+        let setid = strip_setid(root)?;
+        let launcher = pick_launcher(root, s.exec.as_deref())?;
+        // a locked app's program goes through the kiosk step's rule too (bundle::kiosk::check)
+        ensure!(
                 !s.kiosk || bundle::kiosk::exec_path_ok(&launcher.exec),
                 "the program {:?} cannot start a locked app (kiosk = true): its path must be under /usr/ or /opt/ and \
                  use only letters, digits, '.', '_', '-' and '+' in each part; write exec with such a path",
                 launcher.exec
             );
-            let icon = match &s.icon {
-                None => None,
-                Some((bytes, ext)) => {
-                    let dir = if *ext == "svg" {
-                        "usr/share/icons/hicolor/scalable/apps"
-                    } else {
-                        "usr/share/icons/hicolor/256x256/apps"
-                    };
-                    let file = format!("os-app-{}.{ext}", s.id);
-                    let d = safefs::open_dir_at(root, Path::new(dir), true)?;
-                    safefs::write_at(&d, &file, bytes, 0o644)?;
-                    Some(format!("/{dir}/{file}"))
-                }
-            };
-            write_desktop(root, &s.id, &s.name, &launcher, icon.as_deref(), s.kiosk)?;
-            write_release(root, &name, b.level)?;
-            safefs::write_at(root, crate::sysext::READY_MARKER, s.key.as_bytes(), 0o644)?;
-            out = Some(BuiltApp {
-                exec: launcher.exec,
-                pruned: pruned.len(),
-                setid,
-            });
-            Ok(())
-        },
-    )?;
+        let icon = match &s.icon {
+            None => None,
+            Some((bytes, ext)) => {
+                let dir = if *ext == "svg" {
+                    "usr/share/icons/hicolor/scalable/apps"
+                } else {
+                    "usr/share/icons/hicolor/256x256/apps"
+                };
+                let file = format!("os-app-{}.{ext}", s.id);
+                let d = safefs::open_dir_at(root, Path::new(dir), true)?;
+                safefs::write_at(&d, &file, bytes, 0o644)?;
+                Some(format!("/{dir}/{file}"))
+            }
+        };
+        write_desktop(root, &s.id, &s.name, &launcher, icon.as_deref(), s.kiosk)?;
+        write_release(root, &name, b.level)?;
+        safefs::write_at(root, crate::sysext::READY_MARKER, s.key.as_bytes(), 0o644)?;
+        out = Some(BuiltApp {
+            exec: launcher.exec,
+            pruned: pruned.len(),
+            setid,
+        });
+        Ok(())
+    })?;
     out.ok_or_else(|| anyhow!("building {name} gave no result"))
 }
 
-/// Builds `app-deps.new` from the dependency packages (the Ubuntu deny list); `key` is written into it last, as for an app.
-/// The caller removes `.new` on error.
+/// Builds `app-deps` in the staging directory from the dependency packages (the Ubuntu deny list); `key` is written into it last, as for an app.
+/// The caller removes it on error.
 pub(crate) fn build_deps(b: &Build, debs: &[PathBuf], key: &str) -> Result<()> {
-    staged(b, &format!("{DEPS_EXT}.new"), debs, |root| {
+    staged(b, DEPS_EXT, debs, |root| {
         let mut pruned = prune(root, &Policy::UbuntuDeny)?;
         pruned.extend(drop_image_files(root, b.owned, b.opt_root)?);
         if !pruned.is_empty() {

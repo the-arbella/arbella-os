@@ -6,7 +6,7 @@
 //! conditional GET at most once a day, `apps/<id>/checked-at`; a download that is not an amd64 package never replaces the
 //! last good one) → resolve the dependencies of all apps in **one** apt run when anything they depend on changed (main
 //! packages, `packages`, `ubuntu_mirror`, the image's `SYSEXT_LEVEL`; with a mirror also once a day; after an image change
-//! the cached packages first, offline) → build the changed trees into `<ext>.new` ([`super::build`]; a changed app whose
+//! the cached packages first, offline) → build the changed trees into the staging directory ([`super::build`]; a changed app whose
 //! build failed is not built again from the same inputs for a day; a tree that already waits for the same inputs is not
 //! built again) → check overlaps against `google-chrome`, the installed and the new trees (the later-built one fails) →
 //! merge what is new at once, and leave the rest waiting → mark removed apps for removal → write `state.json`,
@@ -14,7 +14,7 @@
 //!
 //! **What waits** (design §6.9). Nothing that runs is replaced: a new version of an installed app, new shared dependencies
 //! (with the apps that were resolved with them), and the removal of an app wait for the next start. A tree waits as
-//! `<ext>.new` (written into `state.json` as `staged_*`); a removal is a line in `/var/lib/extensions/.os-remove`;
+//! a tree in the staging directory (written into `state.json` as `staged_*`); a removal is a line in the staging directory's `.remove`;
 //! `os-sysext-swap.service` ([`sysext::apply_waiting`]) switches and removes them while the computer starts, before
 //! systemd-sysext merges. An app added to the settings is merged at once (nothing of it runs yet), and so is a tree whose
 //! installed version was built for another image (its `SYSEXT_LEVEL` no longer matches, so nothing of it is merged).
@@ -64,6 +64,8 @@ pub struct RoundPaths {
     pub work: PathBuf,
     /// `/var/lib/extensions`.
     pub ext_dir: PathBuf,
+    /// [`sysext::STAGED_DIR`]: where trees wait for the next start.
+    pub staged_dir: PathBuf,
     pub public_file: PathBuf,
     /// `/opt` as the unit sees it (merged).
     pub opt_root: PathBuf,
@@ -79,6 +81,7 @@ impl Default for RoundPaths {
         RoundPaths {
             work: WORK_DIR.into(),
             ext_dir: "/var/lib/extensions".into(),
+            staged_dir: sysext::STAGED_DIR.into(),
             public_file: PUBLIC_FILE.into(),
             opt_root: "/opt".into(),
             factory_info: "/usr/share/factory/var/lib/dpkg/info".into(),
@@ -138,10 +141,10 @@ pub(super) struct RoundState {
     pub(super) deps: Option<DepsInstalled>,
     #[serde(default)]
     pub(super) resolved: Option<Resolved>,
-    /// App id → the tree that waits as `app-<id>.new` for the next start (`key` is what the tree holds as its marker).
+    /// App id → the tree that waits in the staging directory for the next start (`key` is what the tree holds as its marker).
     #[serde(default)]
     pub(super) staged_apps: BTreeMap<String, Installed>,
-    /// The shared dependencies that wait as `app-deps.new`.
+    /// The shared dependencies that wait in the staging directory.
     #[serde(default)]
     pub(super) staged_deps: Option<DepsInstalled>,
     /// App id → the last failed build of a changed app: the same inputs ([`app_key`]) are not built again for a day.
@@ -387,11 +390,13 @@ async fn round(
     let p = &env.paths;
     let level = env.sysext_level.clone();
     let ext = safefs::open_abs_dir(&p.ext_dir, true)?;
+    let sg = safefs::open_abs_dir(&p.staged_dir, true)?;
+    safefs::set_mode(&sg, 0o700)?;
 
     // 1. what the last start switched or removed, and the removals an app wanted again cancels
-    reconcile(&ext, st);
+    reconcile(&ext, &sg, st);
     for id in wanted.apps.keys() {
-        sysext::cancel_removal(&ext, &app_ext(id))?;
+        sysext::cancel_removal(&sg, &app_ext(id))?;
     }
     let u = apt::read_ubuntu_source(
         &std::fs::read_to_string(&p.ubuntu_source)
@@ -438,7 +443,7 @@ async fn round(
             .unwrap_or_default())
     };
     if matches!(&deps, Ok(f) if !f.is_empty()) {
-        sysext::cancel_removal(&ext, DEPS_EXT)?;
+        sysext::cancel_removal(&sg, DEPS_EXT)?;
     }
     let frozen = !held.is_empty();
     let labels: Vec<String> = deps
@@ -446,7 +451,7 @@ async fn round(
         .map(|f| f.iter().map(|n| dep_label(n)).collect())
         .unwrap_or_default();
 
-    // 4. build what changed (staged privately, then <ext>.new)
+    // 4. build what changed (unpacked privately, then moved into the staging directory)
     let mut prepared: Option<Prepared> = None;
     let mut new_deps = false;
     let mut new_apps: BTreeMap<String, (BuiltApp, String)> = BTreeMap::new();
@@ -490,10 +495,9 @@ async fn round(
                 .collect();
             // dependencies that already wait for the same inputs are not built again; ones that wait for other inputs
             // than the ones wanted now are dropped (built again below when still needed)
-            let deps_waiting =
-                st.staged_deps.as_ref() == Some(&want) && has(&ext, &format!("{DEPS_EXT}.new"));
+            let deps_waiting = st.staged_deps.as_ref() == Some(&want) && has(&sg, DEPS_EXT);
             if !deps_waiting && st.staged_deps.is_some() && !frozen {
-                build::discard(&p.ext_dir, &format!("{DEPS_EXT}.new"));
+                build::discard(&p.staged_dir, DEPS_EXT);
                 st.staged_deps = None;
             }
             let deps_change = !frozen
@@ -515,13 +519,13 @@ async fn round(
                         .iter()
                         .map(|f| p.work.join("apt/archives").join(f))
                         .collect();
-                    let (ext_dir, w, lv) = (p.ext_dir.clone(), p.work.clone(), level.clone());
+                    let (staged_dir, w, lv) = (p.staged_dir.clone(), p.work.clone(), level.clone());
                     let free = env.free_space.clone();
                     let key = deps_key(&want);
                     blocking(env, move |r| {
                         let b = Build {
                             runner: r,
-                            ext_dir: &ext_dir,
+                            staged_dir: &staged_dir,
                             work: &w,
                             owned: &owned,
                             opt_root: &mirror,
@@ -536,7 +540,7 @@ async fn round(
                 match built {
                     Ok(()) => new_deps = true,
                     Err(e) => {
-                        build::discard(&p.ext_dir, &format!("{DEPS_EXT}.new"));
+                        build::discard(&p.staged_dir, DEPS_EXT);
                         deps_ok = false;
                         for id in mains.keys() {
                             out.insert(
@@ -556,16 +560,16 @@ async fn round(
                     .collect::<Vec<_>>();
                 let note = (!note.is_empty()).then(|| note.join("; "));
                 // a tree that already waits for these inputs stays as it is; one that waits for others is dropped
-                let new_tree = format!("{}.new", app_ext(id));
+                let new_tree = app_ext(id);
                 match st.staged_apps.get(id) {
-                    Some(w) if w.key == key && has(&ext, &new_tree) => {
+                    Some(w) if w.key == key && has(&sg, &new_tree) => {
                         let r = waiting_result(st, id, m, &labels, w, note.clone());
                         waiting_apps.insert(id.clone());
                         out.insert(id.clone(), r);
                         continue;
                     }
                     Some(_) if !frozen => {
-                        build::discard(&p.ext_dir, &new_tree);
+                        build::discard(&p.staged_dir, &new_tree);
                         st.staged_apps.remove(id);
                     }
                     _ => {}
@@ -618,12 +622,12 @@ async fn round(
                 };
                 let built = async {
                     let (owned, mirror) = prepare(env, &mut prepared).await?;
-                    let (ext_dir, w, lv) = (p.ext_dir.clone(), p.work.clone(), level.clone());
+                    let (staged_dir, w, lv) = (p.staged_dir.clone(), p.work.clone(), level.clone());
                     let free = env.free_space.clone();
                     blocking(env, move |r| {
                         let b = Build {
                             runner: r,
-                            ext_dir: &ext_dir,
+                            staged_dir: &staged_dir,
                             work: &w,
                             owned: &owned,
                             opt_root: &mirror,
@@ -648,7 +652,7 @@ async fn round(
                         new_apps.insert(id.clone(), (b, key));
                     }
                     Err(e) => {
-                        build::discard(&p.ext_dir, &format!("{}.new", app_ext(id)));
+                        build::discard(&p.staged_dir, &app_ext(id));
                         // free space comes back: only a failure of the package itself waits a day
                         if !e.chain().any(|c| c.is::<build::NoSpace>()) {
                             st.build_failed.insert(
@@ -677,30 +681,30 @@ async fn round(
     {
         let mut trees: Vec<(String, OwnedFd)> = vec![];
         // `dir` is the tree as it will be merged (the waiting one when there is one), under the extension's own name
-        let add = |dir: &str, name: &str, trees: &mut Vec<(String, OwnedFd)>| {
-            if let Some(d) = safefs::open_child_dir(&ext, dir).ok().flatten() {
+        let add = |from: &OwnedFd, name: &str, trees: &mut Vec<(String, OwnedFd)>| {
+            if let Some(d) = safefs::open_child_dir(from, name).ok().flatten() {
                 trees.push((name.to_string(), d));
             }
         };
-        add(CHROME_EXT, CHROME_EXT, &mut trees);
+        add(&ext, CHROME_EXT, &mut trees);
         if !new_deps {
-            if st.staged_deps.is_some() && has(&ext, &format!("{DEPS_EXT}.new")) {
-                add(&format!("{DEPS_EXT}.new"), DEPS_EXT, &mut trees);
+            if st.staged_deps.is_some() && has(&sg, DEPS_EXT) {
+                add(&sg, DEPS_EXT, &mut trees);
             } else {
-                add(DEPS_EXT, DEPS_EXT, &mut trees);
+                add(&ext, DEPS_EXT, &mut trees);
             }
         }
         for id in wanted.apps.keys().filter(|id| !new_apps.contains_key(*id)) {
             let name = app_ext(id);
             if waiting_apps.contains(id) {
-                add(&format!("{name}.new"), &name, &mut trees);
+                add(&sg, &name, &mut trees);
             } else {
-                add(&name, &name, &mut trees);
+                add(&ext, &name, &mut trees);
             }
         }
         let check = |trees: &[(String, OwnedFd)], name: &str| -> Result<OwnedFd> {
-            let new = safefs::open_child_dir(&ext, &format!("{name}.new"))?
-                .ok_or_else(|| anyhow!("{name}.new is missing"))?;
+            let new = safefs::open_child_dir(&sg, name)?
+                .ok_or_else(|| anyhow!("{name} is missing from the staging directory"))?;
             let mut v: Vec<(String, &OwnedFd)> =
                 trees.iter().map(|(n, d)| (n.clone(), d)).collect();
             v.push((name.to_string(), &new));
@@ -712,9 +716,9 @@ async fn round(
                 Ok(d) => trees.push((DEPS_EXT.into(), d)),
                 Err(e) => {
                     new_deps = false;
-                    build::discard(&p.ext_dir, &format!("{DEPS_EXT}.new"));
+                    build::discard(&p.staged_dir, DEPS_EXT);
                     for id in std::mem::take(&mut new_apps).into_keys() {
-                        build::discard(&p.ext_dir, &format!("{}.new", app_ext(&id)));
+                        build::discard(&p.staged_dir, &app_ext(&id));
                         out.insert(id.clone(), failed(&id, st, format!("{e:#}")));
                     }
                 }
@@ -725,7 +729,7 @@ async fn round(
                 Ok(d) => trees.push((app_ext(&id), d)),
                 Err(e) => {
                     new_apps.remove(&id);
-                    build::discard(&p.ext_dir, &format!("{}.new", app_ext(&id)));
+                    build::discard(&p.staged_dir, &app_ext(&id));
                     let keep = out.get(&id).cloned();
                     let mut r = failed(&id, st, format!("{e:#}"));
                     if let Some(k) = keep {
@@ -761,13 +765,13 @@ async fn round(
         }
     }
     if deps_built && !new_deps {
-        build::discard(&p.ext_dir, &format!("{DEPS_EXT}.new"));
+        build::discard(&p.staged_dir, DEPS_EXT);
         // the apps whose package changed need the new dependencies
         for id in new_apps.keys().cloned().collect::<Vec<_>>() {
             let m = &mains[&id];
             if main_changed(st, &id, m, &level) {
                 new_apps.remove(&id);
-                build::discard(&p.ext_dir, &format!("{}.new", app_ext(&id)));
+                build::discard(&p.staged_dir, &app_ext(&id));
                 let r = held_back(
                     st,
                     &id,
@@ -782,7 +786,7 @@ async fn round(
 
     // 7. Merged at once: a tree whose app (or the dependencies) is not installed yet, and one whose installed tree was
     // built for another image (its SYSEXT_LEVEL does not match, so nothing of it is merged). Everything else waits for the
-    // next start (module docs): the tree stays as `<ext>.new` and is recorded as staged.
+    // next start (module docs): the tree stays in the staging directory and is recorded as staged.
     let app_running = |st: &RoundState, id: &str| {
         has(&ext, &app_ext(id)) && !st.apps.get(id).is_some_and(|i| i.level != level)
     };
@@ -792,13 +796,13 @@ async fn round(
         level: level.clone(),
     };
     let deps_waits = deps_running && (new_deps || st.staged_deps.is_some());
-    let mut pairs: Vec<(String, String)> = vec![];
+    let mut pairs: Vec<String> = vec![];
     if new_deps {
         if deps_waits {
             st.staged_deps = Some(want_deps.clone());
             notes.push("the shared dependencies change at the next start".into());
         } else {
-            pairs.push((DEPS_EXT.into(), format!("{DEPS_EXT}.new")));
+            pairs.push(DEPS_EXT.into());
         }
     }
     let mut now_apps: BTreeMap<String, (BuiltApp, String)> = BTreeMap::new();
@@ -821,7 +825,7 @@ async fn round(
             *r = waiting_result(st, &id, &mains[&id], &labels, &built, was);
             st.staged_apps.insert(id, built);
         } else {
-            pairs.push((app_ext(&id), format!("{}.new", app_ext(&id))));
+            pairs.push(app_ext(&id));
             now_apps.insert(id, (b, key));
         }
     }
@@ -830,16 +834,18 @@ async fn round(
     if !pairs.is_empty() {
         // a tree built for another image is not merged (its SYSEXT_LEVEL does not match): nothing runs from it, so it is
         // deleted and the new one takes its place as a first install
-        for (name, _) in &pairs {
+        for name in &pairs {
             safefs::remove_tree_at(&ext, name)?;
         }
-        let dir = p.ext_dir.clone();
+        let (dir, staged_dir) = (p.ext_dir.clone(), p.staged_dir.clone());
         let swapped = blocking(env, move |r| {
-            let refs: Vec<(&str, &str)> = pairs
-                .iter()
-                .map(|(a, b)| (a.as_str(), b.as_str()))
-                .collect();
-            sysext::swap_in_all(r, &safefs::open_abs_dir(&dir, false)?, &refs)
+            let refs: Vec<&str> = pairs.iter().map(String::as_str).collect();
+            sysext::swap_in_all(
+                r,
+                &safefs::open_abs_dir(&dir, false)?,
+                &safefs::open_abs_dir(&staged_dir, false)?,
+                &refs,
+            )
         })
         .await;
         match swapped {
@@ -898,10 +904,10 @@ async fn round(
     gone.retain(|id| !wanted.apps.contains_key(id));
     for id in gone {
         let name = app_ext(&id);
-        build::discard(&p.ext_dir, &format!("{name}.new"));
+        build::discard(&p.staged_dir, &name);
         st.staged_apps.remove(&id);
         if has(&ext, &name) {
-            sysext::queue_removal(&ext, &name)?;
+            sysext::queue_removal(&sg, &name)?;
             let mut r = AppResult::new(&id, AppState::WaitingForRestart);
             r.detail = Some("removed from the settings; removed at the next start".into());
             out.insert(id, r);
@@ -922,9 +928,9 @@ async fn round(
     let no_deps_needed =
         matches!(&deps, Ok(f) if f.is_empty()) && st.apps.keys().all(|id| mains.contains_key(id));
     if (all_removed || no_deps_needed) && has(&ext, DEPS_EXT) {
-        build::discard(&p.ext_dir, &format!("{DEPS_EXT}.new"));
+        build::discard(&p.staged_dir, DEPS_EXT);
         st.staged_deps = None;
-        sysext::queue_removal(&ext, DEPS_EXT)?;
+        sysext::queue_removal(&sg, DEPS_EXT)?;
     }
     st.build_failed
         .retain(|id, _| wanted.apps.contains_key(id) || st.apps.contains_key(id));
@@ -960,22 +966,22 @@ fn marker_of(ext: &OwnedFd, name: &str) -> Option<String> {
 /// Brings `st` in line with what the last start did to `/var/lib/extensions`: a waiting tree whose marker is now the
 /// current tree's is installed; one that is neither current nor still waiting is forgotten; an app or the dependencies
 /// that were removed are gone from the record.
-fn reconcile(ext: &OwnedFd, st: &mut RoundState) {
-    let marked = sysext::removals(ext).unwrap_or_default();
+fn reconcile(ext: &OwnedFd, sg: &OwnedFd, st: &mut RoundState) {
+    let marked = sysext::removals(sg).unwrap_or_default();
     for id in st.staged_apps.keys().cloned().collect::<Vec<_>>() {
         let name = app_ext(&id);
         let staged = &st.staged_apps[&id];
         if marker_of(ext, &name).as_deref() == Some(staged.key.as_str()) {
             let i = st.staged_apps.remove(&id).expect("listed above");
             st.apps.insert(id, i);
-        } else if !has(ext, &format!("{name}.new")) {
+        } else if !has(sg, &name) {
             st.staged_apps.remove(&id);
         }
     }
     if let Some(d) = st.staged_deps.clone() {
         if marker_of(ext, DEPS_EXT).as_deref() == Some(deps_key(&d).as_str()) {
             st.deps = st.staged_deps.take();
-        } else if !has(ext, &format!("{DEPS_EXT}.new")) {
+        } else if !has(sg, DEPS_EXT) {
             st.staged_deps = None;
         }
     }

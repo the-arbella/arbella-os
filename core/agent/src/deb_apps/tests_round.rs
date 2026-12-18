@@ -366,6 +366,7 @@ impl Fx {
         RoundPaths {
             work: r.join("work"),
             ext_dir: r.join("ext"),
+            staged_dir: r.join("staged"),
             public_file: r.join("public/deb-apps.json"),
             opt_root: r.join("opt"),
             factory_info: r.join("factory/info"),
@@ -416,6 +417,11 @@ impl Fx {
             .iter()
             .filter(|r| r.url.path() == p)
             .count()
+    }
+
+    /// A path under the staging directory (where trees wait for the next start).
+    fn staged(&self, rel: &str) -> PathBuf {
+        self.root().join("staged").join(rel)
     }
 
     fn ext(&self, rel: &str) -> PathBuf {
@@ -756,7 +762,7 @@ async fn overlapping_app_fails_the_later_one() {
         "{a:?}"
     );
     assert!(!fx.ext("app-testnav").exists());
-    assert!(!fx.ext("app-testnav.new").exists());
+    assert!(!fx.staged("app-testnav").exists());
 }
 
 #[test]
@@ -934,7 +940,7 @@ url = "https://d.example/hidden.deb"
 impl Fx {
     /// The computer starts: what waits for it is switched, as `os-sysext-swap.service` does.
     fn restart(&self) -> crate::sysext::Applied {
-        crate::sysext::apply_waiting(&self.root().join("ext")).unwrap()
+        crate::sysext::apply_waiting(&self.root().join("ext"), &self.root().join("staged")).unwrap()
     }
 
     fn report(&self) -> Vec<bundle::ItemResult> {
@@ -1035,7 +1041,7 @@ async fn deps_not_swapped_when_a_changed_app_fails_to_build() {
         .ext("app-deps/usr/lib/x86_64-linux-gnu/libfoo.so.1")
         .exists());
     assert!(fx.ext("app-deps/usr/bin/xprop").is_file());
-    assert!(!fx.ext("app-deps.new").exists());
+    assert!(!fx.staged("app-deps").exists());
     assert_eq!(fx.world.count(REFRESH), refreshes, "nothing swapped");
     assert_eq!(version(&fx), "1.0");
     assert_eq!(fx.public()["testnav"].state, AppState::Ready);
@@ -1087,7 +1093,7 @@ async fn upgrade_waits_for_the_next_start() {
     // what runs is not touched: the old tree stays, the new one waits, nothing is merged
     assert_eq!(version(&fx), "1.0");
     assert_eq!(
-        fs::read_to_string(fx.ext("app-testnav.new/opt/testnav/VERSION")).unwrap(),
+        fs::read_to_string(fx.staged("app-testnav/opt/testnav/VERSION")).unwrap(),
         "2.0"
     );
     assert_eq!(fx.world.count(REFRESH), refreshes);
@@ -1098,7 +1104,7 @@ async fn upgrade_waits_for_the_next_start() {
     let r = fx.round(&w2).await;
     assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
     assert_eq!(fx.world.count("dpkg-deb -x"), extracts);
-    assert!(fx.ext("app-testnav.new").is_dir());
+    assert!(fx.staged("app-testnav").is_dir());
 
     // the start switches it; the next round finds it installed and builds nothing
     assert_eq!(fx.restart().swapped, vec!["app-testnav"]);
@@ -1130,7 +1136,7 @@ async fn an_app_added_to_the_settings_is_installed_at_once_while_another_waits()
     assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
     assert_eq!(version(&fx), "1.0");
     assert_eq!(fx.world.count(REFRESH), refreshes + 1);
-    assert!(!fx.ext("app-other.new").exists());
+    assert!(!fx.staged("app-other").exists());
 }
 
 #[tokio::test]
@@ -1154,7 +1160,7 @@ async fn removal_waits_for_the_next_start() {
         "still merged"
     );
     assert_eq!(
-        fs::read_to_string(fx.ext(".os-remove")).unwrap(),
+        fs::read_to_string(fx.staged(".remove")).unwrap(),
         "app-deps\napp-testnav\n",
         "the dependencies go with the last app"
     );
@@ -1186,10 +1192,10 @@ async fn an_app_wanted_again_before_the_start_is_not_removed() {
     let w = wanted(vec![("testnav", pinned(&fx))]);
     ready(&fx.round(&w).await, "testnav");
     fx.round(&wanted(vec![])).await;
-    assert!(fx.ext(".os-remove").is_file());
+    assert!(fx.staged(".remove").is_file());
 
     ready(&fx.round(&w).await, "testnav");
-    assert!(!fx.ext(".os-remove").exists());
+    assert!(!fx.staged(".remove").exists());
     assert!(fx.restart().removed.is_empty());
     assert!(fx.ext("app-testnav").is_dir());
 }
@@ -1208,7 +1214,7 @@ async fn new_dependencies_wait_with_the_apps_that_need_them() {
     let r = fx.round(&wanted(vec![("testnav", a2.clone())])).await;
     assert_eq!(r["testnav"].state, AppState::WaitingForRestart, "{r:?}");
     assert_eq!(fx.world.count(REFRESH), refreshes);
-    assert!(fx.ext("app-deps.new").is_dir() && fx.ext("app-testnav.new").is_dir());
+    assert!(fx.staged("app-deps").is_dir() && fx.staged("app-testnav").is_dir());
     assert!(!fx
         .ext("app-deps/usr/lib/x86_64-linux-gnu/libfoo.so.1")
         .exists());
@@ -1234,7 +1240,7 @@ async fn a_tree_built_for_an_older_image_is_replaced_at_once() {
     *fx.level.lock().unwrap() = "1.1".into();
     ready(&fx.round(&w).await, "testnav");
     assert!(fx.world.count(REFRESH) > refreshes);
-    assert!(!fx.ext("app-testnav.new").exists());
+    assert!(!fx.staged("app-testnav").exists());
     let rel = fs::read_to_string(
         fx.ext("app-testnav/usr/lib/extension-release.d/extension-release.app-testnav"),
     )
@@ -1455,7 +1461,7 @@ async fn failed_build_of_a_changed_app_waits_a_day() {
     assert!(detail(t).contains("24 hours later"), "{t:?}");
     assert!(detail(t).contains("keeping the installed version"), "{t:?}");
     assert_eq!(fx.world.count("dpkg-deb -x"), extracts, "nothing built");
-    assert!(!fx.ext("app-deps.new").exists());
+    assert!(!fx.staged("app-deps").exists());
     assert_eq!(version(&fx), "1.0");
     assert_eq!(fx.public()["testnav"].state, AppState::Ready);
 

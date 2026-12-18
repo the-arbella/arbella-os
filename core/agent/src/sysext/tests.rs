@@ -345,6 +345,14 @@ impl Runner for Probe {
     }
 }
 
+/// `<tmp>/ext` (the extension directory) and `<tmp>/staged` (the staging directory).
+fn dirs(tmp: &Path) -> (PathBuf, PathBuf) {
+    let (e, s) = (tmp.join("ext"), tmp.join("staged"));
+    std::fs::create_dir_all(&e).unwrap();
+    std::fs::create_dir_all(&s).unwrap();
+    (e, s)
+}
+
 fn tree(root: &Path, name: &str, marker: &[u8]) {
     fs::create_dir_all(root.join(name).join("opt/x")).unwrap();
     fs::write(root.join(name).join("opt/x/marker"), marker).unwrap();
@@ -355,59 +363,62 @@ fn marker(root: &Path, name: &str) -> Vec<u8> {
 }
 
 #[test]
-fn swap_first_install_renames() {
+fn swap_first_install_moves_the_staged_tree_in() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x.new", b"new");
-    let r = Probe::new(tmp.path());
-    swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").unwrap();
-    assert_eq!(names(tmp.path()), vec!["app-x"]);
-    assert_eq!(marker(tmp.path(), "app-x"), b"new");
+    let (e, s) = dirs(tmp.path());
+    tree(&s, "app-x", b"new");
+    let r = Probe::new(&e);
+    swap_in(&r, &open(&e), &open(&s), "app-x").unwrap();
+    assert_eq!(names(&e), vec!["app-x"]);
+    assert!(names(&s).is_empty());
+    assert_eq!(marker(&e, "app-x"), b"new");
     assert_eq!(r.seen(), vec![(vec!["app-x".to_string()], true)]);
     assert_eq!(r.fake.calls(), vec![REFRESH]);
 }
 
 #[test]
-fn swap_first_install_failure_removes_new() {
+fn swap_first_install_failure_removes_the_staged_tree() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x.new", b"new");
-    let r = Probe::new(tmp.path());
+    let (e, s) = dirs(tmp.path());
+    tree(&s, "app-x", b"new");
+    let r = Probe::new(&e);
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
-    let e = swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").unwrap_err();
-    assert!(format!("{e:#}").contains("systemctl"), "{e:#}");
-    // renamed back, merged again (succeeds), then the new tree is removed
-    assert!(names(tmp.path()).is_empty(), "{:?}", names(tmp.path()));
+    let err = swap_in(&r, &open(&e), &open(&s), "app-x").unwrap_err();
+    assert!(format!("{err:#}").contains("systemctl"), "{err:#}");
+    // moved back, merged again (succeeds), then the tree is removed
+    assert!(names(&e).is_empty() && names(&s).is_empty());
     assert_eq!(
         r.seen(),
-        vec![
-            (vec!["app-x".to_string()], true),
-            (vec!["app-x.new".to_string()], true)
-        ]
+        vec![(vec!["app-x".to_string()], true), (Vec::new(), true)]
     );
 }
 
 #[test]
-fn swap_back_merge_failure_keeps_new_for_the_next_start() {
+fn swap_back_merge_failure_keeps_the_staged_tree_for_the_next_start() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x.new", b"new");
-    let r = Probe::new(tmp.path());
+    let (e, s) = dirs(tmp.path());
+    tree(&s, "app-x", b"new");
+    let r = Probe::new(&e);
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
     r.fake.respond(REFRESH, Output::fail(1, "boom again"));
-    assert!(swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").is_err());
+    assert!(swap_in(&r, &open(&e), &open(&s), "app-x").is_err());
     // the tree may be half merged: it is not deleted, the next start installs it
-    assert_eq!(names(tmp.path()), vec!["app-x.new"]);
+    assert!(names(&e).is_empty());
+    assert_eq!(names(&s), vec!["app-x"]);
     assert_eq!(r.fake.calls(), vec![REFRESH, REFRESH]);
 }
 
 #[test]
 fn swap_refuses_to_replace_an_installed_extension() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-x", b"old");
-    tree(tmp.path(), "app-x.new", b"new");
-    let r = Probe::new(tmp.path());
-    let e = swap_in(&r, &open(tmp.path()), "app-x", "app-x.new").unwrap_err();
-    assert!(format!("{e:#}").contains("next start"), "{e:#}");
-    assert_eq!(names(tmp.path()), vec!["app-x", "app-x.new"]);
-    assert_eq!(marker(tmp.path(), "app-x"), b"old");
+    let (e, s) = dirs(tmp.path());
+    tree(&e, "app-x", b"old");
+    tree(&s, "app-x", b"new");
+    let r = Probe::new(&e);
+    let err = swap_in(&r, &open(&e), &open(&s), "app-x").unwrap_err();
+    assert!(format!("{err:#}").contains("next start"), "{err:#}");
+    assert_eq!(marker(&e, "app-x"), b"old");
+    assert_eq!(marker(&s, "app-x"), b"new");
     assert!(r.fake.calls().is_empty());
 }
 
@@ -431,48 +442,42 @@ fn merge_lock_waits_then_times_out() {
 #[test]
 fn swap_all_is_one_change() {
     let tmp = tempfile::tempdir().unwrap();
-    let pairs = [
-        ("app-deps", "app-deps.new"),
-        ("app-x", "app-x.new"),
-        ("app-y", "app-y.new"),
-    ];
+    let (e, s) = dirs(tmp.path());
+    let all = ["app-deps", "app-x", "app-y"];
     let put = || {
-        for (_, n) in pairs {
-            tree(tmp.path(), n, n.as_bytes());
+        for n in all {
+            tree(&s, n, n.as_bytes());
         }
     };
     put();
-    let r = Probe::new(tmp.path());
+    let r = Probe::new(&e);
     r.fake.respond(REFRESH, Output::fail(1, "boom"));
-    assert!(swap_in_all(&r, &open(tmp.path()), &pairs).is_err());
-    assert!(names(tmp.path()).is_empty(), "{:?}", names(tmp.path()));
+    assert!(swap_in_all(&r, &open(&e), &open(&s), &all).is_err());
+    assert!(names(&e).is_empty() && names(&s).is_empty());
     assert_eq!(r.fake.calls(), vec![REFRESH, REFRESH]);
 
     put();
-    swap_in_all(&r, &open(tmp.path()), &pairs).unwrap();
-    assert_eq!(names(tmp.path()), vec!["app-deps", "app-x", "app-y"]);
-    assert_eq!(marker(tmp.path(), "app-y"), b"app-y.new");
+    swap_in_all(&r, &open(&e), &open(&s), &all).unwrap();
+    assert_eq!(names(&e), vec!["app-deps", "app-x", "app-y"]);
+    assert_eq!(marker(&e, "app-y"), b"app-y");
     assert_eq!(r.fake.calls().len(), 3, "one refresh for all three");
 }
 
 #[test]
-fn swap_all_moves_nothing_when_a_pair_is_unusable() {
+fn swap_all_moves_nothing_when_a_name_is_unusable() {
     let tmp = tempfile::tempdir().unwrap();
-    tree(tmp.path(), "app-deps.new", b"new deps");
-    tree(tmp.path(), "app-x.new", b"new x");
-    let r = Probe::new(tmp.path());
-    // the last pair's new tree is missing
-    let pairs = [
-        ("app-deps", "app-deps.new"),
-        ("app-x", "app-x.new"),
-        ("app-y", "app-y.new"),
-    ];
-    assert!(swap_in_all(&r, &open(tmp.path()), &pairs).is_err());
-    // the last pair's name is a file
-    std::fs::write(tmp.path().join("app-y"), b"a file").unwrap();
-    tree(tmp.path(), "app-y.new", b"new y");
-    assert!(swap_in_all(&r, &open(tmp.path()), &pairs).is_err());
-    assert_eq!(marker(tmp.path(), "app-deps.new"), b"new deps");
-    assert!(!tmp.path().join("app-x").exists());
+    let (e, s) = dirs(tmp.path());
+    tree(&s, "app-deps", b"new deps");
+    tree(&s, "app-x", b"new x");
+    let r = Probe::new(&e);
+    let all = ["app-deps", "app-x", "app-y"];
+    // the last one is not waiting
+    assert!(swap_in_all(&r, &open(&e), &open(&s), &all).is_err());
+    // the last one's name is a file in the extension directory
+    std::fs::write(e.join("app-y"), b"a file").unwrap();
+    tree(&s, "app-y", b"new y");
+    assert!(swap_in_all(&r, &open(&e), &open(&s), &all).is_err());
+    assert_eq!(marker(&s, "app-deps"), b"new deps");
+    assert!(!e.join("app-x").exists());
     assert!(r.fake.calls().is_empty(), "{:?}", r.fake.calls());
 }

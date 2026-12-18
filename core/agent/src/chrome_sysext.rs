@@ -17,11 +17,12 @@
 //! 源里的版本比已装的旧（`dpkg --compare-versions <新> lt <旧>`）就拒绝；一样就什么都不做。
 //! 冻结（一直回放同一份最新见过的索引）挡不住——那只等于网络断了，回报的版本号停着不动，IT 看得到。
 //!
-//! A new version waits for the next start (design §6.9): it is unpacked into `<ext>.new`, with the metadata and icons sysext
-//! needs, and the round ends there. Nothing running is replaced and nothing is refreshed; `os-sysext-swap.service` puts
-//! `<ext>.new` in place of `<ext>` while the computer starts, before `systemd-sysext` merges ([`sysext::apply_waiting`]).
-//! The one exception is the first install (no Chrome yet): `<ext>.new` is renamed to `<ext>` at once and merged, and a
-//! failed merge puts it back ([`sysext::swap_in`]). A waiting `<ext>.new` of the source's version is not built again.
+//! A new version waits for the next start (design §6.9): it is unpacked into `<staged>/google-chrome` (the staging
+//! directory [`sysext::STAGED_DIR`], outside every systemd-sysext search path), with the metadata and icons sysext needs,
+//! and the round ends there. Nothing running is replaced and nothing is refreshed; `os-sysext-swap.service` moves it in
+//! place of `<ext>` while the computer starts, before `systemd-sysext` merges ([`sysext::apply_waiting`]). The one
+//! exception is the first install (no Chrome yet): the tree is moved into `<ext>` at once and merged, and a failed merge
+//! moves it back ([`sysext::swap_in`]). A waiting tree of the source's version is not built again.
 //! Download, swap and the swap's rollback are the shared [`crate::sysext`] (the .deb apps use it too). Lock order: the
 //! `<work>` flock for the whole round first, the global merge lock [`sysext::MERGE_LOCK`] only inside [`sysext::swap_in`],
 //! never the other way round, so the job and the .deb apps' job cannot block each other for good.
@@ -376,6 +377,8 @@ pub struct ChromeJob {
     repo: String,
     work: PathBuf,
     ext: PathBuf,
+    /// The staging directory ([`sysext::STAGED_DIR`]): where the tree that waits for the next start is built and kept.
+    staged: PathBuf,
     max_deb: u64,
     /// 取索引失败时，每次重试前等这么久（次数 = 长度）。
     retry: Vec<Duration>,
@@ -415,11 +418,23 @@ fn write_secs(work: &std::os::fd::OwnedFd, name: &str, t: i64) -> Result<()> {
 
 impl ChromeJob {
     pub fn new(runner: Arc<dyn Runner>) -> Self {
-        Self::with_paths(runner, CHROME_REPO, WORK_DIR.into(), EXT_DIR.into())
+        Self::with_paths(
+            runner,
+            CHROME_REPO,
+            WORK_DIR.into(),
+            EXT_DIR.into(),
+            sysext::STAGED_DIR.into(),
+        )
     }
 
     /// 测试用：别的源、别的目录。
-    pub fn with_paths(runner: Arc<dyn Runner>, repo: &str, work: PathBuf, ext: PathBuf) -> Self {
+    pub fn with_paths(
+        runner: Arc<dyn Runner>,
+        repo: &str,
+        work: PathBuf,
+        ext: PathBuf,
+        staged: PathBuf,
+    ) -> Self {
         let http = crate::fetch::http_client(crate::fetch::HttpOpts {
             connect: Duration::from_secs(30),
             read: None,
@@ -431,6 +446,7 @@ impl ChromeJob {
             repo: repo.trim_end_matches('/').to_string(),
             work,
             ext,
+            staged,
             max_deb: MAX_DEB_BYTES,
             retry: vec![Duration::from_secs(5), Duration::from_secs(20)],
             boot_id: current_boot_id,
@@ -580,13 +596,17 @@ impl ChromeJob {
     async fn blocking<T: Send + 'static>(
         &self,
         ext_dir: &OwnedFd,
-        f: impl FnOnce(&dyn Runner, &OwnedFd) -> Result<T> + Send + 'static,
+        staged: &OwnedFd,
+        f: impl FnOnce(&dyn Runner, &OwnedFd, &OwnedFd) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let r = self.runner.clone();
         let d = ext_dir
             .try_clone()
             .context("duplicating the extension directory fd")?;
-        tokio::task::spawn_blocking(move || f(r.as_ref(), &d))
+        let g = staged
+            .try_clone()
+            .context("duplicating the staging directory fd")?;
+        tokio::task::spawn_blocking(move || f(r.as_ref(), &d, &g))
             .await
             .map_err(|e| anyhow!("merging the extensions exited abnormally: {e}"))?
     }
@@ -597,11 +617,12 @@ impl ChromeJob {
             ext_name == EXT_NAME,
             "the extension directory must be named {EXT_NAME}"
         );
-        let new_name = format!("{ext_name}.new");
 
         let work = safefs::open_abs_dir(&self.work, true)?;
         safefs::set_mode(&work, 0o700)?;
         let ext_dir = safefs::open_abs_dir(ext_parent, true)?;
+        let staged = safefs::open_abs_dir(&self.staged, true)?;
+        safefs::set_mode(&staged, 0o700)?;
 
         let _ = safefs::remove_at(&work, DEB_FILE);
 
@@ -696,7 +717,7 @@ impl ChromeJob {
         let packages = String::from_utf8(packages).context("Packages is not UTF-8")?;
         let entry = find_package(&packages, PACKAGE)?;
 
-        // 3. 版本：一样就结束（中途断掉的 .new 已在开头先合并、再删）；更旧就拒绝
+        // 3. Version: the same ends the round; an older one is refused
         if let Some(old) = installed.as_deref() {
             if old == entry.version {
                 return done(entry.version);
@@ -720,26 +741,26 @@ impl ChromeJob {
                 c => bail!("dpkg --compare-versions exit code {c}"),
             }
             // a complete waiting tree of this version stays as it is (not downloaded and built again)
-            let staged = safefs::open_child_dir(&ext_dir, &new_name)?
+            let waiting = safefs::open_child_dir(&staged, ext_name)?
                 .and_then(|d| safefs::read_at(&d, sysext::READY_MARKER).ok().flatten())
                 .map(|b| String::from_utf8_lossy(&b).trim().to_string());
-            if staged.as_deref() == Some(entry.version.as_str()) {
+            if waiting.as_deref() == Some(entry.version.as_str()) {
                 return done(format!("{} {WAITS}", entry.version));
             }
         }
 
         // 4. 下载、核对、解开、装好
         self.download_deb(&work, &entry).await?;
-        let built = self.build_new(&ext_dir, &new_name, &entry).await;
+        let built = self.build_new(&staged, ext_name, &entry).await;
         let _ = safefs::remove_at(&work, DEB_FILE);
         if let Err(e) = built {
-            let _ = safefs::remove_tree_at(&ext_dir, &new_name);
+            let _ = safefs::remove_tree_at(&staged, ext_name);
             return Err(e);
         }
 
-        // 5. A computer with Chrome keeps running its version: the new tree waits as `<ext>.new` for the next start. The
+        // 5. A computer with Chrome keeps running its version: the new tree waits in the staging directory for the next start. The
         // first install is merged at once (nothing of Chrome runs yet); when the merge fails it is put back and
-        // `<ext>.new` is removed once the system is merged again ([`sysext::swap_in`], with the merge lock).
+        // the staged copy is removed once the system is merged again ([`sysext::swap_in`], with the merge lock).
         if installed.is_some() {
             log::info!(
                 "chrome: {} is ready and takes effect at the next start (running {})",
@@ -749,9 +770,9 @@ impl ChromeJob {
             return done(format!("{} {WAITS}", entry.version));
         }
         {
-            let (name, new_name) = (ext_name.to_string(), new_name.clone());
-            self.blocking(&ext_dir, move |r, d| {
-                sysext::swap_in(r, d, &name, &new_name)
+            let name = ext_name.to_string();
+            self.blocking(&ext_dir, &staged, move |r, d, g| {
+                sysext::swap_in(r, d, g, &name)
             })
             .await
             .map_err(|e| e.context("merging the first Chrome install failed"))?;
@@ -760,16 +781,16 @@ impl ChromeJob {
         done(entry.version)
     }
 
-    /// `dpkg-deb -x` 到 `<ext>.new`，再补上 sysext 要的东西。
+    /// `dpkg-deb -x` into the staging directory, then adds what sysext needs.
     async fn build_new(
         &self,
-        ext_dir: &std::os::fd::OwnedFd,
+        staged: &std::os::fd::OwnedFd,
         new_name: &str,
         entry: &DebEntry,
     ) -> Result<()> {
-        safefs::remove_tree_at(ext_dir, new_name)?;
-        drop(safefs::open_dir_at(ext_dir, Path::new(new_name), true)?);
-        let new_path = self.ext.with_file_name(new_name);
+        safefs::remove_tree_at(staged, new_name)?;
+        drop(safefs::open_dir_at(staged, Path::new(new_name), true)?);
+        let new_path = self.staged.join(new_name);
         let deb = self.work.join(DEB_FILE);
         self.exec_ok(
             Cmd::new(
@@ -779,7 +800,7 @@ impl ChromeJob {
             .timeout(EXTRACT_TIMEOUT),
         )
         .await?;
-        let new = safefs::open_child_dir(ext_dir, new_name)?
+        let new = safefs::open_child_dir(staged, new_name)?
             .ok_or_else(|| anyhow!("{new_name} is missing"))?;
         // sysext 只合并 /usr 与 /opt；deb 自带的 cron 加源脚本（etc/）与清单外的东西都不要
         let pruned = prune_tree(&new)?;

@@ -3440,7 +3440,7 @@ grep -qF 'pub const USR_PATHS: &str = "/usr/lib/arbella-os/usr-paths";' core/age
 }
 du=$qd/os-deb-apps.service
 for l in 'ExecStart=/usr/lib/arbella-os/agent deb-apps' \
-	'ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
+	'ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/sysext-staged /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
 	'TimeoutStartSec=3h' 'Nice=10' 'IOSchedulingClass=idle' 'Type=oneshot' 'ProtectSystem=strict' 'NoNewPrivileges=yes' \
 	'CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_FSETID' \
 	'ConditionKernelCommandLine=!systemd.unit=os-installer.target'; do
@@ -3716,8 +3716,11 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap' "$ss" 2>/dev/nu
 	! grep -qxF 'DefaultDependencies=no' "$ss" || ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$ss" ||
 	grep -hE '^(After|Requires|Wants|BindsTo|Requisite)=' "$ss" | grep -qE '(^|[= ])(systemd-sysext|systemd-tmpfiles-setup|sysinit\.target|basic\.target)(\.service)?( |$)' ||
 	[ ! -L "$rel/mkosi.extra/usr/lib/systemd/system/sysinit.target.wants/os-sysext-swap.service" ] ||
+	! grep -qxE 'd /var/lib/arbella-os/sysext-staged 0700 root root -' "$rel/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf" ||
+	! grep -qF 'pub const STAGED_DIR: &str = "/var/lib/arbella-os/sysext-staged";' "$core/agent/src/sysext/boot.rs" ||
+	! grep -qE '^ReadWritePaths=.*(^|[ =])/var/lib/arbella-os/sysext-staged( |$)' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" ||
 	! grep -qF 'SysextSwap' "$core/agent/src/main.rs"; then
-	bad 89 "$ss should run 'agent sysext-swap' before systemd-sysext.service and sysinit.target, without default dependencies, outside the installer, after nothing that follows the merge, enabled by a sysinit.target.wants link"
+	bad 89 "$ss should run 'agent sysext-swap' before systemd-sysext.service and sysinit.target, without default dependencies, outside the installer, after nothing that follows the merge, enabled by a sysinit.target.wants link; the staging directory is made by tmpfiles and writable for the Chrome and deb-apps units"
 	r=1
 fi
 [ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges"

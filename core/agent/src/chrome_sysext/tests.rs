@@ -240,6 +240,7 @@ struct Lab {
     _dir: tempfile::TempDir,
     work: PathBuf,
     ext: PathBuf,
+    staged: PathBuf,
     fake: Arc<FakeRunner>,
     runner: Arc<LabRunner>,
     job: ChromeJob,
@@ -279,13 +280,20 @@ impl Lab {
         let dir = tempfile::tempdir().unwrap();
         let work = dir.path().join("var/lib/arbella-os/chrome");
         let ext = dir.path().join("var/lib/extensions/google-chrome");
+        let staged = dir.path().join("var/lib/arbella-os/sysext-staged");
         // 真机上 /var/lib/arbella-os 与 /var/lib 本来就在
         fs::create_dir_all(work.parent().unwrap()).unwrap();
         let fake = Arc::new(FakeRunner::new());
         let runner = Arc::new(LabRunner::new(fake.clone(), release, desktop));
-        let job = ChromeJob::with_paths(runner.clone(), &srv.uri(), work.clone(), ext.clone())
-            .with_boot_id(|| Some("this-boot".into()))
-            .with_now(lab_noon);
+        let job = ChromeJob::with_paths(
+            runner.clone(),
+            &srv.uri(),
+            work.clone(),
+            ext.clone(),
+            staged.clone(),
+        )
+        .with_boot_id(|| Some("this-boot".into()))
+        .with_now(lab_noon);
         let cx = JobCtx {
             ident: DeviceIdent {
                 serial: None,
@@ -304,6 +312,7 @@ impl Lab {
             _dir: dir,
             work,
             ext,
+            staged,
             fake,
             runner,
             job,
@@ -320,8 +329,8 @@ impl Lab {
     }
 
     /// A complete waiting tree `<ext>.new` of `version`.
-    fn staged(&self, version: &str) {
-        let new = self.ext.with_file_name("google-chrome.new");
+    fn waiting(&self, version: &str) {
+        let new = self.staged.join("google-chrome");
         fs::create_dir_all(new.join("opt/google/chrome")).unwrap();
         fs::write(new.join("opt/google/chrome/chrome"), b"staged").unwrap();
         fs::write(new.join(".os-version"), format!("{version}\n")).unwrap();
@@ -378,6 +387,10 @@ impl Lab {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, vec!["google-chrome"], "不留半成品");
+        assert!(
+            !self.staged.exists() || fs::read_dir(&self.staged).unwrap().next().is_none(),
+            "nothing half built is left waiting"
+        );
     }
 }
 
@@ -421,6 +434,7 @@ async fn packages_hash_mismatch_stops_before_download() {
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     );
     let r = job.update_once().await;
     assert!(!r.ok);
@@ -553,7 +567,7 @@ async fn first_install_builds_extension() {
         fs::read_to_string(e.join(".os-version")).unwrap().trim(),
         "155.0.8059.39-1"
     );
-    assert!(!e.with_file_name("google-chrome.new").exists());
+    assert!(!lab.staged.join("google-chrome").exists());
     assert_eq!(lab.fake.calls().last().unwrap(), REFRESH);
     assert!(!lab.ran("dpkg --compare-versions"), "没装过就不比");
     // 两个 .desktop 都改指绝对路径
@@ -605,7 +619,7 @@ async fn missing_desktop_file_is_an_error() {
             .contains("google-chrome.desktop"),
         "{r:?}"
     );
-    assert!(!lab.ext.exists() && !lab.ext.with_file_name("google-chrome.new").exists());
+    assert!(!lab.ext.exists() && !lab.staged.join("google-chrome").exists());
     assert!(!lab.ran(REFRESH));
 }
 
@@ -630,7 +644,7 @@ async fn upgrade_waits_for_the_next_start() {
             .trim(),
         "154.0.1-1"
     );
-    let new = lab.ext.with_file_name("google-chrome.new");
+    let new = lab.staged.join("google-chrome");
     assert_eq!(
         fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
         b"new deb"
@@ -640,7 +654,7 @@ async fn upgrade_waits_for_the_next_start() {
         "155.0.8059.39-1"
     );
     // the start unit makes it current
-    crate::sysext::apply_waiting(lab.ext.parent().unwrap()).unwrap();
+    crate::sysext::apply_waiting(lab.ext.parent().unwrap(), &lab.staged).unwrap();
     assert_eq!(
         fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
         b"new deb"
@@ -652,7 +666,7 @@ async fn upgrade_waits_for_the_next_start() {
 async fn a_waiting_tree_of_the_source_version_is_kept_and_not_built_again() {
     let lab = Lab::new(b"new deb", b"new deb", true).await;
     lab.installed("154.0.1-1");
-    lab.staged("155.0.8059.39-1");
+    lab.waiting("155.0.8059.39-1");
     lab.fake
         .respond("dpkg --compare-versions", Output::fail(1, ""));
     let r = lab.run().await;
@@ -667,7 +681,7 @@ async fn a_waiting_tree_of_the_source_version_is_kept_and_not_built_again() {
         .await
         .iter()
         .any(|p| p.ends_with(".deb")));
-    let new = lab.ext.with_file_name("google-chrome.new");
+    let new = lab.staged.join("google-chrome");
     assert_eq!(
         fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
         b"staged"
@@ -678,13 +692,13 @@ async fn a_waiting_tree_of_the_source_version_is_kept_and_not_built_again() {
 async fn a_newer_source_replaces_the_waiting_tree() {
     let lab = Lab::new(b"newer deb", b"newer deb", true).await;
     lab.installed("154.0.1-1");
-    lab.staged("154.0.2-1");
+    lab.waiting("154.0.2-1");
     lab.fake
         .respond("dpkg --compare-versions", Output::fail(1, ""));
     let r = lab.run().await;
     assert!(r.ok, "{r:?}");
     assert!(!lab.ran(REFRESH));
-    let new = lab.ext.with_file_name("google-chrome.new");
+    let new = lab.staged.join("google-chrome");
     assert_eq!(
         fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
         b"newer deb"
@@ -875,6 +889,7 @@ async fn release_without_date_refuses() {
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     );
     let r = job.update_once().await;
     assert!(!r.ok, "{r:?}");
@@ -953,6 +968,7 @@ async fn oversized_deb_is_refused() {
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     )
     .max_deb_bytes(2);
     let r = job.update_once().await;
@@ -1223,6 +1239,7 @@ async fn index_fetch_is_retried() {
         &srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     )
     .retry_delays(vec![Duration::ZERO, Duration::ZERO]);
     let r = job.update_once().await;
