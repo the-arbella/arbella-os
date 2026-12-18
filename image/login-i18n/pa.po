@@ -41,9 +41,6 @@ msgstr "ਵਰਤੋਂਕਾਰ ਨਾਮ"
 msgid "This account cannot sign in on this computer."
 msgstr "ਇਹ ਖਾਤਾ ਇਸ ਕੰਪਿਊਟਰ ਉੱਤੇ ਸਾਈਨ ਇਨ ਨਹੀਂ ਕਰ ਸਕਦਾ।"
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ਇਹ ਖਾਤਾ ਇਸ ਕੰਪਿਊਟਰ ਉੱਤੇ ਸਾਈਨ ਇਨ ਨਹੀਂ ਕਰ ਸਕਦਾ। ਆਪਣੀ ਸਕੂਲ ਈਮੇਲ (%s) ਵਰਤੋ।"
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ਇਹ ਖਾਤਾ ਇਸ ਕੰਪਿਊਟਰ ਉੱਤੇ ਸਾਈਨ ਇਨ ਨਹੀਂ ਕਰ ਸਕਦਾ। ਇਸਦੇ ਈਮੇਲ ਪਤੇ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋਈ ਹੈ।"
 

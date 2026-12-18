@@ -45,7 +45,7 @@ use crate::safefs;
 pub const WRITE_ROOTS: &[&str] = &[
     "/etc/sysupdate.d",
     "/etc/authd/oidc/broker.conf.d",
-    // the broker's domain file (login.rs DOMAINS_FILE)
+    // the broker's expected-org file (login.rs EXPECTED_ORG_FILE)
     "/etc/authd/oidc",
     "/etc/authd/brokers.d",
     "/etc/sudoers.d",
@@ -72,7 +72,7 @@ pub const WRITE_ROOTS: &[&str] = &[
     "/var/lib/os-public/login-scripts",
     // The user layer's per user config session files (xdg dir, login scripts, session mode).
     "/var/lib/os-public/user-layer",
-    // School name, logo and domains for the login screen and quick settings (branding.json, logo.png, logo-icon.png).
+    // School name and logo for the login screen and quick settings (branding.json, logo.png).
     "/var/lib/os-public/branding",
     // 锁定应用（计划 9 Task 5）：启动描述与策略源、AccountsService 的记录、pam_namespace 的配置、user@<uid> 的 drop-in
     "/var/lib/os-public/kiosk",
@@ -155,11 +155,6 @@ pub struct SysState {
     /// runs it again next time even when the content is unchanged).
     #[serde(default)]
     pub branding_dconf_pending: bool,
-    /// The server answered the logo download with 404 `not_available`: the `branding` step does not
-    /// ask again before this time (a value more than the longest wait ahead is a clock that jumped
-    /// back, and is ignored).
-    #[serde(default)]
-    pub logo_retry_after: Option<chrono::DateTime<chrono::Utc>>,
     /// 下载失败过、换一轮也不会好的锁定应用图标地址；清单里不再用的地址去掉。
     #[serde(default)]
     pub kiosk_icon_failures: std::collections::BTreeSet<String>,
@@ -253,7 +248,7 @@ pub fn steps() -> Vec<Step> {
         // 第一步（Ruling 11）：先写锁定的策略、再结束会话。
         lock::step(),
         login::step(),
-        // After lock and login: the school name, logo and domains for the login screen (fast: no network at boot).
+        // After lock and login: the school name and logo for the login screen (fast: no network).
         branding::step(),
         locale::timezone_step(),
         locale::locale_step(),

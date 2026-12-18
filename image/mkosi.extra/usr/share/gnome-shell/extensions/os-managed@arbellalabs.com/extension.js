@@ -130,8 +130,7 @@ export default class OsManagedExtension extends Extension {
             }
             const box = new St.BoxLayout({style_class: 'os-managed-row', x_expand: true});
             box.set_style('padding: 8px 16px; spacing: 8px;');
-            // logo_icon is the 40 x 40 quick menu icon (shown at 20 px, 40 px on HiDPI); the
-            // 96 px high sign-in logo in `logo` is GDM's and is not used here.
+            // logo_icon is the school's logo from its settings package, scaled to 20 px here (40 px on HiDPI).
             let schoolIcon = null;
             if (typeof b.logo_icon === 'string' && b.logo_icon) {
                 const file = Gio.File.new_for_path(b.logo_icon);

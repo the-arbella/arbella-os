@@ -917,7 +917,7 @@ pub fn kiosk_account(
     let Some(entry) = p.kiosk_users.iter().find(|k| k.user == user) else {
         return Err("not in the locked app list of the login policy".into());
     };
-    // 名单来自 policy_from_bundle（id 已校验）；文件被改过时这里再挡一次：id 进路径、标记与单元名
+    // The list comes from policy_from_settings (ids checked); checked again for a file changed since: the id goes into paths, marks and unit names
     if bundle::kiosk::check_id(id).is_err() {
         return Err("invalid id in the account name".into());
     }
@@ -967,7 +967,7 @@ pub fn cleanup_main(user: Option<&OsStr>) -> ExitCode {
         return ExitCode::from(2);
     };
     // 与 pam-check、pam-session 读同一份策略；kiosk 账号的 uid 现查，不猜
-    let (_, policy) = login::installed_policy();
+    let policy = login::installed_policy();
     let acct = match cleanup_target(user, policy.as_ref(), || login::lookup_uid_checked(user)) {
         Ok(a) => a,
         Err(why) => {
@@ -1107,21 +1107,12 @@ mod tests {
 
     fn kpol() -> LoginPolicy {
         LoginPolicy {
-            methods: vec![],
-            allowed_domains: vec![],
-            admin_users: vec![],
-            locked: false,
-            lock_message: None,
             from_bundle: true,
             kiosk_users: vec![super::super::login::KioskUser {
                 user: "kiosk-nwea".into(),
                 name: "NWEA MAP".into(),
             }],
-            it_account: false,
-            it_account_uid: None,
-            local_users_admin: false,
-            user_layer: false,
-            mastersos_claims: false,
+            ..super::super::login::free_policy()
         }
     }
 

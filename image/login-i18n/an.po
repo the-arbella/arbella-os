@@ -41,9 +41,6 @@ msgstr "Nombre d'usuario"
 msgid "This account cannot sign in on this computer."
 msgstr "Esta cuenta no puede iniciar sesión en este ordenador."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Esta cuenta no puede iniciar sesión en este ordenador. Usa o tuyo correu d'a escuela (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Esta cuenta no puede iniciar sesión en este ordenador. A suya adreza de correu no ye verificada."
 

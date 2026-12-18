@@ -41,9 +41,6 @@ msgstr "Uživatelské jméno"
 msgid "This account cannot sign in on this computer."
 msgstr "Tento účet se na tomto počítači nemůže přihlásit."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Tento účet se na tomto počítači nemůže přihlásit. Použijte svůj školní e-mail (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Tento účet se na tomto počítači nemůže přihlásit. Jeho e-mailová adresa nebyla ověřena."
 

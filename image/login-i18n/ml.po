@@ -41,9 +41,6 @@ msgstr "ഉപയോക്തൃനാമം"
 msgid "This account cannot sign in on this computer."
 msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല. നിങ്ങളുടെ സ്കൂൾ ഇമെയിൽ (%s) ഉപയോഗിക്കുക."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല. ഇതിന്റെ ഇമെയിൽ വിലാസം സ്ഥിരീകരിച്ചിട്ടില്ല."
 

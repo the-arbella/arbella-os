@@ -42,9 +42,6 @@ msgstr "Igama lomsebenzisi"
 msgid "This account cannot sign in on this computer."
 msgstr "Le akhawunti ayikwazi ukungena kule khompyutha."
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Le akhawunti ayikwazi ukungena kule khompyutha. Sebenzisa i-imeyile yakho yesikolo (%s)."
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Le akhawunti ayikwazi ukungena kule khompyutha. Idilesi yayo ye-imeyile ayikaqinisekiswa."
 

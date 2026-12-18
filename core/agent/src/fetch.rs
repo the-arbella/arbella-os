@@ -107,7 +107,7 @@ pub fn http_client(o: HttpOpts) -> Client {
 }
 
 /// 托管与换领令牌用的客户端：不跟随任何重定向（307/308 会带着恢复密钥、托管凭据重发到 Location）。
-/// `connect`: a separate connect timeout (the logo download); `None` leaves only `total`.
+/// `connect`: a separate connect timeout; `None` leaves only `total`.
 pub fn no_redirect_client(connect: Option<Duration>, total: Duration) -> Client {
     let mut b = Client::builder()
         .timeout(total)
@@ -341,62 +341,9 @@ pub fn device_base(server_url: &str) -> String {
     }
 }
 
-/// The URL of a branding logo: `<device base>logos/<sha256>.png`.
-pub fn logo_url(server_url: &str, sha256: &str) -> String {
-    format!("{}logos/{sha256}.png", device_base(server_url))
-}
-
-/// How long the agent waits after a 404 `not_available` (push grant, inbox, logos) before asking
+/// How long the agent waits after a 404 `not_available` (push grant, inbox) before asking
 /// again; each wait is [`crate::backoff::jittered`] (factor 0.8-1.2).
 pub const NOT_AVAILABLE_RETRY: Duration = Duration::from_secs(6 * 3600);
-
-/// A logo download's result: the bytes, or the server does not offer logos yet.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LogoFetch {
-    Png(Vec<u8>),
-    NotAvailable,
-}
-
-/// Connecting for the logo download gives up after this long (the whole download after
-/// [`LOGO_TIMEOUT`](crate::system::branding::LOGO_TIMEOUT)).
-const LOGO_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// `GET logos/<sha256>.png` with the fetch token like every device request (Ruling R2), at most
-/// [`MAX_LOGO_BYTES`](crate::system::branding::MAX_LOGO_BYTES) in
-/// [`LOGO_TIMEOUT`](crate::system::branding::LOGO_TIMEOUT). It carries the token, so it follows no
-/// redirect ([`no_redirect_client`], 10 s to connect). A non-success answer is read by
-/// [`refused`], as for every other device route: 404 `not_available` is
-/// [`LogoFetch::NotAvailable`], anything else an error. Errors never carry the URL or the token.
-pub async fn fetch_logo(url: &str, token: Option<&str>) -> Result<LogoFetch> {
-    use crate::system::branding::{LOGO_TIMEOUT, MAX_LOGO_BYTES};
-    let mut req = no_redirect_client(Some(LOGO_CONNECT_TIMEOUT), LOGO_TIMEOUT).get(url);
-    if let Some(t) = token {
-        req = req.bearer_auth(t);
-    }
-    let resp = req
-        .send()
-        .await
-        .map_err(reqwest::Error::without_url)
-        .context("request for the logo failed")?;
-    if !resp.status().is_success() {
-        let e = refusal(resp).await;
-        return if e.is::<NotAvailable>() {
-            Ok(LogoFetch::NotAvailable)
-        } else {
-            Err(e)
-        };
-    }
-    if resp
-        .content_length()
-        .is_some_and(|n| n > MAX_LOGO_BYTES as u64)
-    {
-        bail!("the logo is larger than 128 KiB");
-    }
-    match read_capped(resp, MAX_LOGO_BYTES).await {
-        Ok(b) => Ok(LogoFetch::Png(b)),
-        Err(e) => bail!("the logo: {e}"),
-    }
-}
 
 /// The fetch token in force, read when needed ([`Fetcher::token_source`]). No `Debug`: it would
 /// print the token; never log what [`TokenSource::current`] returns.
@@ -1420,7 +1367,7 @@ async fn refusal(resp: reqwest::Response) -> anyhow::Error {
     refused(status, body)
 }
 
-/// The one reading of a non-success answer on the device routes (push grant, inbox, logos, ...):
+/// The one reading of a non-success answer on the device routes (push grant, inbox, ...):
 /// 404 `not_available` is [`NotAvailable`], anything else [`ServerRefused`] with the sanitised
 /// code.
 fn refused(status: u16, body: Option<ErrorBody>) -> anyhow::Error {

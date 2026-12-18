@@ -275,18 +275,9 @@ fn setup(admins: &[&str]) -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>) {
 
 fn write_policy(paths: &SysPaths, admins: &[&str], from_bundle: bool) {
     let policy = LoginPolicy {
-        methods: vec!["sso".into()],
-        allowed_domains: vec![],
         admin_users: admins.iter().map(|a| a.to_string()).collect(),
-        locked: false,
-        lock_message: None,
         from_bundle,
-        kiosk_users: vec![],
-        it_account: false,
-        it_account_uid: None,
-        local_users_admin: false,
-        user_layer: false,
-        mastersos_claims: false,
+        ..crate::system::login::free_policy()
     };
     std::fs::write(
         paths.var_dir.join("login/policy.json"),

@@ -42,9 +42,6 @@ msgstr "ལག་ལེན་པའི་མིང་།"
 msgid "This account cannot sign in on this computer."
 msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས།"
 
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས། ཁྱོད་ཀྱི་ སློབ་གྲྭའི་གློག་འཕྲིན་ (%s) ལག་ལེན་འཐབ།"
-
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས། དེའི་གློག་འཕྲིན་ཁ་བྱང་ བདེན་དཔྱད་མ་འབད་བས།"
 
