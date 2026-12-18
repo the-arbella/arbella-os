@@ -3041,7 +3041,7 @@ fi
 
 # 69. Feedback, the machine side (plan 2026-11-05 Task 5): os-support.socket (0666, Accept=no) is enabled through a
 #     sockets.target.wants link and starts os-support.service, which runs the agent's `support host` with the socket
-#     as stdin and its output in the journal; the socket path, the queue directory and support.json are the agent's and
+#     as stdin and its output in the journal; the socket path, and the queue directory are the agent's and
 #     the dialogs' names, and the socket is in its own 0755 directory, never in the 0700 /run/arbella-os; main.rs dispatches
 #     `support`; the kiosk host manifest allows the same origin as the exit host's.
 r=0
@@ -3078,7 +3078,7 @@ if [ "$(grep -c '^ExecStart=' "$sv" 2>/dev/null)" != 1 ] || grep -qxF '[Install]
 	r=1
 fi
 for want in 'pub const SOCKET_PATH: &str = "/run/os-support/support.sock";' \
-	'pub const QUEUE_DIR: &str = "/var/lib/arbella-os/support-queue";' 'pub const SUPPORT_JSON: &str = "support.json";' \
+	'pub const QUEUE_DIR: &str = "/var/lib/arbella-os/support-queue";' \
 	'pub const UPLOAD_UNIT: &str = "os-upload.service";'; do
 	grep -qxF -- "$want" "$sm" || {
 		bad 69 "$sm should have: $want"
