@@ -394,6 +394,13 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/update-done record' "$ud" 2>/dev/n
 	bad 12 "update-done：单元调 /usr/lib/arbella-os/update-done record|drop-stale；脚本用 stat -f 看 /usr 顶层是不是 overlayfs、不用 findmnt；两个单元不排在 sysext 合并之后的单元后面；os-update-stamp 在 hwdb-update 与 os-update-done 之前；mkosi 不固定 SourceDateEpoch；finalize 对 ConditionNeedsUpdate 单元把关"
 	r=1
 fi
+# Nobody administers a computer: finalize refuses an image whose sysusers `m` lines add someone to sudo or admin, and
+# the repository's own sysusers.d has no such line
+if ! grep -qF 'a sysusers m line adds someone to the sudo or admin group' "$rel/mkosi.finalize" ||
+	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
+	bad 12 "mkosi.finalize should refuse sysusers m lines that add members to sudo or admin, and the repository should have none"
+	r=1
+fi
 gl=$rel/mkosi.extra/usr/lib/systemd/logind.conf.d/50-os-guest.conf
 if ! grep -qxF 'KillUserProcesses=yes' "$gl" 2>/dev/null || ! grep -qxF 'KillOnlyUsers=guest' "$gl" || ! grep -qxF 'RemoveIPC=yes' "$gl"; then
 	bad 12 "$gl 应是 KillUserProcesses=yes、KillOnlyUsers=guest（只杀访客的进程）与 RemoveIPC=yes"

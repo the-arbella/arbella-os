@@ -78,7 +78,7 @@ fn render_with(root: &Path, fx: &Fixture) -> SysPaths {
 /// The login policy of a joined computer with [`fixture`]'s settings.
 pub(crate) fn policy() -> LoginPolicy {
     let fx = fixture();
-    let p = login::policy_from_settings(&fx.settings, &fx.device);
+    let p = login::policy_from_settings(&fx.device);
     assert!(p.user_layer);
     p
 }

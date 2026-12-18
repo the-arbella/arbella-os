@@ -30,7 +30,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use bundle::settings::{user_effective, DeviceView, Person, Settings, ShowOn};
+use bundle::settings::{user_effective, DeviceView, Person, ShowOn};
 use bundle::{Descriptor, ItemResult};
 use serde::{Deserialize, Serialize};
 
@@ -339,7 +339,7 @@ fn decide_kiosk(service: &str, policy: Option<&LoginPolicy>, listed: bool) -> De
 
 /// The policy of a computer joined to the school of `settings`: the accounts of the exam apps it offers on the
 /// sign-in screen.
-pub fn policy_from_settings(settings: &Settings, device: &DeviceView) -> LoginPolicy {
+pub fn policy_from_settings(device: &DeviceView) -> LoginPolicy {
     LoginPolicy {
         from_bundle: true,
         kiosk_users: kiosk_users(device),
@@ -603,7 +603,7 @@ fn guest_chrome_policy(ctx: &ApplyContext) -> toml::Table {
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    let policy = policy_from_settings(ctx.settings, ctx.device);
+    let policy = policy_from_settings(ctx.device);
     let blocks = card_device_blocks(&guest_chrome_policy(ctx));
     apply(
         env,
@@ -1487,7 +1487,7 @@ mod tests {
     #[test]
     fn policy_lists_the_sign_in_screen_exam_apps() {
         let fx = Fixture::new(KIOSK_APPS);
-        let p = policy_from_settings(&fx.settings, &fx.device);
+        let p = policy_from_settings(&fx.device);
         assert_eq!(
             p.kiosk_users,
             vec![
@@ -1497,17 +1497,15 @@ mod tests {
             ],
             "an app only in apps opens in the person's own session"
         );
-        assert!(
-            policy_from_settings(&Fixture::new("").settings, &Fixture::new("").device)
-                .kiosk_users
-                .is_empty()
-        );
+        assert!(policy_from_settings(&Fixture::new("").device)
+            .kiosk_users
+            .is_empty());
     }
 
     #[test]
     fn a_joined_computers_policy_is_from_the_bundle_with_the_user_layer() {
         let fx = Fixture::new("");
-        let p = policy_from_settings(&fx.settings, &fx.device);
+        let p = policy_from_settings(&fx.device);
         assert!(p.from_bundle && p.user_layer);
         assert_eq!(on(&p, GDM, "BOSS@school.example"), Decision::Allow);
     }
@@ -1516,7 +1514,7 @@ mod tests {
     #[test]
     fn policy_lists_the_exam_apps_of_the_sign_in_screen() {
         let fx = Fixture::new(KIOSK_APPS);
-        let p = policy_from_settings(&fx.settings, &fx.device);
+        let p = policy_from_settings(&fx.device);
         assert_eq!(p.kiosk_users.len(), 3);
     }
 
@@ -1772,7 +1770,7 @@ mod tests {
         let pf = policy_file(root.path());
         assert_eq!(
             read_policy_in(root.path()),
-            policy_from_settings(&fx.settings, &fx.device)
+            policy_from_settings(&fx.device)
         );
         assert_eq!(mode(&pf), 0o644);
         assert_eq!(mode(pf.parent().unwrap()), 0o755);

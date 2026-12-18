@@ -80,8 +80,7 @@ fn pam_check_exit_codes() {
     assert!(assert_denied(&o).contains("Guest"));
 
     // A policy an older agent wrote with a lock: the lock does nothing.
-    let policy =
-        r#"{"locked":true,"lock_message":"Return to IT"}"#;
+    let policy = r#"{"locked":true,"lock_message":"Return to IT"}"#;
     fs::write(&d.policy, policy).unwrap();
     assert_allowed(&login(&d, "alice@school.example"));
     assert_allowed(&login(&d, "guest"));

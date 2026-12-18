@@ -294,10 +294,8 @@ fn removed_computer_keys_are_refused_as_unknown() {
 
 #[test]
 fn administrators_are_refused_as_unknown_keys() {
-    for extra in ["[[user_group]]\nid = \"g\"\nname = \"g\"\nmatch = { admin = true }\n"] {
-        let e = err(extra);
-        assert!(e.contains("unknown field") && e.contains("admin"), "{e:?}");
-    }
+    let e = err("[[user_group]]\nid = \"g\"\nname = \"g\"\nmatch = { admin = true }\n");
+    assert!(e.contains("unknown field") && e.contains("admin"), "{e:?}");
     let t = HEAD.to_string() + "admins = [\"a@b.example\"]\n";
     let e = parse(&t, &files()).unwrap_err().to_string();
     assert!(e.contains("unknown field") && e.contains("admins"), "{e}");

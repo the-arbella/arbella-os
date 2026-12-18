@@ -222,10 +222,7 @@ pub struct HomeEntry {
 }
 
 /// 可以删的家目录，最久未登录的在前（见模块文档）。没有记录的排在最后（调用方先 [`fill_unseen`]，正常不会出现）。
-pub fn candidates(
-    entries: &[HomeEntry],
-    active_uids: &BTreeSet<u32>,
-) -> Vec<HomeEntry> {
+pub fn candidates(entries: &[HomeEntry], active_uids: &BTreeSet<u32>) -> Vec<HomeEntry> {
     let mut out: Vec<HomeEntry> = entries
         .iter()
         .filter(|e| e.name.contains('@'))

@@ -61,9 +61,7 @@ pub(super) fn pick_group<'a>(
     p: &Person,
     device_group: Option<&str>,
 ) -> Option<&'a UserGroup> {
-    s.user_group.iter().find(|g| {
-        g.match_
-            .as_ref()
-            .is_some_and(|m| m.holds(p, device_group))
-    })
+    s.user_group
+        .iter()
+        .find(|g| g.match_.as_ref().is_some_and(|m| m.holds(p, device_group)))
 }
