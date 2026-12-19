@@ -126,6 +126,8 @@ jobs:
       - run: bash image/tests/window-lock-model-test.sh
       # The language screen's Tab order: one stop per list, then the buttons (setup-focus.js)
       - run: bash image/tests/setup-focus-test.sh
+      # Where the keyboard focus goes: Login Window, and back from a closed dialog (focus.js)
+      - run: bash image/tests/focus-test.sh
       # The first run: when the language screen shows or the greeter restarts, never during a sign-in (first-run.js)
       - run: bash image/tests/first-run-test.sh
       # The sign-in card's Chrome policy (the agent's fixtures) in the runner's real Chrome: what the card may open
