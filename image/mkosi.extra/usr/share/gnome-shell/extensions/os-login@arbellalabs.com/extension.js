@@ -42,6 +42,7 @@ import {LoginCard} from './card.js';
 import {EraseDialog} from './erase.js';
 import {isEraseShortcut} from './erase-model.js';
 import {FeedbackDialog, FeedbackFab} from './feedback.js';
+import {focusable} from './focus.js';
 import {firstRunStep, shouldAskLanguage} from './first-run.js';
 import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
@@ -245,6 +246,10 @@ export default class OsLoginExtension extends Extension {
         this._removeDialog.connect('destroy', () => {
             this._removeDialog = null;
         });
+        // The dialog was opened from a menu item that is gone by now, so GNOME has no focus to give back: the school menu's
+        // button it came from, else the entry.
+        this._removeDialog.connect('closed', () =>
+            focusable([this._shelf?.schoolButton, this._dialog?._authPrompt?._entry])?.grab_key_focus());
         this._removeDialog.open();
     }
 
@@ -353,6 +358,19 @@ export default class OsLoginExtension extends Extension {
         } else {
             log('os-login: LoginDialog._updateBanner is missing; the banner stays in English');
         }
+
+        // Ctrl+Alt+Tab to "Login Window": GNOME gives the focus to the dialog's first focusable child, which is the back button
+        // (gdm/authPrompt.js puts cancelButton before the entry in _mainBox, and it can take the focus in the greeter). Typing
+        // then goes nowhere until Tab. The entry is the one place a person starts at, whenever it is showing.
+        this._patch(Main.ctrlAltTabManager, 'focusGroup', original =>
+            function (item, timestamp) {
+                const entry = item.root === ext._dialog ? focusable([ext._dialog._authPrompt?._entry]) : null;
+                if (entry) {
+                    entry.grab_key_focus();
+                    return undefined;
+                }
+                return original.call(this, item, timestamp);
+            });
 
         this._patch(AuthPrompt.AuthPrompt.prototype, '_openWebLoginDialog', original =>
             function (verifier, service, message, url, code, autoAck, customButton) {
