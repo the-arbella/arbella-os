@@ -17,6 +17,9 @@ msgstr "게스트로 사용"
 msgid "Apps"
 msgstr "앱"
 
+msgid "Bottom Bar"
+msgstr "하단 막대"
+
 msgid "Cancel"
 msgstr "취소"
 
@@ -32,17 +35,11 @@ msgstr "로그인 페이지를 열 수 없습니다."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "학교에 연결할 수 없습니다. 상단 막대에서 Wi-Fi에 연결한 후 다시 시도하세요."
 
-msgid "IT maintenance sign-in"
-msgstr "IT 유지 관리 로그인"
-
 msgid "Username"
 msgstr "사용자 이름"
 
 msgid "This account cannot sign in on this computer."
 msgstr "이 계정은 이 컴퓨터에 로그인할 수 없습니다."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "이 계정은 이 컴퓨터에 로그인할 수 없습니다. 학교 이메일(%s)을 사용하세요."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "이 계정은 이 컴퓨터에 로그인할 수 없습니다. 이 계정의 이메일 주소가 인증되지 않았습니다."
@@ -86,9 +83,6 @@ msgstr "액세스 토큰을 가져오는 중 오류가 발생했습니다. 다�
 msgid "Invalid user name"
 msgstr "사용자 이름이 올바르지 않습니다"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "이 컴퓨터는 학교에서 잠갔습니다. IT 담당자에게 문의하세요"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "이 컴퓨터에서는 게스트 로그인을 할 수 없습니다"
 
@@ -122,30 +116,6 @@ msgstr "이름 또는 학교 이메일"
 msgid "Keep typing to narrow down"
 msgstr "계속 입력하면 목록이 좁혀집니다"
 
-msgid "Get help"
-msgstr "도움 요청"
-
-msgid "Get help from IT"
-msgstr "IT에 도움 요청"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "로그인할 수 없음"
-
-msgid "An app"
-msgstr "앱"
-
-msgid "Screen, keys or sound"
-msgstr "화면, 키보드 또는 소리"
-
-msgid "Battery"
-msgstr "배터리"
-
-msgid "Other"
-msgstr "기타"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "무슨 일이 있었나요? 비밀번호나 개인 정보는 적지 마세요."
 
@@ -161,14 +131,8 @@ msgstr "닫기"
 msgid "Sending…"
 msgstr "보내는 중…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "보냈습니다. 티켓 #%s. IT에 알렸습니다."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "저장했습니다. 이 컴퓨터가 온라인이 되면 보내집니다."
-
-msgid "Help requests are turned off at this school."
-msgstr "이 학교에서는 도움 요청이 꺼져 있습니다."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "이번 시간에 요청을 3번 보냈습니다. 나중에 다시 시도해 주세요."
@@ -178,3 +142,54 @@ msgstr "보낼 수 없습니다. 선생님께 말씀드리세요."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT에서 이 컴퓨터의 진단 정보를 수집하고 있습니다."
+
+msgid "Erase this computer?"
+msgstr "이 컴퓨터를 초기화할까요?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "이 컴퓨터의 모든 계정, 파일, 설정이 삭제됩니다. 되돌릴 수 없습니다. 확인하려면 ERASE를 입력하세요."
+
+msgid "Erase"
+msgstr "지우기"
+
+msgid "Couldn't erase this computer."
+msgstr "이 컴퓨터를 지우지 못했습니다."
+
+msgid "Switching to %s…"
+msgstr "%s(으)로 전환하는 중…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s(으)로 전환하지 못했습니다. 다시 시도하세요."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "이 컴퓨터는 학교에 가입되어 있지 않습니다. 학교 계정으로 로그인하여 가입하거나 게스트를 사용하세요."
+
+msgid "Remove %s…"
+msgstr "%s 제거…"
+
+msgid "Remove %s from this computer?"
+msgstr "이 컴퓨터에서 %s을(를) 제거할까요?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "이 컴퓨터에 있는 %s의 계정과 모든 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다. 확인하려면 REMOVE를 입력하세요."
+
+msgid "Remove"
+msgstr "제거"
+
+msgid "Couldn't remove %s."
+msgstr "%s을(를) 제거하지 못했습니다."
+
+msgid "Feedback"
+msgstr "의견"
+
+msgid "Send feedback"
+msgstr "의견 보내기"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "답변을 원하시면 이메일 주소를 입력하세요(선택 사항)"
+
+msgid "This email address doesn't look right."
+msgstr "이메일 주소가 올바르지 않은 것 같습니다."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "보냈습니다. 티켓 #%s. 지원팀에 알렸습니다."

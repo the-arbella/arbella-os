@@ -19,7 +19,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bundle::{select, Bundle, DeviceIdent, ItemResult, Seed};
+use bundle::settings::DeviceIdent;
+use bundle::ItemResult;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -27,7 +28,7 @@ use crate::apply::{place, Applier, ApplyContext, Phase};
 use crate::config::{AgentConfig, FALLBACK_SECS};
 use crate::quiet::{wait_until_loud, QuietRx};
 use crate::scripts::run_apply;
-use crate::state::{self, State};
+use crate::state::{self, Package, State};
 
 /// 有失败项时第一次重试的间隔；之后翻倍，上限 `FALLBACK_SECS`。
 pub const RETRY_MIN_SECS: u64 = 60;
@@ -36,13 +37,12 @@ pub const REAPPLY_SECS: u64 = 6 * 3600;
 
 #[derive(Clone)]
 pub struct ApplyRequest {
-    pub bundle: Option<Arc<Bundle>>,
+    pub bundle: Option<Arc<Package>>,
+    /// This computer's identity as the settings see it (its device id is the credential's, which a join may make).
+    pub ident: DeviceIdent,
     pub phase: Phase,
     pub managed_paths: BTreeMap<String, String>,
     pub script_hashes: BTreeMap<String, String>,
-    /// The main loop's fetch token, read at each download ([`crate::fetch::TokenSource`]), for
-    /// [`ApplyContext::fetch_token`]: a retry after a token switch sends the new token.
-    pub fetch_token: Option<crate::fetch::TokenSource>,
 }
 
 #[derive(Debug, Clone)]
@@ -119,8 +119,6 @@ impl ApplyHandle {
 pub fn spawn(
     applier: Arc<dyn Applier>,
     cfg: AgentConfig,
-    seed: Seed,
-    ident: DeviceIdent,
     http: reqwest::Client,
     quiet: QuietRx,
 ) -> ApplyHandle {
@@ -131,8 +129,6 @@ pub fn spawn(
     let w = Worker {
         applier,
         cfg,
-        seed,
-        ident,
         http,
         pinned: pinned.clone(),
         quiet,
@@ -152,8 +148,6 @@ pub fn spawn(
 struct Worker {
     applier: Arc<dyn Applier>,
     cfg: AgentConfig,
-    seed: Seed,
-    ident: DeviceIdent,
     http: reqwest::Client,
     pinned: Arc<Mutex<Option<String>>>,
     /// Since when the exam quiet is on; while it is, requests are taken but not applied.
@@ -320,43 +314,47 @@ impl Worker {
     ) -> Round {
         let applier = self.applier.clone();
         let phase = req.phase;
+        let root = self.cfg.root.clone();
         let Some(bundle) = req.bundle.clone() else {
-            let seed = self.seed.clone();
             let results =
-                tokio::task::spawn_blocking(move || applier.apply_without_bundle(&seed, phase))
-                    .await
-                    .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
+                tokio::task::spawn_blocking(move || match crate::apply::load_descriptor(&root) {
+                    Ok(d) => applier.apply_free(&d, phase),
+                    Err(e) => vec![failed("descriptor", format!("{e:#}"))],
+                })
+                .await
+                .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))]);
             return Round::Applied(outcome(results, managed, hashes));
         };
         // 这一轮从头到尾只用这个包自己的目录（解好之后不再改动）；登记为正在用，主循环不会删它。
         *self.pinned.lock().unwrap_or_else(|e| e.into_inner()) = Some(state::version_name(&bundle));
         let _pin = Pin(&self.pinned);
         let bundle_dir = state::version_dir(&self.cfg.state_dir, &bundle);
-        let (ident, seed) = (self.ident.clone(), self.seed.clone());
-        let (b, dir, f, q) = (
-            bundle.clone(),
-            bundle_dir.clone(),
-            flag.clone(),
-            quiet.clone(),
-        );
-        let token = req.fetch_token.clone();
+        let loaded = match crate::apply::load_settings(&bundle.contents, &req.ident) {
+            Ok(l) => l,
+            Err(e) => {
+                let results = vec![failed("settings", e.to_string())];
+                return Round::Applied(outcome(results, managed, hashes));
+            }
+        };
+        let descriptor = match crate::apply::load_descriptor(&root) {
+            Ok(d) => d,
+            Err(e) => {
+                let results = vec![failed("descriptor", format!("{e:#}"))];
+                return Round::Applied(outcome(results, managed, hashes));
+            }
+        };
+        let (ident, loaded_c) = (req.ident.clone(), loaded.clone());
+        let (dir, f, q) = (bundle_dir.clone(), flag.clone(), quiet.clone());
         let mut results = tokio::task::spawn_blocking(move || {
-            let m = &b.manifest;
-            let sel = select(m, &ident, seed.group.as_deref());
             applier.apply(&ApplyContext {
-                seed: &seed,
-                school: &m.school,
-                group: sel.group,
-                config: &sel.config,
-                lock: sel.lock,
+                settings: &loaded_c.settings,
+                device: &loaded_c.device,
+                descriptor: &descriptor,
+                ident: &ident,
                 bundle_dir: &dir,
                 phase,
                 superseded: &f,
                 quiet: &q,
-                device: sel.device,
-                ident: &ident,
-                manifest: Some(m),
-                fetch_token: token.as_ref(),
             })
         })
         .await
@@ -368,15 +366,16 @@ impl Worker {
             return Round::Applied(outcome(results, managed, hashes));
         }
 
-        let config = select(&bundle.manifest, &self.ident, self.seed.group.as_deref())
-            .config
-            .clone();
+        let (files, scripts) = (
+            loaded.device.settings.files.clone(),
+            loaded.device.settings.scripts.clone(),
+        );
         let mut st = State {
             managed_paths: managed,
             script_hashes: hashes,
             ..State::default()
         };
-        results.extend(place(&config, &bundle_dir, &self.cfg.root, &mut st, &self.http).await);
+        results.extend(place(&files, &bundle_dir, &self.cfg.root, &mut st, &self.http).await);
         // 脚本那段异常退出时（panic = "abort" 下实际不会发生）沿用放文件之后的记录。
         let (managed, hashes) = (st.managed_paths.clone(), st.script_hashes.clone());
         if self.quiet_started(&quiet) {
@@ -395,7 +394,7 @@ impl Worker {
             }
         };
         match tokio::task::spawn_blocking(move || {
-            let r = run_apply(&config, &bundle_dir, &work, &mut st);
+            let r = run_apply(&scripts, &bundle_dir, &work, &mut st);
             (st, r)
         })
         .await
@@ -436,52 +435,43 @@ fn failed(item: &str, detail: String) -> ItemResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runner::{Cmd, FakeRunner, Output};
+    use crate::runner::{Cmd, FakeRunner};
     use crate::system::{Env, Step, SysPaths, SystemApplier};
-    use bundle::{accept, pack, Contents, Ed25519Signer};
+    use bundle::Contents;
     use tokio::time::{timeout, Instant};
 
-    fn bundle() -> Arc<Bundle> {
+    fn bundle() -> Arc<Package> {
         bundle_with("")
     }
 
-    /// 同 [`bundle`]，清单末尾再接上 `extra`（例如一条 `[[device]]`）。
-    fn bundle_with(extra: &str) -> Arc<Bundle> {
-        let s = Ed25519Signer::from_pkcs8("k1", &Ed25519Signer::generate_pkcs8()).unwrap();
-        let k = s.trust_key();
-        let manifest_text = format!(
-            "version = 1\n\n[[trust]]\nid = \"{}\"\nalg = \"ed25519\"\npublic_key = \"{}\"\n\n[[group]]\nid = \"default\"\nname = \"x\"\n{extra}",
-            k.id, k.public_key
-        );
-        let c = Contents {
-            manifest_text,
-            files: Default::default(),
-        };
-        Arc::new(accept(&pack(&c, &s).unwrap(), &[k], None).unwrap())
+    /// A package whose settings text is the default `[school]` followed by `rest`.
+    fn bundle_with(rest: &str) -> Arc<Package> {
+        bundle_files(rest, &[])
     }
 
-    fn seed() -> Seed {
-        Seed {
-            server_url: "http://127.0.0.1:9".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }
+    fn bundle_files(rest: &str, files: &[(&str, &[u8])]) -> Arc<Package> {
+        Arc::new(Package {
+            version: 1,
+            contents: Contents {
+                manifest_text: crate::testutil::text("", rest),
+                files: files
+                    .iter()
+                    .map(|(n, b)| ((*n).to_string(), b.to_vec()))
+                    .collect(),
+            },
+        })
     }
 
     fn req() -> ApplyRequest {
         ApplyRequest {
             bundle: Some(bundle()),
+            ident: DeviceIdent {
+                serial: None,
+                device_id: "dev".into(),
+            },
             phase: Phase::Full,
             managed_paths: BTreeMap::new(),
             script_hashes: BTreeMap::new(),
-            fetch_token: None,
         }
     }
 
@@ -510,7 +500,7 @@ mod tests {
             name,
             fast: true,
             run,
-            without_bundle: None,
+            free: None,
         }
     }
 
@@ -536,12 +526,9 @@ mod tests {
             root: d.path().join("root"),
             ..AgentConfig::default()
         };
+        crate::testutil::write_descriptor(&d.path().join("root"));
         let applier = Arc::new(SystemApplier::with_steps(paths, runner.clone(), steps));
-        let ident = DeviceIdent {
-            serial: None,
-            device_id: "dev".into(),
-        };
-        let h = spawn(applier, cfg, seed(), ident, reqwest::Client::new(), quiet);
+        let h = spawn(applier, cfg, reqwest::Client::new(), quiet);
         (h, runner, d)
     }
 
@@ -649,26 +636,18 @@ mod tests {
     /// 应用任务根本排不上（测试本身跑在 block_on 的线程上）。
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn slow_install_does_not_block_apply() {
-        use crate::jobs::{spawn_all, CurrentGroup, JobCtx};
+        use crate::jobs::{spawn_all, JobCtx};
         use crate::system::flatpak::FlatpakJob;
         let fp = Arc::new(FakeRunner::new());
         // The install must clearly outlast the apply even on a loaded machine; the bounds below are a third of it.
         fp.delay("systemd-run", Duration::from_secs(15));
         let d = tempfile::tempdir().unwrap();
-        let b = bundle();
-        let m = &b.manifest;
-        let mut config = m.effective_of_group(&m.groups[0].id).unwrap();
-        config.interface = bundle::Interface::Full;
-        config.apps.flatpak = vec!["org.libreoffice.LibreOffice".into()];
-        let (_tx, rx) = watch::channel(Some(Arc::new(CurrentGroup {
-            version: 1,
-            group: m.groups[0].clone(),
-            config,
-            escrow_recipients: vec![],
-            user_layer: false,
-        })));
+        let cur = crate::testutil::Fixture::new(
+            "[user_defaults]\npreset = \"full\"\n[user_defaults.apps]\nflatpak = [\"org.libreoffice.LibreOffice\"]\n",
+        )
+        .current();
+        let (_tx, rx) = watch::channel(Some(Arc::new(cur)));
         let cx = Arc::new(JobCtx {
-            fetcher: crate::fetch::Fetcher::from_seed(&seed()),
             ident: DeviceIdent {
                 serial: None,
                 device_id: "dev".into(),
@@ -680,11 +659,12 @@ mod tests {
                 state_dir: d.path().join("state"),
             },
             runner: fp.clone(),
-            identity: None,
             current: rx,
             reapply: Default::default(),
             fetch_error: watch::channel(None).1,
             quiet: watch::channel(None).1,
+            clients: watch::channel(Vec::new()).1,
+            descriptor: None,
         });
         let shutdown = tokio_util::sync::CancellationToken::new();
         let jobs = spawn_all(
@@ -700,20 +680,10 @@ mod tests {
             assert!(t0.elapsed() < Duration::from_secs(10), "没开始装");
             std::thread::sleep(Duration::from_millis(5));
         }
-        let (mut h, r, d2) = worker(vec![crate::system::lock::step()]);
-        // 真正的步骤要往系统根（横幅）与 var_dir（策略）里写
-        std::fs::create_dir_all(d2.path().join("root")).unwrap();
-        r.respond(
-            "loginctl list-users --no-legend --json=short",
-            Output::ok(
-                r#"[{"uid":10001,"user":"student@school.ac.th","linger":false,"state":"active"}]"#,
-            ),
-        );
+        let (mut h, r, _d2) = worker(vec![step("second", second)]);
         let t1 = std::time::Instant::now();
         h.request(ApplyRequest {
-            bundle: Some(bundle_with(
-                "\n[[device]]\ndevice_id = \"dev\"\ngroup = \"default\"\nlocked = { message = \"lost\" }\n",
-            )),
+            bundle: Some(bundle_with("[[device]]\ndevice_id = \"dev\"\n")),
             ..req()
         });
         let o = timeout(Duration::from_secs(5), h.next_outcome())
@@ -727,22 +697,7 @@ mod tests {
             t0.elapsed()
         );
         assert!(!o.had_failures, "{:?}", o.results);
-        assert!(
-            o.results.contains(&crate::system::ok("lock")),
-            "{:?}",
-            o.results
-        );
-        assert!(
-            r.calls()
-                .contains(&"loginctl terminate-user 10001".to_string()),
-            "{:?}",
-            r.calls()
-        );
-        let pol: crate::system::login::LoginPolicy = serde_json::from_slice(
-            &std::fs::read(d2.path().join("var/login/policy.json")).unwrap(),
-        )
-        .unwrap();
-        assert!(pol.locked);
+        assert!(r.calls().contains(&"second".to_string()), "{:?}", r.calls());
         shutdown.cancel();
         for h in jobs.handles {
             h.await.unwrap();
@@ -892,77 +847,5 @@ mod tests {
         assert!(!o.had_failures, "{:?}", o.results);
         assert_eq!(r.calls(), vec!["one", "two", "one", "two", "three"]);
         *MID_QUIET.lock().unwrap() = None;
-    }
-
-    /// Sets the quiet when the download is fetched (so after the bundle's files are placed), then serves it.
-    struct QuietOnFetch(watch::Sender<Option<chrono::DateTime<chrono::Utc>>>);
-
-    impl wiremock::Respond for QuietOnFetch {
-        fn respond(&self, _: &wiremock::Request) -> wiremock::ResponseTemplate {
-            self.0.send_replace(quiet_now());
-            wiremock::ResponseTemplate::new(200).set_body_bytes(b"d".to_vec())
-        }
-    }
-
-    /// Quiet hits after `place()` of version 5 (which placed `/opt/x`); version 6 without the file is requested during
-    /// the quiet. After the quiet the file is removed: the stopped round's records were kept.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn quiet_after_place_keeps_its_records() {
-        let srv = wiremock::MockServer::start().await;
-        let (qtx, qrx) = watch::channel(None);
-        wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .respond_with(QuietOnFetch(qtx.clone()))
-            .mount(&srv)
-            .await;
-        let s = Ed25519Signer::from_pkcs8("k1", &Ed25519Signer::generate_pkcs8()).unwrap();
-        let k = s.trust_key();
-        let manifest_text = format!(
-            "version = 5\n\n[[trust]]\nid = \"{}\"\nalg = \"ed25519\"\npublic_key = \"{}\"\n\n[[group]]\nid = \"default\"\nname = \"x\"\n\
-             files = [{{ src = \"files/x\", dest = \"/opt/x\" }}]\n\
-             downloads = [{{ url = \"{}/d\", sha256 = \"{}\", dest = \"/opt/d\" }}]\n",
-            k.id,
-            k.public_key,
-            srv.uri(),
-            crate::apply::sha256_hex(b"d")
-        );
-        let c = Contents {
-            manifest_text,
-            files: [("files/x".to_string(), b"x".to_vec())].into(),
-        };
-        let archive = pack(&c, &s).unwrap();
-        let v5 = Arc::new(accept(&archive, &[k], None).unwrap());
-
-        let (mut h, _r, d) = worker_quiet(vec![], qrx);
-        std::fs::create_dir_all(d.path().join("root")).unwrap();
-        state::store_bundle(&d.path().join("state"), &archive, &v5).unwrap();
-        let x = d.path().join("root/opt/x");
-        h.request(ApplyRequest {
-            bundle: Some(v5),
-            ..req()
-        });
-        let t0 = Instant::now();
-        while qtx.borrow().is_none() || !x.exists() {
-            assert!(
-                t0.elapsed() < Duration::from_secs(10),
-                "version 5 was not placed"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        assert!(
-            timeout(Duration::from_secs(1), h.next_outcome())
-                .await
-                .is_err(),
-            "version 5 finished while quiet"
-        );
-        h.request(req());
-        qtx.send_replace(None);
-        let o = timeout(Duration::from_secs(10), h.next_outcome())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(!o.had_failures, "{:?}", o.results);
-        assert!(!x.exists(), "a file of the stopped round was left behind");
-        assert!(!d.path().join("root/opt/d").exists());
-        assert!(o.managed_paths.is_empty(), "{:?}", o.managed_paths);
     }
 }

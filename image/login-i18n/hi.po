@@ -17,6 +17,9 @@ msgstr "अतिथि के रूप में ब्राउज़ कर�
 msgid "Apps"
 msgstr "ऐप्स"
 
+msgid "Bottom Bar"
+msgstr "निचली पट्टी"
+
 msgid "Cancel"
 msgstr "रद्द करें"
 
@@ -32,17 +35,11 @@ msgstr "साइन-इन पेज नहीं खुल सका।"
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "स्कूल से कनेक्ट नहीं हो पा रहा। ऊपर की पट्टी से Wi-Fi से जुड़ें, फिर दोबारा कोशिश करें।"
 
-msgid "IT maintenance sign-in"
-msgstr "आईटी रखरखाव साइन-इन"
-
 msgid "Username"
 msgstr "उपयोगकर्ता नाम"
 
 msgid "This account cannot sign in on this computer."
 msgstr "यह खाता इस कंप्यूटर पर साइन इन नहीं कर सकता।"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "यह खाता इस कंप्यूटर पर साइन इन नहीं कर सकता। अपना स्कूल ईमेल (%s) इस्तेमाल करें।"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "यह खाता इस कंप्यूटर पर साइन इन नहीं कर सकता। इसका ईमेल पता सत्यापित नहीं किया गया है।"
@@ -86,9 +83,6 @@ msgstr "एक्सेस टोकन प्राप्त करने म�
 msgid "Invalid user name"
 msgstr "अमान्य उपयोगकर्ता नाम"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "इस कंप्यूटर को स्कूल ने लॉक कर दिया है; कृपया IT से संपर्क करें"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "इस कंप्यूटर पर अतिथि साइन-इन की अनुमति नहीं है"
 
@@ -122,30 +116,6 @@ msgstr "नाम या स्कूल ईमेल"
 msgid "Keep typing to narrow down"
 msgstr "सूची छोटी करने के लिए टाइप करते रहें"
 
-msgid "Get help"
-msgstr "मदद लें"
-
-msgid "Get help from IT"
-msgstr "IT से मदद लें"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "साइन इन नहीं हो रहा"
-
-msgid "An app"
-msgstr "कोई ऐप"
-
-msgid "Screen, keys or sound"
-msgstr "स्क्रीन, कुंजियाँ या आवाज़"
-
-msgid "Battery"
-msgstr "बैटरी"
-
-msgid "Other"
-msgstr "अन्य"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "क्या हुआ? कृपया पासवर्ड या निजी जानकारी न लिखें।"
 
@@ -161,14 +131,8 @@ msgstr "बंद करें"
 msgid "Sending…"
 msgstr "भेजा जा रहा है…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "भेज दिया गया। टिकट #%s। IT को सूचित कर दिया गया है।"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "सहेजा गया। यह कंप्यूटर ऑनलाइन होने पर भेज दिया जाएगा।"
-
-msgid "Help requests are turned off at this school."
-msgstr "इस स्कूल में मदद अनुरोध बंद हैं।"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "आपने इस घंटे 3 अनुरोध भेजे हैं। कृपया बाद में फिर से कोशिश करें।"
@@ -178,3 +142,54 @@ msgstr "भेजा नहीं जा सका। कृपया किस�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT इस कंप्यूटर से निदान जानकारी इकट्ठा कर रहा है।"
+
+msgid "Erase this computer?"
+msgstr "इस कंप्यूटर को मिटाएँ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "इससे इस कंप्यूटर पर सब कुछ मिट जाएगा: सभी खाते, फ़ाइलें और सेटिंग। इसे वापस नहीं किया जा सकता। पुष्टि करने के लिए ERASE टाइप करें।"
+
+msgid "Erase"
+msgstr "मिटाएँ"
+
+msgid "Couldn't erase this computer."
+msgstr "इस कंप्यूटर को मिटाया नहीं जा सका।"
+
+msgid "Switching to %s…"
+msgstr "%s पर स्विच किया जा रहा है…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s पर स्विच नहीं हो सका। फिर से कोशिश करें।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "यह कंप्यूटर किसी स्कूल से नहीं जुड़ा है। जुड़ने के लिए अपने स्कूल खाते से साइन इन करें, या अतिथि का उपयोग करें।"
+
+msgid "Remove %s…"
+msgstr "%s हटाएँ…"
+
+msgid "Remove %s from this computer?"
+msgstr "इस कंप्यूटर से %s को हटाएँ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "इससे इस कंप्यूटर पर %s के खाते और उनकी सभी फ़ाइलें हट जाएँगी। इसे पूर्ववत नहीं किया जा सकता। पुष्टि के लिए REMOVE टाइप करें।"
+
+msgid "Remove"
+msgstr "हटाएँ"
+
+msgid "Couldn't remove %s."
+msgstr "%s को हटाया नहीं जा सका।"
+
+msgid "Feedback"
+msgstr "फ़ीडबैक"
+
+msgid "Send feedback"
+msgstr "फ़ीडबैक भेजें"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "आपका ईमेल पता, यदि आप उत्तर चाहते हैं (वैकल्पिक)"
+
+msgid "This email address doesn't look right."
+msgstr "यह ईमेल पता सही नहीं लग रहा है।"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "भेज दिया गया। टिकट #%s। सहायता टीम को सूचित कर दिया गया है।"

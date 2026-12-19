@@ -17,6 +17,9 @@ msgstr "As Gast surfen"
 msgid "Apps"
 msgstr "Apps"
 
+msgid "Bottom Bar"
+msgstr "Ünnere Balken"
+
 msgid "Cancel"
 msgstr "Afbreken"
 
@@ -32,17 +35,11 @@ msgstr "De Anmellsiet leet sik nich opmaken."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "De School is nich to erreken. Verbinn di boven in de Balken mit Wi-Fi un versöök dat nochmal."
 
-msgid "IT maintenance sign-in"
-msgstr "Anmellen för IT-Wartung"
-
 msgid "Username"
 msgstr "Brukernaam"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Dit Konto kann sik op dissen Reekner nich anmellen."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Dit Konto kann sik op dissen Reekner nich anmellen. Bruuk dien School-E-Mail (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Dit Konto kann sik op dissen Reekner nich anmellen. Siene E-Mail-Adress is nich bestätigt."
@@ -86,9 +83,6 @@ msgstr "Fehler bi’t Afropen vun den Togriffs-Token. Versöök dat bitte nochma
 msgid "Invalid user name"
 msgstr "Brukernaam is nich gellig"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Disse Reekner is vun de School sperrt wurrn; snack bitte mit IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Anmellen as Gast is op dissen Reekner nich verlöövt"
 
@@ -122,30 +116,6 @@ msgstr "Naam or School-E-Mail"
 msgid "Keep typing to narrow down"
 msgstr "Wieder tippen, üm de List lütter to maken"
 
-msgid "Get help"
-msgstr "Hülp halen"
-
-msgid "Get help from IT"
-msgstr "Hülp vun IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Anmellen geiht nich"
-
-msgid "An app"
-msgstr "En App"
-
-msgid "Screen, keys or sound"
-msgstr "Billschirm, Tasten oder Toon"
-
-msgid "Battery"
-msgstr "Akku"
-
-msgid "Other"
-msgstr "Anners"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Wat is passeert? Schriev bitte keen Passwöör oder persöönliche Saken."
 
@@ -161,14 +131,8 @@ msgstr "Tomaken"
 msgid "Sending…"
 msgstr "Warrt sennt…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sennt. Ticket #%s. IT weet Bescheed."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Spiekert. Dat warrt sennt, wenn disse Reekner online is."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hülpanfragen sünd op disse School utschalt."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Du hest in disse Stünn al 3 Anfragen sennt. Versöök dat bitte later nochmal."
@@ -178,3 +142,54 @@ msgstr "Sennen hett nich klappt. Segg dat bitte en Lehrer."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT sammelt Diagnose-Infos vun dissen Reekner."
+
+msgid "Erase this computer?"
+msgstr "Disse Reekner wegmaken?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Dat maakt allns op disse Reekner weg: all Konten, Dateien un Instellen. Dat lett sik nich torüggnehmen. Schriev ERASE, um dat to bestätigen."
+
+msgid "Erase"
+msgstr "Wegmaken"
+
+msgid "Couldn't erase this computer."
+msgstr "Disse Reekner leet sik nich wegmaken."
+
+msgid "Switching to %s…"
+msgstr "Wesselt na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Wesseln na %s hett nich klappt. Versöök dat noch mal."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Disse Reekner is noch bi keen School anmellt. Mell di mit dien School-Konto an, dat se dorbi is, oder bruuk Gast."
+
+msgid "Remove %s…"
+msgstr "%s wegmaken…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s vun disse Reekner wegmaken?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dat lett de Kontens vun %s op disse Reekner un all ehre Dateien weg. Dat lett sik nich torüchnehmen. Schriev REMOVE to’n Bestätigen."
+
+msgid "Remove"
+msgstr "Wegmaken"
+
+msgid "Couldn't remove %s."
+msgstr "%s wegmaken hett nich klappt."
+
+msgid "Feedback"
+msgstr "Rüchmellen"
+
+msgid "Send feedback"
+msgstr "Rüchmellen sennen"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Dien E-Mail-Adress, wenn du en Antwoort wullt (nich nödig)"
+
+msgid "This email address doesn't look right."
+msgstr "Disse E-Mail-Adress süht nich richtig ut."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sennt. Ticket #%s. De Support weet Bescheed."

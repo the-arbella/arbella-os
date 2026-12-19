@@ -17,6 +17,9 @@ msgstr "ゲストとして使う"
 msgid "Apps"
 msgstr "アプリ"
 
+msgid "Bottom Bar"
+msgstr "下部バー"
+
 msgid "Cancel"
 msgstr "キャンセル"
 
@@ -32,17 +35,11 @@ msgstr "ログインページを開けませんでした。"
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "学校に接続できません。上部のバーから Wi-Fi に接続して、もう一度お試しください。"
 
-msgid "IT maintenance sign-in"
-msgstr "IT メンテナンス用サインイン"
-
 msgid "Username"
 msgstr "ユーザー名"
 
 msgid "This account cannot sign in on this computer."
 msgstr "このアカウントではこのコンピューターにログインできません。"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "このアカウントではこのコンピューターにログインできません。学校のメールアドレス (%s) を使用してください。"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "このアカウントではこのコンピューターにログインできません。このアカウントのメールアドレスは確認されていません。"
@@ -86,9 +83,6 @@ msgstr "アクセストークンの取得でエラーが発生しました。も
 msgid "Invalid user name"
 msgstr "ユーザー名が正しくありません"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "このコンピューターは学校によってロックされています。IT 担当者に連絡してください"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "このコンピューターではゲストとしてログインできません"
 
@@ -122,30 +116,6 @@ msgstr "名前または学校のメールアドレス"
 msgid "Keep typing to narrow down"
 msgstr "入力を続けると候補が絞り込まれます"
 
-msgid "Get help"
-msgstr "ヘルプを依頼"
-
-msgid "Get help from IT"
-msgstr "IT 担当者にヘルプを依頼"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "ログインできない"
-
-msgid "An app"
-msgstr "アプリ"
-
-msgid "Screen, keys or sound"
-msgstr "画面・キー・音"
-
-msgid "Battery"
-msgstr "バッテリー"
-
-msgid "Other"
-msgstr "その他"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "何が起きましたか？パスワードや個人情報は書かないでください。"
 
@@ -161,14 +131,8 @@ msgstr "閉じる"
 msgid "Sending…"
 msgstr "送信中…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "送信しました。チケット番号 #%s。IT 担当者に通知しました。"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "保存しました。このコンピューターがオンラインになったら送信されます。"
-
-msgid "Help requests are turned off at this school."
-msgstr "この学校ではヘルプ依頼は無効になっています。"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "この 1 時間に 3 件の依頼を送信しました。しばらくしてからもう一度お試しください。"
@@ -178,3 +142,54 @@ msgstr "送信できませんでした。先生に伝えてください。"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT 担当者がこのコンピューターの診断情報を収集しています。"
+
+msgid "Erase this computer?"
+msgstr "このコンピューターを消去しますか？"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "このコンピューター上のすべてのアカウント、ファイル、設定が削除されます。この操作は元に戻せません。確認のため ERASE と入力してください。"
+
+msgid "Erase"
+msgstr "消去"
+
+msgid "Couldn't erase this computer."
+msgstr "このコンピューターを消去できませんでした。"
+
+msgid "Switching to %s…"
+msgstr "%s に切り替えています…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s に切り替えられませんでした。もう一度お試しください。"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "このコンピューターは学校に参加していません。学校のアカウントでログインして参加するか、ゲストを使用してください。"
+
+msgid "Remove %s…"
+msgstr "%s を削除…"
+
+msgid "Remove %s from this computer?"
+msgstr "このコンピューターから %s を削除しますか？"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "このコンピューター上の %s のアカウントとそのすべてのファイルが削除されます。この操作は元に戻せません。確認するには REMOVE と入力してください。"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Couldn't remove %s."
+msgstr "%s を削除できませんでした。"
+
+msgid "Feedback"
+msgstr "フィードバック"
+
+msgid "Send feedback"
+msgstr "フィードバックを送信"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "返信が必要な場合のメールアドレス（任意）"
+
+msgid "This email address doesn't look right."
+msgstr "このメールアドレスは正しくないようです。"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "送信しました。チケット番号 #%s。サポート担当者に通知しました。"

@@ -1,9 +1,8 @@
-// The row of pill buttons at the bottom left of the login screen: Shut down, Browse as Guest, Apps, Get help, under the
-// "Managed by <school>" line, which is also the way into the IT maintenance account (it looks like text until hovered or
-// focused, and works only on the username step). The notice
+// The row of pill buttons at the bottom left of the login screen: Shut down, Browse as Guest, Apps, under the
+// school line (a button whose menu selects a school and removes one, design 6.10). The notice
 // (why a sign-in did not go through, with Retry when trying again can help) sits beside it, outside the login area.
 // Apps lists the locked apps the school shows on the login screen, read from /var/lib/os-public/kiosk/<id>/.
-// Get help (help.js) shows only when the school allows it. Above everything, while IT collects diagnostics, one line says so.
+// Feedback (feedback.js) is always there. Above everything, while IT collects diagnostics, one line says so.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -11,17 +10,17 @@ import Pango from 'gi://Pango';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {setShelfHeight} from './area.js';
-import {cleanText} from './strings.js';
+import {CORNER_RESERVE} from './feedback-model.js';
+import {cleanText, fmt} from './strings.js';
 
 export const KIOSK_DIR = '/var/lib/os-public/kiosk';
 const APP_ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const SHELF_MARGIN = 24;
 const NOTICE_GAP = 16;
-// Room for the accessibility button in the far corner.
-const NOTICE_END = 88;
 
 // One entry per app the login screen should show. An app the school keeps off the login screen has
 // SystemAccount=true in its AccountsService record (kiosk.rs render_accounts); a signed_in app has no record at all
@@ -80,12 +79,12 @@ function pill(iconName, label, onClick) {
 }
 
 export class Shelf {
-    // actions: {shutDown(), guest(), openApp(app), itSignIn(), help()}
-    constructor(text, managedLine, actions) {
+    // actions: {shutDown(), guest(), openApp(app), selectSchool(id), removeSchool(school)}
+    // schoolMenu: schools-model.js schoolMenu(), null on a free computer.
+    constructor(text, schoolMenu, actions) {
         this._actions = actions;
         this._text = text;
         this._apps = [];
-        this._itSignIn = false;
 
         this.actor = new St.BoxLayout({style_class: 'os-shelf', orientation: Clutter.Orientation.VERTICAL});
         const collecting = new St.BoxLayout({style_class: 'os-login-collecting', x_align: Clutter.ActorAlign.START,
@@ -95,21 +94,15 @@ export class Shelf {
         collecting.add_child(new St.Label({text: text.collecting, y_align: Clutter.ActorAlign.CENTER}));
         this._collecting = collecting;
         this.actor.add_child(collecting);
-        // A button that starts out inert: setItSignIn turns it on (St.Button handles Enter and Space when focused).
-        this._managedLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER});
         this._managed = new St.Button({
             style_class: 'os-login-managed',
-            child: this._managedLabel,
             x_align: Clutter.ActorAlign.START,
-            reactive: false,
-            can_focus: false,
-            track_hover: false,
+            y_align: Clutter.ActorAlign.CENTER,
+            can_focus: true,
+            reactive: true,
             visible: false,
         });
-        this._managed.connect('clicked', () => {
-            if (this._itSignIn)
-                actions.itSignIn();
-        });
+        this._managed.connect('clicked', () => this._toggleSchools());
         this.actor.add_child(this._managed);
         this._row = new St.BoxLayout({style_class: 'os-shelf-row'});
         this.actor.add_child(this._row);
@@ -121,9 +114,6 @@ export class Shelf {
         this._appsButton = pill('view-app-grid-symbolic', text.apps, () => this._toggleApps());
         this._appsButton.hide();
         this._row.add_child(this._appsButton);
-        this._help = pill('help-browser-symbolic', text.help, () => actions.help());
-        this._help.hide();
-        this._row.add_child(this._help);
 
         this._noticeBox = new St.BoxLayout({style_class: 'os-notice', visible: false});
         this._notice = new St.Label({
@@ -147,34 +137,31 @@ export class Shelf {
         // Lives in the shield group, so it goes away together with the login dialog when the card is up.
         Main.layoutManager.screenShieldGroup.add_child(this.actor);
         Main.layoutManager.screenShieldGroup.add_child(this._noticeBox);
+        // Tab moves the focus only inside a focus group, and the login dialog is one of its own: the shelf is another, reached
+        // with Ctrl+Alt+Tab like GNOME's top bar. addGroup makes it a focus group and drops it when the actor is destroyed.
+        Main.ctrlAltTabManager.addGroup(this.actor, text.bottomBar, 'system-shutdown-symbolic',
+            {sortGroup: CtrlAltTab.SortGroup.BOTTOM});
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
         this._allocId = this.actor.connect('notify::height', () => this._reposition());
         this.actor.connect('notify::width', () => this._reposition());
-        this.setManaged(managedLine);
+        this.setSchools(schoolMenu);
         this.refreshApps();
     }
 
-    // "Managed by <school>", or nothing when there is no school name.
-    setManaged(line) {
-        this._managedLabel.text = line ?? '';
-        this._managed.visible = !!line;
-        this.setItSignIn(this._itSignIn);
-        this._reposition();
+    // The button of the school line: where the focus goes back to after a dialog opened from its menu.
+    get schoolButton() {
+        return this._managed;
     }
 
-    // On: the Managed-by line takes clicks, hover and keyboard focus and opens the IT maintenance sign-in. Off (a sign-in
-    // has started, or the card is open): plain text again.
-    setItSignIn(on) {
-        this._itSignIn = on;
-        const line = this._managedLabel.text;
-        this._managed.set({
-            reactive: on,
-            can_focus: on,
-            track_hover: on,
-            accessible_name: on && line ? `${line}. ${this._text.itSignIn}` : line,
-        });
-        if (!on)
-            this._managed.hover = false;
+    // The school line and what its menu lists, or nothing on a free computer. An open menu closes: it is out of date.
+    setSchools(menu) {
+        if (this._menu && JSON.stringify(menu) !== JSON.stringify(this._schoolMenu))
+            this._scheduleClose();
+        this._schoolMenu = menu;
+        this._managed.label = menu?.label ?? '';
+        this._managed.accessible_name = menu?.label ?? '';
+        this._managed.visible = !!menu;
+        this._reposition();
     }
 
     // onRetry null: no Retry button.
@@ -191,12 +178,6 @@ export class Shelf {
     hideNotice() {
         this._onRetry = null;
         this._noticeBox.hide();
-    }
-
-    // support.json says whether the school takes help requests.
-    setHelpAvailable(available) {
-        this._help.visible = available;
-        this._reposition();
     }
 
     // "IT is collecting diagnostic info from this computer." while status.json says so.
@@ -234,7 +215,7 @@ export class Shelf {
         // The parent is a bin layout, which in RTL pushes a child to the far edge whatever its x: put it back.
         this.actor.translation_x = rtl ? -SHELF_MARGIN : 0;
 
-        const width = Math.max(mon.width - natW - 2 * SHELF_MARGIN - NOTICE_GAP - NOTICE_END, 0);
+        const width = Math.max(mon.width - natW - 2 * SHELF_MARGIN - NOTICE_GAP - CORNER_RESERVE, 0);
         this._noticeBox.width = width;
         // A horizontal box asks its children for their height without a width, which is one line however long the text is.
         const [, retryW] = this._retry.visible ? this._retry.get_preferred_width(-1) : [0, 0];
@@ -242,39 +223,75 @@ export class Shelf {
             this._notice.get_preferred_height(width - retryW - NOTICE_GAP)[1]);
         this._noticeBox.height = noticeH;
         this._noticeBox.set_position(
-            rtl ? mon.x + NOTICE_END : mon.x + SHELF_MARGIN + natW + NOTICE_GAP, bottom - noticeH);
-        this._noticeBox.translation_x = rtl ? NOTICE_END - (mon.width - width) : 0;
+            rtl ? mon.x + CORNER_RESERVE : mon.x + SHELF_MARGIN + natW + NOTICE_GAP, bottom - noticeH);
+        this._noticeBox.translation_x = rtl ? CORNER_RESERVE - (mon.width - width) : 0;
     }
 
     _toggleApps() {
+        this._toggleMenu(this._appsButton, menu => {
+            for (const app of this._apps) {
+                const icon = new St.Icon({style_class: 'os-app-icon'});
+                if (app.icon)
+                    icon.gicon = new Gio.FileIcon({file: Gio.File.new_for_path(app.icon)});
+                else
+                    icon.icon_name = 'application-x-executable-symbolic';
+                this._addItem(menu, icon, app.name, () => this._actions.openApp(app));
+            }
+        });
+    }
+
+    // With several schools: the schools (a tick on the selected one), then a removal for each. With one: its removal.
+    _toggleSchools() {
+        const menu = this._schoolMenu;
+        if (!menu)
+            return;
+        this._toggleMenu(this._managed, popup => {
+            if (menu.several) {
+                for (const school of menu.schools) {
+                    const icon = new St.Icon({style_class: 'os-app-icon'});
+                    if (school.logo)
+                        icon.gicon = new Gio.FileIcon({file: Gio.File.new_for_path(school.logo)});
+                    else
+                        icon.icon_name = 'system-users-symbolic';
+                    this._addItem(popup, icon, school.selected ? `${school.name} ✓` : school.name,
+                        () => this._actions.selectSchool(school.id));
+                }
+                popup.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            }
+            for (const school of menu.schools) {
+                this._addItem(popup, new St.Icon({icon_name: 'user-trash-symbolic', style_class: 'os-app-icon'}),
+                    fmt(this._text.removeSchool, school.name), () => this._actions.removeSchool(school));
+            }
+        });
+    }
+
+    _addItem(menu, icon, text, onActivate) {
+        const item = new PopupMenu.PopupBaseMenuItem();
+        item.add_child(icon);
+        const label = new St.Label({text, y_align: Clutter.ActorAlign.CENTER});
+        item.add_child(label);
+        item.label_actor = label;
+        item.connect('activate', () => {
+            this._scheduleClose();
+            onActivate();
+        });
+        menu.addMenuItem(item);
+    }
+
+    // One menu at a time, under `source`: fill(menu) adds the items.
+    _toggleMenu(source, fill) {
         if (this._menu) {
             this._closeMenu();
             return;
         }
-        const menu = new PopupMenu.PopupMenu(this._appsButton, 0.0, St.Side.BOTTOM);
+        const menu = new PopupMenu.PopupMenu(source, 0.0, St.Side.BOTTOM);
         // The box pointer aims at the middle of its source by default: line the menu up with the button instead.
         menu.setSourceAlignment(0.0);
-        for (const app of this._apps) {
-            const item = new PopupMenu.PopupBaseMenuItem();
-            const icon = new St.Icon({style_class: 'os-app-icon'});
-            if (app.icon)
-                icon.gicon = new Gio.FileIcon({file: Gio.File.new_for_path(app.icon)});
-            else
-                icon.icon_name = 'application-x-executable-symbolic';
-            item.add_child(icon);
-            const label = new St.Label({text: app.name, y_align: Clutter.ActorAlign.CENTER});
-            item.add_child(label);
-            item.label_actor = label;
-            item.connect('activate', () => {
-                this._scheduleClose();
-                this._actions.openApp(app);
-            });
-            menu.addMenuItem(item);
-        }
+        fill(menu);
         Main.uiGroup.add_child(menu.actor);
         menu.actor.hide();
         this._menu = menu;
-        this._menuManager = new PopupMenu.PopupMenuManager(this._appsButton);
+        this._menuManager = new PopupMenu.PopupMenuManager(source);
         this._menuManager.addMenu(menu);
         menu.connect('open-state-changed', (m, open) => {
             if (!open)

@@ -1,0 +1,48 @@
+# Matrix for tlc-matrix.sh (formal-verify). Two schools, key numbers 1..2, two members (one per school) and a guest,
+# one computer unless named. Options: a second fault, a local removal, an erase, a recovery start, a second version,
+# the adversary's leaked keys, a second erase, a second computer. Each invariant run turns on one option beside one fault (all of
+# them together: past 4 million distinct states and growing); the leak run has a second version instead of the fault,
+# since a forged envelope is accepted only above the current version, and the second erase runs alone without the
+# guest (1.3 million distinct states). The action properties ([][A]_vars) are checked state by
+# state like invariants, so they run in this section.
+spec Join.tla
+check INVARIANTS TypeOK MemberHasSchoolSettings SessionInSelected SelectedIsJoined PackageOfItsSchool RemovedLearnsNoNewKey EscrowBeforePcrlock KeyAlwaysEscrowed ExpectedOrgNeverFree ExpectedOrgNamesSelected
+check PROPERTIES VersionNeverDecreases EraseWins SchoolKeepsItsOwn RemovalStaysInSchool
+reach MemberSession | base one
+reach TwoSchoolsJoined | base one
+reach NewPersonJoins | base one
+reach NoSettingsRefused | base one
+reach PcrlockBound | base one
+reach EscrowedThenFirstRemoved | base one
+reach CrashMidCommit | base one
+reach CrashMidSecondJoin | base one
+reach ForeignEnvelopeOffered | base one
+reach RemovedRetriesJoin | base one
+reach CredentialRenewed | base one
+reach DroppedOneOfTwo | drop one
+reach EraseMidJoin | erase one
+reach LowerVersionOffered | versions one
+reach RecoveryRotating | recovery one
+reach ForgedOffered | leak one
+reach RotatedKeyFetched | two computers
+run base one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run faults=2 one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=2 Leak=FALSE
+run drop one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=1 MaxRot=0 MaxFaults=1 Leak=FALSE
+run erase one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=1 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run erase=2 one | Computers={c1} People={"mA","mB"} MaxVer=1 MaxKey=2 MaxErase=2 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
+run recovery one | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=1 MaxFaults=1 Leak=FALSE
+run versions one | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run leak one | Computers={c1} People={"mA","mB","guest"} MaxVer=2 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=TRUE
+run two computers | Computers={c1,c2} People={"mA"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
+
+spec Join.tla
+check PROPERTIES MemberCanJoin EscrowsThenBinds RecoveryKeyReplaced
+# One option per run. Faults, erases, removals, recovery starts and publishing stop at their bounds, so the fair steps
+# then finish. The platform's removals (bounded by MaxKey) run in every one but the erase run, which has no free key
+# number and no guest (with both: no verdict after 5 minutes at 1200 MB).
+run live base | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
+run live faults | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=1 Leak=FALSE
+run live drop | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=1 MaxRot=0 MaxFaults=0 Leak=FALSE
+run live erase | Computers={c1} People={"mA","mB"} MaxVer=1 MaxKey=1 MaxErase=1 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE
+run live recovery | Computers={c1} People={"mA","mB","guest"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=1 MaxFaults=0 Leak=FALSE
+run live two computers | Computers={c1,c2} People={"mA"} MaxVer=1 MaxKey=2 MaxErase=0 MaxDrop=0 MaxRot=0 MaxFaults=0 Leak=FALSE

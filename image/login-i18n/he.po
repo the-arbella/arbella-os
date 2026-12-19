@@ -17,6 +17,9 @@ msgstr "גלישה כאורח"
 msgid "Apps"
 msgstr "אפליקציות"
 
+msgid "Bottom Bar"
+msgstr "סרגל תחתון"
+
 msgid "Cancel"
 msgstr "ביטול"
 
@@ -32,17 +35,11 @@ msgstr "לא ניתן לפתוח את דף הכניסה."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "אין חיבור לבית הספר. התחברו ל-Wi-Fi מהסרגל העליון ונסו שוב."
 
-msgid "IT maintenance sign-in"
-msgstr "כניסה לתחזוקת IT"
-
 msgid "Username"
 msgstr "שם משתמש"
 
 msgid "This account cannot sign in on this computer."
 msgstr "חשבון זה אינו יכול להיכנס במחשב הזה."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "חשבון זה אינו יכול להיכנס במחשב הזה. השתמשו בדוא״ל בית הספר שלכם (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "חשבון זה אינו יכול להיכנס במחשב הזה. כתובת הדוא״ל שלו לא אומתה."
@@ -86,9 +83,6 @@ msgstr "שגיאה בקבלת אסימון הגישה. נסו שוב."
 msgid "Invalid user name"
 msgstr "שם משתמש לא תקין"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "המחשב הזה ננעל על ידי בית הספר; פנו לצוות ה-IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "כניסה כאורח אינה מותרת במחשב הזה"
 
@@ -122,30 +116,6 @@ msgstr "שם או דוא״ל בית הספר"
 msgid "Keep typing to narrow down"
 msgstr "המשיכו להקליד כדי לצמצם את הרשימה"
 
-msgid "Get help"
-msgstr "קבלת עזרה"
-
-msgid "Get help from IT"
-msgstr "קבלת עזרה מצוות ה-IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "בעיה בכניסה"
-
-msgid "An app"
-msgstr "אפליקציה"
-
-msgid "Screen, keys or sound"
-msgstr "מסך, מקשים או צליל"
-
-msgid "Battery"
-msgstr "סוללה"
-
-msgid "Other"
-msgstr "אחר"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "מה קרה? נא לא לכלול סיסמאות או פרטים אישיים."
 
@@ -161,14 +131,8 @@ msgstr "סגירה"
 msgid "Sending…"
 msgstr "בשליחה…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "נשלח. קריאה #%s. צוות ה-IT עודכן."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "נשמר. הפנייה תישלח כשהמחשב יתחבר לאינטרנט."
-
-msgid "Help requests are turned off at this school."
-msgstr "בקשות עזרה מושבתות בבית הספר הזה."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "שלחתם 3 בקשות בשעה הזו. נסו שוב מאוחר יותר."
@@ -178,3 +142,54 @@ msgstr "השליחה נכשלה. ספרו למורה."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "צוות ה-IT אוסף מידע אבחוני מהמחשב הזה."
+
+msgid "Erase this computer?"
+msgstr "למחוק את המחשב הזה?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "פעולה זו תמחק את כל מה שיש במחשב הזה: כל החשבונות, הקבצים וההגדרות. אי אפשר לבטל אותה. יש להקליד ERASE לאישור."
+
+msgid "Erase"
+msgstr "מחיקה"
+
+msgid "Couldn't erase this computer."
+msgstr "לא ניתן היה למחוק את המחשב הזה."
+
+msgid "Switching to %s…"
+msgstr "עובר אל %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "לא ניתן לעבור אל %s. נסו שוב."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "המחשב הזה לא הצטרף לבית ספר. היכנסו עם חשבון בית הספר שלכם כדי להצטרף, או השתמשו באורח."
+
+msgid "Remove %s…"
+msgstr "הסרת %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "להסיר את %s מהמחשב הזה?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "פעולה זו מוחקת את החשבונות של %s במחשב הזה ואת כל הקבצים שלהם. אי אפשר לבטל אותה. הקלידו REMOVE כדי לאשר."
+
+msgid "Remove"
+msgstr "הסרה"
+
+msgid "Couldn't remove %s."
+msgstr "לא ניתן להסיר את %s."
+
+msgid "Feedback"
+msgstr "משוב"
+
+msgid "Send feedback"
+msgstr "שליחת משוב"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "כתובת הדוא״ל שלך, אם ברצונך לקבל תשובה (אופציונלי)"
+
+msgid "This email address doesn't look right."
+msgstr "נראה שכתובת הדוא״ל הזו אינה תקינה."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "נשלח. קריאה #%s. צוות התמיכה עודכן."

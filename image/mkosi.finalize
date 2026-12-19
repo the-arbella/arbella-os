@@ -398,13 +398,11 @@ LC_ALL=C sort -o "$copies_list" "$copies_list"
 	awk -F: '$3>0 && $3<1000 {print "g " $1 " " $3}' "$R/etc/group"
 	awk -F: '$3>0 && $3<1000 {printf "u %s %s:%s \"%s\" %s %s\n", $1, $3, $4, ($5==""?"-":$5), $6, $7}' "$R/etc/passwd"
 	awk -F: '$3>0 && $3<1000 && $4!="" {n=split($4,m,","); for(i=1;i<=n;i++) print "m " m[i] " " $1}' "$R/etc/group"
-	# 本机管理员组（4b Task 12）：agent 的 admins 步骤按 local_users_admin 设定成员，sudoers 与 polkit 认它
-	echo "g os-localadmin -"
 } >"$R/usr/lib/sysusers.d/00-os-image-users.conf"
-# 管理员组（sudo、admin、os-localadmin）的成员由 agent 的 admins 步骤管（4b Task 12 复审 F6）：sysusers 的 m 行把人加进
-# 管理员组的话，每次镜像更新后 sysusers 都会把他加回来，到下一次应用之前他是管理员。有这样的行就不出镜像
-if grep -HnE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|os-localadmin)([[:space:]]|$)' "$R"/usr/lib/sysusers.d/*.conf >&2; then
-	echo "finalize: sysusers 的 m 行把人加进管理员组（上面列出的行），拒绝构建" >&2
+# Nobody administers a computer: the image gives no one sudo. A sysusers `m` line that puts someone into the sudo or admin
+# group would make them an administrator after every image update, so an image with such a line is not built.
+if grep -HnE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin)([[:space:]]|$)' "$R"/usr/lib/sysusers.d/*.conf >&2; then
+	echo "finalize: a sysusers m line adds someone to the sudo or admin group (listed above); refusing to build" >&2
 	exit 1
 fi
 

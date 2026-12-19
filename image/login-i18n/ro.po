@@ -17,6 +17,9 @@ msgstr "Navighează ca invitat"
 msgid "Apps"
 msgstr "Aplicații"
 
+msgid "Bottom Bar"
+msgstr "Bara de jos"
+
 msgid "Cancel"
 msgstr "Anulează"
 
@@ -32,17 +35,11 @@ msgstr "Pagina de autentificare nu a putut fi deschisă."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nu se poate contacta școala. Conectează-te la Wi-Fi din bara de sus, apoi reîncearcă."
 
-msgid "IT maintenance sign-in"
-msgstr "Autentificare pentru mentenanță IT"
-
 msgid "Username"
 msgstr "Nume de utilizator"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Acest cont nu se poate autentifica pe acest computer."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Acest cont nu se poate autentifica pe acest computer. Folosește e-mailul școlar (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Acest cont nu se poate autentifica pe acest computer. Adresa sa de e-mail nu a fost verificată."
@@ -86,9 +83,6 @@ msgstr "Eroare la obținerea jetonului de acces. Încearcă din nou."
 msgid "Invalid user name"
 msgstr "Nume de utilizator nevalid"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Acest computer a fost blocat de școală; contactează departamentul IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Autentificarea ca invitat nu este permisă pe acest computer"
 
@@ -122,30 +116,6 @@ msgstr "Nume sau e-mail școlar"
 msgid "Keep typing to narrow down"
 msgstr "Continuați să tastați pentru a restrânge lista"
 
-msgid "Get help"
-msgstr "Cere ajutor"
-
-msgid "Get help from IT"
-msgstr "Cere ajutor de la IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nu mă pot autentifica"
-
-msgid "An app"
-msgstr "O aplicație"
-
-msgid "Screen, keys or sound"
-msgstr "Ecran, taste sau sunet"
-
-msgid "Battery"
-msgstr "Baterie"
-
-msgid "Other"
-msgstr "Altceva"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Ce s-a întâmplat? Te rugăm să nu incluzi parole sau date personale."
 
@@ -161,14 +131,8 @@ msgstr "Închide"
 msgid "Sending…"
 msgstr "Se trimite…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Trimis. Tichet #%s. Departamentul IT a fost anunțat."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Salvat. Va fi trimis când acest computer este online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Cererile de ajutor sunt dezactivate la această școală."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Ai trimis 3 cereri în această oră. Încearcă din nou mai târziu."
@@ -178,3 +142,54 @@ msgstr "Nu s-a putut trimite. Spune-i unui profesor."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Departamentul IT colectează informații de diagnosticare de la acest computer."
+
+msgid "Erase this computer?"
+msgstr "Ștergeți acest computer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Aceasta șterge tot ce se află pe acest computer: toate conturile, fișierele și setările. Nu poate fi anulată. Tastați ERASE pentru a confirma."
+
+msgid "Erase"
+msgstr "Șterge"
+
+msgid "Couldn't erase this computer."
+msgstr "Computerul nu a putut fi șters."
+
+msgid "Switching to %s…"
+msgstr "Se trece la %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Nu s-a putut trece la %s. Încearcă din nou."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Acest computer nu s-a alăturat unei școli. Autentifică-te cu contul școlar pentru a-l alătura sau folosește Invitat."
+
+msgid "Remove %s…"
+msgstr "Elimină %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Elimini %s de pe acest computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Aceasta șterge conturile %s de pe acest computer și toate fișierele lor. Nu poate fi anulată. Scrie REMOVE pentru a confirma."
+
+msgid "Remove"
+msgstr "Elimină"
+
+msgid "Couldn't remove %s."
+msgstr "Nu s-a putut elimina %s."
+
+msgid "Feedback"
+msgstr "Feedback"
+
+msgid "Send feedback"
+msgstr "Trimite feedback"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Adresa ta de e-mail, dacă dorești un răspuns (opțional)"
+
+msgid "This email address doesn't look right."
+msgstr "Această adresă de e-mail nu pare corectă."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Trimis. Tichet #%s. Echipa de asistență a fost anunțată."

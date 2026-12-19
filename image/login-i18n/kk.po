@@ -17,6 +17,9 @@ msgstr "Қонақ ретінде шолу"
 msgid "Apps"
 msgstr "Қолданбалар"
 
+msgid "Bottom Bar"
+msgstr "Төменгі панель"
+
 msgid "Cancel"
 msgstr "Бас тарту"
 
@@ -32,17 +35,11 @@ msgstr "Кіру бетін ашу мүмкін болмады."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Мектепке қосылу мүмкін емес. Жоғарғы жолақтан Wi-Fi желісіне қосылып, қайталап көріңіз."
 
-msgid "IT maintenance sign-in"
-msgstr "IT қызмет көрсету үшін кіру"
-
 msgid "Username"
 msgstr "Пайдаланушы аты"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Бұл тіркелгімен осы компьютерге кіру мүмкін емес."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Бұл тіркелгімен осы компьютерге кіру мүмкін емес. Мектеп поштасын (%s) пайдаланыңыз."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Бұл тіркелгімен осы компьютерге кіру мүмкін емес. Оның электрондық пошта мекенжайы расталмаған."
@@ -86,9 +83,6 @@ msgstr "Қолжетімділік токенін алу қатесі. Қайт�
 msgid "Invalid user name"
 msgstr "Пайдаланушы аты жарамсыз"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Бұл компьютерді мектеп құлыптаған; IT бөліміне хабарласыңыз"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Бұл компьютерде қонақ ретінде кіруге рұқсат жоқ"
 
@@ -122,30 +116,6 @@ msgstr "Аты немесе мектеп электрондық поштасы"
 msgid "Keep typing to narrow down"
 msgstr "Тізімді тарылту үшін теруді жалғастырыңыз"
 
-msgid "Get help"
-msgstr "Көмек сұрау"
-
-msgid "Get help from IT"
-msgstr "IT бөлімінен көмек сұрау"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Кіре алмаймын"
-
-msgid "An app"
-msgstr "Қолданба"
-
-msgid "Screen, keys or sound"
-msgstr "Экран, пернелер немесе дыбыс"
-
-msgid "Battery"
-msgstr "Батарея"
-
-msgid "Other"
-msgstr "Басқа"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Не болды? Құпиясөздерді немесе жеке деректерді жазбаңыз."
 
@@ -161,14 +131,8 @@ msgstr "Жабу"
 msgid "Sending…"
 msgstr "Жіберілуде…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Жіберілді. Өтінім #%s. IT бөліміне хабарланды."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Сақталды. Бұл компьютер желіге қосылғанда жіберіледі."
-
-msgid "Help requests are turned off at this school."
-msgstr "Бұл мектепте көмек сұрау өшірілген."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Осы сағатта 3 сұрау жібердіңіз. Кейінірек қайталап көріңіз."
@@ -178,3 +142,54 @@ msgstr "Жіберу мүмкін болмады. Мұғалімге айтың�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT бөлімі осы компьютерден диагностикалық деректер жинап жатыр."
+
+msgid "Erase this computer?"
+msgstr "Бұл компьютерді тазалау керек пе?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Бұл осы компьютердегі барлық нәрсені жояды: барлық тіркелгілерді, файлдарды және параметрлерді. Мұны қайтару мүмкін емес. Растау үшін ERASE деп теріңіз."
+
+msgid "Erase"
+msgstr "Тазалау"
+
+msgid "Couldn't erase this computer."
+msgstr "Бұл компьютерді тазалау мүмкін болмады."
+
+msgid "Switching to %s…"
+msgstr "%s мектебіне ауысуда…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s мектебіне ауысу мүмкін болмады. Қайталап көріңіз."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Бұл компьютер мектепке қосылмаған. Қосылу үшін мектеп тіркелгісімен кіріңіз немесе Қонақ режимін пайдаланыңыз."
+
+msgid "Remove %s…"
+msgstr "%s жою…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s осы компьютерден жойылсын ба?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Бұл осы компьютердегі %s тіркелгілерін және олардың барлық файлдарын жояды. Мұны қайтару мүмкін емес. Растау үшін REMOVE деп теріңіз."
+
+msgid "Remove"
+msgstr "Жою"
+
+msgid "Couldn't remove %s."
+msgstr "%s жою мүмкін болмады."
+
+msgid "Feedback"
+msgstr "Пікір"
+
+msgid "Send feedback"
+msgstr "Пікір жіберу"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Жауап алғыңыз келсе, электрондық пошта мекенжайыңыз (міндетті емес)"
+
+msgid "This email address doesn't look right."
+msgstr "Бұл электрондық пошта мекенжайы дұрыс емес сияқты."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Жіберілді. Өтінім #%s. Қолдау қызметіне хабарланды."

@@ -1,0 +1,226 @@
+# Mutations for mutate.py (formal-verify). Each is a plausible bug in protocol v2, the platform or the agent to come
+# (plan Task 10), or a past fix replayed, and names the one check that must fail on it.
+
+mutation opening a package (join answer or fetch, protocol 5.3 steps 2-4) does not verify the signature
+detects PackageOfItsSchool
+only leak one
+- Verified(c, s, e) == e.signed /\ SchoolOK(c, s, e)
++ Verified(c, s, e) == SchoolOK(c, s, e)
+
+mutation one key ring for all schools and a school check against any joined school (5.3 steps 1 and 5)
+detects PackageOfItsSchool
+only versions one
+- Ring(c, s, K) == KeysIn(K, s)
+- SchoolOK(c, s, e) == e.school = s
++ Ring(c, s, K) == K
++ SchoolOK(c, s, e) == e.school \in held[c] \cup {s}
+
+mutation a fetched package is stored as the selected school's, not as the school whose credential fetched it
+detects PackageOfItsSchool
+only versions one
+-              THEN /\ pkg' = [pkg EXCEPT ![c][s] = {e}]
++              THEN /\ pkg' = [pkg EXCEPT ![c][sel[c]] = {e}]
+
+mutation the platform still answers GET key for a removed computer (4.3)
+detects RemovedLearnsNoNewKey
+only base one
+- KeyAnswer(c, s) == {<<r.school, pkey[r.school]>> : r \in LiveRecord(c, s)}
++ KeyAnswer(c, s) == {<<r.school, pkey[r.school]>> : r \in {r \in records : r.cred = Cred(c, s)}}
+
+mutation 4.1 rule 5 as drafted at 70cdcf6 (fixed in 31c42e5): a removed device_id gets the current key by a retried join
+detects RemovedLearnsNoNewKey
+only base one
+-     [] \E r \in Rule5Record(q) : r.removed \/ r.school # q.s -> "secret_mismatch"
++     [] \E r \in Rule5Record(q) : r.school # q.s -> "secret_mismatch"
+
+mutation the computer accepts a lower version than its current one (5.3 step 6)
+detects VersionNeverDecreases
+only versions one
+- Opens(c, s, e, K, cur) == e.seal \in Ring(c, s, K) /\ Verified(c, s, e) /\ e.ver >= cur
++ Opens(c, s, e, K, cur) == e.seal \in Ring(c, s, K) /\ Verified(c, s, e)
+
+mutation the version is kept only in memory: after a reboot the agent starts from none and takes an older envelope
+detects VersionNeverDecreases
+only versions one
+- RecordedVersion(c) == [s \in Schools |-> VerOf(pkg[c][s])]
++ RecordedVersion(c) == [s \in Schools |-> 0]
+
+mutation the session opens while the join is still under way (before pam-session has its answer)
+detects MemberHasSchoolSettings
+only drop one
+-   /\ jpc[c] = "joined"
++   /\ jpc[c] \in {"sent", "joined"}
+
+mutation the session opens although the join was refused (pam-session does not fail closed)
+detects MemberHasSchoolSettings
+only drop one
+-          ELSE /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
++          ELSE /\ jpc' = [jpc EXCEPT ![c] = "joined"] /\ UNCHANGED jp
+
+mutation a member of another joined school signs in without that school becoming the selected one (6.3.4)
+detects SessionInSelected
+only drop one
+-   /\ sel' = [sel EXCEPT ![c] = Org(p)]
++   /\ UNCHANGED sel
+
+mutation a second school's join does not select it (only the first join does)
+detects SessionInSelected
+only drop one
+-   /\ sel' = [sel EXCEPT ![c] = a.school]
++   /\ sel' = [sel EXCEPT ![c] = IF @ = None THEN a.school ELSE @]
+
+mutation removing the selected school on the computer leaves it selected (6.7)
+detects SelectedIsJoined
+only drop one
+-   /\ sel' = [sel EXCEPT ![c] = SelAfter(c, s)]
++   /\ sel' = sel
+
+mutation the erase leaves the content keys on the root
+detects EraseWins
+only erase one
+-   /\ keys' = [keys EXCEPT ![c] = {}]
++   /\ UNCHANGED keys
+
+mutation the erase keeps the device credentials (they are not on the rebuilt root)
+detects EraseWins
+only erase one
+-   /\ cred' = [cred EXCEPT ![c] = [s \in Schools |-> @[s] + 1]]
++   /\ UNCHANGED cred
+
+mutation removing one school on the computer deletes the content keys of every school
+detects SchoolKeepsItsOwn
+only drop one
+-   /\ keys' = [keys EXCEPT ![c] = @ \ KeysOf(c, s)]
++   /\ keys' = [keys EXCEPT ![c] = {}]
+
+mutation removing one school on the computer renews the credential of every school
+detects SchoolKeepsItsOwn
+only drop one
+-   /\ cred' = [cred EXCEPT ![c][s] = @ + 1]
++   /\ cred' = [cred EXCEPT ![c] = [t \in Schools |-> @[t] + 1]]
+
+mutation renewal on secret_mismatch renews the credential of every school, not only the one being joined
+detects SchoolKeepsItsOwn
+only base one
+-          THEN /\ cred' = [cred EXCEPT ![c][s] = @ + 1]
++          THEN /\ cred' = [cred EXCEPT ![c] = [t \in Schools |-> IF t = s THEN @[t] + 1 ELSE @[t] + 1]]
+
+mutation the platform's removal names the device, not the record: it removes the computer from every school (7.3, P4)
+detects RemovalStaysInSchool
+only drop one
+- Removes(r, x) == x = r
++ Removes(r, x) == x.cred[1] = r.cred[1] /\ ~x.removed
+
+# the join stores the school record before writing os-expected-org: a crash between leaves a joined computer the
+# broker treats as free until the boot round, which may come after GDM (O4)
+mutation m1: the join stores the school record before writing os-expected-org
+detects ExpectedOrgNeverFree
+only base one
+- CommitFirst(c, a) == WriteOrg(c, a) /\ UNCHANGED RecordVars
+- CommitSecond(c, a) == StoreRecord(c, a) /\ UNCHANGED eorg
++ CommitFirst(c, a) == StoreRecord(c, a) /\ UNCHANGED eorg
++ CommitSecond(c, a) == WriteOrg(c, a) /\ UNCHANGED RecordVars
+
+mutation removing the only school on the computer writes os-expected-org before deleting the record (6.7)
+detects ExpectedOrgNeverFree
+only drop one
+- DropFirst(c, s) == DropRecord(c, s) /\ UNCHANGED eorg
+- DropSecond(c, s) == eorg' = [eorg EXCEPT ![c] = sel[c]] /\ UNCHANGED DropVars
++ DropFirst(c, s) == eorg' = [eorg EXCEPT ![c] = SelAfter(c, s)] /\ UNCHANGED DropVars
++ DropSecond(c, s) == DropRecord(c, s) /\ UNCHANGED eorg
+
+mutation the login round (free or apply) does not rewrite os-expected-org
+detects ExpectedOrgNamesSelected
+only base one
+-   /\ eorg' = [eorg EXCEPT ![c] = IF newp[c] /\ NewInFile THEN None ELSE sel[c]]
++   /\ UNCHANGED eorg
+
+mutation the free round clears os-expected-org but a joined round leaves it (login.rs before 7045ca6)
+detects ExpectedOrgNamesSelected
+only base one
+-   /\ eorg' = [eorg EXCEPT ![c] = IF newp[c] /\ NewInFile THEN None ELSE sel[c]]
++   /\ eorg' = [eorg EXCEPT ![c] = IF sel[c] = None THEN None ELSE @]
+
+mutation the login round writes os-expected-org without the school lock, between a join's two writes (before fd13872)
+detects ExpectedOrgNeverFree
+only base one
+-   /\ ~reset[c] /\ jpc[c] # "half"
++   /\ ~reset[c]
+
+mutation joined_before does not rewrite os-expected-org when a known person of another joined school signs in
+detects ExpectedOrgNamesSelected
+only drop one
+-   /\ eorg' = [eorg EXCEPT ![c] = Org(p)]
++   /\ UNCHANGED eorg
+
+# a new person's card is written to the persistent os-expected-org as none (the plan's other reading): a crash with
+# the card open leaves a joined computer the broker treats as free until the boot round (O4)
+mutation NewInFile before 2026-12-19: a new person's card writes none to the persistent os-expected-org
+detects ExpectedOrgNeverFree
+only base one
+- NewInFile == FALSE
++ NewInFile == TRUE
+
+mutation pcrlock is bound once a recovery key is enrolled, before the platform's 204 (design 6.5)
+detects EscrowBeforePcrlock
+only base one
+-   /\ acked[c] > 0 /\ ~pcr[c] /\ ~reset[c]
++   /\ slots[c] # {} /\ ~pcr[c] /\ ~reset[c]
+
+mutation the platform answers 204 to escrow before storing the key (4.5)
+detects EscrowBeforePcrlock
+only base one
+-        THEN /\ escrows' = escrows \cup {<<c, gen[c], esc[c].k>>}
++        THEN /\ UNCHANGED escrows
+
+mutation after a recovery start the old key's slot is wiped before the new key has its 204 (design 6.5)
+detects KeyAlwaysEscrowed
+only recovery one
+-   /\ acked[c] = Newest(c)
++   /\ TRUE
+
+mutation the platform deletes the computer's recovery key when it removes the computer from a school (protocol 4.5)
+detects KeyAlwaysEscrowed
+only drop one
+-   /\ UNCHANGED <<root, reset, gen, mem, jreqs, jans, pver, escrows, leaked, bounds>>
++   /\ escrows' = {x \in escrows : x[1] # r.cred[1]}
++   /\ UNCHANGED <<root, reset, gen, mem, jreqs, jans, pver, leaked, bounds>>
+
+mutation the agent escrows only once: the key enrolled after a recovery start is never escrowed, so never replaces the old
+detects RecoveryKeyReplaced
+only live recovery
+-   /\ s \in EscrowVia(c) /\ Newest(c) > acked[c] /\ esc[c].st = "idle" /\ ~reset[c]
++   /\ s \in EscrowVia(c) /\ acked[c] = 0 /\ Newest(c) > acked[c] /\ esc[c].st = "idle" /\ ~reset[c]
+
+mutation a lost escrow answer is never retried (design 6.5: retried until it succeeds)
+detects EscrowsThenBinds
+only live faults
+-   /\ faults' = faults + 1
+-   /\ esc' = [esc EXCEPT ![c] = Idle]
++   /\ faults' = faults + 1
++   /\ esc' = [esc EXCEPT ![c].st = "failed"]
+
+# design 6.5 as written: the escrow uses only the first school's credential; once the platform removed the computer
+# from that school every retry gets 401 and pcrlock is never bound, though another school is live
+mutation EscrowVia before 2026-12-19 (design 6.5's text): the escrow uses only the first school's credential
+detects EscrowsThenBinds
+only live base
+- EscrowVia(c) == held[c]
++ EscrowVia(c) == {first[c]} \cap held[c]
+
+mutation the platform registers a join before the school's first publish (4.1 rule 4 missing): the answer has no package
+detects reach:NoSettingsRefused
+-   CASE pver[q.s] = 0 -> "no_settings"
++   CASE FALSE -> "no_settings"
+
+mutation a join before the school's first publish is answered 200 and the computer records version 0
+detects TypeOK
+only base one
+-   CASE pver[q.s] = 0 -> "no_settings"
++   CASE FALSE -> "no_settings"
+
+mutation the computer does not renew its credential on secret_mismatch (31c42e5, before e70ff11): it stays refused
+detects MemberCanJoin
+only live faults
+- RenewOnMismatch == TRUE
++ RenewOnMismatch == FALSE

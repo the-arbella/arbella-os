@@ -17,6 +17,9 @@ msgstr "Blaai as gas"
 msgid "Apps"
 msgstr "Toepassings"
 
+msgid "Bottom Bar"
+msgstr "Onderste balk"
+
 msgid "Cancel"
 msgstr "Kanselleer"
 
@@ -32,17 +35,11 @@ msgstr "Die aanmeldbladsy kon nie oopgemaak word nie."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Kan nie die skool bereik nie. Koppel via die boonste balk aan Wi-Fi en probeer dan weer."
 
-msgid "IT maintenance sign-in"
-msgstr "IT-onderhoud-aanmelding"
-
 msgid "Username"
 msgstr "Gebruikernaam"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Hierdie rekening kan nie op hierdie rekenaar aanmeld nie."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Hierdie rekening kan nie op hierdie rekenaar aanmeld nie. Gebruik jou skool-e-pos (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Hierdie rekening kan nie op hierdie rekenaar aanmeld nie. Sy e-posadres is nie geverifieer nie."
@@ -86,9 +83,6 @@ msgstr "Fout met die verkryging van toegangstoken. Probeer asseblief weer."
 msgid "Invalid user name"
 msgstr "Ongeldige gebruikernaam"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Hierdie rekenaar is deur die skool gesluit; kontak asseblief IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gasaanmelding word nie op hierdie rekenaar toegelaat nie"
 
@@ -122,30 +116,6 @@ msgstr "Naam of skool-e-pos"
 msgid "Keep typing to narrow down"
 msgstr "Hou aan tik om die lys te verklein"
 
-msgid "Get help"
-msgstr "Kry hulp"
-
-msgid "Get help from IT"
-msgstr "Kry hulp van IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Kan nie aanmeld nie"
-
-msgid "An app"
-msgstr "'n Toep"
-
-msgid "Screen, keys or sound"
-msgstr "Skerm, sleutels of klank"
-
-msgid "Battery"
-msgstr "Battery"
-
-msgid "Other"
-msgstr "Ander"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Wat het gebeur? Moet asseblief nie wagwoorde of persoonlike besonderhede insluit nie."
 
@@ -161,14 +131,8 @@ msgstr "Maak toe"
 msgid "Sending…"
 msgstr "Stuur tans…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Gestuur. Kaartjie #%s. IT is ingelig."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Gestoor. Dit sal gestuur word wanneer hierdie rekenaar aanlyn is."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hulpversoeke is by hierdie skool afgeskakel."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Jy het hierdie uur al 3 versoeke gestuur. Probeer asseblief later weer."
@@ -178,3 +142,54 @@ msgstr "Kon nie stuur nie. Sê asseblief vir 'n onderwyser."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT versamel diagnostiese inligting van hierdie rekenaar af."
+
+msgid "Erase this computer?"
+msgstr "Vee hierdie rekenaar uit?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Dit vee alles op hierdie rekenaar uit: alle rekeninge, lêers en instellings. Dit kan nie ongedaan gemaak word nie. Tik ERASE om te bevestig."
+
+msgid "Erase"
+msgstr "Vee uit"
+
+msgid "Couldn't erase this computer."
+msgstr "Kon nie hierdie rekenaar uitvee nie."
+
+msgid "Switching to %s…"
+msgstr "Skakel tans oor na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kon nie na %s oorskakel nie. Probeer weer."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Hierdie rekenaar het nie by 'n skool aangesluit nie. Meld aan met jou skoolrekening om aan te sluit, of gebruik Gas."
+
+msgid "Remove %s…"
+msgstr "Verwyder %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Verwyder %s van hierdie rekenaar?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dit skrap die rekeninge van %s op hierdie rekenaar en al hul lêers. Dit kan nie ongedaan gemaak word nie. Tik REMOVE om te bevestig."
+
+msgid "Remove"
+msgstr "Verwyder"
+
+msgid "Couldn't remove %s."
+msgstr "Kon %s nie verwyder nie."
+
+msgid "Feedback"
+msgstr "Terugvoer"
+
+msgid "Send feedback"
+msgstr "Stuur terugvoer"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Jou e-posadres, as jy 'n antwoord wil hê (opsioneel)"
+
+msgid "This email address doesn't look right."
+msgstr "Hierdie e-posadres lyk nie reg nie."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Gestuur. Kaartjie #%s. Ondersteuning is ingelig."

@@ -17,6 +17,9 @@ msgstr "التصفح كضيف"
 msgid "Apps"
 msgstr "التطبيقات"
 
+msgid "Bottom Bar"
+msgstr "الشريط السفلي"
+
 msgid "Cancel"
 msgstr "إلغاء"
 
@@ -32,17 +35,11 @@ msgstr "تعذّر فتح صفحة تسجيل الدخول."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "تعذّر الوصول إلى المدرسة. اتصل بشبكة Wi-Fi من الشريط العلوي ثم أعد المحاولة."
 
-msgid "IT maintenance sign-in"
-msgstr "تسجيل دخول صيانة تقنية المعلومات"
-
 msgid "Username"
 msgstr "اسم المستخدم"
 
 msgid "This account cannot sign in on this computer."
 msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب. استخدم بريدك الإلكتروني المدرسي (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "لا يمكن لهذا الحساب تسجيل الدخول على هذا الحاسوب. لم يتم التحقق من عنوان بريده الإلكتروني."
@@ -86,9 +83,6 @@ msgstr "حدث خطأ أثناء الحصول على رمز الوصول. يرج
 msgid "Invalid user name"
 msgstr "اسم المستخدم غير صالح"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "تم قفل هذا الحاسوب من قبل المدرسة؛ يرجى التواصل مع قسم تقنية المعلومات"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "تسجيل الدخول كضيف غير مسموح به على هذا الحاسوب"
 
@@ -122,30 +116,6 @@ msgstr "الاسم أو البريد الإلكتروني المدرسي"
 msgid "Keep typing to narrow down"
 msgstr "تابع الكتابة لتضييق النتائج"
 
-msgid "Get help"
-msgstr "طلب المساعدة"
-
-msgid "Get help from IT"
-msgstr "اطلب المساعدة من قسم تقنية المعلومات"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "تعذّر تسجيل الدخول"
-
-msgid "An app"
-msgstr "تطبيق"
-
-msgid "Screen, keys or sound"
-msgstr "الشاشة أو المفاتيح أو الصوت"
-
-msgid "Battery"
-msgstr "البطارية"
-
-msgid "Other"
-msgstr "أخرى"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "ماذا حدث؟ يرجى عدم كتابة كلمات المرور أو البيانات الشخصية."
 
@@ -161,14 +131,8 @@ msgstr "إغلاق"
 msgid "Sending…"
 msgstr "جارٍ الإرسال…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "تم الإرسال. التذكرة رقم %s. تم إبلاغ قسم تقنية المعلومات."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "تم الحفظ. سيُرسل عند اتصال هذا الحاسوب بالإنترنت."
-
-msgid "Help requests are turned off at this school."
-msgstr "طلبات المساعدة متوقفة في هذه المدرسة."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "لقد أرسلت 3 طلبات خلال هذه الساعة. يرجى المحاولة لاحقًا."
@@ -178,3 +142,54 @@ msgstr "تعذّر الإرسال. يرجى إخبار أحد المعلمين."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "يجمع قسم تقنية المعلومات معلومات تشخيصية من هذا الحاسوب."
+
+msgid "Erase this computer?"
+msgstr "هل تريد مسح هذا الكمبيوتر؟"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "سيؤدي هذا إلى حذف كل شيء على هذا الكمبيوتر: جميع الحسابات والملفات والإعدادات. لا يمكن التراجع عن ذلك. اكتب ERASE للتأكيد."
+
+msgid "Erase"
+msgstr "مسح"
+
+msgid "Couldn't erase this computer."
+msgstr "تعذّر مسح هذا الكمبيوتر."
+
+msgid "Switching to %s…"
+msgstr "جارٍ التبديل إلى %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "تعذّر التبديل إلى %s. حاول مرة أخرى."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "لم ينضم هذا الكمبيوتر إلى مدرسة. سجّل الدخول بحساب مدرستك للانضمام إليها، أو استخدم وضع الضيف."
+
+msgid "Remove %s…"
+msgstr "إزالة %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "هل تريد إزالة %s من هذا الكمبيوتر؟"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "سيؤدي هذا إلى حذف حسابات %s على هذا الكمبيوتر وجميع ملفاتها. لا يمكن التراجع عن ذلك. اكتب REMOVE للتأكيد."
+
+msgid "Remove"
+msgstr "إزالة"
+
+msgid "Couldn't remove %s."
+msgstr "تعذّرت إزالة %s."
+
+msgid "Feedback"
+msgstr "ملاحظات"
+
+msgid "Send feedback"
+msgstr "إرسال ملاحظات"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "عنوان بريدك الإلكتروني، إذا كنت تريد ردًا (اختياري)"
+
+msgid "This email address doesn't look right."
+msgstr "لا يبدو عنوان البريد الإلكتروني هذا صحيحًا."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "تم الإرسال. التذكرة رقم %s. تم إبلاغ فريق الدعم."

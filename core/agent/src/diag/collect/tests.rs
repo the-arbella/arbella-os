@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 
 use anyhow::anyhow;
-use bundle::diag::{DIAG_INBOX_MAX_BYTES, DIAG_TICKET_MAX_BYTES};
+use bundle::diag::DIAG_INBOX_MAX_BYTES;
+use bundle::wire::SUPPORT_LOGS_MAX_BYTES;
 use chrono::TimeZone;
 
 use super::*;
@@ -55,6 +56,18 @@ fn tree() -> tempfile::TempDir {
     put(r, "var/lib/os-seed/fetch-token", b"DECOY-SEED-TOKEN");
     put(r, "var/lib/arbella-os/seed.toml", b"DECOY-STATE-SEED");
     put(r, "var/lib/arbella-os/fetch-token", b"DECOY-FETCH-TOKEN");
+    put(
+        r,
+        "var/lib/arbella-os/credential.json",
+        br#"{"device_id":"dev-1","secret":"DECOY-DEVICE-SECRET"}"#,
+    );
+    put(r, "var/lib/arbella-os/school.json", b"DECOY-SCHOOL-KEY");
+    put(r, "var/lib/arbella-os/school.lock", b"DECOY-SCHOOL-LOCK");
+    put(
+        r,
+        "var/lib/arbella-os/packages/v1-0123456789abcdef.envelope",
+        b"DECOY-ENVELOPE",
+    );
     put(
         r,
         "etc/NetworkManager/system-connections/School.nmconnection",
@@ -247,7 +260,7 @@ fn manifest_validates() {
     let mut o = opts(root.path());
     o.kind = DiagKind::Ticket;
     o.since_minutes = Some(30);
-    o.max_bytes = DIAG_TICKET_MAX_BYTES;
+    o.max_bytes = SUPPORT_LOGS_MAX_BYTES;
     let r = FakeRunner::new();
     r.respond("journalctl --since -30min", Output::ok("recent\n"));
     let c = collect(&o, "dev-1", out.path(), &r, now()).unwrap();
@@ -274,7 +287,7 @@ fn journal_window_is_explicit_and_rotation_is_skipped() {
     let out = tempfile::tempdir().unwrap();
     let mut o = opts(root.path());
     o.kind = DiagKind::Ticket;
-    o.max_bytes = DIAG_TICKET_MAX_BYTES;
+    o.max_bytes = SUPPORT_LOGS_MAX_BYTES;
     o.since_minutes = Some(30);
     let since = Utc.with_ymd_and_hms(2026, 11, 5, 8, 30, 0).unwrap();
     let until = Utc.with_ymd_and_hms(2026, 11, 5, 9, 2, 0).unwrap();
@@ -416,6 +429,10 @@ fn never_reads_seed_or_system_connections() {
         "identity.json",
         "seed.toml",
         "fetch-token",
+        "credential.json",
+        "school.json",
+        "school.lock",
+        "packages",
         "/home",
         "ssh",
         "--show-secrets",

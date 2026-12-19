@@ -98,7 +98,7 @@ fallback = "primary"          # required
   - `device_group`: Group ids of this Device.
 - Conditions on issuer facts (§5); they never match for `local`/`guest`, nor when facts are missing,
   an error or stale:
-  - `org_role`: `owner`, `admin`, `member`.
+  - `org_role`: `owner`, `teacher`, `student` (changed 2026-12-18 by the owner: the platform's own roles, unmapped).
   - `class_role`: `teacher`, `assistant`, `student` (the role in at least one class).
   - `class`: class ids.
   - `org_node`: org-tree node ids. Every person sits in exactly one node; facts list that node and all

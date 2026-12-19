@@ -17,6 +17,9 @@ msgstr "Procházet jako host"
 msgid "Apps"
 msgstr "Aplikace"
 
+msgid "Bottom Bar"
+msgstr "Spodní lišta"
+
 msgid "Cancel"
 msgstr "Zrušit"
 
@@ -32,17 +35,11 @@ msgstr "Přihlašovací stránku se nepodařilo otevřít."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Škola není dostupná. Připojte se k Wi-Fi v horní liště a zkuste to znovu."
 
-msgid "IT maintenance sign-in"
-msgstr "Přihlášení pro údržbu IT"
-
 msgid "Username"
 msgstr "Uživatelské jméno"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Tento účet se na tomto počítači nemůže přihlásit."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Tento účet se na tomto počítači nemůže přihlásit. Použijte svůj školní e-mail (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Tento účet se na tomto počítači nemůže přihlásit. Jeho e-mailová adresa nebyla ověřena."
@@ -86,9 +83,6 @@ msgstr "Při získávání přístupového tokenu došlo k chybě. Zkuste to pro
 msgid "Invalid user name"
 msgstr "Neplatné uživatelské jméno"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Tento počítač byl zamčen školou; obraťte se na IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Přihlášení hosta není na tomto počítači povoleno"
 
@@ -122,30 +116,6 @@ msgstr "Jméno nebo školní e-mail"
 msgid "Keep typing to narrow down"
 msgstr "Pište dál, abyste výběr zúžili"
 
-msgid "Get help"
-msgstr "Získat pomoc"
-
-msgid "Get help from IT"
-msgstr "Pomoc od IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nemohu se přihlásit"
-
-msgid "An app"
-msgstr "Aplikace"
-
-msgid "Screen, keys or sound"
-msgstr "Obrazovka, klávesy nebo zvuk"
-
-msgid "Battery"
-msgstr "Baterie"
-
-msgid "Other"
-msgstr "Jiné"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Co se stalo? Neuvádějte prosím hesla ani osobní údaje."
 
@@ -161,14 +131,8 @@ msgstr "Zavřít"
 msgid "Sending…"
 msgstr "Odesílání…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Odesláno. Požadavek č. %s. IT bylo informováno."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Uloženo. Odešle se, až bude tento počítač online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Žádosti o pomoc jsou na této škole vypnuté."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Tuto hodinu jste odeslali 3 žádosti. Zkuste to prosím později."
@@ -178,3 +142,54 @@ msgstr "Odeslání se nezdařilo. Řekněte to prosím učiteli."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT shromažďuje diagnostické informace z tohoto počítače."
+
+msgid "Erase this computer?"
+msgstr "Vymazat tento počítač?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Tím se smaže vše v tomto počítači: všechny účty, soubory i nastavení. Nelze to vzít zpět. Potvrďte zadáním ERASE."
+
+msgid "Erase"
+msgstr "Vymazat"
+
+msgid "Couldn't erase this computer."
+msgstr "Tento počítač se nepodařilo vymazat."
+
+msgid "Switching to %s…"
+msgstr "Přepínání na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Nepodařilo se přepnout na %s. Zkuste to znovu."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Tento počítač nebyl připojen k žádné škole. Přihlaste se školním účtem a připojte ho, nebo použijte režim Host."
+
+msgid "Remove %s…"
+msgstr "Odebrat %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Odebrat %s z tohoto počítače?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tím se na tomto počítači smažou účty školy %s a všechny jejich soubory. Nelze to vrátit zpět. Potvrďte zadáním REMOVE."
+
+msgid "Remove"
+msgstr "Odebrat"
+
+msgid "Couldn't remove %s."
+msgstr "Nepodařilo se odebrat %s."
+
+msgid "Feedback"
+msgstr "Zpětná vazba"
+
+msgid "Send feedback"
+msgstr "Odeslat zpětnou vazbu"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Vaše e-mailová adresa, pokud chcete odpověď (nepovinné)"
+
+msgid "This email address doesn't look right."
+msgstr "Tato e-mailová adresa nevypadá správně."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Odesláno. Požadavek č. %s. Podpora byla informována."

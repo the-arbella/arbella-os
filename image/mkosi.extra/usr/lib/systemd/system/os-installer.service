@@ -1,8 +1,7 @@
 # Installer: the plain-text flow on tty1 (installer, Task 10). Pulled in only by os-installer.target.
 # First /usr/lib/arbella-os/installer-mount mounts, read-only, the ESP of **the stick the machine booted from** on
-# /run/os-usb-esp and the ARBELLASEED partition (GPT label os-usb-seed) of the same stick on
-# /run/os-usb-seed; when that fails the unit fails instead of treating it as "no seed" (Ruling 11). The installer
-# checks again that the seed folder really is the mount of that partition.
+# /run/os-usb-esp and records its device in /run/os-usb-esp.part (the installer never offers that stick as the target);
+# when that fails the unit fails.
 # On any failure (installer-mount or the installer) the screen shows the reason, whether the disk was touched and
 # "Press Enter to restart."; Enter reboots. Nothing else starts on tty1 (no getty), so the screen stays until then.
 [Unit]

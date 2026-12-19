@@ -17,6 +17,9 @@ msgstr "Ҳамчун меҳмон ворид шудан"
 msgid "Apps"
 msgstr "Барномаҳо"
 
+msgid "Bottom Bar"
+msgstr "Навори поёнӣ"
+
 msgid "Cancel"
 msgstr "Бекор кардан"
 
@@ -32,17 +35,11 @@ msgstr "Саҳифаи воридшавӣ кушода нашуд."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Бо мактаб алоқа барқарор нашуд. Аз навори боло ба Wi-Fi пайваст шавед ва бори дигар кӯшиш кунед."
 
-msgid "IT maintenance sign-in"
-msgstr "Воридшавӣ барои хизматрасонии IT"
-
 msgid "Username"
 msgstr "Номи корбар"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ин ҳисоб дар ин компютер ворид шуда наметавонад."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ин ҳисоб дар ин компютер ворид шуда наметавонад. Почтаи электронии мактаби худро (%s) истифода баред."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ин ҳисоб дар ин компютер ворид шуда наметавонад. Нишонии почтаи электронии он тасдиқ нашудааст."
@@ -86,9 +83,6 @@ msgstr "Ҳангоми гирифтани токени дастрасӣ хато
 msgid "Invalid user name"
 msgstr "Номи корбар нодуруст аст"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Ин компютер аз ҷониби мактаб қулф карда шудааст; бо шӯъбаи IT тамос гиред"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Воридшавии меҳмон дар ин компютер иҷозат нест"
 
@@ -122,30 +116,6 @@ msgstr "Ном ё почтаи электронии мактаб"
 msgid "Keep typing to narrow down"
 msgstr "Барои танг кардани рӯйхат навиштанро идома диҳед"
 
-msgid "Get help"
-msgstr "Кӯмак гирифтан"
-
-msgid "Get help from IT"
-msgstr "Кӯмак аз шӯъбаи IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ворид шуда наметавонам"
-
-msgid "An app"
-msgstr "Барнома"
-
-msgid "Screen, keys or sound"
-msgstr "Экран, тугмаҳо ё садо"
-
-msgid "Battery"
-msgstr "Батарея"
-
-msgid "Other"
-msgstr "Дигар"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Чӣ шуд? Лутфан паролҳо ё маълумоти шахсиро нанависед."
 
@@ -161,14 +131,8 @@ msgstr "Пӯшидан"
 msgid "Sending…"
 msgstr "Фиристода истодааст…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Фиристода шуд. Дархости №%s. Ба шӯъбаи IT хабар дода шуд."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Захира шуд. Вақте ки ин компютер ба интернет пайваст шавад, фиристода мешавад."
-
-msgid "Help requests are turned off at this school."
-msgstr "Дархостҳои кӯмак дар ин мактаб хомӯш карда шудаанд."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Шумо дар ин соат 3 дархост фиристодед. Лутфан баъдтар кӯшиш кунед."
@@ -178,3 +142,54 @@ msgstr "Фиристодан муяссар нашуд. Лутфан ба муа
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Шӯъбаи IT аз ин компютер маълумоти ташхисӣ ҷамъ меорад."
+
+msgid "Erase this computer?"
+msgstr "Ин компютер пок карда шавад?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ин ҳама чизро дар ин компютер нест мекунад: ҳамаи ҳисобҳо, файлҳо ва танзимот. Инро бозгардонида намешавад. Барои тасдиқ ERASE-ро нависед."
+
+msgid "Erase"
+msgstr "Пок кардан"
+
+msgid "Couldn't erase this computer."
+msgstr "Ин компютерро пок кардан муяссар нашуд."
+
+msgid "Switching to %s…"
+msgstr "Гузариш ба %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Гузариш ба %s номуваффақ шуд. Бори дигар кӯшиш кунед."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ин компютер ба ягон мактаб ҳамроҳ нашудааст. Барои ҳамроҳ шудан бо ҳисоби мактабии худ ворид шавед ё Меҳмонро истифода баред."
+
+msgid "Remove %s…"
+msgstr "Хориҷ кардани %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s аз ин компютер хориҷ карда шавад?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ин ҳисобҳои %s дар ин компютер ва тамоми файлҳои онҳоро нест мекунад. Инро баргардонидан мумкин нест. Барои тасдиқ REMOVE-ро нависед."
+
+msgid "Remove"
+msgstr "Хориҷ кардан"
+
+msgid "Couldn't remove %s."
+msgstr "%s хориҷ карда нашуд."
+
+msgid "Feedback"
+msgstr "Бозгашти назар"
+
+msgid "Send feedback"
+msgstr "Фиристодани бозгашти назар"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Нишонаи почтаи электронии шумо, агар ҷавоб мехоҳед (ихтиёрӣ)"
+
+msgid "This email address doesn't look right."
+msgstr "Ин нишонаи почтаи электронӣ дуруст ба назар намерасад."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Фиристода шуд. Дархости №%s. Ба хадамоти дастгирӣ хабар дода шуд."

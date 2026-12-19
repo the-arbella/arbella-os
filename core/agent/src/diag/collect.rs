@@ -2,8 +2,10 @@
 //! [`source`] (one per boot for the journal), every text file through [`redact`], a
 //! `manifest.json` at the root, packed as `tar.zst`.
 //!
-//! Never collected (Global Constraints): the seed partition (seed, `identity.json`, tokens),
-//! `/etc/NetworkManager/system-connections/`, private keys and token files, home folders. The
+//! Never collected (Global Constraints): in the agent's state directory everything but `state.json`, above all
+//! `credential.json` (the device secret), `school.json`, `school.lock` and `packages/` (the school's content key and
+//! envelopes); the seed partition's files; `/etc/NetworkManager/system-connections/`, private keys and token files,
+//! home folders. The
 //! collector reads only the files in [`READ_PATHS`] (plus the screenshot it is handed) and runs
 //! only the commands below; it never lists or copies a directory except `/sys/class/power_supply`.
 //!
@@ -58,7 +60,8 @@ const OS_RELEASE: &str = "etc/os-release";
 const OS_RELEASE_FALLBACK: &str = "usr/lib/os-release";
 const POWER_SUPPLY: &str = "sys/class/power_supply";
 /// The agent's own state (no secrets in it, still redacted). Only this file of the state
-/// directory: `seed.toml` and `fetch-token` beside it are never read.
+/// directory: `credential.json`, `school.json`, `school.lock` and `packages/` beside it hold the device secret and the
+/// school's content key and are never read.
 const AGENT_STATE: &str = "var/lib/arbella-os/state.json";
 /// The latest device status the agent classified (network, settings, Chrome): `status.json` in
 /// the public dir ([`crate::status::STATUS_FILE`]). The status report sent to the server is not
@@ -124,7 +127,7 @@ pub struct CollectOpts {
     pub journal_window: Option<(DateTime<Utc>, DateTime<Utc>)>,
     /// A PNG the student chose to attach (read through `root` too).
     pub screenshot: Option<PathBuf>,
-    /// The archive never exceeds this (`DIAG_INBOX_MAX_BYTES` / `DIAG_TICKET_MAX_BYTES`).
+    /// The archive never exceeds this (`DIAG_INBOX_MAX_BYTES` / `SUPPORT_LOGS_MAX_BYTES`).
     pub max_bytes: u64,
 }
 

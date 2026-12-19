@@ -17,6 +17,9 @@ msgstr "Restolar como invitáu"
 msgid "Apps"
 msgstr "Aplicaciones"
 
+msgid "Bottom Bar"
+msgstr "Barra inferior"
+
 msgid "Cancel"
 msgstr "Encaboxar"
 
@@ -32,17 +35,11 @@ msgstr "Nun se pudo abrir la páxina d'aniciu de sesión."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nun se pue acceder a la escuela. Conéctate a una rede Wi-Fi dende la barra de riba y volvi intentalo."
 
-msgid "IT maintenance sign-in"
-msgstr "Aniciu de sesión de mantenimientu informáticu"
-
 msgid "Username"
 msgstr "Nome d'usuariu"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador. Usa'l corréu de la escuela (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Esta cuenta nun pue aniciar sesión nesti ordenador. La so direición de corréu nun ta verificada."
@@ -86,9 +83,6 @@ msgstr "Error al obtener el token d'accesu. Volvi intentalo."
 msgid "Invalid user name"
 msgstr "Nome d'usuariu non válidu"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "La escuela bloquió esti ordenador; ponte en contautu con TI"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Nesti ordenador nun se permite aniciar sesión como invitáu"
 
@@ -122,30 +116,6 @@ msgstr "Nome o corréu de la escuela"
 msgid "Keep typing to narrow down"
 msgstr "Sigui escribiendo p'amenorgar la llista"
 
-msgid "Get help"
-msgstr "Pidir ayuda"
-
-msgid "Get help from IT"
-msgstr "Pidir ayuda a TI"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nun puedo aniciar sesión"
-
-msgid "An app"
-msgstr "Una aplicación"
-
-msgid "Screen, keys or sound"
-msgstr "Pantalla, tecles o soníu"
-
-msgid "Battery"
-msgstr "Batería"
-
-msgid "Other"
-msgstr "Otru"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "¿Qué pasó? Nun incluyas contraseñes nin datos personales."
 
@@ -161,14 +131,8 @@ msgstr "Zarrar"
 msgid "Sending…"
 msgstr "Unviando…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Unviáu. Tique #%s. Yá s'avisó a TI."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Guardóse. Va unviase cuando esti ordenador tea en llinia."
-
-msgid "Help requests are turned off at this school."
-msgstr "Les solicitúes d'ayuda tán desactivaes nesta escuela."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Unviesti 3 solicitúes nesta hora. Volvi intentalo más sero."
@@ -178,3 +142,54 @@ msgstr "Nun se pudo unviar. Avisa a un profesor."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "TI ta recoyendo información de diagnósticu d'esti ordenador."
+
+msgid "Erase this computer?"
+msgstr "¿Desaniciar esti ordenador?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Esto desanicia too nesti ordenador: toles cuentes, ficheros y axustes. Nun se pue desfacer. Escribi ERASE pa confirmar."
+
+msgid "Erase"
+msgstr "Desaniciar"
+
+msgid "Couldn't erase this computer."
+msgstr "Nun se pudo desaniciar esti ordenador."
+
+msgid "Switching to %s…"
+msgstr "Cambiando a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Nun se pudo cambiar a %s. Volvi intentalo."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Esti ordenador nun se xunió a nenguna escuela. Anicia sesión cola to cuenta d'escuela pa xunite, o usa'l modu invitáu."
+
+msgid "Remove %s…"
+msgstr "Quitar %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "¿Quitar %s d'esti ordenador?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Esto desanicia les cuentes de %s nesti ordenador y tolos sos ficheros. Nun se pue desfacer. Escribi REMOVE pa confirmar."
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Couldn't remove %s."
+msgstr "Nun se pudo quitar %s."
+
+msgid "Feedback"
+msgstr "Comentarios"
+
+msgid "Send feedback"
+msgstr "Unviar comentarios"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "La to direición de corréu electrónicu, si quies una respuesta (opcional)"
+
+msgid "This email address doesn't look right."
+msgstr "Esta direición de corréu electrónicu nun paez correuta."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Unviáu. Tique #%s. Yá s'avisó al sofitu."

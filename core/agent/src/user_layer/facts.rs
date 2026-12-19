@@ -91,6 +91,16 @@ fn open_facts_dir(root: &Path) -> anyhow::Result<Option<OwnedFd>> {
 /// that is not safe as a file name touches nothing. The broker names the file after the login name in ASCII
 /// lower case (its login names are `[a-z0-9._-]+@[a-z0-9.-]+`), so `user` is looked up and compared lower-cased.
 pub fn take_facts(root: &Path, user: &str, now: SystemTime) -> FactsOutcome {
+    read_facts(root, user, now, true)
+}
+
+/// [`take_facts`] without deleting anything: the join's check on a joined computer reads the facts the user layer
+/// takes after it.
+pub fn peek_facts(root: &Path, user: &str, now: SystemTime) -> FactsOutcome {
+    read_facts(root, user, now, false)
+}
+
+fn read_facts(root: &Path, user: &str, now: SystemTime, take: bool) -> FactsOutcome {
     if !user_name_ok(user) || user.contains('/') || user.starts_with('.') {
         return FactsOutcome::Error("the login name is not usable as a facts file name".into());
     }
@@ -107,12 +117,16 @@ pub fn take_facts(root: &Path, user: &str, now: SystemTime) -> FactsOutcome {
         Err(e) => {
             // Unreadable (a symlink, not a regular file, ...): still remove the entry, so nothing lingers. `unlinkat`
             // removes a symlink itself, never what it points to (a directory is left: it fails with EISDIR).
-            let _ = rustix::fs::unlinkat(&dir, name.as_str(), rustix::fs::AtFlags::empty());
+            if take {
+                let _ = rustix::fs::unlinkat(&dir, name.as_str(), rustix::fs::AtFlags::empty());
+            }
             return FactsOutcome::Error(format!("{e:#}"));
         }
     };
     // Single use: a failed removal must not turn good facts into an error, and the age limit bounds a leftover.
-    let _ = safefs::remove_at(&dir, &name);
+    if take {
+        let _ = safefs::remove_at(&dir, &name);
+    }
     interpret(&bytes, &user, now)
 }
 
@@ -180,7 +194,7 @@ mod tests {
 
     fn facts_json(user: &str, granted: u64) -> String {
         format!(
-            r#"{{"version":1,"user":"{user}","granted_at":{granted},"facts":{{"sub":"s1","org":"o1","org_role":"member","org_nodes":["n1"],"classes":[{{"id":"c1","role":"student"}}],"extra":1}}}}"#
+            r#"{{"version":1,"user":"{user}","granted_at":{granted},"facts":{{"sub":"s1","org":"o1","org_role":"student","org_nodes":["n1"],"classes":[{{"id":"c1","role":"student"}}],"extra":1}}}}"#
         )
     }
 
@@ -364,10 +378,10 @@ mod tests {
     }
     /// The exact bytes patch 0007's `mastersosWriteFactsFile` writes: Go's `json.Marshal` of `mastersosFactsFile`, fields
     /// in struct order, the `facts` map with sorted keys, compact, a login name with its domain.
-    const BROKER_FACTS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":"13-17","classes":[{"id":"0b6f3c1e-2a4d-4c8b-9e7f-1a2b3c4d5e6f","role":"student"}],"org":"org-1","org_nodes":["node-1","node-2"],"org_role":"member","sub":"alice-id"}}"#;
+    const BROKER_FACTS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":"13-17","classes":[{"id":"0b6f3c1e-2a4d-4c8b-9e7f-1a2b3c4d5e6f","role":"student"}],"org":"org-1","org_nodes":["node-1","node-2"],"org_role":"student","sub":"alice-id"}}"#;
     const BROKER_ERROR: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"error":"the issuer is not reachable"}"#;
     /// The broker passes on what the issuer sent for its keys, `null` included (patch 0007's own test).
-    const BROKER_NULLS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":null,"classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":[],"org_role":"member","sub":"alice-id"}}"#;
+    const BROKER_NULLS: &str = r#"{"version":1,"user":"alice@school.example","granted_at":1799999990,"facts":{"age_band":null,"classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":[],"org_role":"student","sub":"alice-id"}}"#;
 
     #[test]
     fn broker_facts_file_is_read() {
@@ -378,7 +392,7 @@ mod tests {
         };
         assert_eq!(f.sub, "alice-id");
         assert_eq!(f.org, "org-1");
-        assert_eq!(f.org_role, Some(bundle::OrgRole::Member));
+        assert_eq!(f.org_role, Some(bundle::OrgRole::Student));
         assert_eq!(
             f.org_nodes,
             vec!["node-1".to_string(), "node-2".to_string()]
@@ -415,11 +429,11 @@ mod tests {
     /// role reads as absent (empty); only `sub` and `org` must be there.
     #[test]
     fn broker_null_lists_and_role_read_as_absent() {
-        let base = r#"{"age_band":"13-17","classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":["n"],"org_role":"member","sub":"alice-id"}"#;
+        let base = r#"{"age_band":"13-17","classes":[{"id":"c","role":"student"}],"org":"org-1","org_nodes":["n"],"org_role":"student","sub":"alice-id"}"#;
         let cases = [
             base.replace(r#"[{"id":"c","role":"student"}]"#, "null"),
             base.replace(r#"["n"]"#, "null"),
-            base.replace(r#""member""#, "null"),
+            base.replace(r#""org_role":"student""#, r#""org_role":null"#),
             r#"{"age_band":null,"classes":null,"org":"org-1","org_nodes":null,"org_role":null,"sub":"alice-id"}"#
                 .to_string(),
         ];

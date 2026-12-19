@@ -17,6 +17,9 @@ msgstr "Войти как гость"
 msgid "Apps"
 msgstr "Приложения"
 
+msgid "Bottom Bar"
+msgstr "Нижняя панель"
+
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -32,17 +35,11 @@ msgstr "Не удалось открыть страницу входа."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Не удаётся связаться со школой. Подключитесь к Wi-Fi в верхней панели и повторите попытку."
 
-msgid "IT maintenance sign-in"
-msgstr "Вход для обслуживания ИТ"
-
 msgid "Username"
 msgstr "Имя пользователя"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Эта учётная запись не может войти на этом компьютере."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Эта учётная запись не может войти на этом компьютере. Используйте школьную электронную почту (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Эта учётная запись не может войти на этом компьютере. Её адрес электронной почты не подтверждён."
@@ -86,9 +83,6 @@ msgstr "Ошибка при получении маркера доступа. П
 msgid "Invalid user name"
 msgstr "Недопустимое имя пользователя"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Этот компьютер заблокирован школой; обратитесь в ИТ-отдел"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Гостевой вход на этом компьютере запрещён"
 
@@ -122,30 +116,6 @@ msgstr "Имя или школьная электронная почта"
 msgid "Keep typing to narrow down"
 msgstr "Продолжайте вводить, чтобы сузить список"
 
-msgid "Get help"
-msgstr "Попросить помощи"
-
-msgid "Get help from IT"
-msgstr "Обратиться в ИТ-отдел"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не удаётся войти"
-
-msgid "An app"
-msgstr "Приложение"
-
-msgid "Screen, keys or sound"
-msgstr "Экран, клавиши или звук"
-
-msgid "Battery"
-msgstr "Аккумулятор"
-
-msgid "Other"
-msgstr "Другое"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Что случилось? Не указывайте пароли и личные данные."
 
@@ -161,14 +131,8 @@ msgstr "Закрыть"
 msgid "Sending…"
 msgstr "Отправка…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Отправлено. Заявка #%s. ИТ-отдел уведомлён."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Сохранено. Будет отправлено, когда компьютер подключится к сети."
-
-msgid "Help requests are turned off at this school."
-msgstr "В этой школе запросы о помощи отключены."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Вы отправили 3 запроса за этот час. Повторите попытку позже."
@@ -178,3 +142,54 @@ msgstr "Не удалось отправить. Сообщите учителю.
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ИТ-отдел собирает диагностические данные с этого компьютера."
+
+msgid "Erase this computer?"
+msgstr "Стереть этот компьютер?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Это удалит всё на этом компьютере: все учётные записи, файлы и настройки. Отменить это действие нельзя. Для подтверждения введите ERASE."
+
+msgid "Erase"
+msgstr "Стереть"
+
+msgid "Couldn't erase this computer."
+msgstr "Не удалось стереть этот компьютер."
+
+msgid "Switching to %s…"
+msgstr "Переключение на %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Не удалось переключиться на %s. Повторите попытку."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Этот компьютер не присоединён к школе. Войдите с помощью школьной учётной записи, чтобы присоединить его, или используйте гостя."
+
+msgid "Remove %s…"
+msgstr "Удалить %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Удалить %s с этого компьютера?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Это удалит учётные записи школы %s на этом компьютере и все их файлы. Отменить это действие нельзя. Введите REMOVE для подтверждения."
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Couldn't remove %s."
+msgstr "Не удалось удалить %s."
+
+msgid "Feedback"
+msgstr "Обратная связь"
+
+msgid "Send feedback"
+msgstr "Отправить отзыв"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ваш адрес электронной почты, если хотите получить ответ (необязательно)"
+
+msgid "This email address doesn't look right."
+msgstr "Этот адрес электронной почты выглядит неверным."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Отправлено. Заявка #%s. Служба поддержки уведомлена."

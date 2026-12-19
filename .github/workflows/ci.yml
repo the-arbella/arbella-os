@@ -113,16 +113,23 @@ jobs:
       - run: bash image/tests/shellcheck-get.sh "$RUNNER_TEMP/shellcheck" && echo "$RUNNER_TEMP/shellcheck" >>"$GITHUB_PATH"
       - run: bash image/tests/shellcheck.sh
       - run: bash image/tests/check-tree.sh
+      # The platform descriptor the build writes (docs/protocol.md §2): the variables, the refusals, the lab file
+      - run: bash image/tests/platform-descriptor-test.sh
       # The login screen's person search: matching and order (people.js, design 2026-11-03 login single field)
       - run: bash image/tests/login-people-test.sh
-      # Get help: the request it sends to the support socket, what it accepts, what it says (help-model.js, plan 2026-11-05 Task 6)
-      - run: bash image/tests/help-model-test.sh
+      # Feedback: the request it sends to the support socket, what it accepts, what it says (feedback-model.js, plan 2026-11-05 Task 6)
+      - run: bash image/tests/feedback-model-test.sh
+      - run: bash image/tests/erase-model-test.sh
+      # The sign-in screen with several schools: schools.json, who needs which school, the school menu, the agent's requests (schools-model.js)
+      - run: bash image/tests/schools-model-test.sh
       # The signed-in kiosk window's lock: which window it is, new windows, focus, blocked keybindings (window-lock-model.js)
       - run: bash image/tests/window-lock-model-test.sh
-      # The sign-in card's authorization URL: [school.oidc] idp_hint added to it (card-url.js)
-      - run: bash image/tests/card-url-test.sh
       # The language screen's Tab order: one stop per list, then the buttons (setup-focus.js)
       - run: bash image/tests/setup-focus-test.sh
+      # Where the keyboard focus goes: Login Window, and back from a closed dialog (focus.js)
+      - run: bash image/tests/focus-test.sh
+      # The first run: when the language screen shows or the greeter restarts, never during a sign-in (first-run.js)
+      - run: bash image/tests/first-run-test.sh
       # The sign-in card's Chrome policy (the agent's fixtures) in the runner's real Chrome: what the card may open
       - run: sudo env "PATH=$PATH" bash image/tests/card-policy-chrome-test.sh
       # 正式私钥只从 tmpfs 读（keyset_priv release）与 key-leak-check.py；ceremony-test.sh 要 root 与 loop 设备，只 shellcheck、不在这里跑
@@ -138,7 +145,7 @@ jobs:
       - run: bash image/tests/usr-repair-test.sh
       # ventoy-attach: finds the one ArbellaOS folder, checks version and size of the system file (no hash: the copy is trusted; a damaged one shows up later as I/O errors on the installed machine), attaches it; every refusal waits for Enter, then restarts (Ventoy installer Task 2)
       - run: bash image/tests/ventoy-attach-test.sh
-      # installer-mount: stick mode needs LoaderDevicePartUUID and mounts ESP + seed; Ventoy mode mounts only the loop disk's partition 1 read-only (Ventoy installer Task 3)
+      # installer-mount: stick mode needs LoaderDevicePartUUID and mounts the ESP and records it in /run/os-usb-esp.part; Ventoy mode mounts only the loop disk's partition 1 read-only (Ventoy installer Task 3)
       - run: bash image/tests/installer-mount-test.sh
       - run: bash image/tests/luks-bootstrap-test.sh
       # /etc/.updated 在 sysext 合并之前记、比 /usr 新的旧记录删掉（4b Task 12 复审 F3、N1）
@@ -172,12 +179,8 @@ jobs:
       - run: bash image/tests/user-units-test.sh
       # 旧镜像留下的 /etc 链接：dir 的删掉、copy 只删指回 factory 的（4b Task 20：升级上来的机器 /etc/locale.conf 写不进）
       - run: bash image/tests/etc-migrate-test.sh
-      # 恢复出厂的本机确认（Ruling 22）：TPM、受管、恢复密钥、ERASE 的各个分支，桩代替 cryptsetup 等
-      - run: bash image/tests/factory-reset-confirm-test.sh
       # UKI 的 PCR 签名把关（只签 enter-initrd）：build.sh / make-installer.sh / check_uki 共用的 keyset_check_uki
       - run: bash image/tests/uki-check-test.sh
-      # accept-4a.sh 在 guest agent 失败或远端块没打印时不许空着通过（不碰 VM）
-      - run: bash image/tests/accept-4a-vacuous-test.sh
       # 缺 sbsigntool / systemd-boot-efi 时算失败，不是整套跳过（复审 Minor 2）
       - run: bash image/tests/publish-test.sh
         env:

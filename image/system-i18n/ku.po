@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Nûvekirina pergalê amade ye. Ji bo qedandina sazkirinê komputerê ji nû ve bide destpêkirin."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Pelên pergalê divê bên tamîrkirin. Ev ê cara din ku komputer ji nû ve dest pê bike bixweber pêk were."
 
@@ -43,3 +40,24 @@ msgstr "Kesek hê jî di vê cîhazê de têketî ye. Pêdivî ye ku pêşî der
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Vê cîhazê nikarîbû danişîna te amade bike. Piştî kêliyekê dîsa biceribîne, an jî cîhazê ji nû ve bide destpêkirin."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Ev hesab ne yê dibistanekê ye. Bi hesabê dibistana xwe têkevin."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Dibistana we hê vê pergalê bi kar nayîne. Ji tîmê IT yê dibistana xwe bipirsin."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Dibistana we hê mîhengên komputerên xwe biweşandine. Ji tîmê IT yê dibistana xwe bipirsin."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Têketina we qediya. Ji kerema xwe dîsa têkevin."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Vê komputerê nekarî bigihîje dibistana we. Torê kontrol bikin û dîsa biceribînin."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Vê komputerê nekarî tevlî dibistana we bibe. Dîsa biceribînin, an ji tîmê IT yê dibistana xwe bipirsin."
+
+msgid "This computer joined %s."
+msgstr "Ev komputer tevlî %s bû."

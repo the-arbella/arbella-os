@@ -17,6 +17,9 @@ msgstr "Sirvi külalisena"
 msgid "Apps"
 msgstr "Rakendused"
 
+msgid "Bottom Bar"
+msgstr "Alumine riba"
+
 msgid "Cancel"
 msgstr "Tühista"
 
@@ -32,17 +35,11 @@ msgstr "Sisselogimislehte ei õnnestunud avada."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Kooliga ei saa ühendust. Looge ülariba kaudu Wi-Fi-ühendus ja proovige uuesti."
 
-msgid "IT maintenance sign-in"
-msgstr "IT-hoolduse sisselogimine"
-
 msgid "Username"
 msgstr "Kasutajanimi"
 
 msgid "This account cannot sign in on this computer."
 msgstr "See konto ei saa selles arvutis sisse logida."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "See konto ei saa selles arvutis sisse logida. Kasutage oma kooli e-posti (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "See konto ei saa selles arvutis sisse logida. Selle e-posti aadressi pole kinnitatud."
@@ -86,9 +83,6 @@ msgstr "Pääsuloa hankimisel tekkis viga. Proovige uuesti."
 msgid "Invalid user name"
 msgstr "Kehtetu kasutajanimi"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Kool on selle arvuti lukustanud; võtke ühendust IT-osakonnaga"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Külalisena sisselogimine pole selles arvutis lubatud"
 
@@ -122,30 +116,6 @@ msgstr "Nimi või kooli e-post"
 msgid "Keep typing to narrow down"
 msgstr "Kirjuta edasi, et loendit kitsendada"
 
-msgid "Get help"
-msgstr "Abi"
-
-msgid "Get help from IT"
-msgstr "Abi IT-osakonnalt"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ei saa sisse logida"
-
-msgid "An app"
-msgstr "Rakendus"
-
-msgid "Screen, keys or sound"
-msgstr "Ekraan, klahvid või heli"
-
-msgid "Battery"
-msgstr "Aku"
-
-msgid "Other"
-msgstr "Muu"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Mis juhtus? Palun ärge lisage paroole ega isikuandmeid."
 
@@ -161,14 +131,8 @@ msgstr "Sulge"
 msgid "Sending…"
 msgstr "Saatmine…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Saadetud. Pilet nr %s. IT-osakonda on teavitatud."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Salvestatud. Saadetakse, kui see arvuti on võrgus."
-
-msgid "Help requests are turned off at this school."
-msgstr "Abipäringud on selles koolis välja lülitatud."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Olete selle tunni jooksul saatnud 3 päringut. Proovige hiljem uuesti."
@@ -178,3 +142,54 @@ msgstr "Saatmine ebaõnnestus. Palun öelge õpetajale."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT-osakond kogub sellest arvutist diagnostikateavet."
+
+msgid "Erase this computer?"
+msgstr "Kas kustutada see arvuti?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "See kustutab kõik selles arvutis: kõik kontod, failid ja seaded. Seda ei saa tagasi võtta. Kinnitamiseks sisestage ERASE."
+
+msgid "Erase"
+msgstr "Kustuta"
+
+msgid "Couldn't erase this computer."
+msgstr "Selle arvuti kustutamine ebaõnnestus."
+
+msgid "Switching to %s…"
+msgstr "Üleminek kooli %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kooli %s ei õnnestunud üle minna. Proovige uuesti."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "See arvuti pole ühegi kooliga liitunud. Liitumiseks logige sisse oma kooli kontoga või kasutage külalist."
+
+msgid "Remove %s…"
+msgstr "Eemalda %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Kas eemaldada %s sellest arvutist?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "See kustutab kooli %s kontod sellest arvutist ja kõik nende failid. Seda ei saa tagasi võtta. Kinnitamiseks tippige REMOVE."
+
+msgid "Remove"
+msgstr "Eemalda"
+
+msgid "Couldn't remove %s."
+msgstr "Kooli %s eemaldamine ei õnnestunud."
+
+msgid "Feedback"
+msgstr "Tagasiside"
+
+msgid "Send feedback"
+msgstr "Saada tagasisidet"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Teie e-posti aadress, kui soovite vastust (valikuline)"
+
+msgid "This email address doesn't look right."
+msgstr "See e-posti aadress ei tundu õige."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Saadetud. Pilet nr %s. Tugi on teavitatud."

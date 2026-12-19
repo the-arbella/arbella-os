@@ -114,8 +114,8 @@ mirror_cdn=<CloudFront DistributionId>
 
 - 每个通道只留**最近 3 个版本**（`publish.sh` / `promote.sh` 收尾时删旧的）。
 - 镜像里的 `/usr/lib/sysupdate.d/*.transfer`（四个：三个分区 + UKI）指向 `<base>/stable/`；
-  `/usr/lib/arbella-os/sysupdate.d.in/` 是同一份模板，源是 `<base>/@CHANNEL@/`。清单选 `beta` 时 agent
-  （Task 6）把模板渲染成 `beta`、写到 `/etc/sysupdate.d/` 同名文件覆盖；选回 `stable` 时删掉覆盖。
+  `/usr/lib/arbella-os/sysupdate.d.in/` 是同一份模板，源是 `<base>/@CHANNEL@/`。每台电脑都在 `stable`，设置里没有通道；
+  只有 `[school] update_mirror` 写了时，agent 才把模板渲染成 `stable`、换上校内缓存，写到 `/etc/sysupdate.d/` 同名文件覆盖。
   覆盖机制在 VM 166 上手工验过：写入 `/etc/sysupdate.d/` 后 `os-update` 从 `beta/` 下载并验签成功。
 - `<base>` 是构建时的 `ARBELLA_OS_UPDATE_BASE`，由 `mkosi.finalize` 换进 transfer 的 `@BASE@`。
   **正式镜像只收 `https://<域名>/…`**（`build.sh` 与 `mkosi.finalize` 都拒绝 http、IP、localhost）；
@@ -186,7 +186,7 @@ rejects). What happens on a machine:
 
 - The agent (`system/update_channel.rs`) writes same-named transfers to `/etc/sysupdate.d/` (via safefs). They
   differ from the originals only in the root of the `[Source]` `Path=` line, so `Verify=yes` and every other
-  setting are unchanged. Without `update_mirror` (and with channel `stable`) the overrides are removed.
+  setting are unchanged. Without `update_mirror` the overrides are removed.
 - **The cache is not trusted.** `SHA256SUMS` is verified against `SHA256SUMS.gpg`, every file against its
   sha256, `/usr` by dm-verity and the UKI by Secure Boot. If a cached file is altered the machine refuses to
   install it (and falls back, see below); putting the file back makes updates work again.
@@ -263,27 +263,25 @@ systemd-boot 都按 systemd 的版本比较排序（`20261012.10` > `20261012.9`
 - sysupdate 把新 UKI 装成 `ArbellaOS_<v>_x86-64+3-0.efi`（三次机会），`InstancesMax=2`：ESP 上只有
   正在用的版本和新版本。装好后的第一个 UKI 不带计数（没有可退回的版本）。
 
-## 机器上：提示重启，回报等重启的版本（2026-11-06）
+## On the machine: the version that waits for a restart (2026-11-06, no notification since 2026-12-18)
 
-- **以 ESP 为准**：`update-run` 每一轮成功（`main` 返回 0，含学校缓存的各条路）之后跑 `update_pending`：看
-  `<boot>/EFI/Linux` 里 20-uki 的三种文件名（`ArbellaOS_<v>_x86-64+<剩余>-<已用>.efi`、`…+<剩余>.efi`、`….efi`），
-  剩余次数为 0 的（`+0-3`：试过三次没起来、已经退回过的版本）不算；其余里版本最高的（`YYYYMMDD.N`，日期与 N 都按数字比，
-  `20261105.10` 比 `20261105.9` 新）高于正在跑的 `IMAGE_VERSION`（`/usr/lib/os-release`），就是「装好了、等重启」。
-  boot 路径取 `bootctl --print-boot-path`，取不到用 `/boot`。
-- 有等重启的版本：原子地写 `/run/os-update-pending`（0644，内容 `<版本>\n`）；没有就删掉它。`/run` 在重启时清空，
-  正好是新版本生效的时候。文件新写或版本变了，就给当前活动的图形会话（`loginctl`，`Class=user`，wayland/x11；不发给登录界面）
-  发一条通知（`runuser` + `notify-send`，带超时），同一版本之后的轮次不再发。文字是 `update-ready`：英文
-  「A system update is ready. Restart the computer to finish installing it.」，按 `LANG`/`/etc/locale.conf` 换中文、泰文。
-  这一步出什么错都不改 `update-run` 的退出码；这一轮失败就不碰这个文件。
-- **登录时再提醒**：用户单元 `os-update-reminder.service`（`ConditionPathExists=/run/os-update-pending`，
-  由 `gnome-session@gnome.target.d` 的 drop-in 拉起（桌面会话 `arbella-os` 跑 `--session=gnome`），同 `os-signin-import`；
-  锁定应用会话与登录界面不会拉起它）以用户身份跑 `update-run --remind`：读文件、版本合法且比正在跑的新，就发同一条通知。
-  不要 root，30 秒超时，不重试。
-- **回报**：agent 每次回报都读这个文件，放进 `StatusReport.os_pending_version`（只收 `YYYYMMDD.N`、最多 64 字节、且比
-  `os_version` 新，否则为空）。管理台据此看出哪些机器装好了更新、还没重启。字段带 `#[serde(default)]`，`StatusReport` 没有
-  `deny_unknown_fields`：旧服务端忽略它，旧 agent 不发它。
-- 测试：`tests/update-run-test.sh` 的最后一节（各种 UKI 名字、版本比较、文件写删、每个版本只通知一次、超时与失败不影响退出码、
-  `--remind`）；`tests/check-tree.sh` 第 72 条。
+An update takes effect at the next restart and a person never notices it (settings design 6.9): nobody is told, there is no
+reminder and no button.
+
+- **The ESP is the truth.** After every successful round (`main` returned 0, school cache paths included) `update-run` runs
+  `update_pending`: it reads the three UKI name forms in `<boot>/EFI/Linux` (`ArbellaOS_<v>_x86-64+<left>-<used>.efi`,
+  `...+<left>.efi`, `....efi`), ignores those with no tries left (`+0-3`: tried three times, rolled back from), and takes the
+  highest of the rest (`YYYYMMDD.N`, both parts compared as numbers). If it is newer than the running `IMAGE_VERSION`
+  (`/usr/lib/os-release`), it is installed and waits for a restart. The boot path is `bootctl --print-boot-path`, `/boot`
+  when that fails.
+- A waiting version is written atomically to `/run/os-update-pending` (0644, content `<version>\n`); otherwise the file is
+  removed. `/run` is emptied by the restart, which is when the new version takes effect. Whatever goes wrong here never changes
+  `update-run`'s exit code; a failed round leaves the file alone.
+- **Report.** The agent reads the file at every report into `StatusReport.os_pending_version` (only `YYYYMMDD.N`, at most 64
+  bytes, newer than `os_version`; otherwise empty). The platform shows which machines have an update installed and not yet
+  started. The field has `#[serde(default)]`.
+- Tests: the last section of `tests/update-run-test.sh` (UKI names, version order, file written and removed, exit code
+  untouched); `tests/check-tree.sh` rule 72.
 
 ## 发布（在构建机 VM 161 上）
 
@@ -378,7 +376,7 @@ stable 只留最近 3 个版本，重写并重签 `stable/SHA256SUMS`。stable �
 - **故意做坏的版本只发到 lab 根的 `beta` 或一棵一次性的 lab 根，永远不发 lab 的 `stable`**：lab 的 stable 是所有试验 VM 的
   默认通道，坏版本排在最新，任何一台跑 `os-update` 的 VM 都会装上它、白白重启三次再退回，后面的更新试验就会被误读
   （Task 4 复审 M-4：`20261013.10` 曾这样留在 stable，之后发了好的 `20261013.12` 盖过去）。做回滚试验的 VM 用
-  `/etc/sysupdate.d/` 的 beta 覆盖（同 agent 选 beta 时写的那一份）去拉 beta。
+  手工写的 `/etc/sysupdate.d/` 覆盖（模板渲染成 `beta`）去拉 beta。
 - 坏版本只在 lab 做：`build.sh <v> --profile lab --broken userspace`（`/usr/lib/arbella-os/health-broken`
   让健康检查一直失败）或 `--broken initrd`（`mkosi.finalize` 往 `$ARTIFACTDIR/io.mkosi.initrd/` 追加一段
   cpio：一个 `RequiredBy=initrd.target`、必然失败的单元）。正式 profile 拒绝 `--broken`。
@@ -404,13 +402,6 @@ stable 只留最近 3 个版本，重写并重签 `stable/SHA256SUMS`。stable �
 - 一次更新被打断（断电、断网）会不会留下「指向已被覆盖分区的回退 UKI」：VM 166 的日志里 sysupdate 先
   `Removing old` 另一个槽的三个分区**和**它的 UKI（如 `ArbellaOS_20261012.3_x86-64+0-3.efi`），再下载、写分区，
   最后才放新 UKI。所以打断后 ESP 上只剩正在运行的版本，不会有坏的回退项；下次更新从头再来。
-
-## beta 切回 stable 不降级（Ruling 5）
-
-机器从 beta 切回 stable 时 agent 只删掉 `/etc/sysupdate.d/` 的覆盖，**不降级**：sysupdate 只装比当前更新
-的版本，机器停在 beta 的版本，直到 stable 出现更高的版本号（通常就是 promote 上来的同一版本或更新的）。
-所以 beta 上发出去的版本号必须是「将来 stable 也能接受的」——不要在 beta 上发一个永远不会 promote、
-版本号又比之后 stable 版本都高的构建。
 
 ## 每次 1.46 GB：第一期不做增量（Ruling 6）
 

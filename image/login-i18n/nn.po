@@ -17,6 +17,9 @@ msgstr "Surf som gjest"
 msgid "Apps"
 msgstr "Appar"
 
+msgid "Bottom Bar"
+msgstr "Botnfelt"
+
 msgid "Cancel"
 msgstr "Avbryt"
 
@@ -32,17 +35,11 @@ msgstr "Innloggingssida kunne ikkje opnast."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Får ikkje kontakt med skulen. Kopla til Wi-Fi frå toppfeltet og prøv igjen."
 
-msgid "IT maintenance sign-in"
-msgstr "Pålogging for IT-vedlikehald"
-
 msgid "Username"
 msgstr "Brukarnamn"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Denne kontoen kan ikkje logge inn på denne datamaskina."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Denne kontoen kan ikkje logge inn på denne datamaskina. Bruk e-posten din frå skulen (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Denne kontoen kan ikkje logge inn på denne datamaskina. E-postadressa er ikkje stadfesta."
@@ -86,9 +83,6 @@ msgstr "Feil ved henting av tilgangsteikn. Prøv igjen."
 msgid "Invalid user name"
 msgstr "Ugyldig brukarnamn"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Denne datamaskina er låst av skulen. Kontakt IT-avdelinga"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gjestepålogging er ikkje tillaten på denne datamaskina"
 
@@ -122,30 +116,6 @@ msgstr "Namn eller e-post frå skulen"
 msgid "Keep typing to narrow down"
 msgstr "Hald fram med å skrive for å snevre inn lista"
 
-msgid "Get help"
-msgstr "Få hjelp"
-
-msgid "Get help from IT"
-msgstr "Få hjelp frå IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Får ikkje logga inn"
-
-msgid "An app"
-msgstr "Ein app"
-
-msgid "Screen, keys or sound"
-msgstr "Skjerm, tastar eller lyd"
-
-msgid "Battery"
-msgstr "Batteri"
-
-msgid "Other"
-msgstr "Anna"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kva skjedde? Ikkje skriv passord eller personopplysningar."
 
@@ -161,14 +131,8 @@ msgstr "Lukk"
 msgid "Sending…"
 msgstr "Sender…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sendt. Sak #%s. IT har fått beskjed."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Lagra. Førespurnaden blir send når denne datamaskina er på nett."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hjelpeførespurnader er slått av på denne skulen."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Du har sendt 3 førespurnader denne timen. Prøv igjen seinare."
@@ -178,3 +142,54 @@ msgstr "Kunne ikkje senda. Sei frå til ein lærar."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT samlar inn diagnoseinformasjon frå denne datamaskina."
+
+msgid "Erase this computer?"
+msgstr "Slette denne datamaskina?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Dette slettar alt på denne datamaskina: alle kontoar, filer og innstillingar. Det kan ikkje angrast. Skriv ERASE for å stadfeste."
+
+msgid "Erase"
+msgstr "Slett"
+
+msgid "Couldn't erase this computer."
+msgstr "Kunne ikkje slette denne datamaskina."
+
+msgid "Switching to %s…"
+msgstr "Byter til %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kunne ikkje byte til %s. Prøv igjen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Denne datamaskina er ikkje knytt til ein skule. Logg inn med skulekontoen din for å knyte henne til, eller bruk gjest."
+
+msgid "Remove %s…"
+msgstr "Fjern %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Fjerne %s frå denne datamaskina?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dette slettar kontoane til %s på denne datamaskina og alle filene deira. Det kan ikkje angrast. Skriv REMOVE for å stadfeste."
+
+msgid "Remove"
+msgstr "Fjern"
+
+msgid "Couldn't remove %s."
+msgstr "Kunne ikkje fjerne %s."
+
+msgid "Feedback"
+msgstr "Tilbakemelding"
+
+msgid "Send feedback"
+msgstr "Send tilbakemelding"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "E-postadressa di, viss du vil ha svar (valfritt)"
+
+msgid "This email address doesn't look right."
+msgstr "Denne e-postadressa ser ikkje rett ut."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sendt. Sak #%s. Brukarstøtta har fått beskjed."

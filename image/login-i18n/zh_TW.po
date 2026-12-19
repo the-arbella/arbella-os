@@ -17,6 +17,9 @@ msgstr "以訪客身分瀏覽"
 msgid "Apps"
 msgstr "應用程式"
 
+msgid "Bottom Bar"
+msgstr "底部列"
+
 msgid "Cancel"
 msgstr "取消"
 
@@ -32,17 +35,11 @@ msgstr "無法開啟登入頁面。"
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "無法連線到學校。請從頂端列連接 Wi-Fi，然後重試。"
 
-msgid "IT maintenance sign-in"
-msgstr "IT 維護登入"
-
 msgid "Username"
 msgstr "使用者名稱"
 
 msgid "This account cannot sign in on this computer."
 msgstr "此帳號無法在這部電腦上登入。"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "此帳號無法在這部電腦上登入。請使用你的學校電子郵件（%s）。"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "此帳號無法在這部電腦上登入。此帳號的電子郵件地址尚未驗證。"
@@ -86,9 +83,6 @@ msgstr "取得存取權杖時發生錯誤。請重試。"
 msgid "Invalid user name"
 msgstr "使用者名稱無效"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "這部電腦已被學校鎖定，請聯絡 IT 人員"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "這部電腦不允許訪客登入"
 
@@ -122,30 +116,6 @@ msgstr "姓名或學校電子郵件"
 msgid "Keep typing to narrow down"
 msgstr "繼續輸入以縮小範圍"
 
-msgid "Get help"
-msgstr "取得協助"
-
-msgid "Get help from IT"
-msgstr "向 IT 人員求助"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "無法登入"
-
-msgid "An app"
-msgstr "應用程式"
-
-msgid "Screen, keys or sound"
-msgstr "螢幕、按鍵或聲音"
-
-msgid "Battery"
-msgstr "電池"
-
-msgid "Other"
-msgstr "其他"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "發生了什麼事？請不要填寫密碼或個人資料。"
 
@@ -161,14 +131,8 @@ msgstr "關閉"
 msgid "Sending…"
 msgstr "傳送中…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "已傳送。工單 #%s。已通知 IT 人員。"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "已儲存。這部電腦連上網路後就會傳送。"
-
-msgid "Help requests are turned off at this school."
-msgstr "這所學校已關閉求助功能。"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "你這個小時已傳送 3 個求助。請稍後再試。"
@@ -178,3 +142,54 @@ msgstr "無法傳送。請告訴老師。"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT 人員正在收集這部電腦的診斷資訊。"
+
+msgid "Erase this computer?"
+msgstr "要清除這台電腦嗎？"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "這會刪除這台電腦上的所有內容：所有帳號、檔案和設定。此操作無法復原。請輸入 ERASE 以確認。"
+
+msgid "Erase"
+msgstr "清除"
+
+msgid "Couldn't erase this computer."
+msgstr "無法清除這台電腦。"
+
+msgid "Switching to %s…"
+msgstr "正在切換至 %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "無法切換至 %s。請再試一次。"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "這台電腦尚未加入學校。請使用學校帳號登入以加入，或使用訪客。"
+
+msgid "Remove %s…"
+msgstr "移除 %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "要從這台電腦移除 %s 嗎？"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "這會刪除這台電腦上 %s 的帳號及其所有檔案，且無法復原。請輸入 REMOVE 以確認。"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Couldn't remove %s."
+msgstr "無法移除 %s。"
+
+msgid "Feedback"
+msgstr "意見回饋"
+
+msgid "Send feedback"
+msgstr "傳送意見回饋"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "您的電子郵件地址（如需回覆，選填）"
+
+msgid "This email address doesn't look right."
+msgstr "此電子郵件地址似乎不正確。"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "已傳送。工單 #%s。已通知支援團隊。"

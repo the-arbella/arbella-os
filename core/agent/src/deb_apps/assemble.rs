@@ -1402,6 +1402,10 @@ pub fn check_overlaps(trees: &[(String, &OwnedFd)]) -> Result<()> {
     let mut seen: HashMap<String, (usize, bool)> = HashMap::new();
     for (i, (name, fd)) in trees.iter().enumerate() {
         walk(fd, "", 0, &mut |_, _, path, e| {
+            // every tree carries its build marker at the top; only /usr and /opt are merged
+            if path == crate::sysext::READY_MARKER {
+                return Ok(true);
+            }
             let is_dir = e.ty == FileType::Directory;
             match seen.get(path) {
                 Some((_, true)) if is_dir => Ok(true),

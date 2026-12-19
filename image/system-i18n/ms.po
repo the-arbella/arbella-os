@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Kemas kini sistem sudah sedia. Mulakan semula komputer untuk menyelesaikan pemasangannya."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Fail sistem perlu dibaiki. Ini akan berlaku secara automatik apabila komputer dimulakan semula nanti."
 
@@ -43,3 +40,24 @@ msgstr "Seseorang masih log masuk pada peranti ini. Mereka perlu log keluar dahu
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Peranti ini tidak dapat menyediakan sesi anda. Cuba lagi sebentar lagi, atau mulakan semula peranti."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Akaun ini bukan milik sekolah. Log masuk dengan akaun sekolah anda."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Sekolah anda belum menggunakan sistem ini. Tanya pasukan IT sekolah anda."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Sekolah anda belum menerbitkan tetapan untuk komputernya. Tanya pasukan IT sekolah anda."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Log masuk anda telah tamat tempoh. Sila log masuk semula."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Komputer ini tidak dapat menghubungi sekolah anda. Semak rangkaian dan cuba lagi."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Komputer ini tidak dapat menyertai sekolah anda. Cuba lagi, atau tanya pasukan IT sekolah anda."
+
+msgid "This computer joined %s."
+msgstr "Komputer ini telah menyertai %s."

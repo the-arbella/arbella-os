@@ -17,6 +17,9 @@ msgstr "Pārlūkot kā viesim"
 msgid "Apps"
 msgstr "Lietotnes"
 
+msgid "Bottom Bar"
+msgstr "Apakšējā josla"
+
 msgid "Cancel"
 msgstr "Atcelt"
 
@@ -32,17 +35,11 @@ msgstr "Pieteikšanās lapu neizdevās atvērt."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nevar sazināties ar skolu. Izveidojiet savienojumu ar Wi-Fi augšējā joslā un mēģiniet vēlreiz."
 
-msgid "IT maintenance sign-in"
-msgstr "IT uzturēšanas pieteikšanās"
-
 msgid "Username"
 msgstr "Lietotājvārds"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ar šo kontu šajā datorā pieteikties nevar."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ar šo kontu šajā datorā pieteikties nevar. Izmantojiet savu skolas e-pastu (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ar šo kontu šajā datorā pieteikties nevar. Tā e-pasta adrese nav apstiprināta."
@@ -86,9 +83,6 @@ msgstr "Kļūda, iegūstot piekļuves pilnvaru. Lūdzu, mēģiniet vēlreiz."
 msgid "Invalid user name"
 msgstr "Nederīgs lietotājvārds"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Skola ir bloķējusi šo datoru; sazinieties ar IT speciālistiem"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Šajā datorā pieteikšanās kā viesim nav atļauta"
 
@@ -122,30 +116,6 @@ msgstr "Vārds vai skolas e-pasts"
 msgid "Keep typing to narrow down"
 msgstr "Turpiniet rakstīt, lai sašaurinātu sarakstu"
 
-msgid "Get help"
-msgstr "Saņemt palīdzību"
-
-msgid "Get help from IT"
-msgstr "Palīdzība no IT speciālistiem"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nevar pieteikties"
-
-msgid "An app"
-msgstr "Lietotne"
-
-msgid "Screen, keys or sound"
-msgstr "Ekrāns, taustiņi vai skaņa"
-
-msgid "Battery"
-msgstr "Akumulators"
-
-msgid "Other"
-msgstr "Cits"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kas notika? Lūdzu, nenorādiet paroles vai personas datus."
 
@@ -161,14 +131,8 @@ msgstr "Aizvērt"
 msgid "Sending…"
 msgstr "Sūta…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Nosūtīts. Pieteikums #%s. IT speciālisti ir informēti."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Saglabāts. Tiks nosūtīts, kad šis dators būs tiešsaistē."
-
-msgid "Help requests are turned off at this school."
-msgstr "Šajā skolā palīdzības pieprasījumi ir izslēgti."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Šajā stundā jūs jau nosūtījāt 3 pieprasījumus. Lūdzu, mēģiniet vēlreiz vēlāk."
@@ -178,3 +142,54 @@ msgstr "Neizdevās nosūtīt. Lūdzu, pasakiet skolotājam."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT speciālisti vāc diagnostikas informāciju no šī datora."
+
+msgid "Erase this computer?"
+msgstr "Vai dzēst visu šajā datorā?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Tiks dzēsts viss šajā datorā: visi konti, faili un iestatījumi. To nevar atsaukt. Lai apstiprinātu, ievadiet ERASE."
+
+msgid "Erase"
+msgstr "Dzēst"
+
+msgid "Couldn't erase this computer."
+msgstr "Neizdevās dzēst šo datoru."
+
+msgid "Switching to %s…"
+msgstr "Notiek pārslēgšanās uz %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Neizdevās pārslēgties uz %s. Mēģiniet vēlreiz."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Šis dators nav pievienots nevienai skolai. Pierakstieties ar skolas kontu, lai pievienotos, vai izmantojiet Viesi."
+
+msgid "Remove %s…"
+msgstr "Noņemt %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Vai noņemt %s no šī datora?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Tiks dzēsti %s konti šajā datorā un visi to faili. Šo darbību nevar atsaukt. Lai apstiprinātu, ierakstiet REMOVE."
+
+msgid "Remove"
+msgstr "Noņemt"
+
+msgid "Couldn't remove %s."
+msgstr "Neizdevās noņemt %s."
+
+msgid "Feedback"
+msgstr "Atsauksme"
+
+msgid "Send feedback"
+msgstr "Sūtīt atsauksmi"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Jūsu e-pasta adrese, ja vēlaties saņemt atbildi (neobligāti)"
+
+msgid "This email address doesn't look right."
+msgstr "Šī e-pasta adrese neizskatās pareiza."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Nosūtīts. Pieteikums #%s. Atbalsta dienests ir informēts."

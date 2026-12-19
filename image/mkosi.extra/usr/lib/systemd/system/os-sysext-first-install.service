@@ -1,0 +1,12 @@
+# Moves the first installs of Chrome and the .deb apps into /var/lib/extensions and merges them (design §6.9). The units that
+# build the trees (os-chrome.service, os-deb-apps.service) run with ProtectSystem=strict, where every ReadWritePaths= entry is
+# a mount of its own and rename(2) across mounts fails with EXDEV: they only ever write into the staging directory
+# /var/lib/arbella-os/sysext-staged and start this unit, which has no sandbox. It moves in only complete trees whose name is
+# absent (a present one waits for the next start, os-sysext-swap.service), then refreshes once (core/agent/src/sysext/boot.rs).
+[Unit]
+Description=Arbella OS: install the Chrome and .deb app extensions that are new on this computer
+ConditionKernelCommandLine=!systemd.unit=os-installer.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/arbella-os/agent sysext-swap --first-installs

@@ -7,7 +7,6 @@ cd "$(dirname "$0")/../.."
 files=(
   image/*.sh
   image/lab/*.sh
-  image/lab/idp/*.sh
   image/tests/*.sh
   image/ceremony/*.sh
   image/mkosi.finalize
@@ -22,7 +21,6 @@ files=(
   image/mkosi.extra/usr/local/lib/systemd/user-environment-generators/30-systemd-environment-d-generator
   image/mkosi.extra/usr/local/lib/systemd/user-environment-generators/60-flatpak
   image/mkosi.extra/usr/local/lib/systemd/user-environment-generators/61-os-school
-  image/mkosi.extra/usr/lib/systemd/system-generators/os-seed-generator
   image/mkosi.extra/usr/lib/arbella-os/etc-migrate
   image/mkosi.extra/usr/lib/arbella-os/update-done
   image/mkosi.extra/usr/lib/arbella-os/update-run
@@ -34,9 +32,7 @@ files=(
   image/mkosi.extra/usr/lib/arbella-os/support-host
   image/mkosi.extra/etc/security/namespace.init
   image/mkosi.profiles/lab.extra/usr/lib/arbella-os/create-lab-user
-  image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/tpm-probe
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/golden-lib
-  image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/factory-reset-confirm
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/luks-bootstrap-key
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/luks-bootstrap-persist
   image/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/usr-repair

@@ -377,9 +377,13 @@ fn boot_grace_from_uptime() {
 
 #[test]
 fn settings_waiting_vs_unreachable() {
-    assert_eq!(settings_status(true, None), (Settings::Ok, None));
-    assert_eq!(settings_status(false, None), (Settings::Waiting, None));
+    assert_eq!(settings_status(true, true, None), (Settings::Ok, None));
+    assert_eq!(
+        settings_status(true, false, None),
+        (Settings::Waiting, None)
+    );
     let (s, d) = settings_status(
+        true,
         false,
         Some("error sending request for url (https://x/api/device/v1/bundle?after=3): connection refused"),
     );
@@ -387,6 +391,16 @@ fn settings_waiting_vs_unreachable() {
     let d = d.unwrap();
     assert!(!d.contains("?after"), "{d}");
     assert!(d.contains("connection refused"), "{d}");
+}
+
+/// A free computer has no school and so no settings to wait for or to fetch: nothing to say on its sign-in screen.
+#[test]
+fn free_computer_has_no_settings_problem() {
+    assert_eq!(settings_status(false, false, None), (Settings::Ok, None));
+    assert_eq!(
+        settings_status(false, false, Some("boom")),
+        (Settings::Ok, None)
+    );
 }
 
 #[test]
@@ -516,17 +530,15 @@ mod job {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use bundle::{DeviceIdent, Manifest, Seed};
+    use bundle::settings::DeviceIdent;
     use tokio::sync::watch;
 
     use super::super::*;
     use super::{DEVICES, GENERAL, REASON};
     use crate::chrome_sysext::ChromeStatus;
-    use crate::fetch::Fetcher;
     use crate::jobs::{CurrentGroup, Job, JobCtx};
     use crate::runner::{FakeRunner, Output};
     use crate::system::banner::{self, BANNER_FILE, GDM_DCONF_DIR};
-    use crate::system::login::{self, LoginPolicy};
     use crate::system::SysPaths;
 
     const NET: &str = "No network. Connect to Wi-Fi from the top-right menu.";
@@ -538,6 +550,7 @@ mod job {
         job: StatusJob,
         current: watch::Sender<Option<Arc<CurrentGroup>>>,
         fetch_error: watch::Sender<Option<String>>,
+        clients: watch::Sender<Vec<crate::client::Client>>,
         cx: JobCtx,
         now: Arc<Mutex<Instant>>,
     }
@@ -570,30 +583,20 @@ mod job {
             );
             let (current, current_rx) = watch::channel(None);
             let (fetch_error, fetch_error_rx) = watch::channel(None);
+            let (clients, clients_rx) = watch::channel(Vec::new());
             let cx = JobCtx {
-                fetcher: Fetcher::from_seed(&Seed {
-                    server_url: "http://127.0.0.1:9".into(),
-                    trust: vec![],
-                    fetch_token: None,
-                    group: None,
-                    oidc: None,
-                    min_version: None,
-                    school_id: None,
-                    wifi: vec![],
-                    school_name: None,
-                    it_account: None,
-                }),
                 ident: DeviceIdent {
                     serial: None,
                     device_id: "d".into(),
                 },
                 paths: paths.clone(),
                 runner: runner.clone(),
-                identity: None,
                 current: current_rx,
                 reapply: Default::default(),
                 fetch_error: fetch_error_rx,
                 quiet: watch::channel(None).1,
+                clients: clients_rx,
+                descriptor: None,
             };
             Lab {
                 d,
@@ -602,6 +605,7 @@ mod job {
                 job,
                 current,
                 fetch_error,
+                clients,
                 cx,
                 now,
             }
@@ -629,17 +633,19 @@ mod job {
             self.runner.respond(GENERAL, Output::ok("connected:full\n"));
         }
 
+        /// The computer has joined a school.
+        fn join(&self) {
+            let cred = crate::credential::DeviceCred {
+                device_id: "dev-1".into(),
+                secret: "s".into(),
+            };
+            self.clients
+                .send_replace(vec![crate::client::Client::new("https://p.example", cred)]);
+        }
+
         fn have_bundle(&self) {
-            let mut m =
-                Manifest::parse("version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n").unwrap();
-            let config = bundle::effective_config(&m, &m.configs[0]);
-            self.current.send_replace(Some(Arc::new(CurrentGroup {
-                version: 1,
-                group: m.groups.remove(0),
-                config,
-                escrow_recipients: vec![],
-                user_layer: false,
-            })));
+            let cur = crate::testutil::Fixture::new("").current();
+            self.current.send_replace(Some(Arc::new(cur)));
         }
 
         fn have_chrome(&self) {
@@ -742,6 +748,7 @@ mod job {
             &lab.paths,
             lab.runner.as_ref(),
             true,
+            true,
             None,
             Some(Duration::from_secs(12)),
         );
@@ -751,6 +758,7 @@ mod job {
         refresh_once_at(
             &lab.paths,
             lab.runner.as_ref(),
+            true,
             true,
             None,
             Some(Duration::from_secs(60)),
@@ -762,6 +770,7 @@ mod job {
     #[tokio::test]
     async fn job_writes_status_and_banner_when_offline() {
         let lab = Lab::new();
+        lab.join();
         lab.offline();
         lab.round().await;
         let s = read_status(&lab.paths).unwrap();
@@ -810,7 +819,7 @@ mod job {
         failing.respond(DEVICES, Output::ok("wifi:disconnected:wlan0\n"));
         failing.respond(REASON, Output::ok("GENERAL.REASON:0\n"));
         failing.respond("dconf update", Output::fail(1, "boom"));
-        refresh_once(&lab.paths, &failing, false, None);
+        refresh_once(&lab.paths, &failing, true, false, None);
         let before = lab.banner().expect("apply-local wrote the banner");
         lab.round().await;
         assert_eq!(lab.banner().unwrap(), before, "the banner is unchanged");
@@ -841,8 +850,21 @@ mod job {
     }
 
     #[tokio::test]
+    async fn free_computer_shows_no_settings_banner() {
+        let lab = Lab::new();
+        lab.online();
+        lab.have_chrome();
+        lab.round().await;
+        let s = read_status(&lab.paths).unwrap();
+        assert_eq!((s.settings, s.settings_detail), (Settings::Ok, None));
+        assert!(s.message.is_none(), "{:?}", s.message);
+        assert!(lab.banner().is_none_or(|b| !b.contains("school settings")));
+    }
+
+    #[tokio::test]
     async fn fetch_error_reaches_status() {
         let lab = Lab::new();
+        lab.join();
         lab.online();
         lab.have_chrome();
         lab.fetch_error.send_replace(Some(
@@ -885,42 +907,6 @@ mod job {
         assert_eq!(s.chrome_detail.as_deref(), Some("download failed: 404"));
     }
 
-    #[tokio::test]
-    async fn job_does_not_overwrite_lock_banner() {
-        let lab = Lab::new();
-        let msg = "Return this computer to the IT office";
-        let policy = LoginPolicy {
-            methods: vec!["sso".into()],
-            allowed_domains: vec![],
-            admin_users: vec![],
-            locked: true,
-            lock_message: Some(msg.into()),
-            from_bundle: true,
-            kiosk_users: vec![],
-            it_account: false,
-            it_account_uid: None,
-            local_users_admin: false,
-            user_layer: false,
-            mastersos_claims: false,
-        };
-        login::write_policy(&lab.paths, &policy).unwrap();
-        // What the lock step wrote (it runs its own batched `dconf update`).
-        assert!(banner::update(&lab.paths, banner::lock_text(&policy)).unwrap());
-        lab.offline();
-        lab.round().await;
-        assert_eq!(lab.banner().unwrap(), banner::render_gdm_banner(Some(msg)));
-        assert_eq!(
-            lab.dconf_updates(),
-            1,
-            "only the one compile at agent start"
-        );
-        lab.offline();
-        lab.round().await;
-        assert_eq!(lab.dconf_updates(), 1, "the banner did not change");
-        // The status itself is still written for the locked session's window.
-        assert_eq!(read_status(&lab.paths).unwrap().network, Net::Disconnected);
-    }
-
     #[test]
     fn known_ssids_reads_os_files_only() {
         let d = tempfile::tempdir().unwrap();
@@ -948,7 +934,7 @@ mod job {
     fn refresh_once_writes_status() {
         let lab = Lab::new();
         lab.offline();
-        refresh_once(&lab.paths, lab.runner.as_ref(), false, Some("boom"));
+        refresh_once(&lab.paths, lab.runner.as_ref(), true, false, Some("boom"));
         let s = read_status(&lab.paths).unwrap();
         assert_eq!(s.network, Net::Disconnected);
         assert_eq!(s.settings, Settings::Unreachable);

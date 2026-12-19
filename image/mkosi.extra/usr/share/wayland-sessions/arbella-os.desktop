@@ -4,7 +4,7 @@
 # /usr/lib/systemd/user/org.gnome.Shell@user.service.d/50-os-mode.conf (mode arbella-os, modes/arbella-os.json): the locked
 # profiles (disable-user-extensions=true) only load the extensions a mode lists (the managed indicator, the tray).
 # --session=gnome: the systemd user instance reaches gnome-session@gnome.target, whose .target.d drop-ins start
-# os-browser-wait, os-signin-import and os-update-reminder.
+# os-browser-wait and os-signin-import.
 # DesktopNames: XDG_CURRENT_DESKTOP=ArbellaOS:GNOME (still GNOME for apps; xdg-desktop-portal reads arbellaos-portals.conf first).
 # postinst removes every other session file, so GDM has this one and os-kiosk.
 Name=Arbella OS

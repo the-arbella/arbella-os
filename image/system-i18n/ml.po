@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "ഒരു സിസ്റ്റം അപ്‌ഡേറ്റ് തയ്യാറാണ്. ഇൻസ്റ്റാളേഷൻ പൂർത്തിയാക്കാൻ കമ്പ്യൂട്ടർ റീസ്റ്റാർട്ട് ചെയ്യുക."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "സിസ്റ്റം ഫയലുകൾ നന്നാക്കേണ്ടതുണ്ട്. അടുത്ത തവണ കമ്പ്യൂട്ടർ റീസ്റ്റാർട്ട് ചെയ്യുമ്പോൾ ഇത് സ്വയമേവ നടക്കും."
 
@@ -43,3 +40,24 @@ msgstr "ആരോ ഇപ്പോഴും ഈ ഉപകരണത്തിൽ �
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ഈ ഉപകരണത്തിന് നിങ്ങളുടെ സെഷൻ തയ്യാറാക്കാൻ കഴിഞ്ഞില്ല. അൽപ്പസമയത്തിന് ശേഷം വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ ഉപകരണം റീസ്റ്റാർട്ട് ചെയ്യുക."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "ഈ അക്കൗണ്ട് ഒരു സ്കൂളിന്റേതല്ല. നിങ്ങളുടെ സ്കൂൾ അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "നിങ്ങളുടെ സ്കൂൾ ഇതുവരെ ഈ സിസ്റ്റം ഉപയോഗിക്കുന്നില്ല. നിങ്ങളുടെ സ്കൂളിലെ ഐടി ടീമിനോട് ചോദിക്കുക."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "നിങ്ങളുടെ സ്കൂൾ ഇതുവരെ അതിന്റെ കമ്പ്യൂട്ടറുകളുടെ ക്രമീകരണങ്ങൾ പ്രസിദ്ധീകരിച്ചിട്ടില്ല. നിങ്ങളുടെ സ്കൂളിലെ ഐടി ടീമിനോട് ചോദിക്കുക."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "നിങ്ങളുടെ സൈൻ-ഇൻ കാലഹരണപ്പെട്ടു. ദയവായി വീണ്ടും സൈൻ ഇൻ ചെയ്യുക."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "ഈ കമ്പ്യൂട്ടറിന് നിങ്ങളുടെ സ്കൂളിൽ എത്താൻ കഴിഞ്ഞില്ല. നെറ്റ്‌വർക്ക് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "ഈ കമ്പ്യൂട്ടറിന് നിങ്ങളുടെ സ്കൂളിൽ ചേരാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ നിങ്ങളുടെ സ്കൂളിലെ ഐടി ടീമിനോട് ചോദിക്കുക."
+
+msgid "This computer joined %s."
+msgstr "ഈ കമ്പ്യൂട്ടർ %s-ൽ ചേർന്നു."

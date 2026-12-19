@@ -87,6 +87,13 @@ jobs:
       - name: Verify the package cache
         run: python3 -I image/ci-verify-package-cache.py "$ARBELLA_OS_PACKAGE_CACHE" "$ARBELLA_OS_SNAPSHOT" "$(sed -n 's/^Release=//p' image/mkosi.conf)"
       - name: Build
+        env:
+          # The platform descriptor (docs/protocol.md §2). Public values: GitHub environment variables, not secrets.
+          ARBELLA_OS_PLATFORM_ORIGIN: ${{ vars.ARBELLA_OS_PLATFORM_ORIGIN }}
+          ARBELLA_OS_PLATFORM_ISSUER: ${{ vars.ARBELLA_OS_PLATFORM_ISSUER }}
+          ARBELLA_OS_PLATFORM_CLIENT_ID: ${{ vars.ARBELLA_OS_PLATFORM_CLIENT_ID }}
+          ARBELLA_OS_PLATFORM_SETTINGS_KEYS: ${{ vars.ARBELLA_OS_PLATFORM_SETTINGS_KEYS }}
+          ARBELLA_OS_PLATFORM_ESCROW_RECIPIENT: ${{ vars.ARBELLA_OS_PLATFORM_ESCROW_RECIPIENT }}
         run: |
           # A retry keeps the package cache and only fetches what is missing; wait longer each time for the snapshot host
           for attempt in 1 2 3 4 5; do

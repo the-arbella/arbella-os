@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Ажурирањето на системот е подготвено. Рестартирајте го компјутерот за да ја завршите инсталацијата."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Системските датотеки треба да се поправат. Ова ќе се случи автоматски при следното рестартирање на компјутерот."
 
@@ -43,3 +40,24 @@ msgstr "Некој сè уште е најавен на овој уред. Пр�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Овој уред не можеше да ја подготви вашата сесија. Обидете се повторно за момент или рестартирајте го уредот."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Оваа сметка не припаѓа на училиште. Најавете се со сметката на вашето училиште."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Вашето училиште сè уште не го користи овој систем. Прашајте го ИТ-тимот на училиштето."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Вашето училиште сè уште не ги објавило поставките за своите компјутери. Прашајте го ИТ-тимот на училиштето."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Вашата најава истече. Најавете се повторно."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Овој компјутер не успеа да го достигне вашето училиште. Проверете ја мрежата и обидете се повторно."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Овој компјутер не успеа да се придружи на вашето училиште. Обидете се повторно или прашајте го ИТ-тимот на училиштето."
+
+msgid "This computer joined %s."
+msgstr "Овој компјутер му се придружи на %s."

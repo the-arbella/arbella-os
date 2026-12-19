@@ -17,18 +17,11 @@ SKIP = re.compile(
     r"|image/tests/old-name-check\.py$"
 )
 
-# Signed settings and the settings server use these until the self-hosted format replaces them
+# Wire and storage names that keep the old name (a changed value would change a fingerprint, a Wi-Fi connection or a push topic)
 PROTOCOL = [
-    r"mastersos-(?:bundle|heartbeat|keyprobe|escrow-recipients?|kit)-v1",  # prefixes of signed messages
-    r"mastersos-wifi:",  # what the UUID of a Wi-Fi connection is derived from
-    r"(?i:x-mastersos-(?:device-secret|device|fetch-token|version))",  # headers
-    r"(?i:mastersos_claims)",  # settings key, its lint codes and its feature flag
-    r"mastersos\.facts",  # OIDC scope
-    r"(?i:mastersoskit)",  # a wrong prefix in the school key file's tests (the right one is masterskit)
+    r"mastersos-escrow-recipients-v1",  # domain prefix of the escrow recipients' fingerprint
     r"client_id(?:\\?\")?\s*[=:]\s*\\?\"mastersos(?:/[^\"\\]*)?\\?\"|client_id=mastersos\b",  # sign-in client, push client
     r"\"mastersos/s(?:[/.][^\"]*)?\"",  # push topics
-    r"schools/[^\s\"'`]*?/mastersos(?=[/\"`])",  # the server's routes
-    r"--platform mastersos\b|\bmastersos (?:enable|fetch-token)\b",  # the server's own command line
     r"\b(?:__)?mastersos\.exit\b|\b__mastersos\b",  # the object schools' inject scripts call
 ]
 # Names outside this repository: certificates, keys, buckets, roles, secrets, accounts
@@ -43,8 +36,6 @@ OUTSIDE = [
 # Read by, or defined in, the carried broker patches (their contents are fixed)
 PATCHES = [
     r"MASTERSOS_AUTH_CODE",
-    r"# mastersos: (?:allowed domains|issuer profile) required \(patch 000[67]\)",
-    r"TestMastersOS[A-Za-z0-9_/]*",
     r"mastersos(?:DomainsFile|FactsFile|RequiredMarker|WriteFactsFile)",
 ]
 # Only in some files
@@ -89,7 +80,7 @@ def self_test():
         ("README.md", "MastersOS Secure Boot 2026 is the certificate of MastersOS"),
     ]
     good = [
-        ("core/bundle/src/a.rs", 'b"mastersos-bundle-v1\\n" "X-Mastersos-Version" mastersos_claims'),
+        ("core/bundle/src/a.rs", 'b"mastersos-escrow-recipients-v1\\n"'),
         ("core/agent/src/push.rs", 'pub const USERNAME: &str = "mastersos";'),
         ("docs/plans/a.md", "/var/lib/mastersos"),
         ("image/docs/keys.md", "CN `MastersOS Secure Boot 2026`, `MASTERSOS_LAB_KEYS_B64`"),

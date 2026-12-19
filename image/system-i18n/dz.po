@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "རིམ་ལུགས་དུས་མཐུན་བཟོ་ནི་གྲ་སྒྲིག་འབད་ཡོདཔ། གཞི་བཙུགས་མཇུག་བསྡུ་ནིའི་དོན་ལུ་གློག་རིག་ལོག་འགོ་བཙུགས།"
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "རིམ་ལུགས་ཀྱི་ཡིག་སྣོད་ཚུ་བཅོ་ཁ་རྐྱབ་དགོཔ་ཨིན། གློག་རིག་ཤུལ་མ་ལོག་འགོ་བཙུགས་པའི་སྐབས་ རང་བཞིན་གྱིས་འབད་འོང་།"
 
@@ -43,3 +40,24 @@ msgstr "མི་ཅིག་གིས་ད་ལྟོ་ཡང་འཕྲུ
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "འཕྲུལ་ཆས་འདི་གིས་ཁྱོད་ཀྱི་ལཱ་ཡུན་གྲ་སྒྲིག་འབད་མ་ཚུགས། ཡུད་ཙམ་ཅིག་ཤུལ་ལས་ལོག་འབད་རྩོལ་བསྐྱེད་ ཡང་ན་འཕྲུལ་ཆས་ལོག་འགོ་བཙུགས་གནང་།"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "རྩིས་ཐོ་འདི་ སློབ་གྲྭ་ཅིག་གི་མ་ཡིན། ཁྱེད་ཀྱི་སློབ་གྲྭའི་རྩིས་ཐོ་གིས་ནང་བསྒྱོད་འབད།"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "ཁྱེད་ཀྱི་སློབ་གྲྭ་གིས་ རིམ་ལུགས་འདི་ད་ལྟོ་ཡང་མ་ལག་ལེན་འཐབ་མི་སྨོ། ཁྱེད་ཀྱི་སློབ་གྲྭའི་ IT སྡེ་ཚན་ལུ་འདྲི།"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "ཁྱེད་ཀྱི་སློབ་གྲྭ་གིས་ རང་གི་གློག་ཀླད་ཀྱི་སྒྲིག་བཀོད་ཚུ་ད་ལྟོ་ཡང་མ་སྤེལ་བས། ཁྱེད་ཀྱི་སློབ་གྲྭའི་ IT སྡེ་ཚན་ལུ་འདྲི།"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "ཁྱེད་ཀྱི་ནང་བསྒྱོད་ཀྱི་དུས་ཚོད་རྫོགས་སོ། ལོག་ནང་བསྒྱོད་འབད།"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀྱི་སློབ་གྲྭ་ལུ་འབྲེལ་མ་ཚུགས། དྲ་རྒྱ་ཞིབ་དཔྱད་འབད་ཞིནམ་ལས་སླར་ཡང་འབད་རྩོལ་འབད།"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀྱི་སློབ་གྲྭ་ལུ་ཞུགས་མ་ཚུགས། སླར་ཡང་འབད་རྩོལ་འབད། ཡང་ན་ ཁྱེད་ཀྱི་སློབ་གྲྭའི་ IT སྡེ་ཚན་ལུ་འདྲི།"
+
+msgid "This computer joined %s."
+msgstr "ཀའམ་པིའུ་ཊར་འདི་ %s ལུ་ཚུད་ཅི།"

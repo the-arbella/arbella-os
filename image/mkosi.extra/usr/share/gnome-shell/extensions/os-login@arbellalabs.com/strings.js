@@ -3,9 +3,13 @@
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {COPY} from './help-model.js';
+import {COPY} from './feedback-model.js';
+import {COPY as SCHOOLS} from './schools-model.js';
+import {cleanText, fmt} from './text.js';
 
-// The extension's gettext as a plain function, for help.js (which is shared with the desktop and takes the gettext it is given).
+export {cleanText, fmt};
+
+// The extension's gettext as a plain function, for feedback.js (which is shared with the desktop and takes the gettext it is given).
 export function tr(msgid) {
     return _(msgid);
 }
@@ -13,9 +17,11 @@ export function tr(msgid) {
 export function strings() {
     return {
         managed: _('Managed by %s'),
+        removeSchool: _(SCHOOLS.remove),
         shutDown: _('Shut down'),
         guest: _('Browse as Guest'),
         apps: _('Apps'),
+        bottomBar: _('Bottom Bar'),
         cancel: _('Cancel'),
         cancelKey: 'Ctrl+Esc',
         retry: _('Retry'),
@@ -25,16 +31,14 @@ export function strings() {
         appOffline: _('This app needs a network. Connect to Wi-Fi from the top bar, then retry.'),
         email: _('Name or school email'),
         narrow: _('Keep typing to narrow down'),
-        itSignIn: _('IT maintenance sign-in'),
         notAllowed: _('This account cannot sign in on this computer.'),
-        notAllowedUse: _('This account cannot sign in on this computer. Use your school email (%s).'),
         notVerified: _('This account cannot sign in on this computer. Its email address has not been verified.'),
         wrongAccount: _('You signed in with a different account. Sign in again with the account you chose here.'),
         language: _('Language'),
         keyboard: _('Keyboard'),
         continueLabel: _('Continue'),
         settingsFailed: _('The setting could not be saved. Try again.'),
-        help: _(COPY.entry),
+        feedback: _(COPY.entry),
         collecting: _(COPY.collecting),
     };
 }
@@ -52,7 +56,6 @@ export const OTHERS_EXACT = () => [
     _('Maximum number of authentication attempts reached'),
     _('Error retrieving access token. Please try again.'),
     _('Invalid user name'),
-    _('This computer has been locked by the school; please contact IT'),
     _('Guest sign-in is not allowed on this computer'),
     _('Local accounts cannot sign in on this computer'),
     _('School accounts cannot sign in on this computer'),
@@ -92,14 +95,4 @@ export function agentRefusal(message) {
 export function brokerText(raw) {
     const message = english(raw);
     return OTHERS.find(([re]) => re.test(message ?? ''))?.[1]() ?? (message ? _(message) : message);
-}
-
-// Strip control and bidi characters, cap the length: school and app names are shown as plain text only.
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
-export function cleanText(v, max) {
-    return typeof v === 'string' ? v.replace(UNSAFE, '').trim().slice(0, max) : '';
-}
-
-export function fmt(template, name) {
-    return template.split('%s').join(name);
 }

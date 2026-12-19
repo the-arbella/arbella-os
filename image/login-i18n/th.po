@@ -17,6 +17,9 @@ msgstr "เรียกดูในฐานะผู้เยี่ยมชม
 msgid "Apps"
 msgstr "แอป"
 
+msgid "Bottom Bar"
+msgstr "แถบด้านล่าง"
+
 msgid "Cancel"
 msgstr "ยกเลิก"
 
@@ -32,17 +35,11 @@ msgstr "ไม่สามารถเปิดหน้าลงชื่อเ
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "ไม่สามารถเชื่อมต่อกับโรงเรียนได้ เชื่อมต่อ Wi-Fi จากแถบด้านบน แล้วลองอีกครั้ง"
 
-msgid "IT maintenance sign-in"
-msgstr "ลงชื่อเข้าใช้สำหรับการดูแลระบบ IT"
-
 msgid "Username"
 msgstr "ชื่อผู้ใช้"
 
 msgid "This account cannot sign in on this computer."
 msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้ โปรดใช้อีเมลโรงเรียนของคุณ (%s)"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "บัญชีนี้ไม่สามารถลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ได้ ที่อยู่อีเมลของบัญชีนี้ยังไม่ได้รับการยืนยัน"
@@ -86,9 +83,6 @@ msgstr "เกิดข้อผิดพลาดในการรับโท
 msgid "Invalid user name"
 msgstr "ชื่อผู้ใช้ไม่ถูกต้อง"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "โรงเรียนล็อกคอมพิวเตอร์เครื่องนี้ไว้ โปรดติดต่อฝ่าย IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "คอมพิวเตอร์เครื่องนี้ไม่อนุญาตให้ลงชื่อเข้าใช้ในฐานะผู้เยี่ยมชม"
 
@@ -122,30 +116,6 @@ msgstr "ชื่อหรืออีเมลโรงเรียน"
 msgid "Keep typing to narrow down"
 msgstr "พิมพ์ต่อเพื่อจำกัดรายการให้แคบลง"
 
-msgid "Get help"
-msgstr "ขอความช่วยเหลือ"
-
-msgid "Get help from IT"
-msgstr "ขอความช่วยเหลือจากฝ่าย IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "ลงชื่อเข้าใช้ไม่ได้"
-
-msgid "An app"
-msgstr "แอป"
-
-msgid "Screen, keys or sound"
-msgstr "หน้าจอ ปุ่ม หรือเสียง"
-
-msgid "Battery"
-msgstr "แบตเตอรี่"
-
-msgid "Other"
-msgstr "อื่นๆ"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "เกิดอะไรขึ้น? โปรดอย่าใส่รหัสผ่านหรือข้อมูลส่วนตัว"
 
@@ -161,14 +131,8 @@ msgstr "ปิด"
 msgid "Sending…"
 msgstr "กำลังส่ง…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "ส่งแล้ว หมายเลขคำขอ #%s ฝ่าย IT ได้รับแจ้งแล้ว"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "บันทึกแล้ว จะส่งเมื่อคอมพิวเตอร์เครื่องนี้ออนไลน์"
-
-msgid "Help requests are turned off at this school."
-msgstr "โรงเรียนนี้ปิดการขอความช่วยเหลือไว้"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "คุณส่งคำขอไปแล้ว 3 ครั้งในชั่วโมงนี้ โปรดลองอีกครั้งในภายหลัง"
@@ -178,3 +142,54 @@ msgstr "ส่งไม่ได้ โปรดแจ้งครู"
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ฝ่าย IT กำลังเก็บข้อมูลการวินิจฉัยจากคอมพิวเตอร์เครื่องนี้"
+
+msgid "Erase this computer?"
+msgstr "ลบข้อมูลในคอมพิวเตอร์เครื่องนี้ไหม"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "การดำเนินการนี้จะลบทุกอย่างในคอมพิวเตอร์เครื่องนี้ ทั้งบัญชี ไฟล์ และการตั้งค่า และไม่สามารถยกเลิกได้ พิมพ์ ERASE เพื่อยืนยัน"
+
+msgid "Erase"
+msgstr "ลบ"
+
+msgid "Couldn't erase this computer."
+msgstr "ไม่สามารถลบข้อมูลในคอมพิวเตอร์เครื่องนี้ได้"
+
+msgid "Switching to %s…"
+msgstr "กำลังสลับไปยัง %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "ไม่สามารถสลับไปยัง %s ได้ โปรดลองอีกครั้ง"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "คอมพิวเตอร์เครื่องนี้ยังไม่ได้เข้าร่วมโรงเรียน ลงชื่อเข้าใช้ด้วยบัญชีโรงเรียนของคุณเพื่อเข้าร่วม หรือใช้ผู้เยี่ยมชม"
+
+msgid "Remove %s…"
+msgstr "ลบ %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "ลบ %s ออกจากคอมพิวเตอร์เครื่องนี้ไหม"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "การดำเนินการนี้จะลบบัญชีของ %s บนคอมพิวเตอร์เครื่องนี้และไฟล์ทั้งหมดของบัญชีเหล่านั้น ไม่สามารถเลิกทำได้ พิมพ์ REMOVE เพื่อยืนยัน"
+
+msgid "Remove"
+msgstr "ลบ"
+
+msgid "Couldn't remove %s."
+msgstr "ไม่สามารถลบ %s ได้"
+
+msgid "Feedback"
+msgstr "ข้อเสนอแนะ"
+
+msgid "Send feedback"
+msgstr "ส่งข้อเสนอแนะ"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "ที่อยู่อีเมลของคุณ หากต้องการให้ตอบกลับ (ไม่บังคับ)"
+
+msgid "This email address doesn't look right."
+msgstr "ที่อยู่อีเมลนี้ดูเหมือนจะไม่ถูกต้อง"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "ส่งแล้ว หมายเลขคำขอ #%s ฝ่ายสนับสนุนได้รับแจ้งแล้ว"

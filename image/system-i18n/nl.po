@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Er staat een systeemupdate klaar. Start de computer opnieuw op om de installatie te voltooien."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Systeembestanden moeten worden hersteld. Dit gebeurt automatisch de volgende keer dat de computer opnieuw opstart."
 
@@ -43,3 +40,24 @@ msgstr "Er is nog iemand aangemeld op dit apparaat. Die persoon moet zich eerst 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Dit apparaat kon je sessie niet gereedmaken. Probeer het zo meteen opnieuw, of start het apparaat opnieuw op."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Dit account hoort niet bij een school. Meld je aan met je schoolaccount."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Je school gebruikt dit systeem nog niet. Vraag het aan het IT-team van je school."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Je school heeft nog geen instellingen voor de computers gepubliceerd. Vraag het aan het IT-team van je school."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Je aanmelding is verlopen. Meld je opnieuw aan."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Deze computer kon je school niet bereiken. Controleer het netwerk en probeer het opnieuw."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Deze computer kon zich niet bij je school aansluiten. Probeer het opnieuw of vraag het aan het IT-team van je school."
+
+msgid "This computer joined %s."
+msgstr "Deze computer is toegevoegd aan %s."

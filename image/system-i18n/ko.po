@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "시스템 업데이트가 준비되었습니다. 설치를 마치려면 컴퓨터를 다시 시작하세요."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "시스템 파일을 복구해야 합니다. 다음에 컴퓨터를 다시 시작할 때 자동으로 복구됩니다."
 
@@ -43,3 +40,24 @@ msgstr "아직 이 기기에 로그인한 사람이 있습니다. 먼저 로그�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "이 기기에서 세션을 준비하지 못했습니다. 잠시 후 다시 시도하거나 기기를 다시 시작하세요."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "이 계정은 학교에 속하지 않습니다. 학교 계정으로 로그인하세요."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "학교에서 아직 이 시스템을 사용하지 않습니다. 학교 IT 담당자에게 문의하세요."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "학교에서 아직 컴퓨터 설정을 게시하지 않았습니다. 학교 IT 담당자에게 문의하세요."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "로그인이 만료되었습니다. 다시 로그인하세요."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "이 컴퓨터가 학교에 연결하지 못했습니다. 네트워크를 확인하고 다시 시도하세요."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "이 컴퓨터가 학교에 가입하지 못했습니다. 다시 시도하거나 학교 IT 담당자에게 문의하세요."
+
+msgid "This computer joined %s."
+msgstr "이 컴퓨터가 %s에 가입되었습니다."

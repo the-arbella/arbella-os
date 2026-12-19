@@ -567,8 +567,7 @@ fn keep_list_follows_the_rule() {
 
 mod prepare {
     use super::super::{
-        linger_off_for_everyone, linger_off_for_students, prepare_user_manager, Deadline, Prep,
-        LOGIN_DEADLINE,
+        linger_off_for_everyone, prepare_user_manager, Deadline, Prep, LOGIN_DEADLINE,
     };
     use super::FakeClock;
     use crate::runner::{Cmd, FakeRunner, Output, Runner};
@@ -747,26 +746,9 @@ mod prepare {
         assert!(r.calls().is_empty());
     }
 
+    /// Under the user layer nobody gets linger (design §4.5).
     #[test]
-    fn linger_off_skips_admins_and_system() {
-        let json = r#"[
-            {"uid":10001,"user":"student@school.ac.th","linger":true,"state":"lingering"},
-            {"uid":10002,"user":"Boss@school.ac.th","linger":true,"state":"lingering"},
-            {"uid":0,"user":"root","linger":true,"state":"online"},
-            {"uid":120,"user":"gdm","linger":true,"state":"online"},
-            {"uid":10003,"user":"other@school.ac.th","linger":false,"state":"active"}
-        ]"#;
-        let r = FakeRunner::new();
-        r.respond("loginctl list-users", Output::ok(json));
-        linger_off_for_students(&r, &["boss@school.ac.th".to_string()]).unwrap();
-        let calls = r.calls();
-        assert_eq!(calls.len(), 2, "{calls:?}");
-        assert_eq!(calls[1], "loginctl disable-linger 10001");
-    }
-
-    /// Under the user layer administrators get no linger either (design §4.5).
-    #[test]
-    fn linger_off_for_everyone_includes_admins() {
+    fn linger_off_for_every_person() {
         let json = r#"[
             {"uid":10001,"user":"student@school.ac.th","linger":true,"state":"lingering"},
             {"uid":10002,"user":"Boss@school.ac.th","linger":true,"state":"lingering"},
@@ -793,7 +775,7 @@ mod prepare {
         let r = FakeRunner::new();
         r.respond("loginctl list-users", Output::ok(json));
         r.respond("loginctl disable-linger", Output::fail(1, "x"));
-        let e = linger_off_for_students(&r, &[]).unwrap_err().to_string();
+        let e = linger_off_for_everyone(&r).unwrap_err().to_string();
         assert!(
             e.contains('1') && !e.contains("10001") && !e.contains("a@s.th"),
             "{e}"

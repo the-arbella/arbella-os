@@ -17,6 +17,9 @@ msgstr "مرور به‌عنوان مهمان"
 msgid "Apps"
 msgstr "برنامه‌ها"
 
+msgid "Bottom Bar"
+msgstr "نوار پایین"
+
 msgid "Cancel"
 msgstr "لغو"
 
@@ -32,17 +35,11 @@ msgstr "صفحهٔ ورود باز نشد."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "دسترسی به مدرسه ممکن نیست. از نوار بالا به Wi-Fi وصل شوید و دوباره تلاش کنید."
 
-msgid "IT maintenance sign-in"
-msgstr "ورود برای نگهداری فناوری اطلاعات"
-
 msgid "Username"
 msgstr "نام کاربری"
 
 msgid "This account cannot sign in on this computer."
 msgstr "این حساب نمی‌تواند در این رایانه وارد شود."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "این حساب نمی‌تواند در این رایانه وارد شود. از ایمیل مدرسهٔ خود (%s) استفاده کنید."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "این حساب نمی‌تواند در این رایانه وارد شود. نشانی ایمیل آن تأیید نشده است."
@@ -86,9 +83,6 @@ msgstr "خطا در دریافت توکن دسترسی. لطفاً دوباره 
 msgid "Invalid user name"
 msgstr "نام کاربری نامعتبر است"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "این رایانه توسط مدرسه قفل شده است؛ لطفاً با بخش فناوری اطلاعات تماس بگیرید"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "ورود مهمان در این رایانه مجاز نیست"
 
@@ -122,30 +116,6 @@ msgstr "نام یا ایمیل مدرسه"
 msgid "Keep typing to narrow down"
 msgstr "برای محدود کردن فهرست به تایپ ادامه دهید"
 
-msgid "Get help"
-msgstr "دریافت کمک"
-
-msgid "Get help from IT"
-msgstr "دریافت کمک از فناوری اطلاعات"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "نمی‌توانم وارد شوم"
-
-msgid "An app"
-msgstr "یک برنامه"
-
-msgid "Screen, keys or sound"
-msgstr "صفحه‌نمایش، کلیدها یا صدا"
-
-msgid "Battery"
-msgstr "باتری"
-
-msgid "Other"
-msgstr "سایر"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "چه اتفاقی افتاد؟ لطفاً گذرواژه یا اطلاعات شخصی ننویسید."
 
@@ -161,14 +131,8 @@ msgstr "بستن"
 msgid "Sending…"
 msgstr "در حال ارسال…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "ارسال شد. تیکت #%s. به فناوری اطلاعات اطلاع داده شد."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "ذخیره شد. وقتی این رایانه آنلاین شود، ارسال می‌شود."
-
-msgid "Help requests are turned off at this school."
-msgstr "درخواست کمک در این مدرسه غیرفعال است."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "در این ساعت 3 درخواست فرستاده‌اید. لطفاً بعداً دوباره تلاش کنید."
@@ -178,3 +142,54 @@ msgstr "ارسال نشد. لطفاً به یک معلم بگویید."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "فناوری اطلاعات در حال جمع‌آوری اطلاعات عیب‌یابی از این رایانه است."
+
+msgid "Erase this computer?"
+msgstr "این رایانه پاک شود؟"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "این کار همه چیز را روی این رایانه پاک می‌کند: همه حساب‌ها، پرونده‌ها و تنظیمات. این کار قابل بازگشت نیست. برای تأیید، ERASE را تایپ کنید."
+
+msgid "Erase"
+msgstr "پاک کردن"
+
+msgid "Couldn't erase this computer."
+msgstr "پاک کردن این رایانه ممکن نشد."
+
+msgid "Switching to %s…"
+msgstr "در حال تغییر به %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "تغییر به %s ممکن نشد. دوباره تلاش کنید."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "این رایانه به هیچ مدرسه‌ای نپیوسته است. برای پیوستن، با حساب مدرسهٔ خود وارد شوید یا از مهمان استفاده کنید."
+
+msgid "Remove %s…"
+msgstr "حذف %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s از این رایانه حذف شود؟"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "این کار حساب‌های %s و همهٔ پرونده‌های آن‌ها را از این رایانه حذف می‌کند. این کار قابل بازگشت نیست. برای تأیید، REMOVE را تایپ کنید."
+
+msgid "Remove"
+msgstr "حذف"
+
+msgid "Couldn't remove %s."
+msgstr "حذف %s ممکن نشد."
+
+msgid "Feedback"
+msgstr "بازخورد"
+
+msgid "Send feedback"
+msgstr "ارسال بازخورد"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "نشانی ایمیل شما، اگر پاسخ می‌خواهید (اختیاری)"
+
+msgid "This email address doesn't look right."
+msgstr "این نشانی ایمیل درست به نظر نمی‌رسد."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "ارسال شد. تیکت #%s. به تیم پشتیبانی اطلاع داده شد."

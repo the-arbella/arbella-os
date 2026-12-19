@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Навсозии система омода аст. Барои анҷом додани насб компютерро аз нав оғоз кунед."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Файлҳои система бояд таъмир шаванд. Ин ҳангоми аз нав оғоз шудани навбатии компютер худкор иҷро мешавад."
 
@@ -43,3 +40,24 @@ msgstr "Касе ҳанӯз дар ин дастгоҳ ворид шудааст
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ин дастгоҳ ҷаласаи шуморо омода карда натавонист. Пас аз лаҳзае дубора кӯшиш кунед ё дастгоҳро аз нав оғоз кунед."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Ин ҳисоб ба мактаб тааллуқ надорад. Бо ҳисоби мактаби худ ворид шавед."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Мактаби шумо ҳоло ин низомро истифода намебарад. Аз гурӯҳи ИТ-и мактаби худ пурсед."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Мактаби шумо ҳоло танзимоти компютерҳои худро нашр накардааст. Аз гурӯҳи ИТ-и мактаби худ пурсед."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Мӯҳлати воридшавии шумо ба охир расид. Лутфан, дубора ворид шавед."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Ин компютер ба мактаби шумо расида натавонист. Шабакаро санҷед ва дубора кӯшиш кунед."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Ин компютер ба мактаби шумо ҳамроҳ шуда натавонист. Дубора кӯшиш кунед ё аз гурӯҳи ИТ-и мактаби худ пурсед."
+
+msgid "This computer joined %s."
+msgstr "Ин компютер ба %s ҳамроҳ шуд."

@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Hay una actualización del sistema lista. Reinicia el equipo para terminar de instalarla."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Es necesario reparar archivos del sistema. Esto se hará automáticamente la próxima vez que se reinicie el equipo."
 
@@ -43,3 +40,24 @@ msgstr "Alguien sigue con la sesión iniciada en este dispositivo. Esa persona d
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Este dispositivo no pudo preparar su sesión. Vuelva a intentarlo en un momento, o reinicie el dispositivo."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Esta cuenta no pertenece a ninguna escuela. Inicia sesión con la cuenta de tu escuela."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Tu escuela aún no usa este sistema. Pregunta al equipo informático de tu escuela."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Tu escuela aún no ha publicado la configuración de sus equipos. Pregunta al equipo informático de tu escuela."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Tu sesión ha caducado. Vuelve a iniciar sesión."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Este equipo no ha podido conectar con tu escuela. Revisa la red e inténtalo de nuevo."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Este equipo no ha podido unirse a tu escuela. Inténtalo de nuevo o pregunta al equipo informático de tu escuela."
+
+msgid "This computer joined %s."
+msgstr "Este equipo se ha unido a %s."

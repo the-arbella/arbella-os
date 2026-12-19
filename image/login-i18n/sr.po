@@ -17,6 +17,9 @@ msgstr "Прегледај као гост"
 msgid "Apps"
 msgstr "Апликације"
 
+msgid "Bottom Bar"
+msgstr "Доња трака"
+
 msgid "Cancel"
 msgstr "Откажи"
 
@@ -32,17 +35,11 @@ msgstr "Страница за пријаву није могла да се от�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Школа није доступна. Повежите се на Wi-Fi са горње траке и покушајте поново."
 
-msgid "IT maintenance sign-in"
-msgstr "Пријава за ИТ одржавање"
-
 msgid "Username"
 msgstr "Корисничко име"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Овај налог не може да се пријави на овом рачунару."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Овај налог не може да се пријави на овом рачунару. Користите школску е-пошту (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Овај налог не може да се пријави на овом рачунару. Његова адреса е-поште није потврђена."
@@ -86,9 +83,6 @@ msgstr "Грешка при добављању токена за приступ.
 msgid "Invalid user name"
 msgstr "Неважеће корисничко име"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Школа је закључала овај рачунар; обратите се ИТ служби"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Пријава госта није дозвољена на овом рачунару"
 
@@ -122,30 +116,6 @@ msgstr "Име или школска е-пошта"
 msgid "Keep typing to narrow down"
 msgstr "Наставите да куцате да бисте сузили списак"
 
-msgid "Get help"
-msgstr "Затражи помоћ"
-
-msgid "Get help from IT"
-msgstr "Затражите помоћ од ИТ службе"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не могу да се пријавим"
-
-msgid "An app"
-msgstr "Апликација"
-
-msgid "Screen, keys or sound"
-msgstr "Екран, тастери или звук"
-
-msgid "Battery"
-msgstr "Батерија"
-
-msgid "Other"
-msgstr "Остало"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Шта се догодило? Немојте уносити лозинке ни личне податке."
 
@@ -161,14 +131,8 @@ msgstr "Затвори"
 msgid "Sending…"
 msgstr "Слање…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Послато. Пријава #%s. ИТ служба је обавештена."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Сачувано. Биће послато када овај рачунар буде на мрежи."
-
-msgid "Help requests are turned off at this school."
-msgstr "Захтеви за помоћ су искључени у овој школи."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Послали сте 3 захтева у овом сату. Покушајте поново касније."
@@ -178,3 +142,54 @@ msgstr "Слање није успело. Реците наставнику."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ИТ служба прикупља дијагностичке податке са овог рачунара."
+
+msgid "Erase this computer?"
+msgstr "Обрисати овај рачунар?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ово брише све на овом рачунару: све налоге, датотеке и подешавања. Ово се не може опозвати. Укуцајте ERASE за потврду."
+
+msgid "Erase"
+msgstr "Обриши"
+
+msgid "Couldn't erase this computer."
+msgstr "Није могуће обрисати овај рачунар."
+
+msgid "Switching to %s…"
+msgstr "Пребацивање на %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Пребацивање на %s није успело. Покушајте поново."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Овај рачунар није придружен ниједној школи. Пријавите се школским налогом да бисте га придружили или користите госта."
+
+msgid "Remove %s…"
+msgstr "Уклони %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Уклонити %s са овог рачунара?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Овим се бришу налози школе %s на овом рачунару и све њихове датотеке. Ово се не може опозвати. Унесите REMOVE да потврдите."
+
+msgid "Remove"
+msgstr "Уклони"
+
+msgid "Couldn't remove %s."
+msgstr "Уклањање %s није успело."
+
+msgid "Feedback"
+msgstr "Повратне информације"
+
+msgid "Send feedback"
+msgstr "Пошаљи повратне информације"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ваша адреса е-поште, ако желите одговор (необавезно)"
+
+msgid "This email address doesn't look right."
+msgstr "Ова адреса е-поште не изгледа исправно."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Послато. Пријава #%s. Служба подршке је обавештена."

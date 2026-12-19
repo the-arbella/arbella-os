@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Sistemos naujinys paruoštas. Iš naujo paleiskite kompiuterį, kad užbaigtumėte diegimą."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Sistemos failus reikia pataisyti. Tai įvyks automatiškai kitą kartą iš naujo paleidus kompiuterį."
 
@@ -43,3 +40,24 @@ msgstr "Kažkas vis dar prisijungęs prie šio įrenginio. Pirmiausia jis turi a
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Šis įrenginys negalėjo paruošti jūsų seanso. Bandykite dar kartą po akimirkos arba iš naujo paleiskite įrenginį."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Ši paskyra nepriklauso mokyklai. Prisijunkite su savo mokyklos paskyra."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Jūsų mokykla dar nenaudoja šios sistemos. Kreipkitės į mokyklos IT komandą."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Jūsų mokykla dar nepaskelbė savo kompiuterių nustatymų. Kreipkitės į mokyklos IT komandą."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Jūsų prisijungimo galiojimas pasibaigė. Prisijunkite dar kartą."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Šis kompiuteris nepasiekė jūsų mokyklos. Patikrinkite tinklą ir bandykite dar kartą."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Šis kompiuteris negalėjo prisijungti prie jūsų mokyklos. Bandykite dar kartą arba kreipkitės į mokyklos IT komandą."
+
+msgid "This computer joined %s."
+msgstr "Šis kompiuteris prisijungė prie %s."

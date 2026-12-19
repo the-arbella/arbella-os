@@ -1,11 +1,9 @@
-//! The sender against a fake cloud: the support host queues the request (as on a machine), one
-//! drain pass sends it.
+//! The ticket sender against a fake platform: the support host queues the ticket (as on a machine), one drain
+//! pass sends it (protocol §4.7).
 
 use std::io::Read;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use bundle::{DeviceIdent, GroupSource, Seed};
 use chrono::TimeDelta;
 use serde_json::{json, Value};
 use wiremock::matchers::{method, path};
@@ -13,17 +11,19 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 use super::*;
 use crate::backoff::Jitter;
-use crate::fetch::{DeviceCred, Fetcher};
-use crate::runner::{FakeRunner, Output, Runner};
+use crate::client::SupportClient;
+use crate::client::{Client, DeviceCred};
+use crate::runner::FakeRunner;
 use crate::support::host::Host;
 use crate::support::identity::{Account, Peer, Who};
 use crate::support::store::ItemState;
+use crate::system::SysPaths;
 use crate::upload::drain::{drain_once, Pass};
-use crate::upload::queue::{archive_name, support_name, Queue, Target, MAX_QUEUE_BYTES};
+use crate::upload::queue::{support_name, Queue, MAX_QUEUE_BYTES};
 
 const T0: &str = "2026-11-05T08:00:00Z";
 const ME: u32 = 1000;
-const OTHER: u32 = 1001;
+const SSO: u32 = 10_042;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n-not-really-an-image";
 
 fn t(s: &str) -> DateTime<Utc> {
@@ -40,7 +40,7 @@ impl Who for Everyone {
     fn account(&self, uid: u32) -> Option<Account> {
         Some(Account {
             name: format!("user{uid}"),
-            authd: false,
+            authd: uid >= SSO,
         })
     }
     fn is_greeter(&self, _: &Peer) -> bool {
@@ -66,12 +66,6 @@ impl Machine {
             tmp,
         };
         std::fs::create_dir_all(m.paths().state_dir).unwrap();
-        std::fs::create_dir_all(m.paths().public_dir).unwrap();
-        std::fs::write(
-            m.paths().public_dir.join(crate::support::SUPPORT_JSON),
-            r#"{"enabled": true}"#,
-        )
-        .unwrap();
         m
     }
 
@@ -94,7 +88,6 @@ impl Machine {
         Host {
             store: self.store(),
             upload: Queue::new(&p.state_dir),
-            public_dir: p.public_dir.clone(),
             root: p.root.clone(),
             os_release: p.root.join("os-release"),
             who: Box::new(Everyone),
@@ -113,7 +106,7 @@ impl Machine {
 
     /// A student presses Send; the client id.
     fn submit(&self, uid: u32, screenshot: bool, now: DateTime<Utc>) -> String {
-        let mut req = json!({"op": "submit", "category": "wifi", "text": "no internet", "session": "desktop"});
+        let mut req = json!({"op": "submit", "text": "no internet", "session": "desktop"});
         if screenshot {
             req["screenshot_png_b64"] = json!(base64::Engine::encode(
                 &base64::engine::general_purpose::STANDARD,
@@ -136,184 +129,185 @@ impl Machine {
     fn has_screenshot(&self, id: &str) -> bool {
         self.store().dir().join(format!("{id}.png")).exists()
     }
+}
 
-    fn battery(&self, capacity: u32) {
-        let bat = self.paths().root.join("sys/class/power_supply/BAT0");
-        std::fs::create_dir_all(&bat).unwrap();
-        std::fs::write(bat.join("type"), "Battery\n").unwrap();
-        std::fs::write(bat.join("capacity"), format!("{capacity}\n")).unwrap();
-        std::fs::write(bat.join("status"), "Discharging\n").unwrap();
+struct Seq<T> {
+    answers: Mutex<Vec<T>>,
+}
+
+impl<T: Clone> Seq<T> {
+    fn new(a: Vec<T>) -> Arc<Seq<T>> {
+        Arc::new(Seq {
+            answers: Mutex::new(a),
+        })
+    }
+    /// The next answer; the last one repeats.
+    fn next(&self) -> T {
+        let mut a = self.answers.lock().unwrap();
+        if a.len() > 1 {
+            a.remove(0)
+        } else {
+            a[0].clone()
+        }
     }
 }
 
-type Bodies = Arc<Mutex<Vec<Value>>>;
-
-struct Record {
-    bodies: Bodies,
-    answer: ResponseTemplate,
+#[derive(Clone)]
+struct Posted {
+    headers: bool,
+    /// The credential's device id, when it came with one.
+    device: Option<String>,
+    body: Value,
 }
 
-impl Respond for Record {
-    fn respond(&self, r: &Request) -> ResponseTemplate {
-        self.bodies
-            .lock()
-            .unwrap()
-            .push(serde_json::from_slice(&r.body).unwrap());
-        self.answer.clone()
-    }
+/// What the platform answers a ticket.
+#[derive(Clone)]
+enum Answer {
+    /// This response as it is.
+    Raw(ResponseTemplate),
+    /// A ticket with an upload URL on the same server, `Content-Length` of the announced logs.
+    Upload,
 }
 
-/// `POST /api/device/v1/diagnostics`: a presigned URL on the same server.
-struct Presign {
+struct PostRec {
+    seen: Arc<Mutex<Vec<Posted>>>,
+    answers: Arc<Seq<Answer>>,
     base: String,
-    asked: Bodies,
 }
 
-impl Respond for Presign {
+impl Respond for PostRec {
     fn respond(&self, r: &Request) -> ResponseTemplate {
         let body: Value = serde_json::from_slice(&r.body).unwrap();
-        let bytes = body["bytes"].as_u64().unwrap();
-        self.asked.lock().unwrap().push(body);
-        ResponseTemplate::new(201).set_body_json(json!({
-            "id": "att1",
-            "upload": {
-                "method": "PUT",
-                "url": format!("{}/s3/obj?X-Amz-Signature=sig", self.base),
-                "headers": {"Content-Length": bytes.to_string()},
-                "expires_at": "2026-11-05T08:15:00Z",
-                "expires_in": 900,
+        self.seen.lock().unwrap().push(Posted {
+            headers: r.headers.contains_key("x-arbella-device"),
+            device: r
+                .headers
+                .get("x-arbella-device")
+                .map(|v| v.to_str().unwrap().to_string()),
+            body,
+        });
+        match self.answers.next() {
+            Answer::Raw(r) => r,
+            Answer::Upload => {
+                let bytes = self.seen.lock().unwrap().last().unwrap().body["logs"]["bytes"]
+                    .as_u64()
+                    .unwrap();
+                answer(&self.base, "T-1042", 900, bytes)
             }
-        }))
+        }
     }
 }
 
 struct PutRec {
-    bodies: Arc<Mutex<Vec<Vec<u8>>>>,
-    code: u16,
+    seen: Arc<Mutex<Vec<Vec<u8>>>>,
+    codes: Arc<Seq<u16>>,
 }
 
 impl Respond for PutRec {
     fn respond(&self, r: &Request) -> ResponseTemplate {
-        self.bodies.lock().unwrap().push(r.body.clone());
-        ResponseTemplate::new(self.code)
+        self.seen.lock().unwrap().push(r.body.clone());
+        ResponseTemplate::new(self.codes.next())
     }
 }
 
-struct Cloud {
+struct Platform {
     srv: MockServer,
-    support: Bodies,
-    asked: Bodies,
+    posts: Arc<Mutex<Vec<Posted>>>,
     puts: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
-fn ticket(n: &str) -> ResponseTemplate {
-    ResponseTemplate::new(201).set_body_json(json!({ "ticket": n }))
+/// An answer with a ticket and an upload URL on the same server.
+fn answer(srv_uri: &str, ticket: &str, expires_in: u64, bytes: u64) -> ResponseTemplate {
+    ResponseTemplate::new(201).set_body_json(json!({
+        "ticket": ticket,
+        "upload": {
+            "method": "PUT",
+            "url": format!("{srv_uri}/s3/obj?X-Amz-Signature=sig"),
+            "headers": {"Content-Length": bytes.to_string()},
+            "expires_at": "2026-11-05T08:15:00Z",
+            "expires_in": expires_in,
+        }
+    }))
+}
+
+fn held(ticket: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({"ticket": ticket, "upload": null}))
 }
 
 fn error(status: u16, code: &str) -> ResponseTemplate {
     ResponseTemplate::new(status).set_body_json(json!({"error": {"code": code, "message": "no"}}))
 }
 
-/// The cloud: `POST /api/device/v1/support` answers `support`, `POST /api/device/v1/diagnostics`
-/// answers `step1` (None: a presigned URL), the PUT `put`.
-async fn cloud(support: ResponseTemplate, step1: Option<ResponseTemplate>, put: u16) -> Cloud {
+/// The platform: `POST support` answers `posts` in turn (the last repeats; `Fresh` entries get the server's URL), the
+/// `PUT` answers `puts` in turn.
+async fn platform(posts: Vec<Option<ResponseTemplate>>, puts: Vec<u16>) -> Platform {
     let srv = MockServer::start().await;
-    let c = Cloud {
-        support: Bodies::default(),
-        asked: Bodies::default(),
+    let uri = srv.uri();
+    let answers = Seq::new(
+        posts
+            .into_iter()
+            .map(|a| a.map_or(Answer::Upload, Answer::Raw))
+            .collect(),
+    );
+    let p = Platform {
+        posts: Arc::default(),
         puts: Arc::default(),
         srv,
     };
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/support"))
-        .respond_with(Record {
-            bodies: c.support.clone(),
-            answer: support,
+        .and(path("/api/device/v2/support"))
+        .respond_with(PostRec {
+            seen: p.posts.clone(),
+            answers,
+            base: uri,
         })
-        .mount(&c.srv)
+        .mount(&p.srv)
         .await;
-    let m = Mock::given(method("POST")).and(path("/api/device/v1/diagnostics"));
-    match step1 {
-        Some(r) => {
-            m.respond_with(Record {
-                bodies: c.asked.clone(),
-                answer: r,
-            })
-            .mount(&c.srv)
-            .await
-        }
-        None => {
-            m.respond_with(Presign {
-                base: c.srv.uri(),
-                asked: c.asked.clone(),
-            })
-            .mount(&c.srv)
-            .await
-        }
-    }
     Mock::given(method("PUT"))
         .and(path("/s3/obj"))
         .respond_with(PutRec {
-            bodies: c.puts.clone(),
-            code: put,
+            seen: p.puts.clone(),
+            codes: Seq::new(puts),
         })
-        .mount(&c.srv)
+        .mount(&p.srv)
         .await;
-    Mock::given(method("POST"))
-        .and(path("/api/device/v1/diagnostics/att1/complete"))
-        .respond_with(ResponseTemplate::new(204))
-        .mount(&c.srv)
-        .await;
-    c
+    p
 }
 
-fn fetcher(base: &str) -> Fetcher {
-    Fetcher::from_seed(&Seed {
-        server_url: base.into(),
-        trust: vec![],
-        fetch_token: Some("ft".into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    })
+/// One drain pass (a fresh process each time) of a computer that may be joined: as `agent upload drain` does, the
+/// selected school's pass with its credential, or a free computer's without one.
+async fn pass(m: &Machine, c: &Platform, now: DateTime<Utc>) -> Pass {
+    let schools = crate::school::load(&m.paths().state_dir).unwrap();
+    pass_as(
+        m,
+        c,
+        now,
+        schools.selected().map(|s| (s.credential.clone(), true)),
+    )
+    .await
 }
 
-/// NetworkManager as the sender sees it.
-fn runner() -> Arc<FakeRunner> {
-    let r = FakeRunner::new();
-    for _ in 0..5 {
-        r.respond(
-            "nmcli -t -f STATE,CONNECTIVITY general",
-            Output::ok("connected:full\n"),
-        );
-        r.respond(
-            "nmcli -t -f TYPE,STATE,CONNECTION device",
-            Output::ok("wifi:connected:School\\: Staff\nethernet:unavailable:\nloopback:connected (externally):lo\n"),
-        );
-    }
-    Arc::new(r)
-}
-
-/// One drain pass (a fresh process each time).
-async fn pass(m: &Machine, c: &Cloud, runner: Arc<dyn Runner>, now: DateTime<Utc>) -> Pass {
-    let f = fetcher(&c.srv.uri());
-    let cred = DeviceCred {
-        device_id: "dev-1".into(),
-        secret: "s3cret-device".into(),
+/// One pass of the school whose credential is `cred` (and whether it is the selected one); `None`: a free computer.
+async fn pass_as(
+    m: &Machine,
+    c: &Platform,
+    now: DateTime<Utc>,
+    cred: Option<(DeviceCred, bool)>,
+) -> Pass {
+    let state = m.paths().state_dir;
+    let queue = match &cred {
+        Some((d, selected)) => Queue::for_device(&state, &d.device_id, *selected),
+        None => Queue::new(&state),
     };
+    let client = cred.map(|(d, _)| Client::new(&c.srv.uri(), d));
+    let support = SupportClient::new(&c.srv.uri());
     let clock = move || now;
     let cx = DrainCtx {
-        queue: &m.queue,
-        fetcher: &f,
-        cred: &cred,
-        runner,
+        queue: &queue,
+        client: client.as_ref(),
+        support: &support,
+        runner: Arc::new(FakeRunner::new()),
         paths: m.paths(),
-        device_id: "dev-1",
-        lab: true,
         clock: &clock,
         jitter: Jitter::fixed(0.5),
         max_queue_bytes: MAX_QUEUE_BYTES,
@@ -321,16 +315,18 @@ async fn pass(m: &Machine, c: &Cloud, runner: Arc<dyn Runner>, now: DateTime<Utc
     drain_once(&cx).await
 }
 
-/// The journal window of a request made at [`T0`]: 30 minutes before to 2 after.
-const WINDOW_T0: &str = "--since 2026-11-05 07:30:00 UTC --until 2026-11-05 08:02:00 UTC";
+const SCHOOL_A: &str = "00000000-0000-4000-8000-00000000000a";
+const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
 
-/// The `--since … --until …` of the attachment's journal call.
-fn journal_window(r: &FakeRunner) -> Option<String> {
-    r.calls().iter().find_map(|l| {
-        let rest = l.strip_prefix("journalctl --since ")?;
-        let end = rest.find(" -o ")?;
-        Some(format!("--since {}", &rest[..end]))
-    })
+/// The computer joins `school` at a sign-in of `login` (it becomes the selected school); its credential.
+fn join_as(m: &Machine, school: &str, login: &str) -> DeviceCred {
+    let p = m.paths();
+    crate::school::test_join(&p.state_dir, &p.root, school, login).credential
+}
+
+/// The computer joins a school: its record and credential are on disk (what a join leaves).
+fn join(m: &Machine) -> DeviceCred {
+    join_as(m, SCHOOL_A, "alice@a.example")
 }
 
 fn count<T>(b: &Mutex<Vec<T>>) -> usize {
@@ -345,29 +341,7 @@ fn job(m: &Machine, id: &str) -> Option<QueueItem> {
         .find(|i| i.name() == support_name(id))
 }
 
-fn last_report() -> bundle::StatusReport {
-    crate::report::build(
-        &crate::report::Machine {
-            ident: DeviceIdent {
-                serial: Some("PF1".into()),
-                device_id: "dev-1".into(),
-            },
-            model: None,
-            os_version: Some("1".into()),
-        },
-        &crate::report::Placement {
-            bundle_version: Some(3),
-            group: "g".into(),
-            source: GroupSource::Bundle,
-            locked: false,
-        },
-        &crate::report::Freshness::default(),
-        vec![],
-        t(T0),
-    )
-}
-
-/// The files in the attachment archive the cloud received.
+/// The files in the logs archive the platform received.
 fn archive_names(tar_zst: &[u8]) -> Vec<String> {
     let mut tar = vec![];
     zstd::Decoder::new(tar_zst)
@@ -381,368 +355,293 @@ fn archive_names(tar_zst: &[u8]) -> Vec<String> {
         .collect()
 }
 
+fn sha256_hex(b: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
+/// A free computer (no school, no credential): the ticket goes without credential headers, and the logs the ticket
+/// announces (size, SHA-256) are the ones that are put, screenshot included.
 #[tokio::test]
-async fn drain_posts_then_uploads_ticket_attachment() {
+async fn a_free_computer_sends_the_ticket_and_its_logs() {
     let m = Machine::new();
-    crate::report::save_last(&m.paths().state_dir, &last_report());
     let id = m.submit(ME, true, t(T0));
     assert!(job(&m, &id).is_some(), "the host queued it for the sender");
-    let c = cloud(ticket("1042"), None, 200).await;
-    let r = runner();
-    let p = pass(&m, &c, r.clone(), at(1)).await;
+    let c = platform(vec![None], vec![200]).await;
+    let p = pass(&m, &c, at(1)).await;
     assert_eq!(p, Pass::default(), "nothing left");
 
-    let sent = c.support.lock().unwrap().clone();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["client_id"], json!(id));
-    assert_eq!(sent[0]["screenshot"], json!(true));
-    assert_eq!(
-        sent[0]["snapshot"]["network"],
-        json!("connected (full); wifi: School: Staff")
-    );
-    assert_eq!(sent[0]["snapshot"]["status"]["device_id"], json!("dev-1"));
-
-    let asked = c.asked.lock().unwrap().clone();
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0]["kind"], json!("ticket"));
-    assert_eq!(asked[0]["client_id"], json!(id));
+    let posts = c.posts.lock().unwrap().clone();
+    assert_eq!(posts.len(), 1);
+    assert!(!posts[0].headers, "no credential on a free computer");
+    assert_eq!(posts[0].body["client_id"], json!(id));
+    assert_eq!(posts[0].body["place"], json!("desktop"));
     let puts = c.puts.lock().unwrap().clone();
     assert_eq!(puts.len(), 1);
-    assert_eq!(puts[0].len() as u64, asked[0]["bytes"].as_u64().unwrap());
+    assert_eq!(
+        posts[0].body["logs"]["bytes"].as_u64().unwrap(),
+        puts[0].len() as u64
+    );
+    assert_eq!(posts[0].body["logs"]["sha256"], json!(sha256_hex(&puts[0])));
     let names = archive_names(&puts[0]);
     assert!(names.contains(&"screenshot.png".to_string()), "{names:?}");
     assert!(
         names.contains(&"journal/recent.txt".to_string()),
         "{names:?}"
     );
-    assert_eq!(journal_window(&r), Some(WINDOW_T0.to_string()));
 
     let item = m.item(&id);
     assert_eq!(item.state, ItemState::Sent);
-    assert_eq!(item.ticket.as_deref(), Some("1042"));
-    assert!(item.attach_done);
-    assert!(!m.has_screenshot(&id), "space freed once attached");
+    assert_eq!(item.number.as_deref(), Some("T-1042"));
+    assert!(item.logs_done);
+    assert!(!m.has_screenshot(&id), "space freed once the logs are in");
+    assert!(!m.store().archive_path(&id).unwrap().exists());
     assert!(m.queue.list().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn status_shows_sent_with_ticket_after_drain() {
-    let m = Machine::new();
-    let id = m.submit(ME, false, t(T0));
-    assert_eq!(m.status(&id, ME), json!({"ok": true, "state": "queued"}));
-    let c = cloud(ticket("1042"), None, 200).await;
-    pass(&m, &c, runner(), at(1)).await;
     assert_eq!(
         m.status(&id, ME),
-        json!({"ok": true, "state": "sent", "ticket": "1042"})
-    );
-    assert_eq!(
-        m.status(&id, OTHER),
-        json!({"ok": false, "error": "invalid"}),
-        "still only for its sender"
+        json!({"ok": true, "state": "sent", "ticket": "T-1042"})
     );
 }
 
+/// A joined computer sends the credential (§4.7 rule 1); the credential choice is `ticket_credential`'s.
 #[tokio::test]
-async fn too_many_retries_after() {
+async fn a_joined_computer_sends_its_credential() {
+    let m = Machine::new();
+    join(&m);
+    m.submit(ME, false, t(T0));
+    let c = platform(vec![Some(held("T-7"))], vec![200]).await;
+    pass(&m, &c, at(1)).await;
+    let posts = c.posts.lock().unwrap().clone();
+    assert_eq!(posts.len(), 1);
+    assert!(posts[0].headers);
+    assert_eq!(count(&c.puts), 0, "the platform holds the logs already");
+    assert!(m.queue.list().unwrap().is_empty());
+}
+
+/// Interface item 4 (plan Task 10): a ticket from a session of school A's person carries A's credential while B is
+/// selected; a ticket from the sign-in screen (no person) carries B's.
+#[tokio::test]
+async fn a_ticket_carries_the_credential_of_its_persons_school() {
+    let m = Machine::new();
+    let a = join_as(&m, SCHOOL_A, &format!("user{SSO}"));
+    let b = join_as(&m, SCHOOL_B, "bob@b.example");
+    assert_eq!(
+        crate::school::load(&m.paths().state_dir)
+            .unwrap()
+            .selected()
+            .unwrap()
+            .school_id,
+        SCHOOL_B
+    );
+    let from_a = m.submit(SSO, false, t(T0));
+    let from_screen = m.submit(ME, false, t(T0));
+    let c = platform(vec![Some(held("T-7")), Some(held("T-8"))], vec![200]).await;
+    pass_as(&m, &c, at(1), Some((b.clone(), true))).await;
+    pass_as(&m, &c, at(1), Some((a.clone(), false))).await;
+    let posts = c.posts.lock().unwrap().clone();
+    let device_of = |id: &str| {
+        posts
+            .iter()
+            .find(|p| p.body["client_id"] == json!(id))
+            .and_then(|p| p.device.clone())
+    };
+    assert_eq!(device_of(&from_a), Some(a.device_id));
+    assert_eq!(device_of(&from_screen), Some(b.device_id));
+    assert!(m.queue.list().unwrap().is_empty());
+}
+
+/// `401` (§4.7 rule 1): the same ticket again without credential headers, and every later send of it too.
+#[tokio::test]
+async fn a_refused_credential_sends_the_ticket_again_without_one() {
+    let m = Machine::new();
+    join(&m);
+    let id = m.submit(SSO, false, t(T0));
+    let c = platform(vec![Some(error(401, "unauthorized")), None], vec![500, 200]).await;
+    pass(&m, &c, at(1)).await;
+    let posts = c.posts.lock().unwrap().clone();
+    assert_eq!(posts.len(), 2);
+    assert!(posts[0].headers);
+    assert_eq!(posts[0].body["login_name"], json!("user10042"));
+    assert!(!posts[1].headers);
+    assert_eq!(posts[1].body["client_id"], json!(id));
+    assert!(posts[1].body["login_name"].is_null());
+    assert!(m.item(&id).anonymous);
+    // The PUT failed; the next pass does not try the credential again.
+    for k in 1..6 {
+        pass(&m, &c, at(k * 60 * 24)).await;
+    }
+    let posts = c.posts.lock().unwrap().clone();
+    assert!(posts.len() >= 3);
+    assert!(posts.iter().skip(1).all(|p| !p.headers));
+    assert!(m.item(&id).logs_done);
+}
+
+/// `403` on the PUT: the URL expired or was refused; the ticket is sent again for a fresh URL (same client id).
+#[tokio::test]
+async fn a_refused_upload_url_is_asked_for_again() {
     let m = Machine::new();
     let id = m.submit(ME, false, t(T0));
-    let srv = MockServer::start().await;
-    let support = Bodies::default();
-    Mock::given(method("POST"))
-        .and(path("/api/device/v1/support"))
-        .respond_with(Record {
-            bodies: support.clone(),
-            answer: error(429, "too_many").insert_header("Retry-After", "600"),
-        })
-        .up_to_n_times(1)
-        .mount(&srv)
-        .await;
-    let c = cloud(ticket("7"), None, 200).await;
-    // The first answer comes from `srv`, the later ones from `c`.
-    let first = Cloud {
-        srv,
-        support: support.clone(),
-        asked: Bodies::default(),
-        puts: Arc::default(),
-    };
-    let p = pass(&m, &first, runner(), at(0)).await;
-    assert_eq!(count(&support), 1);
-    assert_eq!(m.item(&id).state, ItemState::Queued);
-    let j = job(&m, &id).unwrap();
-    assert_eq!(j.retry.not_before, Some(at(10)), "the server's Retry-After");
-    assert!(j.retry.server_said);
-    assert_eq!(p.next_due, Some(at(10)));
-
-    // A kick (the network came back) does not override the server.
-    m.queue.mark_kicked(at(2)).unwrap();
-    pass(&m, &c, runner(), at(5)).await;
-    assert_eq!(count(&c.support), 0, "held until Retry-After");
-    pass(&m, &c, runner(), at(10)).await;
-    assert_eq!(count(&c.support), 1);
-    assert_eq!(m.item(&id).ticket.as_deref(), Some("7"));
-}
-
-#[tokio::test]
-async fn support_disabled_drops_queue() {
-    let m = Machine::new();
-    let a = m.submit(ME, true, t(T0));
-    let b = m.submit(OTHER, true, at(1));
-    let c = cloud(error(403, "support_disabled"), None, 200).await;
-    let p = pass(&m, &c, runner(), at(2)).await;
-    assert_eq!(count(&c.support), 1, "the second is dropped unsent");
-    assert_eq!(count(&c.asked), 0, "no attachment");
-    for (id, uid) in [(&a, ME), (&b, OTHER)] {
-        assert_eq!(m.item(id).state, ItemState::Disabled);
-        assert!(!m.has_screenshot(id));
-        assert_eq!(m.status(id, uid), json!({"ok": true, "state": "disabled"}));
-    }
+    let c = platform(vec![None], vec![403, 200]).await;
+    pass(&m, &c, at(1)).await;
+    let posts = c.posts.lock().unwrap().clone();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[0].body["client_id"], posts[1].body["client_id"]);
+    assert_eq!(count(&c.puts), 2);
+    assert!(m.item(&id).logs_done);
     assert!(m.queue.list().unwrap().is_empty());
-    assert_eq!(p, Pass::default());
 }
 
+/// `400` on the PUT (the bytes differ from what the ticket announced): the ticket is made again under a new
+/// `client_id`, with its logs collected again; nothing of the old one stays.
 #[tokio::test]
-async fn invalid_is_dropped_as_failed() {
+async fn logs_the_platform_refuses_make_a_new_ticket() {
+    let m = Machine::new();
+    let old = m.submit(ME, true, t(T0));
+    let c = platform(vec![None], vec![400, 200]).await;
+    pass(&m, &c, at(1)).await;
+    // The first pass ends with the rebuilt ticket queued; the next one sends it.
+    let ids: Vec<String> = m
+        .store()
+        .list()
+        .unwrap()
+        .iter()
+        .map(|i| i.client_id().to_string())
+        .collect();
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    assert_ne!(ids[0], old);
+    assert!(job(&m, &old).is_none());
+    assert!(!m.has_screenshot(&old));
+    assert!(!m.store().archive_path(&old).unwrap().exists());
+    assert!(job(&m, &ids[0]).is_some());
+    pass(&m, &c, at(10)).await;
+    let posts = c.posts.lock().unwrap().clone();
+    assert_eq!(posts.last().unwrap().body["client_id"], json!(ids[0]));
+    assert!(m.item(&ids[0]).logs_done);
+    assert!(names_with_screenshot(&c));
+}
+
+fn names_with_screenshot(c: &Platform) -> bool {
+    let puts = c.puts.lock().unwrap().clone();
+    archive_names(puts.last().unwrap()).contains(&"screenshot.png".to_string())
+}
+
+/// `400` on the ticket: it will never be accepted; the person is told (`failed`), the logs go.
+#[tokio::test]
+async fn a_refused_ticket_fails() {
     let m = Machine::new();
     let id = m.submit(ME, true, t(T0));
-    let c = cloud(error(422, "invalid"), None, 200).await;
-    pass(&m, &c, runner(), at(1)).await;
+    let c = platform(vec![Some(error(400, "invalid"))], vec![200]).await;
+    pass(&m, &c, at(1)).await;
     assert_eq!(m.item(&id).state, ItemState::Failed);
-    assert!(!m.has_screenshot(&id));
+    assert_eq!(m.status(&id, ME), json!({"ok": true, "state": "failed"}));
     assert!(m.queue.list().unwrap().is_empty());
-    assert_eq!(count(&c.asked), 0);
+    assert!(!m.has_screenshot(&id));
+    assert!(!m.store().archive_path(&id).unwrap().exists());
+    assert_eq!(count(&c.puts), 0);
 }
 
+/// `429` and `5xx`: the item stays, with the queue's backoff; the logs collected once are kept and put later, and
+/// the next pass does not collect them again.
 #[tokio::test]
-async fn attachment_dropped_after_48h_ticket_kept() {
+async fn a_busy_platform_is_tried_again_with_the_same_logs() {
     let m = Machine::new();
-    let id = m.submit(ME, true, t(T0));
-    // Ticket in; the diagnostics storage is down.
-    let c = cloud(
-        ticket("1042"),
-        Some(error(503, "diagnostics_unavailable")),
-        200,
+    let id = m.submit(ME, false, t(T0));
+    let c = platform(
+        vec![
+            Some(error(503, "unavailable")),
+            Some(error(429, "too_many")),
+            None,
+        ],
+        vec![200],
     )
     .await;
-    pass(&m, &c, runner(), at(1)).await;
-    assert_eq!(m.item(&id).state, ItemState::Sent);
-    assert!(!m.item(&id).attach_done);
-    let target = Target::Ticket {
-        client_id: id.clone(),
-    };
-    assert!(m.queue.has(&archive_name(&target)), "kept for later");
-    assert!(job(&m, &id).is_none(), "the archive carries on");
-
-    // Two days later the cloud says the window has passed.
-    let later = cloud(ticket("1042"), Some(error(410, "expired")), 200).await;
-    pass(&m, &later, runner(), at(49 * 60)).await;
-    assert_eq!(count(&later.support), 0, "the ticket is not sent again");
-    assert_eq!(count(&later.asked), 1);
-    let item = m.item(&id);
-    assert_eq!(item.state, ItemState::Sent);
-    assert_eq!(item.ticket.as_deref(), Some("1042"));
-    assert!(item.attach_done, "given up");
-    assert!(!m.has_screenshot(&id));
-    assert!(m.queue.list().unwrap().is_empty(), "attachment deleted");
-    assert!(m.queue.is_empty());
-}
-
-/// Killed mid-way, twice: after the ticket was recorded (before collecting), and during the
-/// upload. Each next run goes on from there and never asks for the ticket again.
-#[tokio::test]
-async fn restart_midway_resumes_without_resending() {
-    let m = Machine::new();
-    let id = m.submit(ME, true, t(T0));
-    // A run recorded the ticket and died before collecting: its item is still queued.
-    {
-        let s = m.store();
-        let _l = s.lock().unwrap();
-        let mut i = s.get(&id).unwrap().unwrap();
-        i.state = ItemState::Sent;
-        i.ticket = Some("1042".into());
-        s.update(&i).unwrap();
+    pass(&m, &c, at(1)).await;
+    let kept = m.item(&id).logs.clone().expect("collected before the POST");
+    assert!(m.store().archive_path(&id).unwrap().is_file());
+    assert!(job(&m, &id).is_some());
+    for k in 1..6 {
+        pass(&m, &c, at(k * 60 * 24)).await;
+        if m.item(&id).logs_done {
+            break;
+        }
     }
-    // This run collects; the PUT fails.
-    let c = cloud(ticket("9999"), None, 500).await;
-    pass(&m, &c, runner(), at(1)).await;
-    assert_eq!(count(&c.support), 0);
-    assert_eq!(count(&c.puts), 1);
-    assert!(!m.item(&id).attach_done);
-    assert!(!m.has_screenshot(&id), "in the archive now");
-
-    // The next run (after the backoff) uploads the same archive.
-    let c2 = cloud(ticket("9999"), None, 200).await;
-    pass(&m, &c2, runner(), at(3)).await;
-    assert_eq!(count(&c2.support), 0);
-    let puts = c2.puts.lock().unwrap().clone();
-    assert_eq!(puts.len(), 1);
-    assert!(archive_names(&puts[0]).contains(&"screenshot.png".to_string()));
     let item = m.item(&id);
-    assert_eq!(item.ticket.as_deref(), Some("1042"));
-    assert!(item.attach_done);
-    assert!(m.queue.list().unwrap().is_empty());
+    assert!(item.logs_done);
+    assert_eq!(item.logs, Some(kept));
+    let posts = c.posts.lock().unwrap().clone();
+    assert!(posts
+        .iter()
+        .all(|p| p.body["logs"] == posts[0].body["logs"]));
 }
 
+/// The logs' journal is the window around the ticket's creation, however late it is sent.
 #[tokio::test]
-async fn low_battery_sends_the_request_and_holds_the_attachment() {
+async fn the_journal_window_is_around_the_ticket() {
     let m = Machine::new();
-    m.battery(9);
-    let id = m.submit(ME, false, t(T0));
-    let c = cloud(ticket("1042"), None, 200).await;
-    let r = runner();
-    pass(&m, &c, r.clone(), at(1)).await;
-    assert_eq!(m.item(&id).ticket.as_deref(), Some("1042"));
-    assert!(!r.calls().iter().any(|l| l.starts_with("journalctl")));
-    assert!(job(&m, &id).is_some(), "the attachment waits for power");
-    assert_eq!(count(&c.asked), 0);
+    m.submit(ME, false, t(T0));
+    let c = platform(vec![None], vec![200]).await;
+    let r = Arc::new(FakeRunner::new());
+    let client = SupportClient::new(&c.srv.uri());
+    let clock = || at(600);
+    let cx = DrainCtx {
+        queue: &m.queue,
+        client: None,
+        support: &client,
+        runner: r.clone(),
+        paths: m.paths(),
+        clock: &clock,
+        jitter: Jitter::fixed(0.5),
+        max_queue_bytes: MAX_QUEUE_BYTES,
+    };
+    drain_once(&cx).await;
+    let window = r.calls().iter().find_map(|l| {
+        let rest = l.strip_prefix("journalctl --since ")?;
+        Some(rest[..rest.find(" -o ")?].to_string())
+    });
+    assert_eq!(
+        window.as_deref(),
+        Some("2026-11-05 07:30:00 UTC --until 2026-11-05 08:02:00 UTC")
+    );
 }
 
+/// A ticket whose sender item was lost is queued again; a ticket nobody names is not sent twice.
 #[tokio::test]
-async fn finished_requests_go_after_a_week_and_do_not_fill_the_queue() {
-    let m = Machine::new();
-    let old = m.submit(ME, false, t(T0));
-    let c = cloud(ticket("1"), None, 200).await;
-    pass(&m, &c, runner(), at(1)).await;
-    assert!(m.item(&old).finished());
-    // A finished one does not take a place.
-    assert!(m.store().with_limits(1, u64::MAX).has_room().unwrap());
-    let new = m.submit(ME, false, at(60 * 24 * 6));
-    pass(&m, &c, runner(), at(60 * 24 * 7 + 1)).await;
-    assert!(m.store().get(&old).unwrap().is_none(), "a week old: gone");
-    assert_eq!(m.item(&new).state, ItemState::Sent, "kept");
-}
-
-/// A store item whose sender item was lost (an old crash, a hand edit) is queued again.
-#[tokio::test]
-async fn lost_sender_item_is_queued_again() {
+async fn a_lost_sender_item_is_queued_again() {
     let m = Machine::new();
     let id = m.submit(ME, false, t(T0));
     m.queue.remove(&job(&m, &id).unwrap()).unwrap();
-    // Something else wakes the sender.
-    m.queue
-        .enqueue_collect(3, Default::default(), Some(at(600)), t(T0))
-        .unwrap();
-    let c = cloud(ticket("5"), None, 200).await;
-    pass(&m, &c, runner(), at(1)).await;
-    assert_eq!(m.item(&id).ticket.as_deref(), Some("5"));
+    let c = platform(vec![None], vec![200]).await;
+    pass(&m, &c, at(1)).await;
+    assert!(m.item(&id).logs_done);
 }
 
-/// Made offline at T0, sent five hours later: the logs are still the ones around T0, never the
-/// later ones (another student, the login screen).
+/// Finished tickets go after a week; a screenshot without a ticket goes after ten minutes.
 #[tokio::test]
-async fn late_send_attaches_the_journal_around_the_request() {
+async fn finished_tickets_and_orphan_screenshots_are_swept() {
     let m = Machine::new();
     let id = m.submit(ME, false, t(T0));
-    let c = cloud(ticket("1042"), None, 200).await;
-    let r = runner();
-    pass(&m, &c, r.clone(), at(5 * 60)).await;
-    assert!(m.item(&id).attach_done);
-    assert_eq!(journal_window(&r), Some(WINDOW_T0.to_string()));
-    assert!(
-        !r.calls().iter().any(|l| l.contains("-30min")),
-        "{:?}",
-        r.calls()
-    );
-}
+    let c = platform(vec![None], vec![200]).await;
+    pass(&m, &c, at(1)).await;
+    pass(&m, &c, at(60 * 24 * 3)).await;
+    assert!(m.store().get(&id).unwrap().is_some());
+    pass(&m, &c, at(60 * 24 * 8)).await;
+    assert!(m.store().get(&id).unwrap().is_none());
 
-#[tokio::test]
-async fn prompt_send_attaches_the_same_window() {
-    let m = Machine::new();
-    m.submit(ME, false, t(T0));
-    let c = cloud(ticket("1042"), None, 200).await;
-    let r = runner();
-    pass(&m, &c, r.clone(), t(T0)).await;
-    assert_eq!(journal_window(&r), Some(WINDOW_T0.to_string()));
-}
-
-/// The record of a finished attachment could not be written (the store's lock failed): the
-/// archive stays, nothing is collected again, and the next pass records it without a second
-/// upload (the cloud says the ticket's attachment is complete).
-#[tokio::test]
-async fn attachment_record_is_retried_without_a_second_upload() {
-    let m = Machine::new();
-    let id = m.submit(ME, true, t(T0));
-    let c = cloud(ticket("1042"), None, 500).await;
-    pass(&m, &c, runner(), at(1)).await;
-    let target = Target::Ticket {
-        client_id: id.clone(),
-    };
-    assert!(m.queue.has(&archive_name(&target)));
-
-    // The lock cannot be taken.
-    let lock = m.store().dir().join(".lock");
-    std::fs::remove_file(&lock).unwrap();
-    std::fs::create_dir(&lock).unwrap();
-    let c2 = cloud(ticket("1042"), None, 200).await;
-    let r = runner();
-    pass(&m, &c2, r.clone(), at(3)).await;
-    assert_eq!(count(&c2.puts), 1, "uploaded");
-    assert!(m.queue.has(&archive_name(&target)), "kept until recorded");
-    assert!(job(&m, &id).is_none(), "not queued to collect again");
-    assert!(!r.calls().iter().any(|l| l.starts_with("journalctl")));
-    std::fs::remove_dir(&lock).unwrap();
-    assert!(!m.item(&id).attach_done);
-
-    // The lock works again; the cloud has the attachment already.
-    let c3 = cloud(
-        ticket("1042"),
-        Some(ResponseTemplate::new(200).set_body_json(json!({"id": "att1", "complete": true}))),
-        200,
-    )
-    .await;
-    let r = runner();
-    pass(&m, &c3, r.clone(), at(10)).await;
-    assert_eq!(count(&c3.puts), 0, "no second upload");
-    assert!(!r.calls().iter().any(|l| l.starts_with("journalctl")));
-    assert!(m.item(&id).attach_done);
-    assert!(m.queue.list().unwrap().is_empty());
-}
-
-/// A screenshot without its request (a crash between the two writes) goes after 10 minutes; one
-/// being written now stays.
-#[tokio::test]
-async fn orphan_screenshot_is_swept() {
-    let m = Machine::new();
-    let s = m.store();
-    s.lock().unwrap();
-    let old = s.dir().join("0192f3a4-5b6c-7d8e-9f00-112233445566.png");
-    let fresh = s.dir().join("0192f3a4-5b6c-7d8e-9f00-112233445577.png");
-    std::fs::write(&old, PNG).unwrap();
-    std::fs::write(&fresh, PNG).unwrap();
+    let orphan = m
+        .store()
+        .dir()
+        .join("0192f3a4-5b6c-7d8e-9f00-112233445566.png");
+    std::fs::write(&orphan, PNG).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     std::fs::File::options()
         .write(true)
-        .open(&old)
+        .open(&orphan)
         .unwrap()
-        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(11 * 60))
+        .set_modified(old)
         .unwrap();
-    let c = cloud(ticket("1"), None, 200).await;
-    pass(&m, &c, runner(), at(1)).await;
-    assert!(!old.exists());
-    assert!(fresh.exists());
-}
-
-/// A request that cannot be written leaves no screenshot behind.
-#[test]
-fn failed_item_write_leaves_no_screenshot() {
-    let m = Machine::new();
-    let s = m.store();
-    let _l = s.lock().unwrap();
-    let id = "0192f3a4-5b6c-7d8e-9f00-112233445566";
-    std::fs::create_dir(s.dir().join(format!("{id}.json"))).unwrap();
-    let req: bundle::diag::SupportRequest = serde_json::from_value(json!({
-        "client_id": id, "category": "wifi", "text": "", "user": {"kind": "none"},
-        "session": "login", "created_at": T0, "snapshot": {"os_version": "1"}, "screenshot": true,
-    }))
-    .unwrap();
-    let item = super::super::store::Item::new(req, ME, t(T0));
-    assert!(s.put_new(&item, Some(PNG)).is_err());
-    assert!(!m.has_screenshot(id));
-}
-
-#[test]
-fn store_dir_is_the_hosts() {
-    assert_eq!(
-        PathBuf::from(crate::support::QUEUE_DIR),
-        SysPaths::default().state_dir.join(STORE_DIR)
-    );
+    pass(&m, &c, at(60 * 24 * 9)).await;
+    assert!(!orphan.exists());
 }

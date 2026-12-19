@@ -17,6 +17,9 @@ msgstr "Vafra sem gestur"
 msgid "Apps"
 msgstr "Forrit"
 
+msgid "Bottom Bar"
+msgstr "Neðri stika"
+
 msgid "Cancel"
 msgstr "Hætta við"
 
@@ -32,17 +35,11 @@ msgstr "Ekki tókst að opna innskráningarsíðuna."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Næ ekki sambandi við skólann. Tengstu Wi-Fi úr efri stikunni og reyndu aftur."
 
-msgid "IT maintenance sign-in"
-msgstr "Innskráning fyrir tölvuviðhald"
-
 msgid "Username"
 msgstr "Notandanafn"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Þessi reikningur getur ekki skráð sig inn á þessari tölvu."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Þessi reikningur getur ekki skráð sig inn á þessari tölvu. Notaðu skólanetfangið þitt (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Þessi reikningur getur ekki skráð sig inn á þessari tölvu. Netfang hans hefur ekki verið staðfest."
@@ -86,9 +83,6 @@ msgstr "Villa við að sækja aðgangslykil. Reyndu aftur."
 msgid "Invalid user name"
 msgstr "Ógilt notandanafn"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Skólinn hefur læst þessari tölvu; hafðu samband við tæknideild"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gestainnskráning er ekki leyfð á þessari tölvu"
 
@@ -122,30 +116,6 @@ msgstr "Nafn eða skólanetfang"
 msgid "Keep typing to narrow down"
 msgstr "Haltu áfram að skrifa til að þrengja listann"
 
-msgid "Get help"
-msgstr "Fá aðstoð"
-
-msgid "Get help from IT"
-msgstr "Fá aðstoð frá tæknideild"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Get ekki skráð mig inn"
-
-msgid "An app"
-msgstr "Forrit"
-
-msgid "Screen, keys or sound"
-msgstr "Skjár, lyklar eða hljóð"
-
-msgid "Battery"
-msgstr "Rafhlaða"
-
-msgid "Other"
-msgstr "Annað"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Hvað gerðist? Ekki skrifa lykilorð eða persónuupplýsingar."
 
@@ -161,14 +131,8 @@ msgstr "Loka"
 msgid "Sending…"
 msgstr "Sendi…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sent. Beiðni #%s. Tæknideild hefur verið látin vita."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Vistað. Þetta verður sent þegar tölvan tengist netinu."
-
-msgid "Help requests are turned off at this school."
-msgstr "Slökkt er á hjálparbeiðnum í þessum skóla."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Þú hefur sent 3 beiðnir á þessari klukkustund. Reyndu aftur síðar."
@@ -178,3 +142,54 @@ msgstr "Ekki tókst að senda. Láttu kennara vita."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Tæknideild er að safna greiningarupplýsingum úr þessari tölvu."
+
+msgid "Erase this computer?"
+msgstr "Eyða öllu af þessari tölvu?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Þetta eyðir öllu á þessari tölvu: öllum reikningum, skrám og stillingum. Ekki er hægt að afturkalla þetta. Sláðu inn ERASE til að staðfesta."
+
+msgid "Erase"
+msgstr "Eyða"
+
+msgid "Couldn't erase this computer."
+msgstr "Ekki tókst að eyða þessari tölvu."
+
+msgid "Switching to %s…"
+msgstr "Skipti yfir í %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Ekki tókst að skipta yfir í %s. Reyndu aftur."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Þessi tölva hefur ekki tengst skóla. Skráðu þig inn með skólareikningnum þínum til að tengja hana eða notaðu gest."
+
+msgid "Remove %s…"
+msgstr "Fjarlægja %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Fjarlægja %s úr þessari tölvu?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Þetta eyðir reikningum %s á þessari tölvu og öllum skrám þeirra. Ekki er hægt að afturkalla þetta. Sláðu inn REMOVE til að staðfesta."
+
+msgid "Remove"
+msgstr "Fjarlægja"
+
+msgid "Couldn't remove %s."
+msgstr "Ekki tókst að fjarlægja %s."
+
+msgid "Feedback"
+msgstr "Ábendingar"
+
+msgid "Send feedback"
+msgstr "Senda ábendingu"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Netfangið þitt, ef þú vilt fá svar (valfrjálst)"
+
+msgid "This email address doesn't look right."
+msgstr "Þetta netfang virðist ekki rétt."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sent. Beiðni #%s. Þjónustuverið hefur verið látið vita."

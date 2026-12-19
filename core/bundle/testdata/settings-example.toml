@@ -1,0 +1,69 @@
+format = 1
+version = 12                          # written by the platform at publish
+issued_at = "2027-01-05T08:00:00Z"    # written by the platform at publish
+
+[school]
+id = "0193a0c2-0000-7000-8000-000000000001"   # written by the platform at publish
+name = "Example School"
+timezone = "Asia/Bangkok"
+locale = "en_US.UTF-8"
+logo = "files/logo.png"
+update_mirror = "https://mirror.example.org/arbella/"   # optional
+
+# ---------- computers ----------
+[device_defaults]
+wifi = [{ ssid = "Example-Staff", password = "correct horse battery staple" }]
+printers = [{ name = "Library", uri = "ipp://printer.example.org/ipp/print" }]
+
+[device_defaults.apps.kiosk.exam]
+name = "Exam"
+url = "https://exam.example.com/"
+allow = ["example.com", "cdn.example.net"]
+platform = "chromeos"
+inject = "files/exam.js"
+show_on = ["login_screen"]
+extensions = [{ id = "abcdefghijklmnopabcdefghijklmnop", update_url = "https://exam.example.com/update.xml" }]
+
+[device_defaults.apps.kiosk.geometry]
+name = "Geometry"
+flatpak = "org.example.Geometry"
+show_on = ["login_screen", "desktop"]
+
+[[device_group]]
+id = "grade-3"
+name = "Grade 3 cart"
+wifi = [
+  { ssid = "Example-Staff", password = "correct horse battery staple" },
+  { ssid = "Example-Lab", hidden = true, password = "lab password here" },
+]
+files = [{ dest = "/etc/skel/Desktop/rules.pdf", src = "files/rules.pdf" }]
+scripts = [{ path = "files/setup-lab.sh", timeout_secs = 300 }]
+
+[[device]]
+serial = "PF2ABC12"
+group = "grade-3"
+
+# ---------- people ----------
+[user_defaults]
+preset = "learning"
+home = "tidy"
+chrome_policy = { URLBlocklist = ["tiktok.com"] }
+
+[user_defaults.apps]
+web = [{ name = "Classroom", url = "https://classroom.example.com/", icon = "files/classroom.png" }]
+flatpak = ["org.example.Paint"]
+
+[[user_group]]
+id = "teachers"
+name = "Teachers"
+match = { class_role = ["teacher", "assistant"] }
+preset = "full"
+home = "keep"
+chrome_policy = { URLBlocklist = [] }
+
+[[user_group]]
+id = "it"
+name = "IT"
+match = { user = ["it@example.org"] }
+preset = "full"
+home = "keep"

@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Оновлення системи готове. Перезапустіть комп'ютер, щоб завершити встановлення."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Системні файли потрібно відновити. Це станеться автоматично під час наступного перезапуску комп'ютера."
 
@@ -43,3 +40,24 @@ msgstr "На цьому пристрої досі хтось увійшов у �
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Цей пристрій не зміг підготувати ваш сеанс. Спробуйте ще раз трохи згодом або перезавантажте пристрій."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Цей обліковий запис не належить школі. Увійдіть за допомогою облікового запису своєї школи."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Ваша школа ще не використовує цю систему. Зверніться до ІТ-команди школи."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Ваша школа ще не опублікувала налаштування для своїх комп'ютерів. Зверніться до ІТ-команди школи."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Термін дії вашого входу закінчився. Будь ласка, увійдіть знову."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Цьому комп'ютеру не вдалося зв'язатися з вашою школою. Перевірте мережу й повторіть спробу."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Цьому комп'ютеру не вдалося приєднатися до вашої школи. Повторіть спробу або зверніться до ІТ-команди школи."
+
+msgid "This computer joined %s."
+msgstr "Цей комп’ютер приєднався до %s."

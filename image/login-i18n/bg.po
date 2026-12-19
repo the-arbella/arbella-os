@@ -17,6 +17,9 @@ msgstr "Разглеждане като гост"
 msgid "Apps"
 msgstr "Приложения"
 
+msgid "Bottom Bar"
+msgstr "Долна лента"
+
 msgid "Cancel"
 msgstr "Отказ"
 
@@ -32,17 +35,11 @@ msgstr "Страницата за вход не можа да се отвори.
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Няма връзка с училището. Свържете се с Wi-Fi от горната лента и опитайте отново."
 
-msgid "IT maintenance sign-in"
-msgstr "Вход за ИТ поддръжка"
-
 msgid "Username"
 msgstr "Потребителско име"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Този акаунт не може да влиза на този компютър."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Този акаунт не може да влиза на този компютър. Използвайте училищната си електронна поща (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Този акаунт не може да влиза на този компютър. Имейл адресът му не е потвърден."
@@ -86,9 +83,6 @@ msgstr "Грешка при получаване на токена за дост
 msgid "Invalid user name"
 msgstr "Невалидно потребителско име"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Този компютър е заключен от училището; свържете се с ИТ отдела"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Влизането като гост не е разрешено на този компютър"
 
@@ -122,30 +116,6 @@ msgstr "Име или училищна електронна поща"
 msgid "Keep typing to narrow down"
 msgstr "Продължете да пишете, за да стесните списъка"
 
-msgid "Get help"
-msgstr "Помощ"
-
-msgid "Get help from IT"
-msgstr "Помощ от ИТ отдела"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Не мога да вляза"
-
-msgid "An app"
-msgstr "Приложение"
-
-msgid "Screen, keys or sound"
-msgstr "Екран, клавиши или звук"
-
-msgid "Battery"
-msgstr "Батерия"
-
-msgid "Other"
-msgstr "Друго"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Какво се случи? Моля, не въвеждайте пароли или лични данни."
 
@@ -161,14 +131,8 @@ msgstr "Затваряне"
 msgid "Sending…"
 msgstr "Изпращане…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Изпратено. Заявка #%s. ИТ отделът е уведомен."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Запазено. Ще бъде изпратено, когато компютърът е онлайн."
-
-msgid "Help requests are turned off at this school."
-msgstr "Заявките за помощ са изключени в това училище."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Изпратихте 3 заявки през този час. Моля, опитайте отново по-късно."
@@ -178,3 +142,54 @@ msgstr "Изпращането не беше успешно. Моля, каже�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ИТ отделът събира диагностична информация от този компютър."
+
+msgid "Erase this computer?"
+msgstr "Да се изтрие ли този компютър?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Това ще изтрие всичко на този компютър: всички акаунти, файлове и настройки. Действието е необратимо. Въведете ERASE, за да потвърдите."
+
+msgid "Erase"
+msgstr "Изтриване"
+
+msgid "Couldn't erase this computer."
+msgstr "Компютърът не можа да бъде изтрит."
+
+msgid "Switching to %s…"
+msgstr "Превключване към %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Не може да се превключи към %s. Опитайте отново."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Този компютър не е присъединен към училище. Влезте с училищния си акаунт, за да го присъедините, или използвайте режим гост."
+
+msgid "Remove %s…"
+msgstr "Премахване на %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Да се премахне ли %s от този компютър?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Това изтрива акаунтите на %s на този компютър и всичките им файлове. Действието е необратимо. Въведете REMOVE за потвърждение."
+
+msgid "Remove"
+msgstr "Премахване"
+
+msgid "Couldn't remove %s."
+msgstr "%s не може да бъде премахнато."
+
+msgid "Feedback"
+msgstr "Обратна връзка"
+
+msgid "Send feedback"
+msgstr "Изпращане на обратна връзка"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Вашият имейл адрес, ако искате отговор (по желание)"
+
+msgid "This email address doesn't look right."
+msgstr "Този имейл адрес изглежда неправилен."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Изпратено. Заявка #%s. Поддръжката е уведомена."

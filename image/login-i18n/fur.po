@@ -17,6 +17,9 @@ msgstr "Navighe come ospit"
 msgid "Apps"
 msgstr "Aplicazions"
 
+msgid "Bottom Bar"
+msgstr "Sbare inferiôr"
+
 msgid "Cancel"
 msgstr "Anule"
 
@@ -32,17 +35,11 @@ msgstr "No si à rivât a vierzi la pagjine di acès."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "No si rive a contatâ la scuele. Conetiti a une rêt Wi-Fi de sbare parsore e torne prove."
 
-msgid "IT maintenance sign-in"
-msgstr "Jentrade pe manutenzion informatiche"
-
 msgid "Username"
 msgstr "Non utent"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Chest account nol pues jentrâ su chest computer."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Chest account nol pues jentrâ su chest computer. Dopre la tô pueste eletroniche di scuele (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Chest account nol pues jentrâ su chest computer. La sô direzion di pueste eletroniche no je stade verificade."
@@ -86,9 +83,6 @@ msgstr "Erôr tal otignî il token di acès. Torne prove."
 msgid "Invalid user name"
 msgstr "Non utent no valit"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Chest computer al è stât blocât de scuele; contate il IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Su chest computer no si pues jentrâ come ospit"
 
@@ -122,30 +116,6 @@ msgstr "Non o pueste eletroniche de scuele"
 msgid "Keep typing to narrow down"
 msgstr "Continue a scrivi par strenzi la liste"
 
-msgid "Get help"
-msgstr "Domande jutori"
-
-msgid "Get help from IT"
-msgstr "Domande jutori al IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "No rivi a jentrâ"
-
-msgid "An app"
-msgstr "Une aplicazion"
-
-msgid "Screen, keys or sound"
-msgstr "Schermi, tascj o sun"
-
-msgid "Battery"
-msgstr "Batarie"
-
-msgid "Other"
-msgstr "Altri"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Ce isal sucedût? Par plasê no sta meti passwords o dâts personâi."
 
@@ -161,14 +131,8 @@ msgstr "Siere"
 msgid "Sending…"
 msgstr "Daûr a mandâ…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Mandât. Ticket #%s. Il IT al è stât visât."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Salvât. Al vignarà mandât cuant che chest computer al sarà in rêt."
-
-msgid "Help requests are turned off at this school."
-msgstr "Lis richiestis di jutori a son disativadis in cheste scuele."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Tu âs za mandât 3 richiestis in cheste ore. Torne prove plui indenant."
@@ -178,3 +142,54 @@ msgstr "No si à rivât a mandâ. Par plasê dîsilu a un insegnant."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Il IT al sta tirant dongje informazions diagnostichis di chest computer."
+
+msgid "Erase this computer?"
+msgstr "Cancelâ chest computer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Chest al cancele dut ce che al è su chest computer: ducj i account, i file e lis impostazions. No si pues tornâ indaûr. Scrîf ERASE par confermâ."
+
+msgid "Erase"
+msgstr "Cancele"
+
+msgid "Couldn't erase this computer."
+msgstr "Impussibil cancelâ chest computer."
+
+msgid "Switching to %s…"
+msgstr "O passi a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossibil passâ a %s. Prove di gnûf."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Chest computer nol è stât zontât a nissune scuele. Jentre cul to account di scuele par zontâlu, o dopre Ospit."
+
+msgid "Remove %s…"
+msgstr "Gjave %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Gjavâ %s di chest computer?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Chest al elimine i accounts di %s su chest computer e ducj i lôr file. No si pues disfâ. Scrîf REMOVE par confermâ."
+
+msgid "Remove"
+msgstr "Gjave"
+
+msgid "Couldn't remove %s."
+msgstr "Impossibil gjavâ %s."
+
+msgid "Feedback"
+msgstr "Opinion"
+
+msgid "Send feedback"
+msgstr "Mande une opinion"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Il to indirizzi di pueste eletroniche, se tu vuelis une rispueste (facoltatîf)"
+
+msgid "This email address doesn't look right."
+msgstr "Chest indirizzi di pueste eletroniche nol samee just."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Mandât. Ticket #%s. Il supuart al è stât visât."

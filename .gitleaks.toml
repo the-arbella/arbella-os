@@ -5,9 +5,7 @@ useDefault = true
 
 [allowlist]
 paths = [
-  '''core/bundle/testdata/kit-vectors\.json''',
-  '''core/bundle/docs/manifest-spec\.md''',
-  '''skills/os-admin/reference/settings-reference\.md''',
+  '''core/bundle/testdata/escrow-v2-vectors\.json''',
   '''image/tests/fixtures/uki-v1-measured\.json''',
   '''image/mkosi\.extra/usr/share/arbella-os/flathub\.flatpakrepo''',
   '''gitleaks.*''',

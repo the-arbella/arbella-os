@@ -1,7 +1,6 @@
 use std::sync::Mutex;
 
 use bundle::push::InboxResult;
-use bundle::Seed;
 use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
@@ -126,7 +125,7 @@ impl Respond for AckRec {
     }
 }
 
-/// `POST /api/device/v1/diagnostics`: a presigned URL on the same server, signed for the size
+/// `POST /api/device/v2/diagnostics`: a presigned URL on the same server, signed for the size
 /// asked.
 struct Presign {
     base: String,
@@ -168,14 +167,14 @@ async fn cloud(step1: Option<ResponseTemplate>, put: u16, ack_code: u16) -> Clou
     let acks: Acks = Default::default();
     let asked: Arc<Mutex<Vec<serde_json::Value>>> = Default::default();
     Mock::given(method("POST"))
-        .and(path_regex(r"^/api/device/v1/inbox/\d+/result$"))
+        .and(path_regex(r"^/api/device/v2/inbox/\d+/result$"))
         .respond_with(AckRec {
             acks: acks.clone(),
             code: ack_code,
         })
         .mount(&srv)
         .await;
-    let m = Mock::given(method("POST")).and(path("/api/device/v1/diagnostics"));
+    let m = Mock::given(method("POST")).and(path("/api/device/v2/diagnostics"));
     match step1 {
         Some(r) => m.respond_with(r).mount(&srv).await,
         None => {
@@ -193,30 +192,15 @@ async fn cloud(step1: Option<ResponseTemplate>, put: u16, ack_code: u16) -> Clou
         .mount(&srv)
         .await;
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/diagnostics/abc123/complete"))
+        .and(path("/api/device/v2/diagnostics/abc123/complete"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&srv)
         .await;
     Cloud { srv, acks, asked }
 }
 
-fn fetcher(base: &str) -> Fetcher {
-    Fetcher::from_seed(&Seed {
-        server_url: base.into(),
-        trust: vec![],
-        fetch_token: Some("ft".into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    })
-}
-
-fn cred() -> DeviceCred {
-    DeviceCred {
+fn cred() -> crate::credential::DeviceCred {
+    crate::credential::DeviceCred {
         device_id: "dev-1".into(),
         secret: "s3cret-device".into(),
     }
@@ -224,18 +208,16 @@ fn cred() -> DeviceCred {
 
 /// One drain pass on `m` against `c` at `now` (a fresh context each time: a new process).
 async fn pass(m: &Machine, c: &Cloud, runner: Arc<dyn Runner>, now: &str) -> Pass {
-    let f = fetcher(&c.srv.uri());
-    let cr = cred();
+    let client = Client::new(&c.srv.uri(), cred());
     let now = t(now);
+    let support = SupportClient::new(&c.srv.uri());
     let clock = move || now;
     let cx = DrainCtx {
         queue: &m.queue,
-        fetcher: &f,
-        cred: &cr,
+        client: Some(&client),
+        support: &support,
         runner,
         paths: m.paths(),
-        device_id: "dev-1",
-        lab: true,
         clock: &clock,
         jitter: Jitter::fixed(0.5),
         max_queue_bytes: MAX_QUEUE_BYTES,
@@ -532,7 +514,7 @@ async fn retry_after_is_honoured_over_kicks() {
         .await
         .unwrap()
         .iter()
-        .filter(|q| q.url.path() == "/api/device/v1/diagnostics")
+        .filter(|q| q.url.path() == "/api/device/v2/diagnostics")
         .count();
     assert_eq!(tries, 1);
 }
@@ -621,17 +603,15 @@ async fn queue_over_cap_drops_oldest_archive() {
         m.queue.put(&item).unwrap();
     }
     let c = cloud(None, 200, 204).await;
-    let f = fetcher(&c.srv.uri());
-    let cr = cred();
+    let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &m.queue,
-        fetcher: &f,
-        cred: &cr,
+        client: Some(&client),
+        support: &support,
         runner: spy(&m),
         paths: m.paths(),
-        device_id: "dev-1",
-        lab: true,
         clock: &clock,
         jitter: Jitter::fixed(0.5),
         max_queue_bytes: 6000,
@@ -642,6 +622,76 @@ async fn queue_over_cap_drops_oldest_archive() {
         [(1, InboxResultState::Failed, DETAIL_QUEUE_FULL.to_string())]
     );
     assert!(m.queue.has(&archive_name(&Target::Inbox { seq: 2 })));
+}
+
+/// Over the queue's size the oldest archive of any school goes, whichever school's pass trims: one school's items
+/// never evict the other's out of age order. The dropped command's `failed` goes with its own school's credential:
+/// queued for that school's pass, never sent with this pass's.
+#[tokio::test]
+async fn queue_over_cap_drops_the_oldest_of_any_school() {
+    let m = Machine::new();
+    m.queue.ensure().unwrap();
+    let archive_of = |device: &str, seq: u64, at: &str| {
+        let target = Target::Inbox { seq };
+        let mut item = Item::new(
+            Job::Archive {
+                target: target.clone(),
+                file: String::new(),
+                bytes: 4096,
+                sha256: "a".repeat(64),
+                expires_at: Some(t(EXPIRES)),
+                last_error: None,
+            },
+            t(at),
+        );
+        item.device = Some(device.into());
+        let name = inbox_scoped(Some(device), &item.job, archive_file(&target));
+        if let Job::Archive { file, .. } = &mut item.job {
+            *file = name.clone();
+        }
+        std::fs::write(m.queue.path(&name), vec![1u8; 4096]).unwrap();
+        item.retry.failed(t(T0), None, 0.5);
+        m.queue.put(&item).unwrap();
+    };
+    archive_of("dev-b", 1, "2026-11-05T07:00:00Z");
+    archive_of("dev-1", 2, "2026-11-05T07:30:00Z");
+    let a = Queue::for_device(m.tmp.path(), "dev-1", true);
+    let c = cloud(None, 200, 204).await;
+    let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
+    let clock = || t(T0);
+    let cx = DrainCtx {
+        queue: &a,
+        client: Some(&client),
+        support: &support,
+        runner: spy(&m),
+        paths: m.paths(),
+        clock: &clock,
+        jitter: Jitter::fixed(0.5),
+        max_queue_bytes: 6000,
+    };
+    drain_once(&cx).await;
+    assert!(acks(&c).is_empty(), "{:?}", acks(&c));
+    assert!(
+        a.list()
+            .unwrap()
+            .iter()
+            .any(|i| matches!(i.job, Job::Archive { .. })),
+        "A's newer archive stays"
+    );
+    let b = Queue::for_device(m.tmp.path(), "dev-b", false);
+    let left: Vec<Job> = b.list().unwrap().into_iter().map(|i| i.job).collect();
+    assert!(
+        matches!(
+            left.as_slice(),
+            [Job::Ack {
+                seq: 1,
+                state: InboxResultState::Failed,
+                ..
+            }]
+        ),
+        "{left:?}"
+    );
 }
 
 /// The agent queues a command while a drain is mid-pass (its `systemctl start` is a no-op then):
@@ -657,17 +707,15 @@ async fn item_queued_during_a_pass_is_drained_by_the_same_run() {
         q.enqueue_collect(8, CollectDiagnostics::default(), Some(t(EXPIRES)), t(T0))
             .unwrap();
     }));
-    let f = fetcher(&c.srv.uri());
-    let cr = cred();
+    let client = Client::new(&c.srv.uri(), cred());
+    let support = SupportClient::new(&c.srv.uri());
     let clock = || t(T0);
     let cx = DrainCtx {
         queue: &m.queue,
-        fetcher: &f,
-        cred: &cr,
+        client: Some(&client),
+        support: &support,
         runner: r.clone(),
         paths: m.paths(),
-        device_id: "dev-1",
-        lab: true,
         clock: &clock,
         jitter: Jitter::fixed(0.5),
         max_queue_bytes: MAX_QUEUE_BYTES,
@@ -701,61 +749,110 @@ fn device_batteries_do_not_count() {
     assert!(low_battery(&m.paths().root));
 }
 
-/// A machine that can send: seed (the mock as the server, a fetch token), state with a device id,
-/// identity, the lab image (http allowed), and one `ack` item in the queue.
-fn sendable_cfg(m: &Machine, server: &str) -> crate::AgentConfig {
-    let seed_dir = m.tmp.path().join("seed");
+/// A machine that can send: the lab image (http allowed) whose descriptor names the mock as the platform, and one
+/// `ack` item in the queue for the credential `device`.
+fn sendable_cfg(m: &Machine, server: &str, device: Option<&str>) -> crate::AgentConfig {
     let root = m.tmp.path().join("root");
-    std::fs::create_dir_all(&seed_dir).unwrap();
     std::fs::create_dir_all(root.join("usr/lib/arbella-os")).unwrap();
     std::fs::write(root.join("usr/lib/arbella-os/profile"), "lab\n").unwrap();
-    std::fs::write(
-        m.tmp.path().join("seed.toml"),
-        format!(
-            "server_url = \"{server}\"\nfetch_token = \"ft\"\n\n[[trust]]\nid = \"k\"\nalg = \"ed25519\"\npublic_key = \"{}\"\n",
-            "A".repeat(43) + "="
-        ),
-    )
-    .unwrap();
-    std::fs::write(m.tmp.path().join("state.json"), r#"{"device_id":"dev-1"}"#).unwrap();
-    std::fs::write(
-        seed_dir.join("identity.json"),
-        r#"{"device_id":"dev-1","escrow_secret":"s3cret-device"}"#,
-    )
-    .unwrap();
-    m.queue
-        .enqueue(&Item::new(
-            Job::Ack {
-                seq: 9,
-                state: InboxResultState::Done,
-                detail: "diag:abc123".into(),
-            },
-            Utc::now(),
-        ))
-        .unwrap();
+    let text = crate::testutil::descriptor_text()
+        .replace(
+            "origin = \"https://platform.example\"",
+            &format!("origin = \"{server}\""),
+        )
+        .replace(
+            "issuer = \"https://platform.example\"",
+            &format!("issuer = \"{server}\""),
+        );
+    std::fs::write(root.join("usr/lib/arbella-os/platform.toml"), text).unwrap();
+    m.queue.enqueue(&ack_of(device, 9)).unwrap();
     crate::AgentConfig {
         state_dir: m.tmp.path().to_path_buf(),
-        seed_dir,
-        seed_requires_mount: false,
         root,
         ..crate::AgentConfig::default()
     }
 }
 
-/// Phase 1: the drain entry point sends nothing and leaves the queue as it is. The same machine
-/// with help available does send, so the test fails when the guard is gone.
+/// Joins `m` to a school (its record and envelope in the index of schools).
+fn join_school(m: &Machine) -> crate::school::School {
+    let root = m.tmp.path().join("root");
+    crate::school::test_join(m.tmp.path(), &root, crate::testutil::SCHOOL_ID, "alice")
+}
+
+/// The drain entry point of a joined computer sends with the selected school's credential to the descriptor's
+/// origin.
 #[tokio::test]
-async fn drain_main_sends_nothing_in_phase_1() {
+async fn drain_main_sends_with_the_stored_credential() {
     let m = Machine::new();
+    let school = join_school(&m);
     let c = cloud(None, 200, 204).await;
-    let cfg = sendable_cfg(&m, &c.srv.uri());
-    drain_main_with(&cfg, false).await.unwrap();
-    assert!(c.srv.received_requests().await.unwrap().is_empty());
-    assert_eq!(m.queue.list().unwrap().len(), 1, "the item stays");
-    drain_main_with(&cfg, true).await.unwrap();
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&school.credential.device_id));
+    drain_main(&cfg).await.unwrap();
     assert_eq!(
         acks(&c),
         [(9, InboxResultState::Done, "diag:abc123".to_string())]
     );
     assert!(m.queue.is_empty());
+    let q = c.srv.received_requests().await.unwrap();
+    let h = |n: &str| q[0].headers.get(n).map(|v| v.to_str().unwrap().to_string());
+    assert_eq!(
+        h("x-arbella-device").as_deref(),
+        Some(school.credential.device_id.as_str())
+    );
+    assert_eq!(h("x-arbella-device-secret"), Some(school.credential.secret));
+}
+
+/// A computer that has not joined a school has no inbox to answer: a clean exit, nothing sent, and an inbox item of a
+/// school no longer on the computer is dropped.
+#[tokio::test]
+async fn drain_main_on_a_free_computer_sends_no_inbox_item() {
+    let m = Machine::new();
+    let c = cloud(None, 200, 204).await;
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some("dev-1"));
+    drain_main(&cfg).await.unwrap();
+    assert!(c.srv.received_requests().await.unwrap().is_empty());
+    assert!(m.queue.list().unwrap().is_empty(), "{:?}", m.queue.list());
+}
+
+/// A final `done` ack of inbox message `seq`, queued by the inbox of the school whose credential is `device`.
+fn ack_of(device: Option<&str>, seq: u64) -> Item {
+    let mut i = Item::new(
+        Job::Ack {
+            seq,
+            state: InboxResultState::Done,
+            detail: "diag:abc123".into(),
+        },
+        Utc::now(),
+    );
+    i.device = device.map(str::to_string);
+    i
+}
+
+/// Each item goes with the credential of the school whose inbox queued it: school A's ack is sent with A's credential
+/// while B is selected. An item of a credential no longer on the computer, or an inbox item that names none, is
+/// dropped, never sent with another school's credential.
+#[tokio::test]
+async fn items_go_with_their_schools_credential() {
+    let m = Machine::new();
+    let a = join_school(&m);
+    let root = m.tmp.path().join("root");
+    let b = crate::school::test_join(m.tmp.path(), &root, crate::join::tests::SCHOOL_B, "bob");
+    let c = cloud(None, 200, 204).await;
+    let cfg = sendable_cfg(&m, &c.srv.uri(), Some(&a.credential.device_id));
+    m.queue.enqueue(&ack_of(Some("removed-device"), 5)).unwrap();
+    m.queue.enqueue(&ack_of(None, 6)).unwrap();
+    drain_main(&cfg).await.unwrap();
+    assert_eq!(
+        acks(&c),
+        [(9, InboxResultState::Done, "diag:abc123".to_string())]
+    );
+    assert!(m.queue.list().unwrap().is_empty(), "{:?}", m.queue.list());
+    for r in c.srv.received_requests().await.unwrap() {
+        let dev = r.headers.get("x-arbella-device").unwrap().to_str().unwrap();
+        assert_eq!(
+            dev, a.credential.device_id,
+            "never {}",
+            b.credential.device_id
+        );
+    }
 }

@@ -1,51 +1,34 @@
-//! Wi-Fi: the expanded Config's `wifi` list (school, Defaults and Config merged by
-//! `effective_config`) is written as NetworkManager
-//! system connections (`/etc/NetworkManager/system-connections/arbella-os-<slug(ssid)>.nmconnection`,
-//! root 0600, empty `permissions=` so every user may use them), so the machine connects already at
-//! the login screen. Before the first settings bundle the seed's list is used (`without_bundle`).
-//! That seed mode only adds and updates: it never removes a connection or a key directory, and an
-//! empty seed list does nothing at all (not even a reload). The no-bundle path also runs when the
-//! local bundle is lost or fails re-verification, and seeds issued before school Wi-Fi carry no
-//! networks: removing there would cut a Wi-Fi-only machine off the school network it needs to
-//! recover. Once a bundle is applied its list replaces everything, and the networks it does not
-//! name (seed ones included) are removed (design 2026-10-29 §5.1).
+//! Wi-Fi: the computer's `wifi` list (`ctx.device.settings.wifi`) is written as NetworkManager system connections
+//! (`/etc/NetworkManager/system-connections/arbella-os-<slug(ssid)>.nmconnection`, root 0600, empty `permissions=` so
+//! every user may use them), so the machine connects already at the sign-in screen. Personal Wi-Fi only: a network with a
+//! `password` is WPA-PSK, one without is open. The list is the full set of our networks: the ones it does not name are
+//! removed. A free computer (no settings) knows none of ours: [`free`] removes them all (the person joins a network on
+//! the sign-in screen, which NetworkManager keeps as its own connection).
 //!
-//! - Three kinds, inferred by [`Wifi::kind`]: open (no `[wifi-security]`), personal
-//!   (`key-mgmt=wpa-psk`, or `sae` for `wpa3_only`) and enterprise (`key-mgmt=wpa-eap` plus an
-//!   `[802-1x]` section). The CA and client certificates (public) are inline keyfile blobs
-//!   (`data:;base64,<base64 of the PEM>`). The `tls` private key is **not** inline: NetworkManager
-//!   does not treat `802-1x.private-key` as a secret, so with `permissions=` empty any local user
-//!   could read an inline key over D-Bus (`GetSettings`, `nmcli connection show`). It goes to
-//!   `/etc/arbella-os/wifi/<uuid>/client-key.pem` (root 0700 directory, 0600 file) and the keyfile
-//!   holds only that path; `private-key-password` stays in the keyfile, where NM treats it as a
-//!   secret. With a bundle, a key directory whose network is gone (or no longer has a key) is
-//!   removed; one whose entry failed its check is kept, like its connection file.
-//! - TTLS inner methods: `pap`/`mschapv2` are `phase2-auth`; `gtc`/`md5` are EAP methods and go in
-//!   `phase2-autheap` (wpa_supplicant's TTLS `auth=` takes only PAP, CHAP, MSCHAP, MSCHAPV2). PEAP
-//!   always uses `phase2-auth`.
-//! - Only `arbella-os-*.nmconnection` files are ours: connections IT added on the machine (other
-//!   file names) are left alone.
-//! - An entry that fails `checks::wifi` is skipped and reported; a file an earlier round wrote for
-//!   it is **kept** — a broken password edit must not kick the machine off the network it is on
-//!   (like `admins`: a render failure does not undo settings already in effect).
-//! - Any file change (or an earlier failed `nmcli connection reload`, or an unreadable state)
-//!   triggers a reload: NetworkManager does not watch this directory. At boot,
-//!   `os-agent-local` runs after `NetworkManager.service`, so the reload reaches it.
+//! - Only `arbella-os-*.nmconnection` files are ours (that file name is the mark): connections a person or IT added
+//!   (other file names) are never changed or removed. A person's connections are also those NM stored through netplan
+//!   (keyfiles generated into /run, read only, except ones with our UUID). One private to a user
+//!   (`permissions=user:`) only sets the priority floor; it never blocks the school's network.
+//! - Ours get `autoconnect-priority` ten below the lowest priority of any other connection (those default to 0), so a
+//!   network a person added always wins. A school network whose SSID a person already has is not added (one written
+//!   earlier is removed).
+//! - The settings parser has already refused invalid and duplicate networks.
+//! - Any file change (or an earlier failed `nmcli connection reload`, or an unreadable state) triggers a reload:
+//!   NetworkManager does not watch this directory. At boot, `os-agent-local` runs after `NetworkManager.service`, so the
+//!   reload reaches it.
 //! - When an administrator edits one of our connections on the machine, Ubuntu's NM moves it to
-//!   `/etc/netplan/90-NM-<uuid>.yaml` and deletes our file; from then on that UUID follows the
-//!   netplan copy. Our UUID derives from the SSID, so the next round deletes that yaml, writes our
-//!   file back and reloads (NM's reload regenerates netplan connections): the school's networks
-//!   follow the settings. Other netplan files (connections IT added) are left alone.
-//! - Secrets (`psk`, `password`, `client_key`, `client_key_password`) appear only in the 0600
-//!   files (the connection file, and the key file for `client_key`): never in reports, logs,
-//!   command lines or `SysState`.
+//!   `/etc/netplan/90-NM-<uuid>.yaml` and deletes our file; from then on that UUID follows the netplan copy. Our UUID
+//!   derives from the SSID, so the next round deletes that yaml, writes our file back and reloads (NM's reload
+//!   regenerates netplan connections): the school's networks follow the settings. Other netplan files (connections IT
+//!   added) are left alone.
+//! - The password appears only in the 0600 connection file: never in reports, logs, command lines or `SysState`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use base64::Engine;
-use bundle::{checks, EapMethod, ItemResult, Phase2, Seed, Wifi, WifiKind};
+use bundle::settings::Wifi;
+use bundle::{Descriptor, ItemResult};
 use sha2::{Digest, Sha256};
 
 use super::text::{keyfile_escape, slug};
@@ -59,14 +42,12 @@ pub const CONN_DIR: &str = "etc/NetworkManager/system-connections";
 /// Our file name prefix and suffix; other files are not ours.
 pub const PREFIX: &str = "arbella-os-";
 pub const SUFFIX: &str = ".nmconnection";
-/// Where Ubuntu's NM writes netplan connections (relative to the system root); a connection it
-/// moves there is named `90-NM-<uuid>.yaml`.
+/// Where `netplan generate` puts the keyfiles of the connections NM stored through netplan (relative to the system
+/// root). Read only: the agent never writes or removes anything there.
+pub const RUN_CONN_DIR: &str = "run/NetworkManager/system-connections";
+/// Where Ubuntu's NM writes netplan connections (relative to the system root); a connection it moves there is named
+/// `90-NM-<uuid>.yaml`.
 pub const NETPLAN_DIR: &str = "etc/netplan";
-/// Where `tls` private keys go (relative to the system root): one root 0700 directory per
-/// connection UUID. Everything under it is ours.
-pub const KEY_DIR: &str = "etc/arbella-os/wifi";
-/// The private key's file name inside its UUID directory (0600).
-pub const KEY_FILE: &str = "client-key.pem";
 /// The report item for step-level failures (directory unopenable, removal or reload failed).
 pub const ITEM: &str = "wifi";
 
@@ -75,7 +56,7 @@ pub fn step() -> Step {
         name: "wifi",
         fast: true,
         run,
-        without_bundle: Some(run_seed),
+        free: Some(free),
     }
 }
 
@@ -88,10 +69,10 @@ pub fn file_name(ssid: &str) -> String {
     format!("{PREFIX}{}{SUFFIX}", slug(ssid))
 }
 
-/// The first 16 bytes of `sha256("mastersos-wifi:" + ssid)` with the UUIDv4 version and variant
+/// The first 16 bytes of `sha256("arbella-os-wifi:" + ssid)` with the UUIDv4 version and variant
 /// bits set. The same SSID always gets the same UUID.
 pub fn uuid(ssid: &str) -> String {
-    let d = Sha256::digest(format!("mastersos-wifi:{ssid}").as_bytes());
+    let d = Sha256::digest(format!("arbella-os-wifi:{ssid}").as_bytes());
     let mut b = [0u8; 16];
     b.copy_from_slice(&d[..16]);
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -120,254 +101,86 @@ fn display_id(ssid: &str) -> String {
         .collect()
 }
 
-/// Renders one connection: (file name, keyfile text). `ssid` is always a byte list (`104;105;`):
-/// NetworkManager may read a string value containing `;` as a byte list, and a byte list is
-/// unambiguous. The caller has run `checks::wifi`, which keeps every text value on one line; values
-/// still go through `keyfile_escape`.
-pub fn render_keyfile(w: &Wifi) -> (String, String) {
+/// Renders one connection: (file name, keyfile text). `ssid` is always a byte list (`104;105;`): NetworkManager may read
+/// a string value containing `;` as a byte list, and a byte list is unambiguous. Values go through `keyfile_escape`.
+pub fn render_keyfile(w: &Wifi, priority: i32) -> (String, String) {
     let mut ssid_bytes = String::new();
     for b in w.ssid.as_bytes() {
         ssid_bytes.push_str(&format!("{b};"));
     }
     let mut t = format!(
-        "[connection]\nid={}\nuuid={}\ntype=wifi\nautoconnect=true\npermissions=\n\n\
+        "[connection]\nid={}\nuuid={}\ntype=wifi\nautoconnect=true\nautoconnect-priority={priority}\npermissions=\n\n\
          [wifi]\nmode=infrastructure\nssid={ssid_bytes}\nhidden={}\n\n",
         keyfile_escape(&display_id(&w.ssid)),
         uuid(&w.ssid),
         w.hidden,
     );
-    match w.kind() {
-        WifiKind::Open => {}
-        WifiKind::Personal { sae_only } => {
-            let mgmt = if sae_only { "sae" } else { "wpa-psk" };
-            let psk = w.psk.as_deref().unwrap_or_default();
-            t.push_str(&format!(
-                "[wifi-security]\nkey-mgmt={mgmt}\npsk={}\n\n",
-                keyfile_escape(psk)
-            ));
-        }
-        WifiKind::Enterprise(eap) => {
-            t.push_str("[wifi-security]\nkey-mgmt=wpa-eap\n\n");
-            t.push_str(&render_8021x(w, eap));
-        }
+    if let Some(password) = &w.password {
+        t.push_str(&format!(
+            "[wifi-security]\nkey-mgmt=wpa-psk\npsk={}\n\n",
+            keyfile_escape(password)
+        ));
     }
     t.push_str("[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n");
     (file_name(&w.ssid), t)
 }
 
-/// The `[802-1x]` section of an enterprise network.
-fn render_8021x(w: &Wifi, eap: EapMethod) -> String {
-    let mut t = format!("[802-1x]\neap={};\n", eap.as_str());
-    let mut line = |key: &str, value: &str| {
-        t.push_str(&format!("{key}={}\n", keyfile_escape(value)));
-    };
-    if let Some(v) = &w.identity {
-        line("identity", v);
-    }
-    if let Some(v) = &w.anonymous_identity {
-        line("anonymous-identity", v);
-    }
-    if eap != EapMethod::Tls {
-        if let Some(v) = &w.password {
-            line("password", v);
-        }
-    }
-    if let Some(p) = w.phase2_or_default() {
-        // TTLS's non-EAP inner methods are `phase2-auth`; GTC and MD5 are EAP methods.
-        let key = if eap == EapMethod::Ttls && matches!(p, Phase2::Gtc | Phase2::Md5) {
-            "phase2-autheap"
-        } else {
-            "phase2-auth"
-        };
-        line(key, p.as_str());
-    }
-    // EAP-pwd proves both sides with the password and uses no certificates: no server-check
-    // lines at all (`checks::wifi` refuses those fields with pwd).
-    if eap != EapMethod::Pwd {
-        if let Some(v) = &w.server_domain {
-            line("domain-suffix-match", v);
-        }
-        match &w.ca_cert {
-            Some(pem) => line("ca-cert", &blob(pem)),
-            // A server domain without a CA certificate: trust the system's CAs.
-            None if w.server_domain.is_some() => line("system-ca-certs", "true"),
-            None => {}
-        }
-    }
-    if eap == EapMethod::Tls {
-        if let Some(pem) = &w.client_cert {
-            line("client-cert", &blob(pem));
-        }
-        if w.client_key.is_some() {
-            // Only the path: NM shows `private-key` to every user, the file is root-only.
-            line("private-key", &key_path(&w.ssid));
-        }
-        if let Some(v) = &w.client_key_password {
-            line("private-key-password", v);
-        }
-    }
-    t.push('\n');
-    t
-}
-
-/// The absolute path of a network's private key file: `/etc/arbella-os/wifi/<uuid>/client-key.pem`.
-pub fn key_path(ssid: &str) -> String {
-    format!("/{KEY_DIR}/{}/{KEY_FILE}", uuid(ssid))
-}
-
-/// Writes one private key: the UUID directory is forced to 0700, the file is 0600. Returns whether
-/// anything changed. Errors name paths only, never the key.
-fn write_key(key_dir: &std::os::fd::OwnedFd, uuid: &str, pem: &str) -> Result<bool> {
-    let shown = format!("/{KEY_DIR}/{uuid}/{KEY_FILE}");
-    let d = safefs::open_dir_at(key_dir, Path::new(uuid), true)
-        .with_context(|| format!("opening /{KEY_DIR}/{uuid}"))?;
-    safefs::set_mode(&d, 0o700).with_context(|| format!("securing /{KEY_DIR}/{uuid}"))?;
-    safefs::write_at(&d, KEY_FILE, pem.as_bytes(), 0o600)
-        .with_context(|| format!("writing {shown}"))
-}
-
-/// Removes the key directories not in `keep`, going on past a failure. Returns (whether any was
-/// removed, errors).
-fn remove_stale_keys(
-    key_dir: &std::os::fd::OwnedFd,
-    keep: &BTreeSet<String>,
-) -> (bool, Vec<String>) {
-    let names = match safefs::list_at(key_dir) {
-        Ok(n) => n,
-        Err(e) => {
-            return (
-                false,
-                vec![format!("{:#}", e.context(format!("listing /{KEY_DIR}")))],
-            )
-        }
-    };
-    let mut removed = false;
-    let mut errors = Vec::new();
-    for name in names {
-        if keep.contains(&name) {
-            continue;
-        }
-        match safefs::remove_tree_at(key_dir, &name) {
-            Ok(()) => removed = true,
-            Err(e) => errors.push(format!(
-                "{:#}",
-                e.context(format!("removing /{KEY_DIR}/{name}"))
-            )),
-        }
-    }
-    (removed, errors)
-}
-
-/// A NetworkManager keyfile inline blob: `data:;base64,` and the PEM bytes in standard base64
-/// (padded, no line breaks — NM's reader rejects anything else).
-fn blob(pem: &str) -> String {
-    format!(
-        "data:;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(pem.as_bytes())
-    )
-}
-
-/// With a bundle: the expanded Config's networks (the school's and the Defaults', overridden by
-/// SSID and extended by the Config's); every other `arbella-os-*` connection and key directory is
-/// removed.
+/// The computer's networks; every other `arbella-os-*` connection is removed.
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    apply(&env.paths.root, env, &ctx.config.wifi, Mode::Replace)
+    apply(&env.paths.root, env, &ctx.device.settings.wifi)
 }
 
-/// Without a bundle (before the first one, or after the local one was lost or failed its
-/// re-verification): the seed's networks are added or updated so the machine can get online for
-/// its fetch; nothing is removed. No networks in the seed: nothing to do.
-fn run_seed(seed: &Seed, env: &mut Env) -> Vec<ItemResult> {
-    if seed.wifi.is_empty() {
-        return Vec::new();
-    }
-    apply(&env.paths.root, env, &seed.wifi, Mode::AddOnly)
+/// A free computer knows none of our networks.
+fn free(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    apply(&env.paths.root, env, &[])
 }
 
-/// Whether a round may remove what it does not list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    /// A bundle's list: the full set of our networks.
-    Replace,
-    /// The seed's list: added to what is there.
-    AddOnly,
-}
-
-fn apply(root: &Path, env: &mut Env, list: &[Wifi], mode: Mode) -> Vec<ItemResult> {
-    let prune = mode == Mode::Replace;
+fn apply(root: &Path, env: &mut Env, list: &[Wifi]) -> Vec<ItemResult> {
     let mut out = Vec::new();
-    // File name -> (report item, text); an invalid entry's file name only goes into `keep`.
-    let mut want: BTreeMap<String, (String, String)> = BTreeMap::new();
-    let mut keep = BTreeSet::new();
-    // The UUIDs still ours this round (valid entries and kept invalid ones).
-    let mut uuids = BTreeSet::new();
-    // File name -> (UUID, private key PEM) of valid `tls` entries.
-    let mut keys: BTreeMap<String, (String, String)> = BTreeMap::new();
-    // Key directories to keep: those of `keys` and of invalid entries.
-    let mut keep_keys = BTreeSet::new();
-    for w in list {
-        let name = file_name(&w.ssid);
-        uuids.insert(uuid(&w.ssid));
-        if let Err(e) = checks::wifi(w) {
-            out.push(failed(&item(&w.ssid), e));
-            keep.insert(name);
-            keep_keys.insert(uuid(&w.ssid));
-            continue;
-        }
-        if want.contains_key(&name) {
-            out.push(failed(
-                &item(&w.ssid),
-                format!(
-                    "Wi-Fi name {:?} is listed twice; only the first is used",
-                    w.ssid
-                ),
-            ));
-            continue;
-        }
-        if let Some(pem) = &w.client_key {
-            keep_keys.insert(uuid(&w.ssid));
-            keys.insert(name.clone(), (uuid(&w.ssid), pem.clone()));
-        }
-        let (_, text) = render_keyfile(w);
-        want.insert(name, (item(&w.ssid), text));
-    }
 
     let dir = match safefs::open_dir(root, Path::new(CONN_DIR), true) {
         Ok(d) => d,
         Err(e) => {
             out.extend(
-                want.values()
-                    .map(|(it, _)| failed(it, format!("cannot open /{CONN_DIR}: {e:#}"))),
+                list.iter()
+                    .map(|w| failed(&item(&w.ssid), format!("cannot open /{CONN_DIR}: {e:#}"))),
             );
             return out;
         }
     };
 
-    // Created only when a key is to be written; otherwise a missing directory is left missing.
-    let key_dir = match safefs::open_dir(root, Path::new(KEY_DIR), !keys.is_empty()) {
-        Ok(d) => Ok(Some(d)),
-        Err(e) if keys.is_empty() && is_not_found(&e) => Ok(None),
-        Err(e) => Err(format!("cannot open /{KEY_DIR}: {e:#}")),
+    // The networks a person added are theirs: their SSIDs are not added again and their priorities set the floor.
+    let ours_uuids: BTreeSet<String> = list
+        .iter()
+        .map(|w| uuid(&w.ssid))
+        .chain(env.sys.wifi_uuids.iter().cloned())
+        .collect();
+    let persons = match persons_networks(&dir, root, &ours_uuids) {
+        Ok(p) => p,
+        Err(e) => {
+            out.push(failed(ITEM, format!("{e:#}")));
+            return out;
+        }
     };
+    let priority = (persons.lowest_priority.min(0) - PRIORITY_GAP).max(MIN_PRIORITY);
+
+    // File name -> (report item, text).
+    let mut want: BTreeMap<String, (String, String)> = BTreeMap::new();
+    // The UUIDs still ours this round.
+    let mut uuids = BTreeSet::new();
+    for w in list {
+        uuids.insert(uuid(&w.ssid));
+        if persons.ssids.contains(w.ssid.as_bytes()) {
+            // A person has this network: ours is not added (and one written earlier goes in `remove_stale`).
+            out.push(ok(&item(&w.ssid)));
+            continue;
+        }
+        let (name, text) = render_keyfile(w, priority);
+        want.insert(name, (item(&w.ssid), text));
+    }
 
     let mut changed = false;
     for (name, (it, text)) in &want {
-        // The key first: a connection must not point at a key that is not there. If it cannot be
-        // written, the connection file is not written either (an earlier one stays).
-        if let Some((u, pem)) = keys.get(name) {
-            let written = match &key_dir {
-                Ok(Some(kd)) => write_key(kd, u, pem).map_err(|e| format!("{e:#}")),
-                Ok(None) => Err(format!("cannot open /{KEY_DIR}")),
-                Err(e) => Err(e.clone()),
-            };
-            match written {
-                Ok(c) => changed |= c,
-                Err(e) => {
-                    out.push(failed(it, e));
-                    continue;
-                }
-            }
-        }
         match safefs::write_at(&dir, name, text.as_bytes(), 0o600)
             .with_context(|| format!("writing /{CONN_DIR}/{name}"))
         {
@@ -379,47 +192,27 @@ fn apply(root: &Path, env: &mut Env, list: &[Wifi], mode: Mode) -> Vec<ItemResul
         }
     }
 
-    match &key_dir {
-        // Seed mode removes nothing; a key it had to write reported its own failure.
-        _ if !prune => {}
-        Ok(Some(kd)) => {
-            let (removed, errors) = remove_stale_keys(kd, &keep_keys);
-            changed |= removed;
-            out.extend(errors.into_iter().map(|e| failed(ITEM, e)));
-        }
-        Ok(None) => {}
-        // With keys to write, each of their items already reported it.
-        Err(e) if keys.is_empty() => out.push(failed(ITEM, e.clone())),
-        Err(_) => {}
-    }
-
     // Each old file that cannot be removed is reported; the rest are still removed.
-    if prune {
-        let (removed, errors) = remove_stale(&dir, &want, &keep);
-        changed |= removed;
-        out.extend(errors.into_iter().map(|e| failed(ITEM, e)));
-    }
-    // Record the `arbella-os-*` files really on disk (including failed writes and removals); if
-    // the directory cannot be listed, the record stays as it was.
+    let (removed, errors) = remove_stale(&dir, &want);
+    changed |= removed;
+    out.extend(errors.into_iter().map(|e| failed(ITEM, e)));
+    // Record the `arbella-os-*` files really on disk (including failed writes and removals); if the directory cannot be
+    // listed, the record stays as it was.
     match ours_on_disk(&dir) {
         Ok(names) => env.sys.wifi = names,
         Err(e) => out.push(failed(ITEM, format!("{e:#}"))),
     }
 
-    // Our connections NM moved into netplan: reclaim this round's UUIDs and the recorded ones. A
-    // UUID leaves the record only once netplan is confirmed not to have its yaml (removed, never
-    // there, or no /etc/netplan); when that cannot be confirmed the record is kept whole and the
-    // next round tries again.
-    // In seed mode only this round's networks are reclaimed (each gets our file back); a recorded
-    // network the seed does not list stays in netplan and in the record, since removing its yaml
-    // would remove the connection.
+    // Our connections NM moved into netplan: reclaim this round's UUIDs and the recorded ones. A UUID leaves the record
+    // only once netplan is confirmed not to have its yaml (removed, never there, or no /etc/netplan); when that cannot
+    // be confirmed the record is kept whole and the next round tries again.
     let ours: BTreeSet<String> = uuids.union(&env.sys.wifi_uuids).cloned().collect();
-    let reclaim = take_back_from_netplan(root, if prune { &ours } else { &uuids });
+    let reclaim = take_back_from_netplan(root, &ours);
     changed |= reclaim.removed;
     out.extend(reclaim.errors.into_iter().map(|e| failed(ITEM, e)));
     env.sys.wifi_uuids = match reclaim.left {
-        Some(left) if prune => uuids.union(&left).cloned().collect(),
-        _ => ours,
+        Some(left) => uuids.union(&left).cloned().collect(),
+        None => ours,
     };
 
     if changed {
@@ -432,6 +225,102 @@ fn apply(root: &Path, env: &mut Env, list: &[Wifi], mode: Mode) -> Vec<ItemResul
         }
     }
     out
+}
+
+/// How far below the lowest person's priority the school's connections sit.
+const PRIORITY_GAP: i32 = 10;
+/// NetworkManager's lowest `autoconnect-priority`.
+const MIN_PRIORITY: i32 = -999;
+
+/// What the connections a person added (every connection file that is not ours) say.
+struct Persons {
+    /// The SSIDs, as bytes.
+    ssids: BTreeSet<Vec<u8>>,
+    /// The lowest `autoconnect-priority` among them (NetworkManager's default is 0).
+    lowest_priority: i32,
+}
+
+fn persons_networks(
+    dir: &std::os::fd::OwnedFd,
+    root: &Path,
+    ours: &BTreeSet<String>,
+) -> Result<Persons> {
+    let mut p = Persons {
+        ssids: BTreeSet::new(),
+        lowest_priority: 0,
+    };
+    // The directory the agent writes to: every unprefixed connection is a person's.
+    scan_dir(dir, CONN_DIR, &mut p, |name, _| !name.starts_with(PREFIX))?;
+    // Connections NM stored through netplan: personal too, unless the UUID is one of ours (an administrator's edit of
+    // our connection moved it there). A missing directory is no connection.
+    match safefs::open_dir(root, Path::new(RUN_CONN_DIR), false) {
+        Ok(run) => scan_dir(&run, RUN_CONN_DIR, &mut p, |_, uuid| !ours.contains(uuid))?,
+        Err(e) if is_not_found(&e) => {}
+        Err(e) => return Err(e.context(format!("opening /{RUN_CONN_DIR}"))),
+    }
+    Ok(p)
+}
+
+/// Adds the Wi-Fi connections of `dir` that `counts(file name, uuid)` accepts. A user-private connection
+/// (`permissions=user:...`) counts for the priority floor only: it must not keep the school's network from the
+/// computer. An unreadable file is skipped: it cannot be told apart from a non-Wi-Fi connection.
+fn scan_dir(
+    dir: &std::os::fd::OwnedFd,
+    label: &str,
+    p: &mut Persons,
+    counts: impl Fn(&str, &str) -> bool,
+) -> Result<()> {
+    for name in safefs::list_at(dir).with_context(|| format!("listing /{label}"))? {
+        if !name.ends_with(SUFFIX) {
+            continue;
+        }
+        let Ok(Some(bytes)) = safefs::read_at(dir, &name) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let mut section = "";
+        let (mut ssid, mut uuid, mut private) = (None, String::new(), false);
+        let mut priority = 0;
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(s) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                section = s;
+            } else if let Some((k, v)) = line.split_once('=') {
+                let v = v.trim();
+                match (section, k.trim()) {
+                    ("wifi", "ssid") => ssid = Some(parse_ssid(v)),
+                    ("connection", "uuid") => uuid = v.to_string(),
+                    ("connection", "permissions") => private = !v.is_empty(),
+                    ("connection", "autoconnect-priority") => priority = v.parse().unwrap_or(0),
+                    _ => {}
+                }
+            }
+        }
+        let Some(ssid) = ssid else { continue };
+        if !counts(&name, &uuid) {
+            continue;
+        }
+        if !private {
+            p.ssids.insert(ssid);
+        }
+        p.lowest_priority = p.lowest_priority.min(priority);
+    }
+    Ok(())
+}
+
+/// A keyfile SSID is a plain string or a byte list (`67;97;`).
+fn parse_ssid(v: &str) -> Vec<u8> {
+    if v.ends_with(';') {
+        let bytes: Option<Vec<u8>> = v
+            .trim_end_matches(';')
+            .split(';')
+            .map(|n| n.parse().ok())
+            .collect();
+        if let Some(b) = bytes {
+            return b;
+        }
+    }
+    v.as_bytes().to_vec()
 }
 
 /// The result of [`take_back_from_netplan`].
@@ -502,12 +391,11 @@ fn ours_on_disk(dir: &std::os::fd::OwnedFd) -> Result<BTreeSet<String>> {
         .collect())
 }
 
-/// Removes the `arbella-os-*.nmconnection` files in neither `want` nor `keep`, going on past a
-/// failure. Returns (whether any was removed, errors).
+/// Removes the `arbella-os-*.nmconnection` files not in `want`, going on past a failure. Returns (whether any was
+/// removed, errors).
 fn remove_stale(
     dir: &std::os::fd::OwnedFd,
     want: &BTreeMap<String, (String, String)>,
-    keep: &BTreeSet<String>,
 ) -> (bool, Vec<String>) {
     let names = match ours_on_disk(dir) {
         Ok(n) => n,
@@ -516,7 +404,7 @@ fn remove_stale(
     let mut removed = false;
     let mut errors = Vec::new();
     for name in names {
-        if want.contains_key(&name) || keep.contains(&name) {
+        if want.contains_key(&name) {
             continue;
         }
         match safefs::remove_at(dir, &name) {
@@ -536,15 +424,13 @@ mod tests {
     use super::super::SysState;
     use super::*;
     use crate::runner::{FakeRunner, Output};
-    use bundle::{EapMethod, Phase2, School, Seed};
     use std::os::unix::fs::PermissionsExt;
 
-    fn w(ssid: &str, psk: Option<&str>, hidden: bool) -> Wifi {
+    fn w(ssid: &str, password: Option<&str>, hidden: bool) -> Wifi {
         Wifi {
             ssid: ssid.into(),
-            psk: psk.map(Into::into),
+            password: password.map(Into::into),
             hidden,
-            ..Wifi::default()
         }
     }
 
@@ -555,7 +441,7 @@ mod tests {
             runner: r,
             sys,
         };
-        apply(root, &mut env, list, Mode::Replace)
+        apply(root, &mut env, list)
     }
 
     fn conn(root: &Path) -> std::path::PathBuf {
@@ -571,8 +457,8 @@ mod tests {
         v
     }
 
-    /// Review Focus 1: read back with GLib's KeyFile, id equals the original and the ssid integer
-    /// list decodes to the original bytes.
+    /// Read back with GLib's KeyFile: the id equals the original and the ssid integer list decodes to the original
+    /// bytes.
     #[cfg(target_os = "linux")]
     #[test]
     fn ssid_with_quotes_semicolon_and_thai() {
@@ -583,7 +469,7 @@ mod tests {
             "123",
             "ห้องสมุด",
         ] {
-            let (file, text) = render_keyfile(&w(ssid, Some("secret123"), false));
+            let (file, text) = render_keyfile(&w(ssid, Some("secret123"), false), -10);
             assert_eq!(file, file_name(ssid));
             let kf = glib::KeyFile::new();
             kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
@@ -599,7 +485,7 @@ mod tests {
             assert_eq!(kf.string("connection", "permissions").unwrap().as_str(), "");
             assert!(!kf.boolean("wifi", "hidden").unwrap());
         }
-        let (_, text) = render_keyfile(&w("h", None, true));
+        let (_, text) = render_keyfile(&w("h", None, true), -10);
         let kf = glib::KeyFile::new();
         kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
         assert!(kf.boolean("wifi", "hidden").unwrap());
@@ -609,7 +495,7 @@ mod tests {
     #[test]
     fn psk_with_backslash_and_spaces_roundtrips() {
         let psk = " a\\b c ";
-        let (_, text) = render_keyfile(&w("staff", Some(psk), false));
+        let (_, text) = render_keyfile(&w("staff", Some(psk), false), -10);
         let kf = glib::KeyFile::new();
         kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
         assert_eq!(kf.string("wifi-security", "psk").unwrap().as_str(), psk);
@@ -621,18 +507,18 @@ mod tests {
 
     #[test]
     fn open_network_has_no_security_section() {
-        let (_, text) = render_keyfile(&w("guest", None, false));
+        let (_, text) = render_keyfile(&w("guest", None, false), -10);
         assert!(!text.contains("[wifi-security]"), "{text}");
         assert!(!text.contains("psk"), "{text}");
         assert!(text.contains("[ipv4]\nmethod=auto\n"));
         assert!(text.contains("[ipv6]\nmethod=auto\n"));
-        let (_, text) = render_keyfile(&w("staff", Some("secret123"), false));
+        let (_, text) = render_keyfile(&w("staff", Some("secret123"), false), -10);
         assert!(text.contains("[wifi-security]\nkey-mgmt=wpa-psk\npsk=secret123\n"));
     }
 
     #[test]
     fn ssid_is_written_as_byte_list() {
-        let (_, text) = render_keyfile(&w("a;b", None, true));
+        let (_, text) = render_keyfile(&w("a;b", None, true), -10);
         assert!(text.contains("\nssid=97;59;98;\nhidden=true\n"), "{text}");
         assert!(text.contains("\nid=a;b\n"), "{text}");
     }
@@ -721,18 +607,13 @@ mod tests {
         r.respond("nmcli", Output::fail(1, "Error: boom"));
         let psk = "Sup3rSecretPsk";
         let mut sys = SysState::default();
-        let out = run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[w("staff", Some(psk), false), w("bad", Some("1234"), false)],
-        );
+        let out = run_with(root.path(), &r, &mut sys, &[w("staff", Some(psk), false)]);
         assert!(
             out.iter().any(|i| !i.ok),
             "a failed reload is reported: {out:?}"
         );
         let dump = format!("{out:?}");
-        assert!(!dump.contains(psk) && !dump.contains("1234"), "{dump}");
+        assert!(!dump.contains(psk), "{dump}");
         for (line, stdin) in r.calls().iter().map(|l| (l.clone(), r.stdin_of(l))) {
             assert!(!line.contains(psk), "{line}");
             assert!(stdin.is_none());
@@ -747,61 +628,6 @@ mod tests {
         run_with(root.path(), &r, &mut sys, &[w("staff", Some(psk), false)]);
         assert_eq!(r.calls().len(), 2);
         assert!(!sys.wifi_reload_pending);
-    }
-
-    #[test]
-    fn bad_wifi_item_is_skipped_not_fatal() {
-        let root = tmp_root();
-        let r = FakeRunner::new();
-        let mut sys = SysState::default();
-        let out = run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[
-                w("bad", Some("12345"), false),
-                w("good", Some("secret123"), false),
-            ],
-        );
-        assert_eq!(out.len(), 2, "{out:?}");
-        assert_eq!(out[0].item, "wifi:bad");
-        assert!(!out[0].ok);
-        assert!(!out[0].detail.as_deref().unwrap().contains("12345"));
-        assert_eq!(out[1], ok("wifi:good"));
-        assert_eq!(names(root.path()), vec![file_name("good")]);
-        // Valid last round, broken now: the old file stays, so the machine keeps this network.
-        let out = run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[w("good", Some("short"), false)],
-        );
-        assert!(!out[0].ok);
-        assert_eq!(names(root.path()), vec![file_name("good")]);
-        let text = std::fs::read_to_string(conn(root.path()).join(file_name("good"))).unwrap();
-        assert!(text.contains("psk=secret123"));
-    }
-
-    #[test]
-    fn duplicate_ssid_keeps_first() {
-        let root = tmp_root();
-        let r = FakeRunner::new();
-        let mut sys = SysState::default();
-        let out = run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[
-                w("x", Some("first123"), false),
-                w("x", Some("second12"), false),
-            ],
-        );
-        assert_eq!(out.len(), 2);
-        assert!(!out[0].ok, "{out:?}");
-        assert!(!format!("{out:?}").contains("second12"));
-        assert_eq!(out[1], ok("wifi:x"));
-        let text = std::fs::read_to_string(conn(root.path()).join(file_name("x"))).unwrap();
-        assert!(text.contains("psk=first123"));
     }
 
     /// An administrator edited our connection on the machine (nmcli modify, Settings): Ubuntu's NM
@@ -957,12 +783,7 @@ mod tests {
         // First in order and unremovable (a directory); a plain old file after it.
         std::fs::create_dir(d.join("arbella-os-000000000000.nmconnection")).unwrap();
         std::fs::write(d.join("arbella-os-ffffffffffff.nmconnection"), "x").unwrap();
-        let out = run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[w("a", None, false), w("bad", Some("123"), false)],
-        );
+        let out = run_with(root.path(), &r, &mut sys, &[w("a", None, false)]);
         assert!(out.contains(&ok("wifi:a")), "{out:?}");
         assert!(out.iter().any(|i| i.item == ITEM && !i.ok), "{out:?}");
         assert!(
@@ -976,16 +797,10 @@ mod tests {
                 file_name("a"),
             ])
         );
-        // The file an invalid entry had from an earlier round is kept and recorded.
-        run_with(
-            root.path(),
-            &r,
-            &mut sys,
-            &[w("bad", Some("secret123"), false)],
-        );
+        // Once the blocker is gone the next round removes it and the record follows.
         std::fs::remove_dir(d.join("arbella-os-000000000000.nmconnection")).unwrap();
-        run_with(root.path(), &r, &mut sys, &[w("bad", Some("123"), false)]);
-        assert_eq!(sys.wifi, BTreeSet::from([file_name("bad")]));
+        run_with(root.path(), &r, &mut sys, &[w("a", None, false)]);
+        assert_eq!(sys.wifi, BTreeSet::from([file_name("a")]));
     }
 
     /// Review N1: control characters in `id` (NUL, \v, \f, ...; \t \n \r are escaped) become `?`;
@@ -993,7 +808,7 @@ mod tests {
     #[test]
     fn control_chars_in_id_are_replaced() {
         let ssid = "\u{0}a\u{b}b\u{c}\u{1f}\u{7f}\tc";
-        let (_, text) = render_keyfile(&w(ssid, None, false));
+        let (_, text) = render_keyfile(&w(ssid, None, false), -10);
         assert!(text.contains("\nid=?a?b???\\tc\n"), "{text}");
         let bytes: Vec<String> = ssid.bytes().map(|b| format!("{b};")).collect();
         assert!(
@@ -1015,574 +830,289 @@ mod tests {
         );
         assert!(parts[2].starts_with('4'), "{a}");
         assert!(matches!(&parts[3][..1], "8" | "9" | "a" | "b"), "{a}");
-        // The first 16 bytes of sha256("mastersos-wifi:abc"), bits set.
-        let d = Sha256::digest(b"mastersos-wifi:abc");
+        // The first 16 bytes of sha256("arbella-os-wifi:abc"), bits set.
+        let d = Sha256::digest(b"arbella-os-wifi:abc");
         let h = crate::apply::hex(&d[..16]);
         let u = uuid("abc").replace('-', "");
         assert_eq!(&u[..12], &h[..12]);
         assert_eq!(&u[13..16], &h[13..16]);
         assert_eq!(&u[18..], &h[18..32]);
-        let (_, t1) = render_keyfile(&w("abc", None, false));
-        let (_, t2) = render_keyfile(&w("abc", Some("secret123"), true));
+        let (_, t1) = render_keyfile(&w("abc", None, false), -10);
+        let (_, t2) = render_keyfile(&w("abc", Some("secret123"), true), -10);
         assert!(t1.contains(&format!("uuid={}\n", uuid("abc"))));
         assert!(t2.contains(&format!("uuid={}\n", uuid("abc"))));
     }
 
     #[test]
-    fn wifi_step_is_fast_and_uses_the_seed_without_bundle() {
+    fn the_computers_wifi_setting_is_written() {
+        use crate::apply::Applier;
+        let root = tmp_root();
+        let r = std::sync::Arc::new(FakeRunner::new());
+        let a =
+            super::super::SystemApplier::with_steps(paths(root.path()), r.clone(), vec![step()]);
+        let fx = crate::testutil::Fixture::new(
+            "[device_defaults]\nwifi = [{ ssid = \"Staff\", password = \"correct horse\" }, { ssid = \"Open\", hidden = true }]\n",
+        );
+        let out = super::super::tests::with_ctx(&fx, crate::apply::Phase::Boot, |c| a.apply(c));
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        let staff = std::fs::read_to_string(conn(root.path()).join(file_name("Staff"))).unwrap();
+        assert!(
+            staff.contains("key-mgmt=wpa-psk\npsk=correct horse\n"),
+            "{staff}"
+        );
+        let open = std::fs::read_to_string(conn(root.path()).join(file_name("Open"))).unwrap();
+        assert!(
+            !open.contains("[wifi-security]") && open.contains("hidden=true"),
+            "{open}"
+        );
+    }
+
+    #[test]
+    fn a_free_computer_knows_none_of_our_networks() {
+        use crate::apply::Applier;
+        let root = tmp_root();
+        let d = conn(root.path());
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Home.nmconnection"), "x").unwrap();
+        let r = std::sync::Arc::new(FakeRunner::new());
+        let a =
+            super::super::SystemApplier::with_steps(paths(root.path()), r.clone(), vec![step()]);
+        let fx =
+            crate::testutil::Fixture::new("[device_defaults]\nwifi = [{ ssid = \"Staff\" }]\n");
+        super::super::tests::with_ctx(&fx, crate::apply::Phase::Full, |c| a.apply(c));
+        assert!(d.join(file_name("Staff")).exists());
+        let out = a.apply_free(&crate::testutil::descriptor(), crate::apply::Phase::Boot);
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
+        assert_eq!(names(root.path()), vec!["Home.nmconnection".to_string()]);
+    }
+
+    #[test]
+    fn wifi_step_is_fast_and_cleans_a_free_computer() {
         let s = step();
         assert!(s.fast);
-        assert!(s.without_bundle.is_some());
+        assert!(s.free.is_some());
         assert!(super::super::steps().iter().any(|s| s.name == "wifi"));
         assert!(super::super::WRITE_ROOTS.contains(&"/etc/NetworkManager/system-connections"));
     }
-
-    const CA: &str = "-----BEGIN CERTIFICATE-----\nQ0FDRVJU\n-----END CERTIFICATE-----\n";
-    const CLIENT: &str = "-----BEGIN CERTIFICATE-----\nQ0xJRU5U\n-----END CERTIFICATE-----\n";
-    const KEY: &str = "-----BEGIN PRIVATE KEY-----\nS2V5S2V5U2VjcmV0\n-----END PRIVATE KEY-----\n";
-
-    fn b64(s: &str) -> String {
-        use base64::Engine;
-        base64::engine::general_purpose::STANDARD.encode(s.as_bytes())
+    /// A person's own network, as NetworkManager writes it (a byte-list SSID, or a plain string, with an optional
+    /// priority).
+    fn person(root: &Path, file: &str, ssid_line: &str, priority: Option<i32>) -> String {
+        let d = conn(root);
+        std::fs::create_dir_all(&d).unwrap();
+        let pr = priority
+            .map(|p| format!("autoconnect-priority={p}\n"))
+            .unwrap_or_default();
+        let text = format!(
+            "[connection]\nid=mine\nuuid=11111111-1111-4111-8111-111111111111\ntype=wifi\n{pr}\n[wifi]\nmode=infrastructure\n{ssid_line}\n"
+        );
+        std::fs::write(d.join(file), &text).unwrap();
+        text
     }
 
-    fn peap(ssid: &str) -> Wifi {
-        Wifi {
-            ssid: ssid.into(),
-            eap: Some(EapMethod::Peap),
-            identity: Some("devices@eis".into()),
-            password: Some("EapPassw0rd".into()),
-            server_domain: Some("radius.eis.ac.th".into()),
-            ..Wifi::default()
-        }
-    }
-
-    fn tls(ssid: &str) -> Wifi {
-        Wifi {
-            ssid: ssid.into(),
-            eap: Some(EapMethod::Tls),
-            identity: Some("device".into()),
-            ca_cert: Some(CA.into()),
-            client_cert: Some(CLIENT.into()),
-            client_key: Some(KEY.into()),
-            client_key_password: Some("KeyPassphrase".into()),
-            ..Wifi::default()
-        }
+    fn read(root: &Path, name: &str) -> String {
+        std::fs::read_to_string(conn(root).join(name)).unwrap()
     }
 
     #[test]
-    fn renders_sae_only() {
-        let mut n = w("wpa3", Some("secret123"), false);
-        n.wpa3_only = Some(true);
-        checks::wifi(&n).unwrap();
-        let (_, text) = render_keyfile(&n);
-        assert!(
-            text.contains("[wifi-security]\nkey-mgmt=sae\npsk=secret123\n"),
-            "{text}"
+    fn a_persons_network_survives_every_settings_change() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let a = person(root.path(), "Home.nmconnection", "ssid=Home", None);
+        let b = person(
+            root.path(),
+            "Cafe.nmconnection",
+            "ssid=67;97;102;101;",
+            Some(5),
         );
-        assert!(!text.contains("wpa-psk"), "{text}");
-        let (_, text) = render_keyfile(&w("wpa2", Some("secret123"), false));
-        assert!(text.contains("key-mgmt=wpa-psk\n"), "{text}");
+        run_with(root.path(), &r, &mut sys, &[w("Staff", Some("pw"), false)]);
+        run_with(root.path(), &r, &mut sys, &[w("Other", None, false)]);
+        run_with(root.path(), &r, &mut sys, &[]);
+        assert_eq!(read(root.path(), "Home.nmconnection"), a);
+        assert_eq!(read(root.path(), "Cafe.nmconnection"), b);
     }
 
     #[test]
-    fn renders_peap_defaults_mschapv2_and_system_ca() {
-        let n = peap("staff");
-        checks::wifi(&n).unwrap();
-        let (_, text) = render_keyfile(&n);
+    fn a_school_connection_is_below_every_person_connection() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        // No person network: below the default priority 0.
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
         assert!(
-            text.contains("[wifi-security]\nkey-mgmt=wpa-eap\n"),
-            "{text}"
+            read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-10\n"),
+            "{}",
+            read(root.path(), &file_name("Staff"))
         );
-        assert!(text.contains("[802-1x]\neap=peap;\n"), "{text}");
-        assert!(text.contains("\nidentity=devices@eis\n"), "{text}");
-        assert!(text.contains("\npassword=EapPassw0rd\n"), "{text}");
-        assert!(text.contains("\nphase2-auth=mschapv2\n"), "{text}");
+        // A person network with the default priority 0 and one with a lower explicit priority: below both.
+        person(root.path(), "Home.nmconnection", "ssid=Home", None);
+        person(root.path(), "Low.nmconnection", "ssid=Low", Some(-30));
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
         assert!(
-            text.contains("\ndomain-suffix-match=radius.eis.ac.th\n"),
-            "{text}"
+            read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-40\n"),
+            "{}",
+            read(root.path(), &file_name("Staff"))
         );
-        assert!(text.contains("\nsystem-ca-certs=true\n"), "{text}");
-        assert!(!text.contains("ca-cert="), "{text}");
-        assert!(!text.contains("anonymous-identity"), "{text}");
-        // An explicit phase2 and an anonymous identity are written as given.
-        let mut n = peap("staff");
-        n.eap = Some(EapMethod::Ttls);
-        n.phase2 = Some(Phase2::Pap);
-        n.anonymous_identity = Some("anon@eis".into());
-        let (_, text) = render_keyfile(&n);
-        assert!(text.contains("eap=ttls;\n"), "{text}");
-        assert!(text.contains("\nphase2-auth=pap\n"), "{text}");
-        assert!(text.contains("\nanonymous-identity=anon@eis\n"), "{text}");
-        // pwd: no inner authentication.
-        let mut n = peap("staff");
-        n.eap = Some(EapMethod::Pwd);
-        let (_, text) = render_keyfile(&n);
-        assert!(text.contains("eap=pwd;\n"), "{text}");
-        assert!(!text.contains("phase2-auth"), "{text}");
+        // NetworkManager's lowest value is -999.
+        person(root.path(), "Floor.nmconnection", "ssid=Floor", Some(-999));
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-999\n"));
     }
 
     #[test]
-    fn renders_tls_cert_blobs_and_key_path() {
-        let n = tls("secure");
-        checks::wifi(&n).unwrap();
-        let (_, text) = render_keyfile(&n);
-        assert!(text.contains("[802-1x]\neap=tls;\n"), "{text}");
-        assert!(
-            text.contains(&format!("\nca-cert=data:;base64,{}\n", b64(CA))),
-            "{text}"
+    fn a_school_ssid_a_person_already_has_is_not_added() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let home = person(root.path(), "Home.nmconnection", "ssid=Staff", None);
+        let cafe = person(
+            root.path(),
+            "Cafe.nmconnection",
+            "ssid=67;97;102;101;",
+            None,
         );
-        assert!(
-            text.contains(&format!("\nclient-cert=data:;base64,{}\n", b64(CLIENT))),
-            "{text}"
+        let out = run_with(
+            root.path(),
+            &r,
+            &mut sys,
+            &[
+                w("Staff", Some("pw"), false),
+                w("Cafe", None, false),
+                w("Lab", None, false),
+            ],
         );
-        assert!(
-            text.contains(&format!(
-                "\nprivate-key=/etc/arbella-os/wifi/{}/client-key.pem\n",
-                uuid("secure")
-            )),
-            "{text}"
-        );
+        assert!(out.iter().all(|i| i.ok), "{out:?}");
         assert_eq!(
-            key_path("secure"),
-            format!("/etc/arbella-os/wifi/{}/client-key.pem", uuid("secure"))
+            names(root.path()),
+            vec![
+                "Cafe.nmconnection".to_string(),
+                "Home.nmconnection".to_string(),
+                file_name("Lab"),
+            ]
         );
-        // No private key body, neither as PEM nor as base64.
-        assert!(!text.contains("S2V5S2V5U2VjcmV0"), "{text}");
-        assert!(!text.contains(&b64(KEY)), "{text}");
-        assert!(!text.contains("PRIVATE KEY"), "{text}");
-        assert!(
-            text.contains("\nprivate-key-password=KeyPassphrase\n"),
-            "{text}"
-        );
-        assert!(!text.contains("\npassword="), "{text}");
-        assert!(!text.contains("phase2-auth"), "{text}");
-        assert!(!text.contains("system-ca-certs"), "{text}");
-        // The PEM text itself never appears unencoded.
-        assert!(!text.contains("BEGIN"), "{text}");
+        assert_eq!(read(root.path(), "Home.nmconnection"), home);
+        assert_eq!(read(root.path(), "Cafe.nmconnection"), cafe);
+        assert!(!read(root.path(), "Home.nmconnection").contains("psk"));
+        // A school connection written earlier is removed once a person has the same SSID.
+        run_with(root.path(), &r, &mut sys, &[w("Other", None, false)]);
+        assert!(conn(root.path()).join(file_name("Other")).exists());
+        person(root.path(), "Mine.nmconnection", "ssid=Other", None);
+        run_with(root.path(), &r, &mut sys, &[w("Other", None, false)]);
+        assert!(!conn(root.path()).join(file_name("Other")).exists());
+        assert!(!sys.wifi.contains(&file_name("Other")));
     }
 
     #[test]
-    fn renders_pwd_without_certificate_lines() {
-        let mut n = peap("P");
-        n.eap = Some(EapMethod::Pwd);
-        n.phase2 = None;
-        n.server_domain = None;
-        n.ca_cert = None;
-        assert_eq!(checks::wifi(&n), Ok(()));
-        let (_, t) = render_keyfile(&n);
-        assert!(t.contains("eap=pwd;\n"), "{t}");
-        for absent in [
-            "domain-suffix-match",
-            "ca-cert",
-            "system-ca-certs",
-            "phase2",
-        ] {
-            assert!(!t.contains(absent), "{absent}: {t}");
-        }
-        // Even fields the check refuses are never rendered for pwd.
-        n.server_domain = Some("radius.school.ac.th".into());
-        n.ca_cert = Some(CA.into());
-        let (_, t) = render_keyfile(&n);
-        assert!(
-            !t.contains("domain-suffix-match") && !t.contains("ca-cert"),
-            "{t}"
-        );
-    }
-
-    #[test]
-    fn renders_unchecked_server_without_ca_lines() {
-        let mut n = peap("byod");
-        n.server_domain = None;
-        n.check_server = Some(false);
-        checks::wifi(&n).unwrap();
-        let (_, text) = render_keyfile(&n);
-        assert!(text.contains("key-mgmt=wpa-eap\n"), "{text}");
-        assert!(!text.contains("domain-suffix-match"), "{text}");
-        assert!(!text.contains("ca-cert"), "{text}");
-        assert!(!text.contains("system-ca-certs"), "{text}");
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn enterprise_keyfile_parses_with_glib() {
-        for n in [peap("staff"), tls("secure")] {
-            let (_, text) = render_keyfile(&n);
-            let kf = glib::KeyFile::new();
-            kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
-            assert_eq!(
-                kf.string("wifi-security", "key-mgmt").unwrap().as_str(),
-                "wpa-eap"
-            );
-            assert!(kf.string("802-1x", "identity").is_ok());
-        }
-        // The CA certificate blob decodes back to the original PEM.
-        use base64::Engine;
-        let (_, text) = render_keyfile(&tls("secure"));
-        let kf = glib::KeyFile::new();
-        kf.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
-        let ca = kf.string("802-1x", "ca-cert").unwrap();
-        let encoded = ca.as_str().strip_prefix("data:;base64,").unwrap();
-        let pem = base64::engine::general_purpose::STANDARD
-            .decode(encoded)
-            .unwrap();
-        assert_eq!(pem, CA.as_bytes());
-        assert_eq!(
-            kf.string("802-1x", "private-key").unwrap().as_str(),
-            key_path("secure")
-        );
-    }
-
-    #[test]
-    fn renders_ttls_eap_inner_methods_as_autheap() {
-        let with = |eap: EapMethod, p: Phase2| {
-            let mut n = peap("staff");
-            n.eap = Some(eap);
-            n.phase2 = Some(p);
-            checks::wifi(&n).unwrap();
-            render_keyfile(&n).1
-        };
-        for (p, name) in [(Phase2::Gtc, "gtc"), (Phase2::Md5, "md5")] {
-            let text = with(EapMethod::Ttls, p);
-            assert!(
-                text.contains(&format!("\nphase2-autheap={name}\n")),
-                "{text}"
-            );
-            assert!(!text.contains("phase2-auth="), "{text}");
-            // PEAP's inner method is always phase2-auth.
-            let text = with(EapMethod::Peap, p);
-            assert!(text.contains(&format!("\nphase2-auth={name}\n")), "{text}");
-            assert!(!text.contains("phase2-autheap"), "{text}");
-        }
-        for (p, name) in [(Phase2::Pap, "pap"), (Phase2::Mschapv2, "mschapv2")] {
-            let text = with(EapMethod::Ttls, p);
-            assert!(text.contains(&format!("\nphase2-auth={name}\n")), "{text}");
-            assert!(!text.contains("phase2-autheap"), "{text}");
-        }
-    }
-
-    fn mode_of(p: &Path) -> u32 {
-        std::fs::metadata(p).unwrap().permissions().mode() & 0o7777
-    }
-
-    fn key_dir_names(root: &Path) -> Vec<String> {
-        let mut v: Vec<String> = match std::fs::read_dir(root.join(KEY_DIR)) {
-            Ok(d) => d
-                .map(|e| e.unwrap().file_name().into_string().unwrap())
-                .collect(),
-            Err(_) => vec![],
-        };
-        v.sort();
-        v
-    }
-
-    #[test]
-    fn tls_private_key_goes_to_a_root_only_file() {
+    fn an_unmarked_connection_is_never_changed_or_removed() {
         let root = tmp_root();
         let r = FakeRunner::new();
         let mut sys = SysState::default();
-        let out = run_with(root.path(), &r, &mut sys, &[tls("secure")]);
-        assert_eq!(out, vec![ok("wifi:secure")]);
-        let dir = root.path().join(KEY_DIR).join(uuid("secure"));
-        let key = dir.join(KEY_FILE);
-        assert_eq!(mode_of(&dir), 0o700);
-        assert_eq!(mode_of(&key), 0o600);
-        assert_eq!(std::fs::read_to_string(&key).unwrap(), KEY);
-        let text = std::fs::read_to_string(conn(root.path()).join(file_name("secure"))).unwrap();
-        assert!(text.contains(&format!("\nprivate-key={}\n", key_path("secure"))));
-        assert!(!text.contains("S2V5S2V5U2VjcmV0") && !text.contains("PRIVATE KEY"));
-        assert_eq!(r.calls(), vec!["nmcli connection reload"]);
-        // Same again: nothing changes, no reload. A loosened directory is tightened back.
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-        run_with(root.path(), &r, &mut sys, &[tls("secure")]);
-        assert_eq!(mode_of(&dir), 0o700);
-        assert_eq!(r.calls().len(), 1, "{:?}", r.calls());
-        // A changed key alone is a change: reload.
-        let mut n = tls("secure");
-        n.client_key = Some(KEY.replace("S2V5", "TmV3"));
-        run_with(root.path(), &r, &mut sys, &[n]);
-        assert_eq!(r.calls().len(), 2, "{:?}", r.calls());
-        assert!(std::fs::read_to_string(&key).unwrap().contains("TmV3"));
-    }
-
-    #[test]
-    fn stale_key_directories_are_removed() {
-        let root = tmp_root();
-        let r = FakeRunner::new();
-        let mut sys = SysState::default();
-        run_with(root.path(), &r, &mut sys, &[tls("a"), tls("b")]);
-        let mut both = vec![uuid("a"), uuid("b")];
-        both.sort();
-        assert_eq!(key_dir_names(root.path()), both);
-        // A stray directory under the key directory is ours too and goes.
-        std::fs::create_dir(root.path().join(KEY_DIR).join("stray")).unwrap();
-        // b's entry is broken this round: its key directory stays, like its connection file.
-        let mut bad_b = tls("b");
-        bad_b.password = Some("EapPassw0rd".into());
-        let out = run_with(root.path(), &r, &mut sys, &[tls("a"), bad_b]);
-        assert!(out.contains(&ok("wifi:a")), "{out:?}");
-        assert_eq!(key_dir_names(root.path()), both);
-        // a becomes a PEAP network (no key): its key directory goes; b is gone: its directory goes.
-        let out = run_with(root.path(), &r, &mut sys, &[peap("a")]);
-        assert_eq!(out, vec![ok("wifi:a")]);
-        assert!(key_dir_names(root.path()).is_empty());
-        assert_eq!(names(root.path()), vec![file_name("a")]);
-        // No key anywhere and no key directory: nothing is created.
-        let root2 = tmp_root();
-        run_with(root2.path(), &r, &mut SysState::default(), &[peap("a")]);
-        assert!(!root2.path().join("etc/arbella-os").exists());
-        assert!(super::super::WRITE_ROOTS.contains(&"/etc/arbella-os/wifi"));
-    }
-
-    #[test]
-    fn failure_detail_never_contains_secret() {
-        let secrets = [
-            "EapPassw0rd",
-            "KeyPassphrase",
-            "S2V5S2V5U2VjcmV0",
-            "PRIVATE KEY",
-            "secret123",
-        ];
-        let assert_clean = |out: &[ItemResult]| {
-            let dump = format!("{out:?}");
-            for s in secrets {
-                assert!(!dump.contains(s), "{s} in {dump}");
-            }
-        };
-        // Invalid entries carrying every secret.
-        let mut bad_peap = peap("bad-peap");
-        bad_peap.server_domain = None;
-        let mut bad_tls = tls("bad-tls");
-        bad_tls.password = Some("EapPassw0rd".into());
-        let mut bad_psk = w("bad-psk", Some("secret123"), false);
-        bad_psk.eap = Some(EapMethod::Peap);
-        let root = tmp_root();
-        let r = FakeRunner::new();
-        let mut sys = SysState::default();
-        let out = run_with(root.path(), &r, &mut sys, &[bad_peap, bad_tls, bad_psk]);
-        assert_eq!(out.iter().filter(|i| !i.ok).count(), 3, "{out:?}");
-        assert_clean(&out);
-        // A write that fails: the target is a directory.
+        // Same UUID as the school's connection, same file name apart from the mark: still not ours.
+        let text = format!(
+            "[connection]\nid=Staff\nuuid={}\ntype=wifi\n\n[wifi]\nssid=Staff\n",
+            uuid("Staff")
+        );
         let d = conn(root.path());
-        std::fs::create_dir_all(d.join(file_name("secure"))).unwrap();
-        let out = run_with(root.path(), &r, &mut sys, &[tls("secure"), peap("staff")]);
-        assert!(
-            out.iter().any(|i| i.item == "wifi:secure" && !i.ok),
-            "{out:?}"
-        );
-        assert_clean(&out);
-        // The key cannot be written (its UUID directory is a plain file): the connection file is
-        // not written either, and the detail names only the path.
-        let root_k = tmp_root();
-        let kd = root_k.path().join(KEY_DIR);
-        std::fs::create_dir_all(&kd).unwrap();
-        std::fs::write(kd.join(uuid("secure")), "x").unwrap();
-        let out = run_with(root_k.path(), &r, &mut sys, &[tls("secure")]);
-        assert!(
-            out.iter().any(|i| i.item == "wifi:secure" && !i.ok),
-            "{out:?}"
-        );
-        assert!(!conn(root_k.path()).join(file_name("secure")).exists());
-        assert_clean(&out);
-        // The directory cannot be opened.
-        let root = tmp_root();
-        let parent = root.path().join(CONN_DIR).parent().unwrap().to_path_buf();
-        std::fs::create_dir_all(parent.parent().unwrap()).unwrap();
-        std::fs::write(&parent, "not a dir").unwrap();
-        let out = run_with(root.path(), &r, &mut sys, &[tls("secure"), peap("staff")]);
-        assert!(out.iter().all(|i| !i.ok), "{out:?}");
-        assert_clean(&out);
-        for line in r.calls() {
-            assert_clean(&[failed("cmd", line)]);
-        }
-        assert_clean(&[failed("sys", serde_json::to_string(&sys).unwrap())]);
-    }
-
-    fn seed(wifi: Vec<Wifi>) -> Seed {
-        Seed {
-            server_url: "http://x".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi,
-            school_name: None,
-            it_account: None,
-        }
-    }
-
-    fn applier(root: &Path) -> (super::super::SystemApplier, std::sync::Arc<FakeRunner>) {
-        let r = std::sync::Arc::new(FakeRunner::new());
-        (
-            super::super::SystemApplier::with_steps(paths(root), r.clone(), vec![step()]),
-            r,
-        )
-    }
-
-    fn apply_bundle(
-        a: &super::super::SystemApplier,
-        school_wifi: Vec<Wifi>,
-        config_wifi: Vec<Wifi>,
-    ) -> Vec<ItemResult> {
-        use crate::apply::Applier;
-        let school = School {
-            wifi: school_wifi,
-            ..School::default()
-        };
-        let mut m =
-            bundle::Manifest::parse("version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n")
-                .unwrap();
-        m.school = school.clone();
-        m.configs[0].wifi = config_wifi;
-        let c = bundle::effective_config(&m, &m.configs[0]);
-        let g = super::super::tests::group();
-        let flag = std::sync::atomic::AtomicBool::new(false);
-        let dir = tempfile::tempdir().unwrap();
-        a.apply(&ApplyContext {
-            seed: &crate::system::tests::test_seed(),
-            school: &school,
-            group: &g,
-            config: &c,
-            lock: None,
-            bundle_dir: dir.path(),
-            phase: crate::apply::Phase::Full,
-            superseded: &flag,
-            quiet: &std::sync::atomic::AtomicBool::new(false),
-            device: None,
-            ident: &crate::system::tests::test_ident(),
-            manifest: None,
-            fetch_token: None,
-        })
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Staff.nmconnection"), &text).unwrap();
+        std::fs::write(d.join("os-arbella-Staff.nmconnection"), &text).unwrap();
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        run_with(root.path(), &r, &mut sys, &[]);
+        assert_eq!(read(root.path(), "Staff.nmconnection"), text);
+        assert_eq!(read(root.path(), "os-arbella-Staff.nmconnection"), text);
     }
 
     #[test]
-    fn seed_networks_written_without_bundle() {
-        use crate::apply::Applier;
-        let root = tmp_root();
-        let (a, r) = applier(root.path());
-        let out = a.apply_without_bundle(
-            &seed(vec![w("A", Some("secret123"), false)]),
-            crate::apply::Phase::Boot,
-        );
-        assert_eq!(out, vec![ok("wifi:A")]);
-        let f = conn(root.path()).join(file_name("A"));
-        let mode = std::fs::metadata(&f).unwrap().permissions().mode() & 0o7777;
-        assert_eq!(mode, 0o600);
-        assert!(std::fs::read_to_string(&f)
-            .unwrap()
-            .contains("psk=secret123"));
-        assert_eq!(r.calls(), vec!["nmcli connection reload"]);
-    }
-
-    #[test]
-    fn bundle_replaces_seed_networks() {
-        use crate::apply::Applier;
-        let root = tmp_root();
-        let (a, r) = applier(root.path());
-        a.apply_without_bundle(
-            &seed(vec![w("A", None, false), w("B", None, false)]),
-            crate::apply::Phase::Boot,
-        );
-        assert_eq!(names(root.path()), {
-            let mut v = vec![file_name("A"), file_name("B")];
-            v.sort();
-            v
-        });
-        let out = apply_bundle(&a, vec![w("B", None, false)], vec![]);
-        assert_eq!(out, vec![ok("wifi:B")]);
-        assert_eq!(names(root.path()), vec![file_name("B")]);
-        let out = apply_bundle(&a, vec![], vec![]);
-        assert!(out.is_empty(), "{out:?}");
-        assert!(names(root.path()).is_empty());
-        assert_eq!(r.calls().len(), 3, "{:?}", r.calls());
-    }
-
-    /// Final review I2: seeds issued so far carry no Wi-Fi, and the no-bundle path also runs when
-    /// the local bundle is lost: an empty seed list must leave the machine's networks alone.
-    #[test]
-    fn empty_seed_wifi_keeps_existing_networks_and_does_nothing() {
-        use crate::apply::Applier;
-        let root = tmp_root();
-        let (a, r) = applier(root.path());
-        let out = apply_bundle(&a, vec![w("A", None, false), tls("T")], vec![]);
-        assert!(out.iter().all(|i| i.ok), "{out:?}");
-        let before = names(root.path());
-        let keys_before = key_dir_names(root.path());
-        assert_eq!(before.len(), 2);
-        assert_eq!(keys_before.len(), 1);
-        let calls = r.calls().len();
-        let out = a.apply_without_bundle(&seed(vec![]), crate::apply::Phase::Boot);
-        assert!(out.is_empty(), "{out:?}");
-        assert_eq!(names(root.path()), before);
-        assert_eq!(key_dir_names(root.path()), keys_before);
-        assert_eq!(r.calls().len(), calls, "no reload: {:?}", r.calls());
-    }
-
-    /// Final review I2: a seed with [A] on a machine holding B adds A and keeps B (and B's key);
-    /// the next bundle that does not name B removes it.
-    #[test]
-    fn seed_adds_without_removing_until_a_bundle_arrives() {
-        use crate::apply::Applier;
-        let root = tmp_root();
-        let (a, _) = applier(root.path());
-        apply_bundle(&a, vec![tls("B")], vec![]);
-        assert_eq!(names(root.path()), vec![file_name("B")]);
-        let out = a.apply_without_bundle(
-            &seed(vec![w("A", Some("secret123"), false)]),
-            crate::apply::Phase::Boot,
-        );
-        assert_eq!(out, vec![ok("wifi:A")]);
-        let mut both = vec![file_name("A"), file_name("B")];
-        both.sort();
-        assert_eq!(names(root.path()), both);
-        assert_eq!(key_dir_names(root.path()), vec![uuid("B")]);
-        let out = apply_bundle(&a, vec![w("A", Some("secret123"), false)], vec![]);
-        assert!(out.iter().all(|i| i.ok), "{out:?}");
-        assert_eq!(names(root.path()), vec![file_name("A")]);
-        assert!(key_dir_names(root.path()).is_empty());
-    }
-
-    /// Seed mode reclaims only its own networks from netplan: a recorded network the seed does
-    /// not list keeps its netplan copy (removing it would remove the connection).
-    #[test]
-    fn seed_mode_leaves_other_netplan_copies() {
+    fn a_marked_connection_the_school_dropped_is_removed() {
         let root = tmp_root();
         let r = FakeRunner::new();
         let mut sys = SysState::default();
-        run_with(root.path(), &r, &mut sys, &[w("B", None, false)]);
-        // NM moved B into netplan and deleted our file.
-        std::fs::remove_file(conn(root.path()).join(file_name("B"))).unwrap();
-        let np = root.path().join(NETPLAN_DIR);
-        std::fs::create_dir_all(&np).unwrap();
-        let b_yaml = np.join(format!("90-NM-{}.yaml", uuid("B")));
-        std::fs::write(&b_yaml, "network: {}\n").unwrap();
-        let p = paths(root.path());
-        let mut env = Env {
-            paths: &p,
-            runner: &r,
-            sys: &mut sys,
-        };
-        let out = run_seed(&seed(vec![w("A", None, false)]), &mut env);
-        assert_eq!(out, vec![ok("wifi:A")]);
-        assert!(b_yaml.exists());
-        assert!(sys.wifi_uuids.contains(&uuid("B")), "{:?}", sys.wifi_uuids);
+        person(root.path(), "Home.nmconnection", "ssid=Home", None);
+        run_with(
+            root.path(),
+            &r,
+            &mut sys,
+            &[w("A", None, false), w("B", None, false)],
+        );
+        run_with(root.path(), &r, &mut sys, &[w("A", None, false)]);
+        assert_eq!(
+            names(root.path()),
+            vec!["Home.nmconnection".to_string(), file_name("A")]
+        );
+    }
+    /// A connection netplan generated into /run (a person's network NM stored through netplan).
+    fn generated(root: &Path, file: &str, uuid: &str, ssid: &str, priority: Option<i32>) {
+        let d = root.join(RUN_CONN_DIR);
+        std::fs::create_dir_all(&d).unwrap();
+        let pr = priority
+            .map(|p| format!("autoconnect-priority={p}\n"))
+            .unwrap_or_default();
+        std::fs::write(
+            d.join(file),
+            format!("[connection]\nid=x\nuuid={uuid}\ntype=wifi\n{pr}\n[wifi]\nssid={ssid}\n"),
+        )
+        .unwrap();
     }
 
     #[test]
-    fn config_overrides_school_network_by_ssid() {
+    fn a_network_only_in_run_blocks_the_same_ssid_and_lowers_the_priority() {
         let root = tmp_root();
-        let (a, _) = applier(root.path());
-        let out = apply_bundle(
-            &a,
-            vec![w("A", Some("aaaaaaaa"), false), w("S", None, false)],
-            vec![w("A", Some("zzzzzzzz"), false)],
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        generated(
+            root.path(),
+            "netplan-NM-1.nmconnection",
+            "22222222-2222-4222-8222-222222222222",
+            "Home",
+            Some(-30),
         );
-        assert!(out.iter().all(|i| i.ok), "{out:?}");
-        let text = std::fs::read_to_string(conn(root.path()).join(file_name("A"))).unwrap();
-        assert!(text.contains("psk=zzzzzzzz"), "{text}");
-        assert!(!text.contains("aaaaaaaa"), "{text}");
-        assert!(conn(root.path()).join(file_name("S")).exists());
+        run_with(
+            root.path(),
+            &r,
+            &mut sys,
+            &[w("Home", None, false), w("Staff", None, false)],
+        );
+        assert_eq!(names(root.path()), vec![file_name("Staff")]);
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-40\n"));
+        // Nothing is written or removed in /run.
+        let run: Vec<_> = std::fs::read_dir(root.path().join(RUN_CONN_DIR))
+            .unwrap()
+            .collect();
+        assert_eq!(run.len(), 1);
+    }
+
+    #[test]
+    fn our_own_connection_in_run_is_not_a_persons() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        // An admin edit moved our connection to netplan; its generated copy has our UUID.
+        generated(
+            root.path(),
+            "netplan-NM-2.nmconnection",
+            &uuid("Staff"),
+            "Staff",
+            Some(-500),
+        );
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(conn(root.path()).join(file_name("Staff")).exists());
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-10\n"));
+    }
+    #[test]
+    fn a_private_connection_does_not_block_the_school_network() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let d = conn(root.path());
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("Mine.nmconnection"),
+            "[connection]\nid=x\nuuid=33333333-3333-4333-8333-333333333333\ntype=wifi\n\
+             autoconnect-priority=-20\npermissions=user:ann:;\n\n[wifi]\nssid=Staff\n",
+        )
+        .unwrap();
+        run_with(root.path(), &r, &mut sys, &[w("Staff", None, false)]);
+        assert!(read(root.path(), &file_name("Staff")).contains("\nautoconnect-priority=-30\n"));
     }
 }

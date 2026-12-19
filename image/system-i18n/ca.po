@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Hi ha una actualització del sistema a punt. Reinicieu l'ordinador per acabar d'instal·lar-la."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Cal reparar fitxers del sistema. Es farà automàticament el pròxim cop que es reiniciï l'ordinador."
 
@@ -43,3 +40,24 @@ msgstr "Algú encara té la sessió iniciada en aquest dispositiu. Ha de tancar 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Aquest dispositiu no ha pogut preparar la vostra sessió. Torneu-ho a provar d'aquí a un moment o reinicieu el dispositiu."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Aquest compte no pertany a cap escola. Inicieu la sessió amb el compte de la vostra escola."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "La vostra escola encara no utilitza aquest sistema. Pregunteu a l'equip informàtic de l'escola."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "La vostra escola encara no ha publicat la configuració dels seus ordinadors. Pregunteu a l'equip informàtic de l'escola."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "La sessió ha caducat. Torneu a iniciar la sessió."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Aquest ordinador no ha pogut contactar amb la vostra escola. Comproveu la xarxa i torneu-ho a provar."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Aquest ordinador no s'ha pogut unir a la vostra escola. Torneu-ho a provar o pregunteu a l'equip informàtic de l'escola."
+
+msgid "This computer joined %s."
+msgstr "Aquest ordinador s'ha unit a %s."

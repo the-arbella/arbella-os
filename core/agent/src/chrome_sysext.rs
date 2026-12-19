@@ -17,22 +17,18 @@
 //! 源里的版本比已装的旧（`dpkg --compare-versions <新> lt <旧>`）就拒绝；一样就什么都不做。
 //! 冻结（一直回放同一份最新见过的索引）挡不住——那只等于网络断了，回报的版本号停着不动，IT 看得到。
 //!
-//! 换版本：解到 `<ext>.new`、补上 sysext 要的元数据与图标，`renameat2(RENAME_EXCHANGE)` 原子互换
-//! `<ext>` 与 `<ext>.new`（第一次安装直接改名），让 systemd 重新合并（见 [`sysext::refresh_cmd`]），**然后**才删换下来的旧目录。
-//! refresh 失败就换回去、再合并一次（失败的那次可能已经卸下了旧的），成功了才删 `<ext>.new`。上一轮中途断掉留下的
-//! `<ext>.new` 开轮先合并、再删（互换之后、合并之前断掉时，`.new` 正是合并着的那一层，先删会从开着的 Chrome 脚下抽走文件）。
-//! 下载、互换、回滚与开轮的清理都是共用的 [`crate::sysext`]（.deb 应用也用）。锁的顺序：先拿 `<work>` 的 flock（整轮），
-//! 只在合并的那几步（[`sysext::recover_leftover`]、[`sysext::swap_in`] 里面）才拿全局的合并锁 [`sysext::MERGE_LOCK`]，
-//! 从不反过来，所以与 .deb 应用的任务不会互相卡死。
+//! A new version waits for the next start (design §6.9): it is unpacked into `<staged>/google-chrome` (the staging
+//! directory [`sysext::STAGED_DIR`], outside every systemd-sysext search path), with the metadata and icons sysext needs,
+//! and the round ends there. Nothing running is replaced and nothing is refreshed; `os-sysext-swap.service` moves it in
+//! place of `<ext>` while the computer starts, before `systemd-sysext` merges ([`sysext::apply_waiting`]). The one
+//! exception is the first install (no Chrome yet): the tree is moved into `<ext>` and merged at once by `os-sysext-first-install.service` (started
+//! with [`sysext::first_install_cmd`]; this unit may only write the staging directory, and a rename into `<ext>` would
+//! fail with EXDEV); a failed merge moves it back. A waiting tree of the source's version is not built again.
+//! Download is the shared [`crate::sysext`] (the .deb apps use it too). The `<work>` flock is held for the whole round.
 //!
-//! **IT 控制什么时候换版本**（Task 23）：分组的 `[chrome]` 由主 agent 写进 `SysState`（`chrome_window`、`chrome_pause_until`），
-//! 这里在**联网之前**读它：不在更新时段（本机时区）、或今天还没过暂停日期，就不取索引、不换版本，回报 `ok` 与当前版本。
-//! 只推迟、不降级，上面的两道下限不变。**还没装过 Chrome 的不受限制**——没有浏览器的机器比「上课时更新」糟得多。
-//! 没有 `SysState`（没有种子的机器）或读不懂：不限制。时段至少 2 小时，`os-chrome.timer` 另有每小时一轮；
-//! 只因时段被挡、而上一次成功查源（`<work>/checked-at`）、开始计时（`window-clock`）与暂停结束三者里最晚的一个已超过 7 天时，
-//! 破例照常查（时段里机器一直关着或睡着），暂停不破例（本来最多 14 天），暂停的日子也不算进这 7 天。
-//! 定时器触发（`--scheduled`）、没设时段的机器上一次成功查源不到 6 小时就不联网、保留上一轮的结果；IT 在 shell 里手动跑
-//! `agent chrome` 不受这个限制。被挡下的轮次不把上一轮的失败盖成成功。
+//! A timer round (`--scheduled`) stays offline and keeps the last round's result when the last successful check of the
+//! source is less than 6 hours old; running `agent chrome` by hand in a shell is not limited. A throttled round does not
+//! overwrite the last round's failure with a success.
 //!
 //! 解开的树只留允许清单里的路径（[`prune_tree`]）：sysext 把整个 `usr/` 盖在签名的只读系统上，deb 虽然有 Google 的签名，
 //! 也不让它带进 `usr/lib/systemd` 之类的东西。
@@ -55,7 +51,6 @@ use crate::jobs::{Job, JobCtx};
 use crate::runner::{last_lines, run_ok, Cmd, Output, Runner};
 use crate::safefs;
 use crate::sysext::{self, FetchOutcome};
-use crate::system::{SysPaths, SysState};
 
 pub const CHROME_REPO: &str = "https://dl.google.com/linux/chrome/deb";
 /// Google 的 apt 签名公钥（`gpg --dearmor` 过的 keyring），随镜像发布；来源与指纹见 `image/docs/keys.md`。
@@ -79,14 +74,13 @@ const FLOOR_FILE: &str = "release-date";
 /// 开始下载 .deb 时更新 mtime（NetworkManager 钩子的限流看它）。
 const DEB_STAMP: &str = "download-started";
 /// 上一次**成功**查过源的时刻（Unix 秒）：取到并核对了签名索引与 Packages，而且这一轮成功结束（已是最新也算）。
-/// 之后失败的（下载、解开、合并、拒绝降级）不写，下一轮定时器照常重试；被挡下或被限流跳过的轮次也不写（复审 N1、N3）。
+/// 之后失败的（下载、解开、合并、拒绝降级）不写，下一轮定时器照常重试；被限流跳过的轮次也不写（复审 N1、N3）。
 const CHECKED_FILE: &str = "checked-at";
-/// 时段的 7 天从哪一刻算起，当 `checked-at` 还没有（刚升级上来）或读不懂时由被时段挡下的一轮写下（Unix 秒）。
-const WINDOW_CLOCK_FILE: &str = "window-clock";
-/// 只因时段被挡、而上一次查源已超过这么久：这一轮不再等（复审 I1：时段里机器一直关着或睡着时，Chrome 不能永远不更新）。
-pub const WINDOW_OVERRIDE_AFTER: Duration = Duration::from_secs(7 * 86_400);
-/// 定时器触发（`--scheduled`）、没设时段的机器：上一次查源不到这么久就不联网（每小时一轮只为时段而设）。
+/// A timer round (`--scheduled`): when the source was checked less than this long ago it stays offline.
 pub const SCHEDULED_MIN_GAP: Duration = Duration::from_secs(6 * 3600);
+
+/// What the result says of a version that waits for the next start.
+const WAITS: &str = "(takes effect at the next start)";
 
 const MAX_INDEX_BYTES: usize = 16 * 1024 * 1024;
 /// 现在约 140 MB。
@@ -94,6 +88,8 @@ const MAX_DEB_BYTES: u64 = 1024 * 1024 * 1024;
 const INDEX_TIMEOUT: Duration = Duration::from_secs(60);
 const DEB_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const EXTRACT_TIMEOUT: Duration = Duration::from_secs(600);
+/// The first install merges the system once; a refresh can take a while on a slow disk.
+const FIRST_INSTALL_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DebEntry {
@@ -363,6 +359,18 @@ pub fn prune_tree(root: &std::os::fd::OwnedFd) -> Result<Vec<String>> {
     Ok(removed)
 }
 
+/// The Chrome version installed under `root`, as the last round recorded it (`<ext>/.os-version`); `None` when Chrome is
+/// not installed or the record is not a version. Read-only and offline: the status report calls it.
+pub fn installed_version(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(
+        root.join(EXT_DIR.trim_start_matches('/'))
+            .join(VERSION_FILE),
+    )
+    .ok()?;
+    let v = text.trim();
+    valid_version(v).then(|| v.to_string())
+}
+
 /// Chrome sysext 的后台任务（回报项 `chrome`，`detail` 是版本号或失败原因）。
 pub struct ChromeJob {
     runner: Arc<dyn Runner>,
@@ -370,74 +378,31 @@ pub struct ChromeJob {
     repo: String,
     work: PathBuf,
     ext: PathBuf,
+    /// The staging directory ([`sysext::STAGED_DIR`]): where the tree that waits for the next start is built and kept.
+    staged: PathBuf,
     max_deb: u64,
     /// 取索引失败时，每次重试前等这么久（次数 = 长度）。
     retry: Vec<Duration>,
     /// 这次开机的 id（记进 result.json，[`ChromeStatus`] 据此判断结果是不是这次开机的）。
     boot_id: fn() -> Option<String>,
-    /// 主 agent 的状态（只读）：更新时段与暂停。
-    sys: SysPaths,
     /// 本机时区的现在。
     now: fn() -> chrono::DateTime<chrono::FixedOffset>,
-    /// 由 os-chrome.timer 触发（`agent chrome --scheduled`）：没设时段时按 [`SCHEDULED_MIN_GAP`] 限流。
+    /// 由 os-chrome.timer 触发（`agent chrome --scheduled`）：limited by [`SCHEDULED_MIN_GAP`].
     scheduled: bool,
 }
 
-/// IT 让这一轮先别换版本的原因。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Hold {
-    Pause(String),
-    Window(String),
-}
-
-/// 按 `SysState` 里的时段与暂停判断 `now`（本机时区）这一轮该不该等。值不对（只可能是手改的）就不限制（记日志）；
-/// 暂停在这里按本机日期再校一次 14 天（复审 M1：主 agent 不再应用时，这里也不无限期地信它）。
-pub fn hold_reason(sys: &SysState, now: chrono::DateTime<chrono::FixedOffset>) -> Option<Hold> {
-    use bundle::checks;
-    let local = now.naive_local();
-    if let Some(p) = sys.chrome_pause_until.as_deref() {
-        match checks::chrome_date(p)
-            .and_then(|d| checks::chrome_pause_on_machine(p, local.date()).map(|()| d))
-        {
-            Ok(d) if local.date() <= d => {
-                return Some(Hold::Pause(format!("paused until {p} (inclusive)")))
-            }
-            Ok(_) => {}
-            Err(e) => log::warn!("chrome: {e}; not pausing"),
-        }
-    }
-    if let Some(w) = sys.chrome_window.as_deref() {
-        use chrono::Timelike;
-        match checks::chrome_window(w) {
-            Ok(win) => {
-                let minute = (local.hour() * 60 + local.minute()) as u16;
-                if !checks::chrome_in_window(win, minute) {
-                    let tz = checks::utc_offset_label(now.offset().local_minus_utc());
-                    return Some(Hold::Window(format!(
-                        "waiting for the update window {w} (local time {tz})"
-                    )));
-                }
-            }
-            Err(e) => log::warn!("chrome: {e}; no update window applied"),
-        }
-    }
-    None
-}
-
-/// 在这一轮联网之前决定的事。
+/// What is decided before the round goes online.
 enum Gate {
-    /// IT 的暂停或时段挡下了：不联网，回报这个 detail（上一轮失败时仍回报失败，见 [`ChromeJob::update_once`]）。
-    Held(String),
-    /// 定时器触发、没设时段、6 小时内成功查过：不联网，保留上一轮的结果（参数是已装的版本，没有上一轮时用它）。
+    /// A timer round and the source was checked successfully within 6 hours: no network, keep the last round's result
+    /// (the argument is the installed version, used when there is no last round).
     Throttled(String),
-    /// 照常查源；`Some` 是要附在结果后面的说明。
-    Go(Option<String>),
+    /// Check the source as usual.
+    Go,
 }
 
 /// 一轮的结果（失败是 `Err`）。
 enum RoundOut {
     Done(String),
-    Held(String),
     Throttled(String),
 }
 
@@ -454,11 +419,23 @@ fn write_secs(work: &std::os::fd::OwnedFd, name: &str, t: i64) -> Result<()> {
 
 impl ChromeJob {
     pub fn new(runner: Arc<dyn Runner>) -> Self {
-        Self::with_paths(runner, CHROME_REPO, WORK_DIR.into(), EXT_DIR.into())
+        Self::with_paths(
+            runner,
+            CHROME_REPO,
+            WORK_DIR.into(),
+            EXT_DIR.into(),
+            sysext::STAGED_DIR.into(),
+        )
     }
 
     /// 测试用：别的源、别的目录。
-    pub fn with_paths(runner: Arc<dyn Runner>, repo: &str, work: PathBuf, ext: PathBuf) -> Self {
+    pub fn with_paths(
+        runner: Arc<dyn Runner>,
+        repo: &str,
+        work: PathBuf,
+        ext: PathBuf,
+        staged: PathBuf,
+    ) -> Self {
         let http = crate::fetch::http_client(crate::fetch::HttpOpts {
             connect: Duration::from_secs(30),
             read: None,
@@ -470,10 +447,10 @@ impl ChromeJob {
             repo: repo.trim_end_matches('/').to_string(),
             work,
             ext,
+            staged,
             max_deb: MAX_DEB_BYTES,
             retry: vec![Duration::from_secs(5), Duration::from_secs(20)],
             boot_id: current_boot_id,
-            sys: SysPaths::default(),
             now: local_now,
             scheduled: false,
         }
@@ -485,83 +462,28 @@ impl ChromeJob {
         self
     }
 
-    /// 测试用：别处的 `SysState`。
-    pub fn with_settings(mut self, sys: SysPaths) -> Self {
-        self.sys = sys;
-        self
-    }
-
     /// 测试用：换掉「本机时区的现在」。
     pub fn with_now(mut self, f: fn() -> chrono::DateTime<chrono::FixedOffset>) -> Self {
         self.now = f;
         self
     }
 
-    /// 已装了 Chrome 时，这一轮联网之前的判断：IT 的暂停与时段（时段挡了 7 天以上就破例），定时器触发且没设时段时的 6 小时限流。
-    /// 读不到或读不懂设置都不限制（记日志）。
+    /// With Chrome installed, the decision before this round goes online: the 6 hour throttle of a timer round.
     fn gate(&self, work: &std::os::fd::OwnedFd, installed: &str) -> Result<Gate> {
-        let sys = match SysState::peek(&self.sys) {
-            Ok(s) => s.unwrap_or_default(),
-            Err(e) => {
-                log::warn!("chrome: cannot read the update window and pause settings; not restricting: {e:#}");
-                SysState::default()
-            }
-        };
         let now = (self.now)();
         let t = now.timestamp();
-        // 记录在将来超过一天（时钟被往回拨过）当作没有
+        // A record more than a day in the future (the clock was set back) counts as none.
         let sane = |v: Option<i64>| v.filter(|x| *x <= t + 86_400);
-        let checked = sane(read_secs(work, CHECKED_FILE)?);
-        let since_checked = checked.map(|c| Duration::from_secs((t - c).max(0) as u64));
-        match hold_reason(&sys, now) {
-            Some(Hold::Pause(why)) => {
-                return Ok(Gate::Held(format!("{why}; installed {installed}")))
-            }
-            Some(Hold::Window(why)) => {
-                // 时段的 7 天：从上一次成功查源、开始计时、暂停结束（暂停那天的第二天 0 点）三者里最晚的一个算起——
-                // 暂停的日子不算（复审 N2：考试周暂停一结束，第一个早上不能在上课时更新）
-                let pause_end = sys.chrome_pause_until.as_deref().and_then(|p| {
-                    let d = bundle::checks::chrome_date(p).ok()?;
-                    bundle::checks::chrome_pause_on_machine(p, now.date_naive()).ok()?;
-                    d.succ_opt()?
-                        .and_hms_opt(0, 0, 0)?
-                        .and_local_timezone(*now.offset())
-                        .single()
-                        .map(|x| x.timestamp())
-                });
-                let clock = sane(read_secs(work, WINDOW_CLOCK_FILE)?);
-                let Some(from) = [checked, clock, pause_end].into_iter().flatten().max() else {
-                    // 还没有记录（刚升级上来）或读不懂：从现在开始算 7 天，不立刻破例
-                    write_secs(work, WINDOW_CLOCK_FILE, t)?;
-                    return Ok(Gate::Held(format!("{why}; installed {installed}")));
-                };
-                let waited = Duration::from_secs((t - from).max(0) as u64);
-                if waited < WINDOW_OVERRIDE_AFTER {
-                    return Ok(Gate::Held(format!("{why}; installed {installed}")));
-                }
-                log::warn!(
-                    "chrome: {why}, but the source has not been checked for {} days (the device was off or asleep during the window); checking anyway this round",
-                    waited.as_secs() / 86_400
-                );
-                return Ok(Gate::Go(Some(
-                    "更新时段内一直没开机，已超过 7 天，照常更新 / no check inside the update window for over 7 days, updated anyway"
-                        .into(),
-                )));
-            }
-            None => {}
-        }
-        let windowed = sys
-            .chrome_window
-            .as_deref()
-            .is_some_and(|w| bundle::checks::chrome_window(w).is_ok());
-        if self.scheduled && !windowed && since_checked.is_some_and(|a| a < SCHEDULED_MIN_GAP) {
+        let since_checked = sane(read_secs(work, CHECKED_FILE)?)
+            .map(|c| Duration::from_secs((t - c).max(0) as u64));
+        if self.scheduled && since_checked.is_some_and(|a| a < SCHEDULED_MIN_GAP) {
             log::info!(
                 "chrome: the source was checked within {} hours; this (timer) round stays offline and keeps the previous result; to check now, run /usr/lib/arbella-os/agent chrome in a shell",
                 SCHEDULED_MIN_GAP.as_secs() / 3600
             );
             return Ok(Gate::Throttled(installed.to_string()));
         }
-        Ok(Gate::Go(None))
+        Ok(Gate::Go)
     }
 
     /// 测试用：换掉「这次开机的 id」。
@@ -671,41 +593,19 @@ impl ChromeJob {
         }
     }
 
-    /// 在阻塞线程里做一件要用 runner 与扩展目录的事（合并锁可能要等，不占住异步线程）。
-    async fn blocking<T: Send + 'static>(
-        &self,
-        ext_dir: &OwnedFd,
-        f: impl FnOnce(&dyn Runner, &OwnedFd) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let r = self.runner.clone();
-        let d = ext_dir
-            .try_clone()
-            .context("duplicating the extension directory fd")?;
-        tokio::task::spawn_blocking(move || f(r.as_ref(), &d))
-            .await
-            .map_err(|e| anyhow!("merging the extensions exited abnormally: {e}"))?
-    }
-
     async fn round(&self) -> Result<RoundOut> {
         let (ext_parent, ext_name) = split(&self.ext)?;
         ensure!(
             ext_name == EXT_NAME,
             "the extension directory must be named {EXT_NAME}"
         );
-        let new_name = format!("{ext_name}.new");
 
         let work = safefs::open_abs_dir(&self.work, true)?;
         safefs::set_mode(&work, 0o700)?;
         let ext_dir = safefs::open_abs_dir(ext_parent, true)?;
+        let staged = safefs::open_abs_dir(&self.staged, true)?;
+        safefs::set_mode(&staged, 0o700)?;
 
-        // 上一轮中途断掉留下的 .new：它可能正是合并着的那一层（互换之后、合并之前断掉），先合并、再删。
-        {
-            let new_name = new_name.clone();
-            self.blocking(&ext_dir, move |r, d| {
-                sysext::recover_leftover(r, d, &new_name)
-            })
-            .await?;
-        }
         let _ = safefs::remove_at(&work, DEB_FILE);
 
         // 扩展目录在、却读不出版本：不当成「没装过」（那样任何签名过的旧版本都会被装上），拒绝
@@ -719,25 +619,17 @@ impl ChromeJob {
             ),
             None => None,
         };
-        // 0. IT 的更新时段与暂停、定时器的限流：联网之前判断；还没装过的照装
-        let mut note = None;
+        // 0. The timer's throttle, decided before going online; a first install goes ahead.
         if let Some(old) = installed.as_deref() {
             match self.gate(&work, old)? {
-                Gate::Held(detail) => {
-                    log::info!("chrome: {detail}; not changing the version this round");
-                    return Ok(RoundOut::Held(detail));
-                }
                 Gate::Throttled(v) => return Ok(RoundOut::Throttled(v)),
-                Gate::Go(n) => note = n,
+                Gate::Go => {}
             }
         }
         // 成功结束：记下这次成功查源的时刻
         let done = |v: String| -> Result<RoundOut> {
             write_secs(&work, CHECKED_FILE, (self.now)().timestamp())?;
-            Ok(RoundOut::Done(match &note {
-                Some(n) => format!("{v} ({n})"),
-                None => v,
-            }))
+            Ok(RoundOut::Done(v))
         };
 
         // 1. InRelease → gpgv（钥匙固定在镜像里）→ 只用它输出的明文
@@ -807,7 +699,7 @@ impl ChromeJob {
         let packages = String::from_utf8(packages).context("Packages is not UTF-8")?;
         let entry = find_package(&packages, PACKAGE)?;
 
-        // 3. 版本：一样就结束（中途断掉的 .new 已在开头先合并、再删）；更旧就拒绝
+        // 3. Version: the same ends the round; an older one is refused
         if let Some(old) = installed.as_deref() {
             if old == entry.version {
                 return done(entry.version);
@@ -830,47 +722,56 @@ impl ChromeJob {
                 1 => {}
                 c => bail!("dpkg --compare-versions exit code {c}"),
             }
+            // a complete waiting tree of this version stays as it is (not downloaded and built again)
+            let waiting = safefs::open_child_dir(&staged, ext_name)?
+                .and_then(|d| safefs::read_at(&d, sysext::READY_MARKER).ok().flatten())
+                .map(|b| String::from_utf8_lossy(&b).trim().to_string());
+            if waiting.as_deref() == Some(entry.version.as_str()) {
+                return done(format!("{} {WAITS}", entry.version));
+            }
         }
 
         // 4. 下载、核对、解开、装好
         self.download_deb(&work, &entry).await?;
-        let built = self.build_new(&ext_dir, &new_name, &entry).await;
+        let built = self.build_new(&staged, ext_name, &entry).await;
         let _ = safefs::remove_at(&work, DEB_FILE);
         if let Err(e) = built {
-            let _ = safefs::remove_tree_at(&ext_dir, &new_name);
+            let _ = safefs::remove_tree_at(&staged, ext_name);
             return Err(e);
         }
 
-        // 5. 换上：已装过就原子互换，第一次直接改名；合并失败就换回去、再合并一次，这次也成功了才删 .new——它可能已被
-        // 合并了一半，留着的话下一轮开头先合并再删（[`sysext::swap_in`]，持合并锁）
-        {
-            let (name, new_name) = (ext_name.to_string(), new_name.clone());
-            self.blocking(&ext_dir, move |r, d| {
-                sysext::swap_in(r, d, &name, &new_name)
-            })
-            .await
-            .map_err(|e| {
-                e.context("merging the new Chrome version failed; keeping the current version")
-            })?;
+        // 5. A computer with Chrome keeps running its version: the new tree waits in the staging directory for the next start. The
+        // first install is merged at once (nothing of Chrome runs yet); when the merge fails it is put back and
+        // the staged copy is removed once the system is merged again (by `os-sysext-first-install.service`).
+        if installed.is_some() {
+            log::info!(
+                "chrome: {} is ready and takes effect at the next start (running {})",
+                entry.version,
+                installed.as_deref().unwrap_or_default()
+            );
+            return done(format!("{} {WAITS}", entry.version));
         }
-        log::info!(
-            "chrome: installed {} (was {})",
-            entry.version,
-            installed.as_deref().unwrap_or("none")
+        self.exec_ok(sysext::first_install_cmd().timeout(FIRST_INSTALL_TIMEOUT))
+            .await
+            .context("installing the first Chrome version failed")?;
+        ensure!(
+            safefs::open_child_dir(&ext_dir, ext_name)?.is_some(),
+            "the first Chrome install did not move {ext_name} into place"
         );
+        log::info!("chrome: installed {}", entry.version);
         done(entry.version)
     }
 
-    /// `dpkg-deb -x` 到 `<ext>.new`，再补上 sysext 要的东西。
+    /// `dpkg-deb -x` into the staging directory, then adds what sysext needs.
     async fn build_new(
         &self,
-        ext_dir: &std::os::fd::OwnedFd,
+        staged: &std::os::fd::OwnedFd,
         new_name: &str,
         entry: &DebEntry,
     ) -> Result<()> {
-        safefs::remove_tree_at(ext_dir, new_name)?;
-        drop(safefs::open_dir_at(ext_dir, Path::new(new_name), true)?);
-        let new_path = self.ext.with_file_name(new_name);
+        safefs::remove_tree_at(staged, new_name)?;
+        drop(safefs::open_dir_at(staged, Path::new(new_name), true)?);
+        let new_path = self.staged.join(new_name);
         let deb = self.work.join(DEB_FILE);
         self.exec_ok(
             Cmd::new(
@@ -880,7 +781,7 @@ impl ChromeJob {
             .timeout(EXTRACT_TIMEOUT),
         )
         .await?;
-        let new = safefs::open_child_dir(ext_dir, new_name)?
+        let new = safefs::open_child_dir(staged, new_name)?
             .ok_or_else(|| anyhow!("{new_name} is missing"))?;
         // sysext 只合并 /usr 与 /opt；deb 自带的 cron 加源脚本（etc/）与清单外的东西都不要
         let pruned = prune_tree(&new)?;
@@ -976,7 +877,7 @@ impl ChromeJob {
             Ok(w) => w,
             Err(e) => return fail(e),
         };
-        // 上一轮的结果：被挡下或被限流跳过的轮次不能把一次失败盖成成功（复审 N1）
+        // 上一轮的结果：被限流跳过的轮次不能把一次失败盖成成功（复审 N1）
         let prev = safefs::read_at(&work, RESULT_FILE)
             .ok()
             .flatten()
@@ -989,22 +890,6 @@ impl ChromeJob {
         };
         let r = match self.round().await {
             Ok(RoundOut::Done(version)) => okr(version),
-            Ok(RoundOut::Held(why)) => match prev {
-                Some(p) if !p.ok => ItemResult {
-                    detail: Some(format!(
-                        "{}; this round: {why}",
-                        // 连着几轮被挡下时不越接越长
-                        p.detail
-                            .as_deref()
-                            .unwrap_or("failed")
-                            .split("; this round: ")
-                            .next()
-                            .unwrap_or_default()
-                    )),
-                    ..p
-                },
-                _ => okr(why),
-            },
             // 照样重写（ChromeStatus 按写下的时刻判断定时器在不在跑），内容是上一轮的
             Ok(RoundOut::Throttled(installed)) => prev.unwrap_or_else(|| okr(installed)),
             Err(e) => fail(e),

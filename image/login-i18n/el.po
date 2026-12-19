@@ -17,6 +17,9 @@ msgstr "Περιήγηση ως επισκέπτης"
 msgid "Apps"
 msgstr "Εφαρμογές"
 
+msgid "Bottom Bar"
+msgstr "Κάτω γραμμή"
+
 msgid "Cancel"
 msgstr "Ακύρωση"
 
@@ -32,17 +35,11 @@ msgstr "Δεν ήταν δυνατό το άνοιγμα της σελίδας �
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Δεν είναι δυνατή η σύνδεση με το σχολείο. Συνδεθείτε στο Wi-Fi από την επάνω γραμμή και δοκιμάστε ξανά."
 
-msgid "IT maintenance sign-in"
-msgstr "Σύνδεση συντήρησης IT"
-
 msgid "Username"
 msgstr "Όνομα χρήστη"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί σε αυτόν τον υπολογιστή."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί σε αυτόν τον υπολογιστή. Χρησιμοποιήστε το σχολικό σας email (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Αυτός ο λογαριασμός δεν μπορεί να συνδεθεί σε αυτόν τον υπολογιστή. Η διεύθυνση ηλεκτρονικού ταχυδρομείου του δεν έχει επαληθευτεί."
@@ -86,9 +83,6 @@ msgstr "Σφάλμα κατά τη λήψη του διακριτικού πρό
 msgid "Invalid user name"
 msgstr "Μη έγκυρο όνομα χρήστη"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Αυτός ο υπολογιστής έχει κλειδωθεί από το σχολείο· επικοινωνήστε με το τμήμα IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Η σύνδεση επισκέπτη δεν επιτρέπεται σε αυτόν τον υπολογιστή"
 
@@ -122,30 +116,6 @@ msgstr "Όνομα ή σχολικό email"
 msgid "Keep typing to narrow down"
 msgstr "Συνεχίστε να πληκτρολογείτε για να περιορίσετε τη λίστα"
 
-msgid "Get help"
-msgstr "Βοήθεια"
-
-msgid "Get help from IT"
-msgstr "Βοήθεια από το τμήμα IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Δεν μπορώ να συνδεθώ"
-
-msgid "An app"
-msgstr "Μια εφαρμογή"
-
-msgid "Screen, keys or sound"
-msgstr "Οθόνη, πλήκτρα ή ήχος"
-
-msgid "Battery"
-msgstr "Μπαταρία"
-
-msgid "Other"
-msgstr "Άλλο"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Τι συνέβη; Μην συμπεριλάβετε κωδικούς πρόσβασης ή προσωπικά στοιχεία."
 
@@ -161,14 +131,8 @@ msgstr "Κλείσιμο"
 msgid "Sending…"
 msgstr "Αποστολή…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Στάλθηκε. Αίτημα #%s. Το τμήμα IT ενημερώθηκε."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Αποθηκεύτηκε. Θα σταλεί όταν ο υπολογιστής συνδεθεί στο διαδίκτυο."
-
-msgid "Help requests are turned off at this school."
-msgstr "Τα αιτήματα βοήθειας είναι απενεργοποιημένα σε αυτό το σχολείο."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Έχετε στείλει 3 αιτήματα αυτήν την ώρα. Δοκιμάστε ξανά αργότερα."
@@ -178,3 +142,54 @@ msgstr "Δεν ήταν δυνατή η αποστολή. Ενημερώστε �
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Το τμήμα IT συλλέγει διαγνωστικές πληροφορίες από αυτόν τον υπολογιστή."
+
+msgid "Erase this computer?"
+msgstr "Διαγραφή αυτού του υπολογιστή;"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Αυτό διαγράφει τα πάντα σε αυτόν τον υπολογιστή: όλους τους λογαριασμούς, τα αρχεία και τις ρυθμίσεις. Δεν μπορεί να αναιρεθεί. Πληκτρολογήστε ERASE για επιβεβαίωση."
+
+msgid "Erase"
+msgstr "Διαγραφή"
+
+msgid "Couldn't erase this computer."
+msgstr "Δεν ήταν δυνατή η διαγραφή αυτού του υπολογιστή."
+
+msgid "Switching to %s…"
+msgstr "Εναλλαγή σε %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Δεν ήταν δυνατή η εναλλαγή σε %s. Δοκιμάστε ξανά."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Αυτός ο υπολογιστής δεν έχει ενταχθεί σε σχολείο. Συνδεθείτε με τον λογαριασμό του σχολείου σας για να τον εντάξετε ή χρησιμοποιήστε τον επισκέπτη."
+
+msgid "Remove %s…"
+msgstr "Κατάργηση του %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Κατάργηση του %s από αυτόν τον υπολογιστή;"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Αυτό διαγράφει τους λογαριασμούς του %s σε αυτόν τον υπολογιστή και όλα τα αρχεία τους. Δεν μπορεί να αναιρεθεί. Πληκτρολογήστε REMOVE για επιβεβαίωση."
+
+msgid "Remove"
+msgstr "Κατάργηση"
+
+msgid "Couldn't remove %s."
+msgstr "Δεν ήταν δυνατή η κατάργηση του %s."
+
+msgid "Feedback"
+msgstr "Σχόλια"
+
+msgid "Send feedback"
+msgstr "Αποστολή σχολίων"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Η διεύθυνση email σας, αν θέλετε απάντηση (προαιρετικό)"
+
+msgid "This email address doesn't look right."
+msgstr "Αυτή η διεύθυνση email δεν φαίνεται σωστή."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Στάλθηκε. Αίτημα #%s. Η υποστήριξη ενημερώθηκε."

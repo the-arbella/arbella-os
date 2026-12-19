@@ -1,8 +1,9 @@
-//! The `user-layer` step (design `docs/specs/2026-11-19-user-layer-design.md` §4.2): with a format 3 bundle, every
-//! user config reachable on this Device, plus the fully blocked [`neutral`] one, is pre-rendered into its own
-//! directory, so that a login only switches files (renames and a symlink, Task 4) and never renders.
+//! The `user-layer` step (design `docs/specs/2026-11-19-user-layer-design.md` §4.2): every view of the settings a
+//! person on this computer can get ([`bundle::settings::user_views`]), plus the fully blocked [`neutral`] one, is
+//! pre-rendered into its own directory, so that a sign-in only switches files (renames and a symlink) and never
+//! renders.
 //!
-//! For one config directory `d` ([`config_dir_name`] of the id, or [`NEUTRAL_DIR`]):
+//! For one config directory `d` ([`config_dir_name`] of the view's [`view_key`], or [`NEUTRAL_DIR`]):
 //!
 //! - `<var_dir>/user-layer/<d>/chrome.json`: the managed Chrome policy ([`chrome_policy::render_policy`]), plus a
 //!   copy `/etc/opt/chrome/policies/.os-staging/<d>.json` (root 0700, on the file system of `managed/` so the
@@ -13,45 +14,44 @@
 //! - `/var/lib/os-public/user-layer/<d>/`: `xdg/` (web app launchers and icons, `Hidden=true` overrides, D-Bus
 //!   overrides), `login-scripts/` (with its index) and `session-mode` (`full` iff `user_apps` is lifted).
 //!
-//! And `<var_dir>/user-layer/index.json` (root 0600, [`Index`]): the rules of this Device's Group and where each
-//! config was rendered. Under format 3 the legacy `/var/lib/os-public/session-mode` stays
-//! `learning`: an older image after a rollback reads only that file.
+//! And `<var_dir>/user-layer/index.json` (root 0600, [`Index`]): a stripped copy of the settings (what picks a
+//! person's group at sign-in) and where each view was rendered. The legacy `/var/lib/os-public/session-mode` stays
+//! `learning`.
 //!
-//! Last, the step follows the session (design §4.2: the reapply, and the boot apply, render from the active session's
-//! user config or neutral, never from the device config alone), under [`switch::lock_active`]:
+//! Last, the step follows the session (the reapply, and the boot apply, render from the active session's view or
+//! neutral, never from the device settings alone), under [`switch::lock_active`]:
 //!
 //! - nobody signed in: neutral is switched in and everything blocked;
-//! - a person signed in whose user config is still reachable: its re-rendered files are switched in at once, and a
+//! - a person signed in whose view is still reachable: its re-rendered files are switched in at once, and a
 //!   capability it no longer has is blocked at once; one it gained is lifted only by the agent's
 //!   [`session::after_login`] (tighten now, loosen later, §4.4);
-//! - a person signed in whose user config was removed: the fallback is switched in with nothing lifted, held until
-//!   their next login ([`super::Active::held`]), and [`ACTIVE_ITEM`] fails with [`REMOVED_CONFIG`];
+//! - a person signed in whose view is gone (their group was removed, or no longer reaches this computer): neutral is
+//!   switched in with nothing lifted, held until their next sign-in ([`super::Active::held`]), and [`ACTIVE_ITEM`]
+//!   fails with [`REMOVED_CONFIG`];
 //! - a session being closed is left to the agent's revert; a marker that cannot be read changes nothing.
 //!
-//! The render creates a user config dir root-only (0700) and never changes the mode of an existing one (a login may
-//! open its dir while the step runs). This last part, under the same lock, also tidies the user config dirs no session
-//! uses (the marker, read under the lock, and the session link name the ones a session uses): those of configs no
+//! The render creates a config dir root-only (0700) and never changes the mode of an existing one (a sign-in may
+//! open its dir while the step runs). This last part, under the same lock, also tidies the config dirs no session
+//! uses (the marker, read under the lock, and the session link name the ones a session uses): those of views no
 //! longer reachable are removed, the others closed. A busy lock or an unreadable marker leaves them all to the next
 //! round.
-//!
-//! With a format 1/2 bundle the step does nothing, unless an earlier format 3 bundle left its state: then, under the
-//! marker's lock, it removes everything it created, and the format 1/2 steps own the session as before. While a session
-//! marker exists it removes nothing and marks the cleanup deferred: that session's revert does it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use crate::user_layer::{Capability, Caps};
 use anyhow::{bail, Context, Result};
-use bundle::{
-    reachable_user_configs, user_config, Capability, Caps, HomeMode, ItemResult, Manifest, Preset,
-    UserConfig, UserRules,
+use bundle::settings::{
+    user_views, HomeMode, Preset, School, Settings, UserGroup, UserSettings, UserView,
 };
+use bundle::ItemResult;
 use serde::{Deserialize, Serialize};
 
 use super::switch::{self, switch_to};
 use super::{
-    active_marker, config_dir_name, is_config_dir, session, Active, ActiveState, NEUTRAL_DIR,
+    active_marker, caps_of, config_dir_name, is_config_dir, session, view_key, Active, ActiveState,
+    NEUTRAL_DIR,
 };
 use crate::apply::{is_not_found, ApplyContext};
 use crate::deb_apps;
@@ -63,21 +63,17 @@ use crate::system::{
     chrome_policy, exec_block, failed, flatpak, ok, public_dir, var_dir, Env, Step, SysPaths,
 };
 
-/// The report item of the step; each user config adds `user-layer:config:<id>` (the `config:` keeps them apart from the
+/// The report item of the step; each view adds `user-layer:config:<view key>` (the `config:` keeps them apart from the
 /// agent's session items such as `user-layer:session`).
 pub const ITEM: &str = "user-layer";
 /// The report item of the signed-in session at the end of the step (only when something is wrong or worth saying).
 pub const ACTIVE_ITEM: &str = "user-layer:active";
-/// Why [`ACTIVE_ITEM`] fails when the signed-in person's user config is no longer in the settings.
+/// Why [`ACTIVE_ITEM`] fails when the signed-in person's view is no longer reachable on this computer.
 pub const REMOVED_CONFIG: &str =
-    "the signed-in person's user config was removed; they get it at their next login";
+    "the signed-in person's view of the settings is gone; they get theirs at their next sign-in";
 /// The step's directory under `var_dir` (root 0700) and under `public_dir` (0755).
 pub const STATE_SUB: &str = "user-layer";
-/// In the `var_dir` part of [`STATE_SUB`] while the format 1/2 cleanup waits for a session to end (a marker exists): the
-/// agent's revert of that session then removes this layer's files instead of switching to neutral, and the agent's
-/// watch finishes it once no marker is left. Removed with the rest of the state, and by any format 3 render.
-pub const CLEANUP_DEFERRED_FILE: &str = "cleanup-deferred";
-/// The rules and the rendered configs, in the `var_dir` part of [`STATE_SUB`] (0600).
+/// The stripped settings and the rendered views, in the `var_dir` part of [`STATE_SUB`] (0600).
 pub const INDEX_FILE: &str = "index.json";
 /// A config's managed Chrome policy, in its `var_dir` directory.
 pub const CHROME_FILE: &str = "chrome.json";
@@ -88,10 +84,9 @@ pub const STAGING_SUB: &str = ".os-staging";
 pub const DCONF_DB_DIR: &str = "etc/dconf/db";
 /// The compiled dconf database of the current session (switched in by Task 4; never has a `.d` directory).
 pub const SESSION_DB: &str = "os-session";
-/// The dconf profile of user sessions under the user layer (relative to the system root): it takes precedence over the
-/// image's `/usr/share/dconf/profile/user` (`user-db:user`, `system-db:arbella-os`), which format 1/2 Devices keep using.
-/// Written by the switch once [`SESSION_DB`] exists (a profile naming a missing database makes every dconf client warn),
-/// removed with the rest of this layer's state under format 1/2.
+/// The dconf profile of user sessions (relative to the system root): it takes precedence over the image's
+/// `/usr/share/dconf/profile/user` (`user-db:user`, `system-db:arbella-os`). Written by the switch once [`SESSION_DB`]
+/// exists (a profile naming a missing database makes every dconf client warn).
 pub const PROFILE_DIR: &str = "etc/dconf/profile";
 pub const PROFILE_FILE: &str = "user";
 pub const SESSION_PROFILE: &str = "user-db:user\nsystem-db:os-session\nsystem-db:arbella-os\n";
@@ -102,13 +97,6 @@ pub const XDG_SUB: &str = "xdg";
 /// The public [`STATE_SUB`]: traversable, not listable; the config dirs in it decide who reads them.
 pub const PUBLIC_STATE_MODE: u32 = 0o711;
 pub const SCRIPTS_SUB: &str = "login-scripts";
-
-/// The dconf database name of a config directory in the first layout: `/etc/dconf/db/os-<d>` (keyfiles in
-/// `os-<d>.d`). Nothing is written there any more (`dconf update` compiles every `.d` there world-readable);
-/// leftovers are removed.
-pub fn db_name(dir: &str) -> String {
-    format!("os-{dir}")
-}
 
 /// A config's dconf keyfile directory (with `locks/`) and its compiled database, in its `var_dir` directory (root
 /// 0700). `dconf compile` writes the database there, where no one else can read it and `dconf update` never looks.
@@ -123,24 +111,22 @@ pub fn compiled_db(_root: &Path, var_dir: &Path, dir: &str) -> std::path::PathBu
     var_dir.join(STATE_SUB).join(dir).join(DCONF_DB_FILE)
 }
 
-/// The configuration of a session without a user config: everything blocked, no apps, the baseline Chrome policy.
-pub fn neutral() -> UserConfig {
-    UserConfig {
-        id: String::new(),
-        name: String::new(),
+/// The view of a session nobody is signed in to: everything blocked, no apps, the baseline Chrome policy.
+pub fn neutral() -> UserView {
+    UserView {
+        group: None,
         preset: Preset::Learning,
-        caps: Caps::new(),
+        allow: Vec::new(),
         home: HomeMode::Tidy,
         web: Vec::new(),
         flatpak: Vec::new(),
         deb: BTreeMap::new(),
         chrome_policy: toml::Table::new(),
-        login_scripts: Vec::new(),
-        legacy_browser: false,
+        scripts: Vec::new(),
     }
 }
 
-/// Where one config was rendered and what the switch needs to know about it.
+/// Where one view was rendered and what the switch needs to know about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rendered {
     /// The config directory ([`config_dir_name`] or [`NEUTRAL_DIR`]).
@@ -149,15 +135,49 @@ pub struct Rendered {
     pub home: HomeMode,
 }
 
-/// `<var_dir>/user-layer/index.json`: everything the login needs besides the facts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `<var_dir>/user-layer/index.json`: everything the sign-in needs besides the facts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Index {
-    /// This Device's Group.
-    pub group: String,
-    pub rules: UserRules,
-    /// By user config id.
-    pub configs: BTreeMap<String, Rendered>,
+    /// The settings reduced to what picks a person's group: `school` id, name, and each people group's
+    /// id, name and `match`; every other setting is empty ([`stripped`]). `user_effective` of it names the group.
+    pub settings: Settings,
+    /// The id of this computer's group, which a group's `match` may name.
+    pub device_group: Option<String>,
+    /// By [`view_key`].
+    pub views: BTreeMap<String, Rendered>,
     pub neutral: Rendered,
+}
+
+/// `s` reduced to what [`bundle::settings::user_effective`] needs to pick a group: no setting of any layer, only the
+/// people groups' ids, names and `match`, and the school's id and name.
+pub fn stripped(s: &Settings) -> Settings {
+    Settings {
+        format: s.format,
+        version: s.version,
+        issued_at: s.issued_at.clone(),
+        school: School {
+            id: s.school.id.clone(),
+            name: s.school.name.clone(),
+            timezone: None,
+            locale: None,
+            logo: None,
+            update_mirror: None,
+        },
+        device_defaults: Default::default(),
+        device_group: Vec::new(),
+        device: Vec::new(),
+        user_defaults: UserSettings::default(),
+        user_group: s
+            .user_group
+            .iter()
+            .map(|g| UserGroup {
+                id: g.id.clone(),
+                name: g.name.clone(),
+                match_: g.match_.clone(),
+                ..UserGroup::default()
+            })
+            .collect(),
+    }
 }
 
 /// The index under `var_dir`; `None` when missing or unreadable.
@@ -172,37 +192,12 @@ pub fn step() -> Step {
         name: "user-layer",
         fast: true,
         run,
-        without_bundle: None,
+        free: None,
     }
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    match ctx.user_layer() {
-        Some(m) => render_all(ctx, m, env),
-        None => match cleanup(env.paths, env.runner) {
-            Ok(Cleanup::Nothing) => vec![],
-            Ok(Cleanup::Removed) => vec![ItemResult {
-                detail: Some("removed the user configs of an earlier settings format 3".into()),
-                ..ok(ITEM)
-            }],
-            Ok(Cleanup::Deferred) => vec![ItemResult {
-                detail: Some(
-                    "a session is signed in: the user configs of an earlier settings format 3 are removed when it ends"
-                        .into(),
-                ),
-                ..ok(ITEM)
-            }],
-            Ok(Cleanup::Busy) => vec![failed(
-                ITEM,
-                "the session is changing: the user configs of an earlier settings format 3 are removed at the next apply"
-                    .into(),
-            )],
-            Err(e) => vec![failed(
-                ITEM,
-                format!("removing the user configs of an earlier settings format 3: {e:#}"),
-            )],
-        },
-    }
+    render_all(ctx, env)
 }
 
 /// What rendering one config gave: errors and remarks for its report item, and whether its dconf keyfiles (and
@@ -214,51 +209,39 @@ struct Outcome {
     keyfiles_written: bool,
 }
 
-fn render_all(ctx: &ApplyContext, m: &Manifest, env: &mut Env) -> Vec<ItemResult> {
+fn render_all(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     let (paths, runner) = (env.paths, env.runner);
     let sys = &mut *env.sys;
     let mut out = Vec::new();
     let mut errs = Vec::new();
-    // Format 3 again: a format 1/2 cleanup that waited for a session is off
-    if let Err(e) = state_dir(paths).and_then(|s| safefs::remove_at(&s, CLEANUP_DEFERRED_FILE)) {
-        errs.push(format!("state: {e:#}"));
-    }
-    // Tightening first (R17): the legacy file is the only one an older image reads after a rollback.
+    // Tightening first (R17): the legacy file is the one the exec-block's boot sync reads.
     if let Err(e) = exec_block::write_session_mode(paths, true) {
         errs.push(format!("session mode: {e:#}"));
     }
-    let group = ctx.group.id.as_str();
-    let mut configs = Vec::new();
-    for id in reachable_user_configs(m, group) {
-        match user_config(m, &id) {
-            Some(c) => configs.push(c),
-            None => out.push(failed(
-                &item_of(&id),
-                "the settings have no user config with this id".into(),
-            )),
-        }
-    }
+    let device_group = ctx.device.group.as_deref();
+    let views = user_views(ctx.settings, device_group);
     let kiosk = desktop::kiosk_dock(paths);
     let public =
         deb_apps::status::read_public(&paths.public_dir.join(deb_apps::status::PUBLIC_NAME));
     let neutral = neutral();
     let mut index = BTreeMap::new();
     {
-        let lists: Vec<_> = configs.iter().map(|c| &c.web).collect();
+        let lists: Vec<_> = views.iter().map(|v| &v.web).collect();
         let mut dl = Downloads::new(sys, desktop::icon_key(&lists));
-        for c in &configs {
-            let dir = config_dir_name(&c.id);
-            let mut r = render_one(ctx, paths, c, &dir, &kiosk, &public, &mut dl);
+        for v in &views {
+            let key = view_key(v.group.as_deref());
+            let dir = config_dir_name(&key);
+            let mut r = render_one(ctx, paths, v, &dir, &kiosk, &public, &mut dl);
             if let Err(e) = compile_db(paths, runner, &dir, r.keyfiles_written) {
                 r.errs.push(format!("dconf: {e:#}"));
             }
-            out.push(item(&item_of(&c.id), r));
+            out.push(item(&item_of(&key), r));
             index.insert(
-                c.id.clone(),
+                key,
                 Rendered {
                     dir,
-                    caps: c.caps.clone(),
-                    home: c.home,
+                    caps: caps_of(v),
+                    home: v.home,
                 },
             );
         }
@@ -268,40 +251,25 @@ fn render_all(ctx: &ApplyContext, m: &Manifest, env: &mut Env) -> Vec<ItemResult
         }
         errs.extend(r.errs.into_iter().map(|e| format!("neutral: {e}")));
     }
-    if let Err(e) = remove_old_dconf(paths) {
-        errs.push(format!("removing the old dconf databases: {e:#}"));
-    }
     // The device's `arbella-os` database (the `desktop` step leaves its update to this step: one per round)
     if let Err(e) = desktop::dconf_update(runner, sys) {
         errs.push(format!("dconf: {e:#}"));
     }
     // The index last: it names only directories rendered above.
-    let rules = UserRules::from_manifest(m, group);
-    let fallback = rules.as_ref().map(|r| r.fallback.clone());
-    let written = match rules {
-        Some(rules) => write_index(
-            paths,
-            &Index {
-                group: group.to_string(),
-                rules,
-                configs: index.clone(),
-                neutral: Rendered {
-                    dir: NEUTRAL_DIR.into(),
-                    caps: neutral.caps.clone(),
-                    home: neutral.home,
-                },
-            },
-        ),
-        None => {
-            errs.push("the settings have no fallback user config".into());
-            remove_index(paths)
-        }
-    };
+    let written = write_index(
+        paths,
+        &Index {
+            settings: stripped(ctx.settings),
+            device_group: device_group.map(str::to_string),
+            views: index.clone(),
+            neutral: neutral_rendered(),
+        },
+    );
     if let Err(e) = written {
         errs.push(format!("index: {e:#}"));
     }
     // Last, under the marker's lock: the session follows, and the dirs no session uses are removed or closed
-    let followed = follow_session(paths, runner, &index, fallback.as_deref());
+    let followed = follow_session(paths, runner, &index);
     errs.extend(followed.tidy_errs);
     out.push(if errs.is_empty() {
         ok(ITEM)
@@ -316,7 +284,7 @@ fn neutral_rendered() -> Rendered {
     let n = neutral();
     Rendered {
         dir: NEUTRAL_DIR.into(),
-        caps: n.caps,
+        caps: caps_of(&n),
         home: n.home,
     }
 }
@@ -338,18 +306,17 @@ impl Followed {
     }
 }
 
-/// The end of the step: the session follows the configs just rendered (see the module documentation). `configs` are
-/// this round's rendered user configs by id, `fallback` the rules' fallback (none without rules).
+/// The end of the step: the session follows the views just rendered (see the module documentation). `configs` are
+/// this round's rendered views by [`view_key`].
 ///
-/// Also under the marker's lock, and only there: the user config dirs of no session are removed (no longer reachable)
+/// Also under the marker's lock, and only there: the config dirs of no session are removed (no longer reachable)
 /// or closed ([`tidy`]). The lock is the one `on_open` holds while it switches a person in from the index it read, so a
-/// dir a login has just claimed is always named by the marker or the session link when this runs. A busy lock or a
+/// dir a sign-in has just claimed is always named by the marker or the session link when this runs. A busy lock or a
 /// marker that cannot be read removes and closes nothing this round.
 fn follow_session(
     paths: &SysPaths,
     runner: &dyn Runner,
     configs: &BTreeMap<String, Rendered>,
-    fallback: Option<&str>,
 ) -> Followed {
     let root = paths.root.as_path();
     let lock = match switch::lock_active(root, switch::LOCK_WAIT) {
@@ -379,9 +346,9 @@ fn follow_session(
                 ),
                 )),
                 tidy_errs: vec![
-                "the signed-in session's marker cannot be read; kept every user config this round"
-                    .into(),
-            ],
+                    "the signed-in session's marker cannot be read; kept every config this round"
+                        .into(),
+                ],
             }
         }
     };
@@ -393,13 +360,13 @@ fn follow_session(
     }
     let named = a.dir.clone();
     let Some(r) = configs.get(&a.user_config) else {
-        let item = removed(paths, runner, a, configs, fallback);
+        let item = removed(paths, runner, a);
         // `removed` rewrote the marker's dir; the dir it named before stays this round too (unreadable now: nothing is
         // removed or closed)
         let tidy_errs = match active_marker(root) {
             Ok(Some(now)) => tidy(paths, configs, &[&named, &now.dir]),
             _ => vec![
-                "the signed-in session's marker is missing or cannot be read after the switch to the fallback; kept every user config this round"
+                "the signed-in session's marker is missing or cannot be read after the switch to neutral; kept every config this round"
                     .into(),
             ],
         };
@@ -411,7 +378,7 @@ fn follow_session(
     let (mut errs, loosen) = keep(paths, runner, a, r);
     let tidy_errs = tidy(paths, configs, &[&named, &r.dir]);
     drop(lock);
-    // A capability the config gained: lifted by the agent's after-login step, which takes the lock itself
+    // A capability the view gained: lifted by the agent's after-login step, which takes the lock itself
     if loosen {
         match session::after_login(paths, runner) {
             Ok(()) => {}
@@ -429,9 +396,9 @@ fn follow_session(
     }
 }
 
-/// The user config dirs no session uses, called under the marker's lock (see [`follow_session`]). A dir is spared when it
+/// The config dirs no session uses, called under the marker's lock (see [`follow_session`]). A dir is spared when it
 /// is [`NEUTRAL_DIR`], in `live` (the dirs the marker names, read under the lock) or the [`SESSION_LINK`]'s target (a
-/// switch that failed half way may leave the session there). Of the others, those of no config in `configs` are removed
+/// switch that failed half way may leave the session there). Of the others, those of no view in `configs` are removed
 /// everywhere the step writes them (the root-only state, the public dir, the staging copy), and those still reachable
 /// are closed (0700) in the public dir: the render never changes an existing dir's mode, since a login may open one while
 /// it runs. Only names of the exact shape of a config dir ([`is_config_dir`]) are touched. Each entry that fails is
@@ -450,7 +417,7 @@ fn tidy(paths: &SysPaths, configs: &BTreeMap<String, Rendered>, live: &[&str]) -
     let spared = |name: &str| name == NEUTRAL_DIR || live.contains(&name) || Some(name) == linked;
     let gone = |name: &str| is_config_dir(name) && !spared(name) && !reachable.contains(name);
     let mut remove_failed = |what: &str, e: anyhow::Error| {
-        let msg = format!("removing the user config {what} no longer used: {e:#}");
+        let msg = format!("removing the config {what} no longer used: {e:#}");
         log::warn!("user layer: {msg}");
         errs.push(msg);
     };
@@ -556,7 +523,7 @@ fn keep(paths: &SysPaths, runner: &dyn Runner, mut a: Active, r: &Rendered) -> (
     let kept: Caps = lifted_now(paths).intersection(&caps).copied().collect();
     if let Err(e) = exec_block::apply_lifted(paths, runner, &kept) {
         errs.push(format!(
-            "blocking the capabilities the user config no longer has: {e:#}"
+            "blocking the capabilities the view no longer has: {e:#}"
         ));
     }
     if let Err(e) = switch_to(
@@ -566,7 +533,7 @@ fn keep(paths: &SysPaths, runner: &dyn Runner, mut a: Active, r: &Rendered) -> (
         r,
         Some(a.uid),
     ) {
-        errs.push(format!("switching to the re-rendered user config: {e:#}"));
+        errs.push(format!("switching to the re-rendered view: {e:#}"));
     }
     let record: Caps = if errs.is_empty() {
         caps.clone()
@@ -586,52 +553,26 @@ fn keep(paths: &SysPaths, runner: &dyn Runner, mut a: Active, r: &Rendered) -> (
     (errs, loosen)
 }
 
-/// The signed-in session `a` lost its user config: everything blocked, the fallback switched in (neutral when there is
-/// none or it cannot be switched in) and the marker held with nothing lifted until the next login.
-fn removed(
-    paths: &SysPaths,
-    runner: &dyn Runner,
-    mut a: Active,
-    configs: &BTreeMap<String, Rendered>,
-    fallback: Option<&str>,
-) -> ItemResult {
+/// The signed-in session `a` lost its view: everything blocked, neutral switched in and the marker held with nothing
+/// lifted until the next sign-in.
+fn removed(paths: &SysPaths, runner: &dyn Runner, mut a: Active) -> ItemResult {
     let mut errs = vec![REMOVED_CONFIG.to_string()];
     if let Err(e) = exec_block::apply_lifted(paths, runner, &Caps::new()) {
         errs.push(format!("blocking everything: {e:#}"));
     }
-    let go = |r: &Rendered, uid: Option<u32>| {
-        switch_to(&paths.root, &paths.public_dir, &paths.var_dir, r, uid)
-    };
-    let target = match fallback.and_then(|f| configs.get(f).map(|r| (f, r))) {
-        None => {
-            errs.push("the settings have no fallback user config".into());
-            None
-        }
-        Some((f, r)) => match go(r, Some(a.uid)) {
-            Ok(()) => Some((f.to_string(), r.dir.clone())),
-            Err(e) => {
-                errs.push(format!("switching to the fallback {f:?}: {e:#}"));
-                None
-            }
-        },
-    };
-    let dir = match target {
-        Some((id, dir)) => {
-            a.user_config = id;
-            dir
-        }
-        None => {
-            if let Err(e) = go(&neutral_rendered(), None) {
-                errs.push(format!("switching to neutral: {e:#}"));
-            }
-            NEUTRAL_DIR.to_string()
-        }
-    };
-    a.dir = dir;
+    if let Err(e) = switch_to(
+        &paths.root,
+        &paths.public_dir,
+        &paths.var_dir,
+        &neutral_rendered(),
+        None,
+    ) {
+        errs.push(format!("switching to neutral: {e:#}"));
+    }
+    a.dir = NEUTRAL_DIR.to_string();
     a.caps = Caps::new();
     a.held = true;
-    a.reason = Some(REMOVED_CONFIG.into());
-    // Unwritten, the marker still names the removed config, which `session::after_login` never lifts anything for
+    // Unwritten, the marker still names the removed view, which `session::after_login` never lifts anything for
     if let Err(e) = switch::write_active(&paths.root, &a) {
         errs.push(format!("updating the session marker: {e:#}"));
     }
@@ -697,13 +638,13 @@ fn staging_dir(paths: &SysPaths) -> Result<OwnedFd> {
     sub(&policies, STAGING_SUB, 0o700)
 }
 
-/// Renders `c` into the config directory `dir`. Each part that fails is reported and the others still run; a
+/// Renders the view `c` into the config directory `dir`. Each part that fails is reported and the others still run; a
 /// Chrome policy that cannot be rendered leaves no policy file, so that the switch to this config fails (closed).
 #[allow(clippy::too_many_arguments)]
 fn render_one(
     ctx: &ApplyContext,
     paths: &SysPaths,
-    c: &UserConfig,
+    c: &UserView,
     dir: &str,
     kiosk: &[String],
     public: &BTreeMap<String, PublicApp>,
@@ -713,7 +654,8 @@ fn render_one(
     if let Err(e) = render_chrome(paths, c, dir) {
         r.errs.push(format!("Chrome policy: {e:#}"));
     }
-    let lifted = |cap: Capability| c.caps.contains(&cap);
+    let caps = caps_of(c);
+    let lifted = |cap: Capability| caps.contains(&cap);
     let pdir = match public_dir(paths)
         .and_then(|p| sub(&p, STATE_SUB, PUBLIC_STATE_MODE))
         .and_then(|s| config_dir(&s, dir))
@@ -766,7 +708,7 @@ fn render_one(
     if let Err(e) = safefs::write_at(&pdir, exec_block::SESSION_MODE_FILE, mode, 0o644) {
         r.errs.push(format!("session mode: {e:#}"));
     }
-    let scripts: Vec<_> = c.login_scripts.iter().collect();
+    let scripts: Vec<_> = c.scripts.iter().collect();
     for i in
         crate::login_queue::export_into(&scripts, ctx.bundle_dir, sub(&pdir, SCRIPTS_SUB, 0o755))
     {
@@ -776,7 +718,7 @@ fn render_one(
             i.detail.unwrap_or_default()
         ));
     }
-    let locks = desktop::session_locks(&c.caps);
+    let locks = desktop::session_locks(c.preset, &c.allow);
     let session = SessionDconf {
         locks: &locks,
         dock_files: lifted(Capability::FileManager),
@@ -799,7 +741,7 @@ fn render_one(
 }
 
 /// The public config dir `dir` under the public [`STATE_SUB`] `parent`. [`NEUTRAL_DIR`] is always 0755 (nothing in it
-/// is private; the greeter and boot state use it). A user config dir is created 0700, so that a signed-in person cannot
+/// is private; the greeter and boot state use it). A view's config dir is created 0700, so that a signed-in person cannot
 /// read the other configs' scripts and settings; an existing one keeps its mode: only the switch opens one (for the
 /// session it signs in, possibly after this step read the marker) and the end of the step closes the others
 /// ([`close_others`], under the marker's lock).
@@ -864,7 +806,7 @@ fn compile_into(paths: &SysPaths, runner: &dyn Runner, cdir: &OwnedFd, dir: &str
 }
 
 /// The policy file of `c` and its staging copy; on a render error both are removed.
-fn render_chrome(paths: &SysPaths, c: &UserConfig, dir: &str) -> Result<()> {
+fn render_chrome(paths: &SysPaths, c: &UserView, dir: &str) -> Result<()> {
     let cdir = sub(&state_dir(paths)?, dir, 0o700)?;
     let staging = staging_dir(paths)?;
     let staged = format!("{dir}.json");
@@ -885,16 +827,17 @@ fn render_chrome(paths: &SysPaths, c: &UserConfig, dir: &str) -> Result<()> {
 }
 
 /// The `Hidden=true` overrides (none when `all_apps` is lifted) and the D-Bus overrides of the file manager and the
-/// settings (unless lifted) of `c`, in its xdg directory.
+/// settings (unless lifted) of the view `c`, in its xdg directory.
 fn write_overrides(
     paths: &SysPaths,
     xdg: &OwnedFd,
-    c: &UserConfig,
+    c: &UserView,
     webapps: &[String],
     flatpaks: &[String],
     debs: &[String],
 ) -> Result<()> {
-    let lifted = |cap: Capability| c.caps.contains(&cap);
+    let caps = caps_of(c);
+    let lifted = |cap: Capability| caps.contains(&cap);
     let mut dbus = Vec::new();
     if !lifted(Capability::FileManager) {
         dbus.extend([desktop::NAUTILUS_SERVICE, desktop::FILE_MANAGER1_SERVICE]);
@@ -920,152 +863,6 @@ fn write_index(paths: &SysPaths, index: &Index) -> Result<()> {
     safefs::write_at(&state_dir(paths)?, INDEX_FILE, &bytes, 0o600)
         .with_context(|| format!("write {INDEX_FILE}"))?;
     Ok(())
-}
-
-fn remove_index(paths: &SysPaths) -> Result<()> {
-    safefs::remove_at(&state_dir(paths)?, INDEX_FILE)
-}
-
-/// Removes what the first layout put in `/etc/dconf/db` for any config dir: `os-<d>.d` and the compiled
-/// `os-<d>`, `<d>` of the exact shape of [`is_config_dir`] (never `arbella-os`, `os-session`, ...).
-fn remove_old_dconf(paths: &SysPaths) -> Result<()> {
-    let Some(db) = open_existing(&paths.root, DCONF_DB_DIR)? else {
-        return Ok(());
-    };
-    for name in safefs::list_at(&db)? {
-        let Some(rest) = name.strip_prefix("os-") else {
-            continue;
-        };
-        match rest.strip_suffix(".d") {
-            Some(d) if is_config_dir(d) => safefs::remove_tree_at(&db, &name)?,
-            None if is_config_dir(rest) => safefs::remove_at(&db, &name)?,
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-/// `root/rel` when it exists.
-fn open_existing(root: &Path, rel: &str) -> Result<Option<OwnedFd>> {
-    match safefs::open_dir(root, Path::new(rel), false) {
-        Ok(d) => Ok(Some(d)),
-        Err(e) if is_not_found(&e) => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-/// What the format 1/2 [`cleanup`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Cleanup {
-    /// No state of an earlier format 3 bundle.
-    Nothing,
-    Removed,
-    /// A session marker exists (or cannot be read): nothing removed, [`CLEANUP_DEFERRED_FILE`] written; the session's
-    /// revert removes it all ([`super::session`]), or a later apply once the marker is gone.
-    Deferred,
-    /// The marker's lock is busy: nothing removed, [`CLEANUP_DEFERRED_FILE`] written; retried at the next apply.
-    Busy,
-}
-
-/// With a format 1/2 bundle: [`remove_state`] under the marker's lock, but never while a session marker exists (open,
-/// closing or unreadable), since a settings apply never removes the config dir of a person signed in or signing in.
-/// Without a marker under the lock nobody is: `on_open` writes it before it releases the lock. A session link left on a
-/// user config without a marker (a neutral switch that failed) does not hold the cleanup up, since nothing under format
-/// 1/2 would ever re-point it.
-fn cleanup(paths: &SysPaths, runner: &dyn Runner) -> Result<Cleanup> {
-    if !layer_state_present(paths)? {
-        return Ok(Cleanup::Nothing);
-    }
-    let _lock = match switch::lock_active(&paths.root, switch::LOCK_WAIT) {
-        Ok(l) => l,
-        Err(e) if switch::is_lock_busy(&e) => {
-            mark_deferred(paths)?;
-            return Ok(Cleanup::Busy);
-        }
-        Err(e) => return Err(e),
-    };
-    if !matches!(active_marker(&paths.root), Ok(None)) {
-        mark_deferred(paths)?;
-        // A lift between the `desktop` step (which cleared them) and the deferral is dropped now; with the deferral on
-        // disk no later one lifts anything (`session::after_login` checks it under this lock)
-        exec_block::drop_lifts(paths, runner).context("dropping the session's lifts")?;
-        return Ok(Cleanup::Deferred);
-    }
-    Ok(if remove_state(paths)? {
-        Cleanup::Removed
-    } else {
-        Cleanup::Nothing
-    })
-}
-
-/// Whether the `var_dir` part of [`STATE_SUB`] exists.
-fn layer_state_present(paths: &SysPaths) -> Result<bool> {
-    let Some(var) = open_existing_abs(&paths.var_dir)? else {
-        return Ok(false);
-    };
-    Ok(safefs::open_child_dir(&var, STATE_SUB)?.is_some())
-}
-
-fn mark_deferred(paths: &SysPaths) -> Result<()> {
-    let Some(var) = open_existing_abs(&paths.var_dir)? else {
-        return Ok(());
-    };
-    let Some(state) = safefs::open_child_dir(&var, STATE_SUB)? else {
-        return Ok(());
-    };
-    safefs::write_at(&state, CLEANUP_DEFERRED_FILE, b"", 0o600)?;
-    Ok(())
-}
-
-/// Deletes [`CLEANUP_DEFERRED_FILE`] (a missing one is fine).
-pub(crate) fn drop_deferral(paths: &SysPaths) -> Result<()> {
-    let Some(var) = open_existing_abs(&paths.var_dir)? else {
-        return Ok(());
-    };
-    match safefs::open_child_dir(&var, STATE_SUB)? {
-        Some(state) => safefs::remove_at(&state, CLEANUP_DEFERRED_FILE),
-        None => Ok(()),
-    }
-}
-
-/// Whether a format 1/2 apply deferred its cleanup ([`CLEANUP_DEFERRED_FILE`]): the revert then calls
-/// [`remove_state`] instead of switching to neutral.
-pub(crate) fn cleanup_deferred(paths: &SysPaths) -> bool {
-    std::fs::symlink_metadata(paths.var_dir.join(STATE_SUB).join(CLEANUP_DEFERRED_FILE)).is_ok()
-}
-
-/// With a format 1/2 bundle: removes everything an earlier format 3 bundle had this step (and the switch) create,
-/// the state directory last so a failure is retried. `Ok(false)` when there is no such state. The caller holds the
-/// marker's lock and has made sure no session uses the state ([`cleanup`], the revert).
-pub(crate) fn remove_state(paths: &SysPaths) -> Result<bool> {
-    let Some(var) = open_existing_abs(&paths.var_dir)? else {
-        return Ok(false);
-    };
-    let Some(state) = safefs::open_child_dir(&var, STATE_SUB)? else {
-        return Ok(false);
-    };
-    // The profile first: it must never name a database that is gone.
-    if let Some(profile) = open_existing(&paths.root, PROFILE_DIR)? {
-        safefs::remove_at(&profile, PROFILE_FILE)?;
-    }
-    remove_old_dconf(paths)?;
-    if let Some(db) = open_existing(&paths.root, DCONF_DB_DIR)? {
-        safefs::remove_at(&db, SESSION_DB)?;
-    }
-    if let Some(policies) = open_existing(&paths.root, POLICIES_DIR)? {
-        safefs::remove_tree_at(&policies, STAGING_SUB)?;
-    }
-    if let Some(public) = open_existing_abs(&paths.public_dir)? {
-        if safefs::read_link_at(&public, SESSION_LINK).is_some() {
-            rustix::fs::unlinkat(&public, SESSION_LINK, rustix::fs::AtFlags::empty())
-                .map_err(std::io::Error::from)
-                .with_context(|| format!("removing {SESSION_LINK}"))?;
-        }
-        safefs::remove_tree_at(&public, STATE_SUB)?;
-    }
-    drop(state);
-    safefs::remove_tree_at(&var, STATE_SUB)?;
-    Ok(true)
 }
 
 fn open_existing_abs(path: &Path) -> Result<Option<OwnedFd>> {

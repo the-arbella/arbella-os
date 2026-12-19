@@ -18,6 +18,9 @@ msgstr "Przeglōndej jako gość"
 msgid "Apps"
 msgstr "Aplikacyje"
 
+msgid "Bottom Bar"
+msgstr "Dolny posek"
+
 msgid "Cancel"
 msgstr "Anuluj"
 
@@ -33,17 +36,11 @@ msgstr "Niy szło ôtwarcić zajty logowaniŏ."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Niy idzie sie połōnczyć ze szkołōm. Połōncz sie z Wi-Fi z gōrnego posku, a potym sprōbuj zaś."
 
-msgid "IT maintenance sign-in"
-msgstr "Logowanie do serwisu IT"
-
 msgid "Username"
 msgstr "Miano użytkowńika"
 
 msgid "This account cannot sign in on this computer."
 msgstr "To kōnto niy może sie zalogować na tym kōmputrze."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "To kōnto niy może sie zalogować na tym kōmputrze. Użyj szkolnego e-mejla (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "To kōnto niy może sie zalogować na tym kōmputrze. Jego adresa e-mail niy była zweryfikowano."
@@ -87,9 +84,6 @@ msgstr "Feler przi pobiyraniu tokynu dostympu. Sprōbuj zaś."
 msgid "Invalid user name"
 msgstr "Niyprawidłowe miano użytkowńika"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Tyn kōmputer ôstoł zablokowany bez szkołã; skōntaktuj sie z IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Logowanie jako gość niy je dozwolone na tym kōmputrze"
 
@@ -123,30 +117,6 @@ msgstr "Miano abo szkolny e-mejl"
 msgid "Keep typing to narrow down"
 msgstr "Pisz dalij, coby zawynżić lista"
 
-msgid "Get help"
-msgstr "Poproś ô pōmoc"
-
-msgid "Get help from IT"
-msgstr "Poproś IT ô pōmoc"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Niy idzie sie zalogować"
-
-msgid "An app"
-msgstr "Aplikacyjo"
-
-msgid "Screen, keys or sound"
-msgstr "Ekran, klawisze abo zwuk"
-
-msgid "Battery"
-msgstr "Batryjo"
-
-msgid "Other"
-msgstr "Inksze"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Co sie stało? Niy wpisuj haseł ani ôsobistych danych."
 
@@ -162,14 +132,8 @@ msgstr "Zawrzij"
 msgid "Sending…"
 msgstr "Posyłanie…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Posłane. Zgłoszynie #%s. IT ôstało powiadōmiōne."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Zapisane. Ôstanie posłane, kej tyn kōmputer bydzie online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Proszynia ô pōmoc sōm wyłōnczōne w tyj szkole."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "W tyj godzinie ôstały posłane już 3 proszynia. Sprōbuj zaś niyskorzij."
@@ -179,3 +143,54 @@ msgstr "Niy szło posłać. Pedz ô tym rechtorowi."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT zbiyro diagnostyczne informacyje z tego kōmputra."
+
+msgid "Erase this computer?"
+msgstr "Wymazać tyn kōmputer?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "To skasuje wszysko na tym kōmputerze: wszyjske kōnta, zbiory i sztelōnki. Tego niy idzie cofnōńć. Wpisz ERASE, żeby potwierdzić."
+
+msgid "Erase"
+msgstr "Wymaż"
+
+msgid "Couldn't erase this computer."
+msgstr "Niy szło wymazać tego kōmputera."
+
+msgid "Switching to %s…"
+msgstr "Przełōnczanie na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Niy szło przełōnczyć na %s. Sprōbuj jeszcze roz."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Tyn kōmputer niy dołōnczył do żodnyj szkoły. Zaloguj sie kontym szkolnym, coby dołōnczyć, abo użyj Gościa."
+
+msgid "Remove %s…"
+msgstr "Wychrōń %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Wychrōnić %s z tego kōmputra?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "To wymazuje kōnta %s na tym kōmputrze i wszystkie ich zbiory. Tego niy idzie cofnōńć. Wpisz REMOVE, coby potwierdzić."
+
+msgid "Remove"
+msgstr "Wychrōń"
+
+msgid "Couldn't remove %s."
+msgstr "Niy szło wychrōnić %s."
+
+msgid "Feedback"
+msgstr "Ôpinijŏ"
+
+msgid "Send feedback"
+msgstr "Wyślij ôpinijã"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Twōj adres e-mail, jeźli chcesz dostać ôdpowiedź (ôpcjonalnie)"
+
+msgid "This email address doesn't look right."
+msgstr "Tyn adres e-mail niy wyglōnda richtich."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Posłane. Zgłoszynie #%s. Pōmoc techniczno ôstała powiadōmiōnŏ."

@@ -5,11 +5,12 @@
 //!   （目录 0700 root），再 `systemctl kill -s USR1 --kill-whom=main os-agent.service`。任何一步失败只往 stderr
 //!   记一行，**永远不让登录失败**；agent 没在跑时记号留在队列里，agent 下次启动时取走。
 //! - 主循环被叫醒（以及启动）时 [`drain`] 取走队列（读完即删），照常拉取；拉取与这一轮应用都结束之后，在阻塞线程里
-//!   对取到的每个 uid 跑 [`run_login_scripts`]，不挡主循环（见 `run.rs`）。
-//! - 步骤 `login-scripts-export`（[`step`]，fast）把当前分组 `when = "login"` 的脚本导出到 [`EXPORT_DIR`]
-//!   （经 `system::public_dir()`；目录 0755、脚本 0755、[`INDEX`] 0644），删掉不再需要的。不放 `/var/lib/os-system`
-//!   或 agent 的状态目录：那里 0700，用户的 `systemd-run --user` 读不到。导出的脚本本机所有用户都读得到（以用户身份
-//!   运行，本来就得读得到）——**别在 `login` 脚本里放秘密**。
+//!   对取到的每个 uid 跑 [`run_batch`]，不挡主循环（见 `run.rs`）。
+//! - A person's sign-in scripts (`scripts` of their view of the settings) are exported by the `user-layer` step into
+//!   the pre-rendered directory of each view ([`export_into`]); the session link points at the signed-in person's.
+//!   Nothing is read from the bundle at sign-in. The step `login-scripts-export` ([`step`]) only removes the older
+//!   device-wide export. Exported scripts are readable by every user of the computer (they run as the user, so they
+//!   must be) - **do not put secrets in a sign-in script**.
 //! - 脚本在该用户的 user manager 里跑：先等 `user@<uid>.service` active（最多 30 秒），再
 //!   `systemd-run --machine=<uid>@.host --user --wait --pipe --collect -p RuntimeMaxSec=<超时> <导出的脚本>`，超时由
 //!   systemd 终止。`--machine=` 用**数字 uid**：SSO 用户名里有 `@`，写名字有歧义（VM 实测 systemd 259 接受数字 uid）。
@@ -25,9 +26,9 @@
 //!   `~/.config/systemd/user` 改它的单元、让它不做事或回报成功/失败。必须做到的事放 `apply` 脚本与设置项。
 //! - 已知限制（复审 M7）：队列取出即删、等着的 uid 与跑完未合并的哈希只在内存里；agent 恰在这之间重启，这次登录的脚本
 //!   要到下次登录才跑，或已跑过的会再跑一次。
-//! - Stale-settings notice ([`notify_if_stale`]): when `report::is_stale` holds (plan 2 Rulings 10, 11: a signed heartbeat
-//!   extends freshness), the same `systemd-run` sends one `notify-send` with the number of days; with `newer_withheld` it
-//!   says that newer settings could not be fetched instead. The text is in the system language through the
+//! - Stale-settings notice ([`notify_if_stale`]): when `report::is_stale` holds (7 days without a successful fetch,
+//!   protocol §4.4), the same `systemd-run` sends one `notify-send` with the number of days. The text is in the system
+//!   language through the
 //!   `os-system` catalogue ([`crate::i18n`], [`StaleNotice`]).
 
 #![cfg_attr(
@@ -41,7 +42,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use bundle::{Config, ItemResult, Script, Seed, When, MAX_SCRIPT_TIMEOUT_SECS};
+use bundle::settings::{user_views, Script, Settings, MAX_SCRIPT_TIMEOUT_SECS};
+use bundle::ItemResult;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
@@ -53,17 +55,16 @@ use crate::safefs;
 use crate::state::State;
 use crate::system::guest::GUEST_UID;
 use crate::system::text::slug;
-use crate::system::{public_dir, Env, Step, SysPaths};
+use crate::system::{Env, Step, SysPaths};
 
 pub const QUEUE_DIR: &str = "/run/arbella-os/login-queue";
 const RUN_DIR: &str = "run/arbella-os";
 const QUEUE_NAME: &str = "login-queue";
-/// 导出的 `login` 脚本（`public_dir` 下的 [`EXPORT_SUB`]）。
+/// The device-wide export of the earlier layout (under `public_dir`, [`EXPORT_SUB`]); only ever removed.
 pub const EXPORT_DIR: &str = "/var/lib/os-public/login-scripts";
 const EXPORT_SUB: &str = "login-scripts";
-/// Under the user layer (format 3): the login scripts of the session's user config, pre-rendered with their [`INDEX`]
-/// and reached through the `session` link the switch points at the config (`crate::user_layer::switch`). When it exists
-/// the runner reads only this set ([`run_batch`]).
+/// The sign-in scripts of the session's view, pre-rendered with their [`INDEX`] and reached through the `session` link
+/// the switch points at the view's directory (`crate::user_layer::switch`). The runner reads only this set ([`run_batch`]).
 pub const SESSION_EXPORT_DIR: &str = "/var/lib/os-public/session/login-scripts";
 /// 导出目录里的索引：脚本路径 → 文件名与超时。
 pub const INDEX: &str = "index.json";
@@ -250,34 +251,22 @@ fn failed(path: &str, detail: String) -> ItemResult {
     }
 }
 
-/// The Config's `when = "login"` scripts.
-pub fn login_scripts(config: &Config) -> impl Iterator<Item = &Script> {
-    config.scripts.iter().filter(|s| s.when == When::Login)
-}
-
-/// The `login` scripts of every user config reachable on a Device of Group `group` (format 3), each path once; the
-/// session runs its own config's set ([`run_batch`]), this list only keeps their hashes and results.
-pub fn user_layer_login_scripts(m: &bundle::Manifest, group: &str) -> Vec<Script> {
+/// The sign-in scripts of every view a person on a computer of group `device_group` can get ([`user_views`]), each
+/// path once. The session runs its own view's set ([`run_batch`]); this list only keeps their hashes and results.
+pub fn login_scripts(s: &Settings, device_group: Option<&str>) -> Vec<Script> {
     let mut seen = BTreeSet::new();
     let mut out = vec![];
-    for id in bundle::reachable_user_configs(m, group) {
-        for s in bundle::user_config(m, &id)
-            .map(|c| c.login_scripts)
-            .unwrap_or_default()
-        {
-            // every script of a user config runs at login (`check` refuses `when = "apply"` there)
-            if seen.insert(s.path.clone()) {
-                out.push(Script {
-                    when: When::Login,
-                    ..s
-                });
+    for view in user_views(s, device_group) {
+        for script in view.scripts {
+            if seen.insert(script.path.clone()) {
+                out.push(script);
             }
         }
     }
     out
 }
 
-/// 脚本的超时（秒）：没写取默认值，夹到上限（validate 已拒收超过上限的；没经过 validate 的也不溢出）。
+/// A script's timeout in seconds: the default when not written, clamped to the maximum.
 fn timeout_of(s: &Script) -> u64 {
     s.timeout_secs
         .unwrap_or(DEFAULT_SCRIPT_TIMEOUT_SECS)
@@ -290,59 +279,40 @@ struct IndexEntry {
     timeout_secs: u64,
 }
 
-/// 步骤 `login-scripts-export`（fast：开机在 GDM 之前也导出，第一个登录的人就有脚本）。
+/// The step `login-scripts-export` (fast). Under the settings format only the session's pre-rendered set exists
+/// (the `user-layer` step writes it), so this step removes the device-wide export of the earlier layout.
 pub fn step() -> Step {
     Step {
         name: "login-scripts-export",
         fast: true,
         run: run_export,
-        without_bundle: Some(run_export_without_bundle),
+        free: Some(free_export),
     }
 }
 
-/// Under a format 3 bundle the login scripts are the user config's, pre-rendered by the `user-layer` step: this
-/// step writes nothing and removes the export of an earlier format 1/2 bundle, which no session reads any more.
-fn run_export(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    if ctx.user_layer().is_some() {
-        let removed = match safefs::open_abs_dir(&env.paths.public_dir, false) {
-            Ok(p) => safefs::remove_tree_at(&p, EXPORT_SUB),
-            Err(e) if crate::apply::is_not_found(&e) => Ok(()),
-            Err(e) => Err(e),
-        };
-        if let Err(e) = removed {
-            log::warn!("removing the login scripts of the earlier settings failed: {e:#}");
-        }
-        return vec![];
+fn run_export(_: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
+    remove_export(env.paths)
+}
+
+fn free_export(_: &bundle::Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    remove_export(env.paths)
+}
+
+/// Removes [`EXPORT_SUB`] from the public directory; a failure is only logged (nothing reads it any more).
+fn remove_export(paths: &SysPaths) -> Vec<ItemResult> {
+    let removed = match safefs::open_abs_dir(&paths.public_dir, false) {
+        Ok(p) => safefs::remove_tree_at(&p, EXPORT_SUB),
+        Err(e) if crate::apply::is_not_found(&e) => Ok(()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = removed {
+        log::warn!("removing the device-wide login script export failed: {e:#}");
     }
-    export(ctx.config, ctx.bundle_dir, env.paths)
-}
-
-/// 还没有包：没有 login 脚本，导出目录清空（只留空的索引）。
-fn run_export_without_bundle(_: &Seed, env: &mut Env) -> Vec<ItemResult> {
-    export_list(&[], Path::new(""), env.paths)
-}
-
-/// 把分组的 `login` 脚本复制到导出目录（0755）、写 [`INDEX`]（0644），删掉不再需要的。只回报失败的那几项
-/// （`login-script:<路径>`）；导出不了的脚本连旧的导出也删掉，不会以旧内容去跑。
-pub fn export(config: &Config, bundle_dir: &Path, paths: &SysPaths) -> Vec<ItemResult> {
-    export_list(
-        &login_scripts(config).collect::<Vec<_>>(),
-        bundle_dir,
-        paths,
-    )
-}
-
-fn export_list(scripts: &[&Script], bundle_dir: &Path, paths: &SysPaths) -> Vec<ItemResult> {
-    let dir = public_dir(paths).and_then(|p| {
-        let d = safefs::open_dir_at(&p, Path::new(EXPORT_SUB), true)?;
-        safefs::set_mode(&d, 0o755)?;
-        Ok(d)
-    });
-    export_into(scripts, bundle_dir, dir)
+    vec![]
 }
 
 /// Exports `scripts` into the directory `dir` (already 0755; an error fails every script) with [`INDEX`], and
-/// removes the files of `dir` that are not needed any more. Reports only the failed scripts (`<path>`).
+/// removes the files of `dir` that are not needed any more. Reports only the failed scripts (`login-script:<path>`).
 pub(crate) fn export_into(
     scripts: &[&Script],
     bundle_dir: &Path,
@@ -436,39 +406,6 @@ fn timed_out(o: &crate::runner::Output) -> bool {
             .any(|l| l.trim() == TIMEOUT_RESULT)
 }
 
-/// 以 `uid` 的身份跑分组里的 `login` 脚本（读 `export_dir` 里导出的那一份），见模块文档。返回真的跑了的与出错的
-/// 那几项；内容没变、这个人已经成功跑过的跳过、不出结果。
-pub fn run_login_scripts(
-    uid: u32,
-    config: &Config,
-    export_dir: &Path,
-    state: &mut State,
-    runner: &dyn Runner,
-) -> Vec<ItemResult> {
-    run_login_scripts_with(uid, config, export_dir, state, runner, USER_WAIT)
-}
-
-fn run_login_scripts_with(
-    uid: u32,
-    config: &Config,
-    export_dir: &Path,
-    state: &mut State,
-    runner: &dyn Runner,
-    wait: Duration,
-) -> Vec<ItemResult> {
-    // The guest's home is new every session and a learning-mode home is put back to a known state every login, so
-    // the scripts run every time and no hash is recorded.
-    let every_login = uid == GUEST_UID || crate::system::desktop::profile(config).locked();
-    let scripts: Vec<Exported> = login_scripts(config)
-        .map(|s| Exported {
-            path: s.path.clone(),
-            file: export_dir.join(exported_name(&s.path)),
-            timeout_secs: timeout_of(s),
-        })
-        .collect();
-    run_exported(uid, &scripts, every_login, state, runner, wait)
-}
-
 /// One exported login script: its path in the bundle, the exported file and its timeout.
 struct Exported {
     path: String,
@@ -476,11 +413,11 @@ struct Exported {
     timeout_secs: u64,
 }
 
-/// What the session link says about a batch (format 3).
+/// What the session link says about a batch.
 enum SessionSet {
-    /// There is no session link: no user layer, the Config's export runs.
+    /// There is no session link: nothing runs.
     Absent,
-    /// The session is the batch's uid: its user config's login scripts, and whether its mode is `full`.
+    /// The session is the batch's uid: its view's sign-in scripts, and whether its mode is `full`.
     Mine { scripts: Vec<Exported>, full: bool },
     /// The link exists but its session is not the batch's uid (or cannot be read): nothing runs.
     Skip(String),
@@ -657,34 +594,46 @@ pub fn merge_hashes(all: &mut BTreeMap<String, String>, b: &Batch) {
     all.extend(b.hashes.iter().map(|(k, v)| (k.clone(), v.clone())));
 }
 
-/// 只留路径仍是当前分组 `login` 脚本的哈希（复审 M2：清单里删掉的脚本不再一直占着 state.json）。
-pub fn prune_hashes(all: &mut BTreeMap<String, String>, config: &Config) {
-    let paths: BTreeSet<&str> = login_scripts(config).map(|s| s.path.as_str()).collect();
+/// Keeps only the hashes of scripts that are still among `scripts` (a script removed from the settings no longer
+/// takes room in `state.json`).
+pub fn prune_hashes(all: &mut BTreeMap<String, String>, scripts: &[Script]) {
+    let paths: BTreeSet<&str> = scripts.iter().map(|s| s.path.as_str()).collect();
     all.retain(|k, _| k.split_once(':').is_some_and(|(_, p)| paths.contains(p)));
 }
 
-/// 只留当前分组里还有的脚本的结果。
+/// Keeps only the results of scripts that are still among `scripts`.
 pub fn current_results<'a>(
     results: impl Iterator<Item = &'a ItemResult>,
-    config: &Config,
+    scripts: &[Script],
 ) -> Vec<ItemResult> {
-    let keep: BTreeSet<String> = login_scripts(config).map(|s| item(&s.path)).collect();
+    let keep: BTreeSet<String> = scripts.iter().map(|s| item(&s.path)).collect();
     results
         .filter(|r| keep.contains(&r.item))
         .cloned()
         .collect()
 }
 
-/// Runs [`run_login_scripts`] once as `uid` (`hashes` needs only this uid's key). Under the user layer (a `session` link
-/// next to `session_dir`, [`SESSION_EXPORT_DIR`]) only the session's set runs, and only when the session is `uid`'s
-/// ([`session_set`]): every login unless its mode is `full` (or for the guest, always). Otherwise nothing runs.
+/// Runs the session's sign-in scripts once as `uid` (`hashes` needs only this uid's key). Only the set the session link
+/// next to `session_dir` points at ([`SESSION_EXPORT_DIR`]) runs, and only when the session is `uid`'s
+/// ([`session_set`]): every sign-in unless its mode is `full` (or for the guest, always). Without a link nothing runs.
+/// `_scripts` and `_export_dir` are what the caller used to pass for the device-wide export, which is gone.
 pub fn run_batch(
     uid: u32,
-    config: &Config,
-    export_dir: &Path,
+    _scripts: &[Script],
+    _export_dir: &Path,
     session_dir: &Path,
     hashes: BTreeMap<String, String>,
     runner: &dyn Runner,
+) -> Batch {
+    run_batch_with(uid, session_dir, hashes, runner, USER_WAIT)
+}
+
+fn run_batch_with(
+    uid: u32,
+    session_dir: &Path,
+    hashes: BTreeMap<String, String>,
+    runner: &dyn Runner,
+    wait: Duration,
 ) -> Batch {
     let mut st = State {
         login_script_hashes: hashes,
@@ -693,10 +642,10 @@ pub fn run_batch(
     let results = match session_set(session_dir, uid) {
         SessionSet::Mine { scripts, full } => {
             let every_login = uid == GUEST_UID || !full;
-            run_exported(uid, &scripts, every_login, &mut st, runner, USER_WAIT)
+            run_exported(uid, &scripts, every_login, &mut st, runner, wait)
         }
-        SessionSet::Absent => run_login_scripts(uid, config, export_dir, &mut st, runner),
-        // Never another person's set, never the Config's: this login's scripts are skipped
+        SessionSet::Absent => vec![],
+        // Never another person's set: this sign-in's scripts are skipped
         SessionSet::Skip(why) => {
             eprintln!(
                 "agent: login scripts of uid {uid} skipped: {why} (the session was switched since this login)"
@@ -715,54 +664,39 @@ pub fn run_batch(
 // 过期提示
 // ---------------------------------------------------------------------------
 
-/// The stale-settings notice when a newer bundle was withheld. A msgid of `os-system` ([`crate::i18n`]).
-pub const MSG_WITHHELD: &str = "Newer settings could not be fetched. Please contact IT.";
 /// The stale-settings notice; `%s` is the number of days. A msgid of `os-system` ([`crate::i18n`]).
 pub const MSG_STALE_DAYS: &str = "Settings have not been confirmed up to date for %s days. Please connect to the network; if this persists, contact IT.";
 
-/// Which stale-settings notice is due.
+/// The settings are stale: no successful fetch for this many days ([`MSG_STALE_DAYS`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StaleNotice {
-    /// A newer bundle was withheld ([`MSG_WITHHELD`]).
-    Withheld,
-    /// Not confirmed up to date for this many days ([`MSG_STALE_DAYS`]).
-    Days(i64),
-}
+pub struct StaleNotice(pub i64);
 
 impl StaleNotice {
     /// The notice's text in `locale` (English for `None`), see [`crate::i18n::text`].
     pub fn text(self, runner: &dyn Runner, locale: Option<&Locale>) -> String {
-        match self {
-            StaleNotice::Withheld => i18n::text(runner, locale, MSG_WITHHELD),
-            StaleNotice::Days(d) => i18n::text1(runner, locale, MSG_STALE_DAYS, &d.to_string()),
-        }
+        i18n::text1(runner, locale, MSG_STALE_DAYS, &self.0.to_string())
     }
 }
 
-/// The notice to show when the settings may be stale; `None` when they are not. Decided by `report::is_stale` (plan 2
-/// Rulings 10, 11). The days run from the last confirmation that the settings were current (review M3, not the brief's
-/// `max(accepted_at, fresh_until)`: `fresh_until` is the end of the validity a heartbeat gave, not the moment of a
-/// confirmation, and would undercount): with heartbeat evidence (`fresh_until`) `max(accepted_at, last_fetch_ok)`, else
-/// `accepted_at` (the server saying "no newer version" is no confirmation), else `last_fetch_ok`.
+/// The notice to show when the settings are stale ([`crate::report::is_stale`]: 7 days without a successful fetch,
+/// protocol §4.4); `None` when they are not. The days run from the last successful fetch.
 pub fn stale_notice(state: &State, now: DateTime<Utc>) -> Option<StaleNotice> {
-    if !crate::report::is_stale(
-        state.last_fetch_ok,
-        state.accepted_at,
-        state.fresh_until,
-        now,
-    ) {
+    if !crate::report::is_stale(state.last_fetch_ok, now) {
         return None;
     }
-    if state.newer_withheld.is_some() {
-        return Some(StaleNotice::Withheld);
-    }
-    let confirmed = if state.fresh_until.is_some() {
-        state.accepted_at.max(state.last_fetch_ok)
-    } else {
-        state.accepted_at.or(state.last_fetch_ok)
-    };
-    let since = confirmed.filter(|t| *t < now).unwrap_or(now);
-    Some(StaleNotice::Days((now - since).num_days().max(1)))
+    let since = state.last_fetch_ok.filter(|t| *t < now).unwrap_or(now);
+    Some(StaleNotice((now - since).num_days().max(1)))
+}
+
+/// Shown in the session of the person whose sign-in joined this computer to a school (design §6.3.2, §6.10); `%s` is
+/// the school's name.
+pub const MSG_JOINED: &str = "This computer joined %s.";
+
+/// Shows `uid` that this computer joined `school` (the school's name), in `locale`; waits for the user manager like the
+/// stale notice.
+pub fn notify_joined(uid: u32, school: &str, locale: Option<&Locale>, runner: &dyn Runner) {
+    let text = i18n::text1(runner, locale, MSG_JOINED, school);
+    notify_with(uid, &text, runner, USER_WAIT, NOTIFY_PAUSE, NOTIFY_TRIES);
 }
 
 /// When the settings may be stale, shows `uid` a desktop notice in `locale` (waits for the user manager; a failed
@@ -785,8 +719,8 @@ pub fn notify_if_stale(
 /// accounts). One try each, no waiting for a session that is still starting: the login screen
 /// shows its own line from `status.json` ([`crate::status::set_collecting`]). Best effort.
 pub fn notify_sessions(text: &str, runner: &dyn Runner) {
-    let uids = crate::system::lock::list_users(runner)
-        .and_then(|out| crate::system::lock::sessions_to_end(&out, &[]));
+    let uids = crate::system::sessions::list_users(runner)
+        .and_then(|out| crate::system::sessions::person_uids(&out));
     match uids {
         Ok(uids) => {
             for uid in uids {
@@ -844,37 +778,14 @@ mod tests {
     use crate::apply::sha256_hex;
     use crate::runner::{FakeRunner, Output};
     use crate::system::guest::GUEST_UID;
-    use bundle::Manifest;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    /// One `when = "login"` script per (path, timeout), in full mode (each content runs once per person).
-    fn config(scripts: &[(&str, Option<u64>)]) -> Config {
-        let mut c = config_any(scripts);
-        c.interface = bundle::Interface::Full;
-        c
-    }
-
-    fn config_any(scripts: &[(&str, Option<u64>)]) -> Config {
-        let mut s = String::from("version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\n");
-        for (p, t) in scripts {
-            s += &format!("[[group.scripts]]\npath = \"{p}\"\nwhen = \"login\"\n");
-            if let Some(t) = t {
-                s += &format!("timeout_secs = {t}\n");
-            }
+    fn script(path: &str, timeout_secs: Option<u64>) -> Script {
+        Script {
+            path: path.into(),
+            timeout_secs,
         }
-        s += "[[group.scripts]]\npath = \"scripts/root.sh\"\nwhen = \"apply\"\n";
-        let m = Manifest::parse(&s).unwrap();
-        bundle::effective_config(&m, &m.configs[0])
-    }
-
-    /// 已导出的脚本目录：每个 (path, 内容)。
-    fn exported(files: &[(&str, &str)]) -> tempfile::TempDir {
-        let d = tempfile::tempdir().unwrap();
-        for (p, body) in files {
-            fs::write(d.path().join(exported_name(p)), body).unwrap();
-        }
-        d
     }
 
     fn runs(r: &FakeRunner) -> Vec<String> {
@@ -888,95 +799,154 @@ mod tests {
         fs::metadata(p).unwrap().permissions().mode() & 0o7777
     }
 
-    /// Under the user layer the session's set (through the `session` link) runs instead of the Config's; its session
-    /// mode decides whether the hashes are recorded.
+    const CFG: &str = "user-layer/u-0123456789abcdef";
+
+    /// A pre-rendered session: `<public>/session` points at a config dir whose `login-scripts` hold each (path,
+    /// timeout, body), owned by uid 1001 and in `full` mode.
+    struct Sess {
+        public: tempfile::TempDir,
+    }
+
+    impl Sess {
+        fn new(scripts: &[(&str, Option<u64>, &str)]) -> Sess {
+            let public = tempfile::tempdir().unwrap();
+            let d = public.path().join(CFG);
+            fs::create_dir_all(d.join("login-scripts")).unwrap();
+            std::os::unix::fs::symlink(CFG, public.path().join("session")).unwrap();
+            let s = Sess { public };
+            s.owner(1001);
+            s.mode("full\n");
+            let mut index = BTreeMap::new();
+            for (p, t, body) in scripts {
+                s.body(p, body);
+                index.insert(
+                    (*p).to_string(),
+                    IndexEntry {
+                        file: exported_name(p),
+                        timeout_secs: t.unwrap_or(300),
+                    },
+                );
+            }
+            fs::write(
+                s.dir().join("login-scripts").join(INDEX),
+                serde_json::to_vec(&index).unwrap(),
+            )
+            .unwrap();
+            s
+        }
+
+        fn dir(&self) -> std::path::PathBuf {
+            self.public.path().join(CFG)
+        }
+
+        fn session_dir(&self) -> std::path::PathBuf {
+            self.public.path().join("session/login-scripts")
+        }
+
+        fn owner(&self, uid: u32) {
+            fs::write(self.dir().join("uid"), format!("{uid}\n")).unwrap();
+        }
+
+        fn mode(&self, m: &str) {
+            fs::write(self.dir().join("session-mode"), m).unwrap();
+        }
+
+        fn body(&self, path: &str, body: &str) {
+            fs::write(
+                self.dir().join("login-scripts").join(exported_name(path)),
+                body,
+            )
+            .unwrap();
+        }
+
+        fn file(&self, path: &str) -> std::path::PathBuf {
+            self.dir().join("login-scripts").join(exported_name(path))
+        }
+
+        /// A batch of `uid` (the session is made `uid`'s), its hashes merged into `st`.
+        fn run(&self, uid: u32, st: &mut State, r: &dyn Runner) -> Vec<ItemResult> {
+            self.run_with(uid, st, r, USER_WAIT)
+        }
+
+        fn run_with(
+            &self,
+            uid: u32,
+            st: &mut State,
+            r: &dyn Runner,
+            wait: Duration,
+        ) -> Vec<ItemResult> {
+            self.owner(uid);
+            let hashes = hashes_of(&st.login_script_hashes, uid);
+            let b = run_batch_with(uid, &self.session_dir(), hashes, r, wait);
+            merge_hashes(&mut st.login_script_hashes, &b);
+            b.results
+        }
+    }
+
+    /// The session's set (through the `session` link) runs; its session mode decides whether the hashes are recorded.
     #[test]
-    fn session_login_scripts_replace_the_configs() {
-        let g = config(&[("scripts/device.sh", None)]);
-        let ex = exported(&[("scripts/device.sh", "#!/bin/sh\n")]);
-        let public = tempfile::tempdir().unwrap();
-        let d = public.path().join("user-layer/u-0123456789abcdef");
-        fs::create_dir_all(d.join("login-scripts")).unwrap();
-        let name = exported_name("scripts/teacher.sh");
-        fs::write(d.join("login-scripts").join(&name), "#!/bin/sh\necho t\n").unwrap();
+    fn session_login_scripts_run_by_config_dir() {
+        let s = Sess::new(&[("scripts/teacher.sh", Some(60), "#!/bin/sh\necho t\n")]);
         fs::write(
-            d.join("login-scripts").join(INDEX),
-            format!(r#"{{"scripts/teacher.sh":{{"file":"{name}","timeout_secs":60}},"scripts/bad.sh":{{"file":"../x","timeout_secs":1}}}}"#),
+            s.dir().join("login-scripts").join(INDEX),
+            format!(r#"{{"scripts/teacher.sh":{{"file":"{}","timeout_secs":60}},"scripts/bad.sh":{{"file":"../x","timeout_secs":1}}}}"#, exported_name("scripts/teacher.sh")),
         )
         .unwrap();
-        std::os::unix::fs::symlink(
-            "user-layer/u-0123456789abcdef",
-            public.path().join("session"),
-        )
-        .unwrap();
-        fs::write(d.join("uid"), "1001\n").unwrap();
-        let session = public.path().join("session/login-scripts");
         for (mode, recorded) in [("full\n", true), ("learning\n", false), ("", false)] {
-            fs::write(d.join("session-mode"), mode).unwrap();
+            s.mode(mode);
             let r = FakeRunner::new();
-            let b = run_batch(1001, &g, ex.path(), &session, BTreeMap::new(), &r);
+            let mut st = State::default();
+            let res = s.run(1001, &mut st, &r);
             let calls = runs(&r);
             assert_eq!(calls.len(), 1, "{calls:?}");
             // named by the config dir, not by the link
             assert!(
                 calls[0].contains(&format!(
-                    "user-layer/u-0123456789abcdef/login-scripts/{name}"
+                    "{CFG}/login-scripts/{}",
+                    exported_name("scripts/teacher.sh")
                 )),
                 "{calls:?}"
             );
             assert!(calls[0].contains("RuntimeMaxSec=60"), "{calls:?}");
-            assert_eq!(b.results.len(), 1);
-            assert_eq!(b.results[0].item, "login-script:scripts/teacher.sh");
+            assert_eq!(res.len(), 1);
+            assert_eq!(res[0].item, "login-script:scripts/teacher.sh");
             assert_eq!(
-                b.hashes.contains_key("1001:scripts/teacher.sh"),
+                st.login_script_hashes
+                    .contains_key("1001:scripts/teacher.sh"),
                 recorded,
                 "{mode:?}"
             );
         }
-        // Without the link the Config's set runs as before
-        fs::remove_file(public.path().join("session")).unwrap();
+        // Without the link nothing runs
+        fs::remove_file(s.public.path().join("session")).unwrap();
         let r = FakeRunner::new();
-        run_batch(1001, &g, ex.path(), &session, BTreeMap::new(), &r);
-        assert!(runs(&r)[0].contains(&exported_name("scripts/device.sh")));
+        assert!(s.run(1001, &mut State::default(), &r).is_empty());
+        assert!(r.calls().is_empty(), "{:?}", r.calls());
     }
 
     /// The session's set runs only for the uid the session belongs to: by batch time the link may point at another
-    /// person's config (or neutral, or something malformed). Then nothing runs, neither that set nor the Config's.
+    /// person's config (or neutral, or something malformed). Then nothing runs.
     #[test]
     fn session_login_scripts_of_another_uid_are_skipped() {
-        let g = config(&[("scripts/device.sh", None)]);
-        let ex = exported(&[("scripts/device.sh", "#!/bin/sh\n")]);
-        let public = tempfile::tempdir().unwrap();
-        let d = public.path().join("user-layer/u-0123456789abcdef");
-        fs::create_dir_all(d.join("login-scripts")).unwrap();
-        fs::create_dir_all(public.path().join("user-layer/neutral/login-scripts")).unwrap();
-        let name = exported_name("scripts/teacher.sh");
-        fs::write(d.join("login-scripts").join(&name), "#!/bin/sh\necho t\n").unwrap();
-        fs::write(
-            d.join("login-scripts").join(INDEX),
-            format!(r#"{{"scripts/teacher.sh":{{"file":"{name}","timeout_secs":60}}}}"#),
-        )
-        .unwrap();
-        fs::write(d.join("session-mode"), "full\n").unwrap();
-        let link = public.path().join("session");
-        let session = link.join("login-scripts");
+        let s = Sess::new(&[("scripts/teacher.sh", Some(60), "#!/bin/sh\necho t\n")]);
+        fs::create_dir_all(s.public.path().join("user-layer/neutral/login-scripts")).unwrap();
+        let link = s.public.path().join("session");
         let point = |target: &str| {
             let _ = fs::remove_file(&link);
             std::os::unix::fs::symlink(target, &link).unwrap();
         };
         let nothing_runs = |why: &str| {
             let r = FakeRunner::new();
-            let b = run_batch(1001, &g, ex.path(), &session, BTreeMap::new(), &r);
+            let b = run_batch_with(1001, &s.session_dir(), BTreeMap::new(), &r, USER_WAIT);
             assert!(r.calls().is_empty(), "{why}: {:?}", r.calls());
             assert!(b.results.is_empty(), "{why}");
             assert!(b.hashes.is_empty(), "{why}");
         };
-        point("user-layer/u-0123456789abcdef");
-        fs::write(d.join("uid"), "1002\n").unwrap();
+        s.owner(1002);
         nothing_runs("another person's session");
-        fs::write(d.join("uid"), "garbage").unwrap();
+        fs::write(s.dir().join("uid"), "garbage").unwrap();
         nothing_runs("an unreadable uid");
-        fs::remove_file(d.join("uid")).unwrap();
+        fs::remove_file(s.dir().join("uid")).unwrap();
         nothing_runs("a session of nobody");
         point("user-layer/neutral");
         nothing_runs("neutral");
@@ -985,28 +955,61 @@ mod tests {
         point("/etc");
         nothing_runs("a link out of the user layer");
         // The same set runs once the session is the batch's uid again
-        point("user-layer/u-0123456789abcdef");
-        fs::write(d.join("uid"), "1001\n").unwrap();
+        point(CFG);
         let r = FakeRunner::new();
-        run_batch(1001, &g, ex.path(), &session, BTreeMap::new(), &r);
+        s.run(1001, &mut State::default(), &r);
         assert_eq!(runs(&r).len(), 1);
     }
 
-    /// The hashes and results of the session's scripts are kept: the login Config lists every reachable user config's.
+    /// The hashes and results of the session's scripts are kept for every view a person here can get, each path once.
     #[test]
-    fn user_layer_login_scripts_are_every_reachable_configs() {
-        let text = bundle::testutil::spec_example_v3().replacen(
-            "id = \"teacher\"\nname = \"Teachers\"\n",
-            "id = \"teacher\"\nname = \"Teachers\"\nscripts = [{ path = \"scripts/t.sh\", when = \"login\" }]\n",
-            1,
-        );
-        let m = Manifest::parse(&text).unwrap();
-        let s = user_layer_login_scripts(&m, "default");
-        assert_eq!(s.len(), 1);
-        assert_eq!(
-            (s[0].path.as_str(), s[0].when),
-            ("scripts/t.sh", When::Login)
-        );
+    fn login_scripts_are_every_reachable_views_each_path_once() {
+        let fx = crate::testutil::Fixture::new("");
+        assert!(login_scripts(&fx.settings, None).is_empty());
+        let rest = r#"
+[[device_group]]
+id = "lab"
+name = "Lab"
+
+[[device]]
+serial = "TEST0001"
+group = "lab"
+
+[user_defaults]
+scripts = [{ path = "files/d.sh" }]
+
+[[user_group]]
+id = "teachers"
+name = "Teachers"
+match = { user = ["it@school.ac.th"] }
+scripts = [{ path = "files/t.sh", timeout_secs = 60 }, { path = "files/d.sh" }]
+
+[[user_group]]
+id = "other-lab"
+name = "Other lab"
+match = { device_group = ["other"] }
+scripts = [{ path = "files/o.sh" }]
+"#;
+        let fx =
+            crate::testutil::Fixture::with_files(rest, &["files/d.sh", "files/t.sh", "files/o.sh"]);
+        let got = login_scripts(&fx.settings, fx.device.group.as_deref());
+        let paths: Vec<&str> = got.iter().map(|s| s.path.as_str()).collect();
+        // the group of another computer group is not reachable here; the defaults' script is listed once
+        assert_eq!(paths, vec!["files/d.sh", "files/t.sh"]);
+        assert_eq!(got[1].timeout_secs, Some(60));
+    }
+
+    #[test]
+    fn export_step_removes_the_device_wide_export() {
+        let root = crate::system::tests::tmp_root();
+        let p = crate::system::tests::paths(root.path());
+        let old = p.public_dir.join("login-scripts");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("index.json"), "{}").unwrap();
+        assert!(remove_export(&p).is_empty());
+        assert!(!old.exists());
+        // nothing there: fine
+        assert!(remove_export(&p).is_empty());
     }
 
     /// 队列目录建不出来（路径上有个普通文件）：返回 Ok、照样去叫醒 agent，登录不受影响。
@@ -1054,14 +1057,13 @@ mod tests {
         assert!(drain(&d.path().join("missing")).is_empty());
     }
 
-    /// 同一 uid 第二次不跑；另一个 uid 会跑；改脚本内容后两人都再跑。
+    /// The same uid does not run a script twice; another uid does; a changed content runs again for both.
     #[test]
     fn login_script_runs_once_per_user_and_hash() {
-        let g = config(&[("scripts/hello.sh", None)]);
-        let ex = exported(&[("scripts/hello.sh", "#!/bin/sh\necho 1\n")]);
+        let s = Sess::new(&[("scripts/hello.sh", None, "#!/bin/sh\necho 1\n")]);
         let r = FakeRunner::new();
         let mut st = State::default();
-        let first = run_login_scripts(1001, &g, ex.path(), &mut st, &r);
+        let first = s.run(1001, &mut st, &r);
         assert_eq!(first.len(), 1);
         assert!(first[0].ok, "{first:?}");
         assert_eq!(first[0].item, "login-script:scripts/hello.sh");
@@ -1070,106 +1072,83 @@ mod tests {
             st.login_script_hashes.get("1001:scripts/hello.sh"),
             Some(&sha256_hex(b"#!/bin/sh\necho 1\n"))
         );
-        // 同一个人再登录：不跑、不出结果（不盖掉别人的最近一次）
-        assert!(run_login_scripts(1001, &g, ex.path(), &mut st, &r).is_empty());
+        // The same person again: not run, no result (it does not overwrite another person's latest)
+        assert!(s.run(1001, &mut st, &r).is_empty());
         assert_eq!(runs(&r).len(), 1);
-        // 另一个人：跑
-        run_login_scripts(1002, &g, ex.path(), &mut st, &r);
+        // Another person: runs
+        s.run(1002, &mut st, &r);
         assert_eq!(runs(&r).len(), 2);
-        // 改了内容：两个人都再跑
-        fs::write(
-            ex.path().join(exported_name("scripts/hello.sh")),
-            "#!/bin/sh\necho 2\n",
-        )
-        .unwrap();
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
-        run_login_scripts(1002, &g, ex.path(), &mut st, &r);
+        // Changed content: both run again
+        s.body("scripts/hello.sh", "#!/bin/sh\necho 2\n");
+        s.run(1001, &mut st, &r);
+        s.run(1002, &mut st, &r);
         assert_eq!(runs(&r).len(), 4);
-        // 失败的不记，下次再跑
+        // A failure is not recorded and runs again next time
         r.respond("systemd-run", Output::fail(3, ""));
         let mut st2 = State::default();
-        let res = run_login_scripts(1003, &g, ex.path(), &mut st2, &r);
+        let res = s.run(1003, &mut st2, &r);
         assert!(!res[0].ok);
         assert_eq!(res[0].detail.as_deref(), Some("exit code 3"));
         assert!(st2.login_script_hashes.is_empty());
-        run_login_scripts(1003, &g, ex.path(), &mut st2, &r);
+        s.run(1003, &mut st2, &r);
         assert_eq!(runs(&r).len(), 6);
     }
 
-    /// Learning mode: the home is put back to a known state at every login, so scripts run every login and no
+    /// `learning`: the home is put back to a known state at every sign-in, so the scripts run every time and no
     /// hash is recorded.
     #[test]
     fn learning_runs_scripts_every_login() {
-        let mut g = config_any(&[("scripts/hello.sh", None)]);
-        g.interface = bundle::Interface::Learning;
-        g.legacy_browser = false;
-        let ex = exported(&[("scripts/hello.sh", "#!/bin/sh\n")]);
+        let s = Sess::new(&[("scripts/hello.sh", None, "#!/bin/sh\n")]);
+        s.mode("learning\n");
         let r = FakeRunner::new();
         let mut st = State::default();
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
+        s.run(1001, &mut st, &r);
+        s.run(1001, &mut st, &r);
         assert_eq!(runs(&r).len(), 2);
         assert!(st.login_script_hashes.is_empty());
     }
 
-    /// A legacy browser-mode Group (`legacy_browser = true`) is locked too: scripts run every login.
-    #[test]
-    fn legacy_browser_runs_scripts_every_login() {
-        let mut g = config_any(&[("scripts/hello.sh", None)]);
-        g.interface = bundle::Interface::Learning;
-        g.legacy_browser = true;
-        let ex = exported(&[("scripts/hello.sh", "#!/bin/sh\n")]);
-        let r = FakeRunner::new();
-        let mut st = State::default();
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
-        assert_eq!(runs(&r).len(), 2);
-        assert!(st.login_script_hashes.is_empty());
-    }
-
-    /// Full mode: the same content runs once per person.
+    /// `full`: the same content runs once per person.
     #[test]
     fn full_runs_scripts_once() {
-        let g = config(&[("scripts/hello.sh", None)]);
-        let ex = exported(&[("scripts/hello.sh", "#!/bin/sh\n")]);
+        let s = Sess::new(&[("scripts/hello.sh", None, "#!/bin/sh\n")]);
         let r = FakeRunner::new();
         let mut st = State::default();
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
-        run_login_scripts(1001, &g, ex.path(), &mut st, &r);
+        s.run(1001, &mut st, &r);
+        s.run(1001, &mut st, &r);
         assert_eq!(runs(&r).len(), 1);
         assert_eq!(st.login_script_hashes.len(), 1);
     }
 
-    /// 访客的家目录每次会话都是新的：每次都跑、不记哈希。
+    /// The guest's home is new every session: the scripts run every time and no hash is recorded.
     #[test]
     fn guest_runs_every_session() {
-        let g = config(&[("scripts/hello.sh", None)]);
-        let ex = exported(&[("scripts/hello.sh", "#!/bin/sh\n")]);
+        let s = Sess::new(&[("scripts/hello.sh", None, "#!/bin/sh\n")]);
         let r = FakeRunner::new();
         let mut st = State::default();
-        run_login_scripts(GUEST_UID, &g, ex.path(), &mut st, &r);
-        run_login_scripts(GUEST_UID, &g, ex.path(), &mut st, &r);
+        s.run(GUEST_UID, &mut st, &r);
+        s.run(GUEST_UID, &mut st, &r);
         assert_eq!(runs(&r).len(), 2);
         assert!(st.login_script_hashes.is_empty());
     }
 
-    /// systemd 以 RuntimeMaxSec 终止：systemd-run 退出码是 [`SYSTEMD_RUN_TIMEOUT_CODE`]，结尾的状态行是
-    /// `Finished with result: timeout`（VM 实测，见模块文档）。脚本自己退出 1 不算超时。
+    /// systemd ends it at RuntimeMaxSec: systemd-run exits [`SYSTEMD_RUN_TIMEOUT_CODE`] and the last status line is
+    /// `Finished with result: timeout` (measured on a VM, see the module documentation). The script's own `exit 1` is
+    /// no timeout.
     #[test]
     fn login_script_timeout_is_reported() {
-        let g = config(&[("scripts/slow.sh", Some(5))]);
-        let ex = exported(&[("scripts/slow.sh", "#!/bin/sh\nsleep 600\n")]);
+        let s = Sess::new(&[("scripts/slow.sh", Some(5), "#!/bin/sh\nsleep 600\n")]);
         let r = FakeRunner::new();
         r.respond(
             "systemd-run",
             Output::fail(
                 SYSTEMD_RUN_TIMEOUT_CODE,
-                // systemd 259（VM 165 实测）的原样：状态行右对齐、前面有空格
+                // systemd 259 (VM 165) verbatim: the status line is right-aligned, with leading spaces
                 "Running as unit: run-p1662-i12657.service; invocation ID: 013c5856a75c4617ae939c4b8a14211d\n          Finished with result: timeout\nMain processes terminated with: code=killed, status=15/TERM\n               Service runtime: 5.178s\n             CPU time consumed: 8ms\n                   Memory peak: 1.7M (swap: 0B)\n",
             ),
         );
         let mut st = State::default();
-        let res = run_login_scripts(1001, &g, ex.path(), &mut st, &r);
+        let res = s.run(1001, &mut st, &r);
         assert!(!res[0].ok);
         let d = res[0].detail.as_deref().unwrap();
         assert!(d.contains("timed out"), "{d}");
@@ -1180,32 +1159,29 @@ mod tests {
             "{:?}",
             runs(&r)
         );
-        // 同样的退出码、没有那一行：脚本自己失败
+        // The same exit code without that line: the script failed by itself
         r.respond(
             "systemd-run",
             Output::fail(SYSTEMD_RUN_TIMEOUT_CODE, "boom\n"),
         );
-        let res = run_login_scripts(1001, &g, ex.path(), &mut st, &r);
+        let res = s.run(1001, &mut st, &r);
         assert_eq!(
             res[0].detail.as_deref(),
             Some(format!("exit code {SYSTEMD_RUN_TIMEOUT_CODE}").as_str())
         );
     }
 
-    /// 回报项的 item 与 detail 都不含 uid（也就不含用户名：这里根本不知道名字）；脚本的输出不进回报。
+    /// Neither item nor detail of a result holds the uid (so no user name: it is not known here); the script's
+    /// output stays out of the report.
     #[test]
     fn login_results_have_no_uid() {
-        let g = config(&[
-            ("scripts/ok.sh", None),
-            ("scripts/fail.sh", None),
-            ("scripts/slow.sh", Some(5)),
-            ("scripts/missing.sh", None),
+        let s = Sess::new(&[
+            ("scripts/ok.sh", None, "#!/bin/sh\n"),
+            ("scripts/fail.sh", None, "#!/bin/sh\nexit 2\n"),
+            ("scripts/slow.sh", Some(5), "#!/bin/sh\nsleep 600\n"),
+            ("scripts/missing.sh", None, ""),
         ]);
-        let ex = exported(&[
-            ("scripts/ok.sh", "#!/bin/sh\n"),
-            ("scripts/fail.sh", "#!/bin/sh\nexit 2\n"),
-            ("scripts/slow.sh", "#!/bin/sh\nsleep 600\n"),
-        ]);
+        fs::remove_file(s.file("scripts/missing.sh")).unwrap();
         let r = FakeRunner::new();
         r.respond(
             "systemd-run --machine=4242@.host --user --wait --pipe --collect -p RuntimeMaxSec=300 ",
@@ -1227,18 +1203,11 @@ mod tests {
             ),
         );
         let mut st = State::default();
-        let mut res = run_login_scripts(4242, &g, ex.path(), &mut st, &r);
-        // 用户会话没有就绪
+        let mut res = s.run(4242, &mut st, &r);
+        // The user session is not ready
         let r2 = FakeRunner::new();
         r2.respond("systemctl is-active", Output::fail(3, "inactive"));
-        res.extend(run_login_scripts_with(
-            4242,
-            &g,
-            ex.path(),
-            &mut State::default(),
-            &r2,
-            std::time::Duration::ZERO,
-        ));
+        res.extend(s.run_with(4242, &mut State::default(), &r2, Duration::ZERO));
         assert_eq!(res.len(), 8, "{res:?}");
         for i in &res {
             let text = format!("{} {}", i.item, i.detail.as_deref().unwrap_or(""));
@@ -1249,69 +1218,60 @@ mod tests {
         assert_eq!(res.iter().filter(|i| i.ok).count(), 1, "{res:?}");
     }
 
-    /// 导出到 public_dir 下（目录 0755、脚本 0755、index.json 0644），不在 0700 的 var_dir 下；不再需要的删掉。
+    /// Written under the public directory (directory 0755, scripts 0755, index.json 0644), the unneeded removed.
     #[test]
-    fn export_is_0755_and_hides_bundle_dir() {
-        let root = crate::system::tests::tmp_root();
-        let p = crate::system::tests::paths(root.path());
+    fn export_into_is_0755_and_removes_the_unneeded() {
         let bundle = tempfile::tempdir().unwrap();
-        fs::create_dir_all(bundle.path().join("scripts")).unwrap();
-        fs::write(bundle.path().join("scripts/a.sh"), "#!/bin/sh\necho a\n").unwrap();
-        fs::write(bundle.path().join("scripts/b.sh"), "#!/bin/sh\necho b\n").unwrap();
-        fs::write(bundle.path().join("scripts/root.sh"), "#!/bin/sh\n").unwrap();
-        let g = config(&[("scripts/a.sh", Some(9)), ("scripts/b.sh", None)]);
-        assert!(export(&g, bundle.path(), &p).is_empty());
-        let dir = p.public_dir.join("login-scripts");
-        assert!(dir.starts_with(&p.public_dir) && !dir.starts_with(&p.var_dir));
-        assert_eq!(
-            Path::new(EXPORT_DIR),
-            crate::system::SysPaths::default()
-                .public_dir
-                .join("login-scripts")
-        );
+        fs::create_dir_all(bundle.path().join("files")).unwrap();
+        fs::write(bundle.path().join("files/a.sh"), "#!/bin/sh\necho a\n").unwrap();
+        fs::write(bundle.path().join("files/b.sh"), "#!/bin/sh\necho b\n").unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let dir = out.path().join("login-scripts");
+        let open = || {
+            let d = safefs::open_dir_at(
+                &safefs::open_abs_dir(out.path(), false).unwrap(),
+                Path::new("login-scripts"),
+                true,
+            )?;
+            safefs::set_mode(&d, 0o755)?;
+            Ok(d)
+        };
+        let (a, b) = (script("files/a.sh", Some(9)), script("files/b.sh", None));
+        assert!(export_into(&[&a, &b], bundle.path(), open()).is_empty());
         assert_eq!(mode(&dir), 0o755);
-        let a = dir.join(exported_name("scripts/a.sh"));
-        assert_eq!(fs::read_to_string(&a).unwrap(), "#!/bin/sh\necho a\n");
-        assert_eq!(mode(&a), 0o755);
+        let af = dir.join(exported_name("files/a.sh"));
+        assert_eq!(fs::read_to_string(&af).unwrap(), "#!/bin/sh\necho a\n");
+        assert_eq!(mode(&af), 0o755);
         assert_eq!(mode(&dir.join(INDEX)), 0o644);
         let idx: serde_json::Value =
             serde_json::from_slice(&fs::read(dir.join(INDEX)).unwrap()).unwrap();
-        assert_eq!(idx["scripts/a.sh"]["file"], exported_name("scripts/a.sh"));
-        assert_eq!(idx["scripts/a.sh"]["timeout_secs"], 9);
-        assert_eq!(idx["scripts/b.sh"]["timeout_secs"], 300);
-        // apply 脚本不导出
-        let names: Vec<String> = fs::read_dir(&dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        assert_eq!(names.len(), 3, "{names:?}");
-        // 清单里去掉 b、包里缺了 a：b 删掉；a 回报失败，旧的导出也删掉（不会跑旧内容）
-        fs::remove_file(bundle.path().join("scripts/a.sh")).unwrap();
-        let res = export(&config(&[("scripts/a.sh", None)]), bundle.path(), &p);
+        assert_eq!(idx["files/a.sh"]["file"], exported_name("files/a.sh"));
+        assert_eq!(idx["files/a.sh"]["timeout_secs"], 9);
+        assert_eq!(idx["files/b.sh"]["timeout_secs"], 300);
+        // b removed from the settings, a missing from the package: b's file goes; a is reported failed and its old
+        // export goes too (the old content never runs)
+        fs::remove_file(bundle.path().join("files/a.sh")).unwrap();
+        let res = export_into(&[&a], bundle.path(), open());
         assert_eq!(res.len(), 1);
-        assert_eq!(res[0].item, "login-script:scripts/a.sh");
+        assert_eq!(res[0].item, "login-script:files/a.sh");
         assert!(!res[0].ok);
-        assert!(!a.exists());
-        assert!(!dir.join(exported_name("scripts/b.sh")).exists());
+        assert!(!af.exists());
+        assert!(!dir.join(exported_name("files/b.sh")).exists());
         assert!(dir.join(INDEX).exists());
-        // var_dir 没被碰
-        assert!(!p.var_dir.join("login-scripts").exists());
     }
 
     #[test]
     fn systemd_run_uses_numeric_uid() {
-        let g = config(&[("scripts/hello.sh", Some(7))]);
-        let ex = exported(&[("scripts/hello.sh", "#!/bin/sh\n")]);
+        let s = Sess::new(&[("scripts/hello.sh", Some(7), "#!/bin/sh\n")]);
         let r = FakeRunner::new();
-        run_login_scripts(1001, &g, ex.path(), &mut State::default(), &r);
-        let file = ex.path().join(exported_name("scripts/hello.sh"));
+        s.run(1001, &mut State::default(), &r);
         assert_eq!(
             r.calls(),
             vec![
                 "systemctl is-active --quiet user@1001.service".to_string(),
                 format!(
                     "systemd-run --machine=1001@.host --user --wait --pipe --collect -p RuntimeMaxSec=7 {}",
-                    file.display()
+                    s.file("scripts/hello.sh").display()
                 ),
             ]
         );
@@ -1324,10 +1284,23 @@ mod tests {
         );
     }
 
+    /// The person whose sign-in joined the computer sees which school it joined.
+    #[test]
+    fn joined_notice_names_the_school() {
+        let r = FakeRunner::new();
+        notify_joined(1001, "Lincoln School", None, &r);
+        let n = notices(&r);
+        assert_eq!(n.len(), 1, "{:?}", r.calls());
+        assert!(
+            n[0].ends_with(" Arbella OS This computer joined Lincoln School."),
+            "{}",
+            n[0]
+        );
+    }
+
     fn stale_state() -> State {
         State {
-            accepted_at: Some(Utc::now() - chrono::TimeDelta::days(8)),
-            last_fetch_ok: Some(Utc::now()),
+            last_fetch_ok: Some(Utc::now() - chrono::TimeDelta::days(8)),
             ..State::default()
         }
     }
@@ -1339,7 +1312,7 @@ mod tests {
             .collect()
     }
 
-    /// accepted_at 8 days ago, fresh_until None → one notify-send with the days; English without a locale, and no gettext.
+    /// The last successful fetch 8 days ago → one notify-send with the days; English without a locale, and no gettext.
     #[test]
     fn stale_state_sends_notification() {
         let r = FakeRunner::new();
@@ -1359,37 +1332,17 @@ mod tests {
         // 不过期：什么都不发
         let r = FakeRunner::new();
         let fresh = State {
-            accepted_at: Some(Utc::now() - chrono::TimeDelta::days(1)),
-            last_fetch_ok: Some(Utc::now()),
+            last_fetch_ok: Some(Utc::now() - chrono::TimeDelta::days(6)),
             ..State::default()
         };
         notify_if_stale(1001, &fresh, Utc::now(), None, &r);
         assert!(r.calls().is_empty());
     }
 
-    /// accepted_at 8 天前、fresh_until 明天、last_fetch_ok 刚才 → 不发（计划 2 Ruling 11：心跳延长了新鲜期）。
+    /// Never fetched (a computer that just joined): not stale.
     #[test]
-    fn heartbeat_freshness_suppresses_notification() {
-        let st = State {
-            fresh_until: Some(Utc::now() + chrono::TimeDelta::days(1)),
-            ..stale_state()
-        };
-        let r = FakeRunner::new();
-        notify_if_stale(1001, &st, Utc::now(), None, &r);
-        assert!(notices(&r).is_empty(), "{:?}", r.calls());
-        assert_eq!(stale_notice(&st, Utc::now()), None);
-    }
-
-    #[test]
-    fn withheld_update_notifies_differently() {
-        let st = State {
-            newer_withheld: Some(5),
-            ..stale_state()
-        };
-        assert_eq!(stale_notice(&st, Utc::now()), Some(StaleNotice::Withheld));
-        let r = FakeRunner::new();
-        notify_if_stale(1001, &st, Utc::now(), None, &r);
-        assert!(notices(&r)[0].ends_with(&format!(" Arbella OS {MSG_WITHHELD}")));
+    fn never_fetched_is_not_stale() {
+        assert_eq!(stale_notice(&State::default(), Utc::now()), None);
     }
 
     /// With a locale the notice is gettext's translation, the number in place of %s, run before notify-send.
@@ -1471,31 +1424,31 @@ mod tests {
         }
     }
 
-    /// 会话没就绪时，这个人已经跑过同一内容的脚本不回报失败（复审 N1）。
+    /// A person who already ran the same content gets no failure when the session is not ready.
     #[test]
     fn not_ready_skips_scripts_already_done() {
-        let g = config(&[("scripts/a.sh", None), ("scripts/b.sh", None)]);
-        let ex = exported(&[
-            ("scripts/a.sh", "#!/bin/sh\n"),
-            ("scripts/b.sh", "#!/bin/sh\nb\n"),
+        let s = Sess::new(&[
+            ("scripts/a.sh", None, "#!/bin/sh\n"),
+            ("scripts/b.sh", None, "#!/bin/sh\nb\n"),
         ]);
         let mut st = State::default();
         st.login_script_hashes
             .insert("1001:scripts/a.sh".into(), sha256_hex(b"#!/bin/sh\n"));
         let r = FakeRunner::new();
         r.respond("systemctl is-active", Output::fail(3, ""));
-        let res = run_login_scripts_with(1001, &g, ex.path(), &mut st, &r, Duration::ZERO);
+        let res = s.run_with(1001, &mut st, &r, Duration::ZERO);
         assert_eq!(res.len(), 1, "{res:?}");
         assert_eq!(res[0].item, "login-script:scripts/b.sh");
-        // 都跑过：连 is-active 都不问
+        // All done: not even is-active is asked
         st.login_script_hashes
             .insert("1001:scripts/b.sh".into(), sha256_hex(b"#!/bin/sh\nb\n"));
         let r = FakeRunner::new();
-        assert!(run_login_scripts(1001, &g, ex.path(), &mut st, &r).is_empty());
+        assert!(s.run(1001, &mut st, &r).is_empty());
         assert!(r.calls().is_empty());
     }
 
-    /// 跑的过程中导出的文件被下一轮应用换了内容：不记哈希，下次登录照新内容再跑（复审 M1）。
+    /// The exported file is replaced during the run (the next apply): the hash is not recorded, the next sign-in
+    /// runs the new content.
     #[test]
     fn export_replaced_during_run_is_not_recorded() {
         struct Swap(std::path::PathBuf);
@@ -1507,20 +1460,18 @@ mod tests {
                 Ok(Output::ok(""))
             }
         }
-        let g = config(&[("scripts/a.sh", None)]);
-        let ex = exported(&[("scripts/a.sh", "#!/bin/sh\necho old\n")]);
-        let file = ex.path().join(exported_name("scripts/a.sh"));
+        let s = Sess::new(&[("scripts/a.sh", None, "#!/bin/sh\necho old\n")]);
         let mut st = State::default();
-        let res = run_login_scripts(1001, &g, ex.path(), &mut st, &Swap(file));
+        let res = s.run(1001, &mut st, &Swap(s.file("scripts/a.sh")));
         assert!(res[0].ok);
         assert!(st.login_script_hashes.is_empty());
     }
 
-    /// 按 uid 合并（几个人的批次可同时跑）；清单里删掉的脚本的哈希与结果都去掉（复审 M2、M9）。
+    /// Merged per uid (several people's batches may run at once); the hashes and results of scripts removed from the
+    /// settings go.
     #[test]
     fn hashes_merge_per_uid_and_prune() {
-        let g = config(&[("scripts/a.sh", None)]);
-        let ex = exported(&[("scripts/a.sh", "#!/bin/sh\n")]);
+        let g = [script("scripts/a.sh", None)];
         let mut all = BTreeMap::from([
             ("1002:scripts/a.sh".to_string(), "x".to_string()),
             ("1001:scripts/gone.sh".to_string(), "y".to_string()),
@@ -1528,9 +1479,9 @@ mod tests {
         let b = run_batch(
             1001,
             &g,
-            ex.path(),
-            // no session link next to it: format 1/2
-            &ex.path().join("session/login-scripts"),
+            Path::new(""),
+            // no session link next to it: nothing runs
+            Path::new("/nonexistent/session/login-scripts"),
             hashes_of(&all, 1001),
             &FakeRunner::new(),
         );
@@ -1539,14 +1490,11 @@ mod tests {
         merge_hashes(&mut all, &b);
         assert_eq!(
             all.keys().collect::<Vec<_>>(),
-            vec![
-                "1001:scripts/a.sh",
-                "1001:scripts/gone.sh",
-                "1002:scripts/a.sh"
-            ],
-            "1001's key is replaced with this round's, 1002 is untouched; dropping removed scripts is prune's job"
+            vec!["1001:scripts/gone.sh", "1002:scripts/a.sh"],
+            "1001's keys are replaced with this round's, 1002 is untouched; dropping removed scripts is prune's job"
         );
         all.insert("1003:scripts/gone.sh".into(), "z".into());
+        all.insert("1001:scripts/a.sh".into(), "w".into());
         prune_hashes(&mut all, &g);
         assert_eq!(
             all.keys().collect::<Vec<_>>(),
@@ -1561,23 +1509,15 @@ mod tests {
         assert_eq!(kept[0].item, "login-script:scripts/a.sh");
     }
 
-    /// 天数是上次确认到现在：心跳第 0 天给到第 7 天的有效期，第 8 天登录是 8 天，不是 1 天（复审 M3）。
+    /// The days count from the last successful fetch.
     #[test]
-    fn stale_days_count_from_last_confirmation() {
+    fn stale_days_count_from_the_last_successful_fetch() {
         let now = Utc::now();
         let st = State {
             accepted_at: Some(now - chrono::TimeDelta::days(20)),
-            fresh_until: Some(now - chrono::TimeDelta::days(1)),
             last_fetch_ok: Some(now - chrono::TimeDelta::days(8)),
             ..State::default()
         };
-        assert_eq!(stale_notice(&st, now), Some(StaleNotice::Days(8)));
-        // 没有心跳证据：服务端一直说「没有新版本」不算确认，从接受这一版算
-        let st = State {
-            accepted_at: Some(now - chrono::TimeDelta::days(9)),
-            last_fetch_ok: Some(now),
-            ..State::default()
-        };
-        assert_eq!(stale_notice(&st, now), Some(StaleNotice::Days(9)));
+        assert_eq!(stale_notice(&st, now), Some(StaleNotice(8)));
     }
 }

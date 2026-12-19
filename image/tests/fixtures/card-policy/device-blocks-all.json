@@ -31,7 +31,6 @@
   "TranslateEnabled": false,
   "URLAllowlist": [
     "https://.sso.school.ac.th:443",
-    "https://.cdn.school.ac.th:443",
     "127.0.0.1:48123/callback"
   ],
   "URLBlocklist": [

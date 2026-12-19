@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "এটা ছিষ্টেম আপডেট সাজু হৈছে। ইনষ্টল সম্পূৰ্ণ কৰিবলৈ কম্পিউটাৰটো পুনৰ আৰম্ভ কৰক।"
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "ছিষ্টেমৰ ফাইলসমূহ মেৰামতি কৰিব লাগিব। পিছৰবাৰ কম্পিউটাৰ পুনৰ আৰম্ভ হওঁতে এইটো স্বয়ংক্ৰিয়ভাৱে হ'ব।"
 
@@ -43,3 +40,24 @@ msgstr "কোনোবাই এতিয়াও এই ডিভাইচত
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "এই ডিভাইচটোৱে আপোনাৰ ছেশ্বন সাজু কৰিব নোৱাৰিলে। অলপ পিছত পুনৰ চেষ্টা কৰক, নাইবা ডিভাইচটো পুনৰাৰম্ভ কৰক।"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "এই একাউণ্ট কোনো বিদ্যালয়ৰ নহয়। আপোনাৰ বিদ্যালয়ৰ একাউণ্টেৰে ছাইন ইন কৰক।"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "আপোনাৰ বিদ্যালয়ে এতিয়াও এই ব্যৱস্থা ব্যৱহাৰ নকৰে। আপোনাৰ বিদ্যালয়ৰ আইটি দলক সোধক।"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "আপোনাৰ বিদ্যালয়ে এতিয়ালৈকে নিজৰ কমপিউটাৰৰ ছেটিং প্ৰকাশ কৰা নাই। আপোনাৰ বিদ্যালয়ৰ আইটি দলক সোধক।"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "আপোনাৰ ছাইন ইনৰ মেয়াদ শেষ হৈছে। অনুগ্ৰহ কৰি পুনৰ ছাইন ইন কৰক।"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "এই কমপিউটাৰে আপোনাৰ বিদ্যালয়ৰ লগত সংযোগ কৰিব নোৱাৰিলে। নেটৱৰ্ক পৰীক্ষা কৰি পুনৰ চেষ্টা কৰক।"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "এই কমপিউটাৰ আপোনাৰ বিদ্যালয়ত যোগ দিব নোৱাৰিলে। পুনৰ চেষ্টা কৰক, বা আপোনাৰ বিদ্যালয়ৰ আইটি দলক সোধক।"
+
+msgid "This computer joined %s."
+msgstr "এই কম্পিউটাৰটো %s ত যোগ দিলে।"

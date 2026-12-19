@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Μια ενημέρωση συστήματος είναι έτοιμη. Επανεκκινήστε τον υπολογιστή για να ολοκληρωθεί η εγκατάσταση."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Αρχεία του συστήματος χρειάζονται επιδιόρθωση. Αυτό γίνεται αυτόματα την επόμενη φορά που θα επανεκκινηθεί ο υπολογιστής."
 
@@ -43,3 +40,24 @@ msgstr "Κάποιος είναι ακόμη συνδεδεμένος σε αυ�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Αυτή η συσκευή δεν μπόρεσε να προετοιμάσει τη συνεδρία σας. Δοκιμάστε ξανά σε λίγο ή επανεκκινήστε τη συσκευή."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Αυτός ο λογαριασμός δεν ανήκει σε σχολείο. Συνδεθείτε με τον λογαριασμό του σχολείου σας."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Το σχολείο σας δεν χρησιμοποιεί ακόμη αυτό το σύστημα. Ρωτήστε την ομάδα πληροφορικής του σχολείου σας."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Το σχολείο σας δεν έχει δημοσιεύσει ακόμη ρυθμίσεις για τους υπολογιστές του. Ρωτήστε την ομάδα πληροφορικής του σχολείου σας."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Η σύνδεσή σας έχει λήξει. Συνδεθείτε ξανά."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να επικοινωνήσει με το σχολείο σας. Ελέγξτε το δίκτυο και δοκιμάστε ξανά."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να ενταχθεί στο σχολείο σας. Δοκιμάστε ξανά ή ρωτήστε την ομάδα πληροφορικής του σχολείου σας."
+
+msgid "This computer joined %s."
+msgstr "Αυτός ο υπολογιστής προστέθηκε στο %s."

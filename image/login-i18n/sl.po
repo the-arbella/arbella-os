@@ -17,6 +17,9 @@ msgstr "Brskaj kot gost"
 msgid "Apps"
 msgstr "Aplikacije"
 
+msgid "Bottom Bar"
+msgstr "Spodnja vrstica"
+
 msgid "Cancel"
 msgstr "Prekliči"
 
@@ -32,17 +35,11 @@ msgstr "Strani za prijavo ni bilo mogoče odpreti."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Šole ni mogoče doseči. Povežite se z omrežjem Wi-Fi v zgornji vrstici in poskusite znova."
 
-msgid "IT maintenance sign-in"
-msgstr "Prijava za vzdrževanje IT"
-
 msgid "Username"
 msgstr "Uporabniško ime"
 
 msgid "This account cannot sign in on this computer."
 msgstr "S tem računom se v tem računalniku ni mogoče prijaviti."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "S tem računom se v tem računalniku ni mogoče prijaviti. Uporabite šolski e-poštni naslov (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "S tem računom se v tem računalniku ni mogoče prijaviti. Njegov e-poštni naslov ni bil preverjen."
@@ -86,9 +83,6 @@ msgstr "Napaka pri pridobivanju dostopnega žetona. Poskusite znova."
 msgid "Invalid user name"
 msgstr "Neveljavno uporabniško ime"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Šola je zaklenila ta računalnik; obrnite se na informatike"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Prijava gosta v tem računalniku ni dovoljena"
 
@@ -122,30 +116,6 @@ msgstr "Ime ali šolski e-poštni naslov"
 msgid "Keep typing to narrow down"
 msgstr "Tipkajte naprej, da zožite seznam"
 
-msgid "Get help"
-msgstr "Pomoč"
-
-msgid "Get help from IT"
-msgstr "Pomoč informatikov"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Prijava ne deluje"
-
-msgid "An app"
-msgstr "Aplikacija"
-
-msgid "Screen, keys or sound"
-msgstr "Zaslon, tipke ali zvok"
-
-msgid "Battery"
-msgstr "Baterija"
-
-msgid "Other"
-msgstr "Drugo"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kaj se je zgodilo? Ne navajajte gesel ali osebnih podatkov."
 
@@ -161,14 +131,8 @@ msgstr "Zapri"
 msgid "Sending…"
 msgstr "Pošiljanje…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Poslano. Zahtevek #%s. Informatiki so obveščeni."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Shranjeno. Poslano bo, ko bo ta računalnik povezan v splet."
-
-msgid "Help requests are turned off at this school."
-msgstr "Prošnje za pomoč so na tej šoli izklopljene."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "V tej uri ste poslali že 3 prošnje. Poskusite znova pozneje."
@@ -178,3 +142,54 @@ msgstr "Pošiljanje ni uspelo. Povejte učitelju."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Informatiki zbirajo diagnostične podatke s tega računalnika."
+
+msgid "Erase this computer?"
+msgstr "Želite izbrisati ta računalnik?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "S tem boste izbrisali vse na tem računalniku: vse račune, datoteke in nastavitve. Dejanja ni mogoče razveljaviti. Za potrditev vnesite ERASE."
+
+msgid "Erase"
+msgstr "Izbriši"
+
+msgid "Couldn't erase this computer."
+msgstr "Tega računalnika ni bilo mogoče izbrisati."
+
+msgid "Switching to %s…"
+msgstr "Preklapljanje na %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Preklop na %s ni uspel. Poskusite znova."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ta računalnik ni včlanjen v nobeno šolo. Za včlanitev se prijavite s šolskim računom ali uporabite gosta."
+
+msgid "Remove %s…"
+msgstr "Odstrani %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Želite odstraniti %s s tega računalnika?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "S tem boste izbrisali račune šole %s na tem računalniku in vse njihove datoteke. Tega ni mogoče razveljaviti. Za potrditev vnesite REMOVE."
+
+msgid "Remove"
+msgstr "Odstrani"
+
+msgid "Couldn't remove %s."
+msgstr "Odstranitev %s ni uspela."
+
+msgid "Feedback"
+msgstr "Povratne informacije"
+
+msgid "Send feedback"
+msgstr "Pošlji povratne informacije"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Vaš e-poštni naslov, če želite odgovor (neobvezno)"
+
+msgid "This email address doesn't look right."
+msgstr "Ta e-poštni naslov ni videti pravilen."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Poslano. Zahtevek #%s. Podpora je obveščena."

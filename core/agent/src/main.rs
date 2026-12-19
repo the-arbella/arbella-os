@@ -18,12 +18,9 @@ use tokio_util::sync::CancellationToken;
     version = bundle::source::version(env!("CARGO_PKG_VERSION"))
 )]
 struct Cli {
-    /// 状态目录（种子的副本、state.json、当前设置包都在这里；加密的根分区上）。
+    /// The state directory on the encrypted root (credential, school record, settings, state.json).
     #[arg(long, global = true, default_value = "/var/lib/arbella-os")]
     state_dir: PathBuf,
-    /// 种子分区的挂载点：只在状态目录里没有状态时读。
-    #[arg(long, global = true, default_value = agent::seedpart::SEED_PART_DIR)]
-    seed_dir: PathBuf,
     /// DMI 信息目录（序列号、型号）。
     #[arg(long, global = true, default_value = "/sys/class/dmi/id")]
     dmi_dir: PathBuf,
@@ -49,30 +46,35 @@ enum Cmd {
         #[arg(long)]
         scheduled: bool,
     },
+    /// While the computer starts, before systemd-sysext merges (os-sysext-swap.service): moves every waiting tree
+    /// (Chrome, .deb apps) from the staging directory in place of the installed one and deletes the extensions marked
+    /// for removal. With `--first-installs` (os-sysext-first-install.service, while the computer runs): moves in only the
+    /// trees whose name is not installed yet and refreshes. Exit code 1 when a step failed.
+    SysextSwap {
+        #[arg(long)]
+        first_installs: bool,
+    },
     /// Builds and merges the .deb app extensions once, then exits (os-deb-apps.service). Exit code 1 when an app failed.
     DebApps,
-    /// Runs one protocol v1 network cycle against the server named by a seed and reports each call
-    /// (needs no root; uses neither --state-dir nor --seed-dir). Exit code 1 when a call failed.
+    /// Runs the protocol v2 conformance run against a platform and prints one JSON report
+    /// (needs no root). Exit code 1 when a step failed.
     ProtocolCheck {
-        /// The seed file (seed.toml).
+        /// The platform's origin (https://, or http:// to loopback).
         #[arg(long)]
-        seed: PathBuf,
-        /// The working folder; the check writes only under it and reuses it on a re-run.
+        platform: String,
+        /// The descriptor file (platform.toml) whose settings keys and escrow recipient are trusted.
         #[arg(long)]
-        state: PathBuf,
-        /// Prints one JSON object instead of one line per call.
+        descriptor: PathBuf,
+        /// A command that prints an access token; run with the argument `member-a`, `member-b` or
+        /// `no-school` appended.
         #[arg(long)]
-        json: bool,
-        /// A recovery key file to escrow (a throwaway key; its text is never printed).
-        #[arg(long, requires = "luks_uuid")]
-        recovery_key: Option<PathBuf>,
-        /// The LUKS UUID the recovery key belongs to.
-        #[arg(long, requires = "recovery_key")]
-        luks_uuid: Option<String>,
-        /// Leaves a feature out of the status report (repeatable; a test tool for the server's
-        /// feature gate). Must be a feature this agent reports.
-        #[arg(long = "omit-feature", value_name = "NAME")]
-        omit_features: Vec<String>,
+        token_cmd: String,
+        /// A command that removes a computer from its school; run with its device id appended.
+        #[arg(long)]
+        remove_cmd: String,
+        /// The working folder; the run writes only under it.
+        #[arg(long)]
+        dir: PathBuf,
     },
     /// Remote diagnostics.
     Diag {
@@ -127,11 +129,10 @@ fn diag_collect(
     use agent::diag::{collect, CollectOpts};
     use anyhow::Context;
     use bundle::diag::{DiagKind, DIAG_INBOX_MAX_BYTES};
-    // only the device id, from state.json (never the seed)
-    let device_id = std::fs::read(state_dir.join("state.json"))
+    // only the device id of the selected school's credential, never its secret
+    let device_id = agent::school::load(state_dir)
         .ok()
-        .and_then(|b| serde_json::from_slice::<agent::State>(&b).ok())
-        .and_then(|s| s.device_id)
+        .and_then(|s| s.selected().map(|s| s.credential.device_id.clone()))
         .unwrap_or_else(|| "unknown".into());
     let dir = match out.parent() {
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
@@ -238,6 +239,17 @@ fn main() -> ExitCode {
         let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
         return agent::support::main(std::env::args_os().skip(2));
     }
+    // The sign-in screen's erase (settings design §6.6), started by `support host` as os-erase.service; synchronous
+    if sub.as_deref() == Some(OsStr::new("erase")) {
+        let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
+        return agent::erase::main();
+    }
+    // The sign-in screen's school menu (design §6.7, §6.10), started by `support host` as os-school-select@<key> and
+    // os-school-remove@<key>; synchronous
+    if sub.as_deref() == Some(OsStr::new("school")) {
+        let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
+        return agent::school_cmd::main(std::env::args_os().skip(2));
+    }
     // systemd-sysext.service 合并或刷新之后（镜像里的 drop-in）：按记下的模式重挂浏览器模式的桩，同步的
     if sub.as_deref() == Some(OsStr::new("exec-block")) {
         return agent::system::exec_block::sync_main();
@@ -286,7 +298,6 @@ async fn agent_main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let cfg = AgentConfig {
         state_dir: cli.state_dir,
-        seed_dir: cli.seed_dir,
         dmi_dir: cli.dmi_dir,
         os_release: cli.os_release,
         ..AgentConfig::default()
@@ -339,6 +350,27 @@ async fn agent_main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Cmd::SysextSwap { first_installs } => {
+            use agent::sysext::Mode;
+            let mode = if first_installs {
+                Mode::FirstInstalls
+            } else {
+                Mode::Boot
+            };
+            let done = agent::sysext::apply_waiting(
+                std::path::Path::new("/var/lib/extensions"),
+                std::path::Path::new(agent::sysext::STAGED_DIR),
+                mode,
+                &RealRunner,
+            )?;
+            log::info!(
+                "sysext-swap ({mode:?}): switched {:?}, removed {:?}, discarded incomplete {:?}",
+                done.swapped,
+                done.removed,
+                done.discarded
+            );
+            Ok(())
+        }
         Cmd::DebApps => {
             use agent::deb_apps::{round, status::AppState};
             let env = round::RoundEnv::production(Arc::new(RealRunner))?;
@@ -349,43 +381,22 @@ async fn agent_main() -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::ProtocolCheck {
-            seed,
-            state,
-            json,
-            recovery_key,
-            luks_uuid,
-            omit_features,
+            platform,
+            descriptor,
+            token_cmd,
+            remove_cmd,
+            dir,
         } => {
             use agent::protocol_check::{run_check, CheckInput};
-            let input = CheckInput {
-                seed,
-                dir: state,
-                recovery_key,
-                luks_uuid,
-                omit_features,
-            };
-            let report = run_check(&input, chrono::Utc::now()).await;
-            if json {
-                println!("{}", serde_json::to_string(&report)?);
-            } else {
-                for c in &report.calls {
-                    let verdict = if c.skipped {
-                        "skipped"
-                    } else if c.ok {
-                        "ok"
-                    } else {
-                        "FAIL"
-                    };
-                    println!(
-                        "{} {} {} {} {}",
-                        c.step,
-                        c.route.as_deref().unwrap_or("-"),
-                        c.status.map_or("-".to_string(), |s| s.to_string()),
-                        verdict,
-                        c.detail
-                    );
-                }
-            }
+            let report = run_check(&CheckInput {
+                platform,
+                descriptor,
+                token_cmd,
+                remove_cmd,
+                dir,
+            })
+            .await;
+            println!("{}", serde_json::to_string(&report)?);
             if !report.ok {
                 std::process::exit(1);
             }

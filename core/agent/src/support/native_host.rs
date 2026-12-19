@@ -1,12 +1,12 @@
 //! `agent support native-host`: the Chrome native messaging host `com.arbellalabs.os.support` for the kiosk
-//! extension's Get help (plan 2026-11-05 Task 5/7). Chrome starts the image's wrapper
+//! extension's Feedback (protocol §4.7). Chrome starts the image's wrapper
 //! `/usr/lib/arbella-os/support-host` as the kiosk account for each `sendNativeMessage` and appends the
 //! caller's origin (and on some platforms a window handle) as arguments, which are ignored.
 //!
 //! One message in (4-byte little-endian length + JSON, at most [`MAX_MESSAGE`]), forwarded as one line to
 //! `/run/os-support/support.sock`; the socket's one-line reply goes back as one message. The extension sends
-//! `{"op":"enabled"}`, `{"op":"status","client_id":…}` and
-//! `{"op":"submit","category":…,"text":…,"session":"kiosk","screenshot_png_b64":null}`; in a submit the placeholder
+//! `{"op":"status","client_id":…}` and
+//! `{"op":"submit","text":…,"session":"kiosk","reply_email":null,"screenshot_png_b64":null}`; in a submit the placeholder
 //! session becomes `kiosk:<app id>` of this account. That is only for the record: the support host derives the session
 //! from the peer credentials itself, and this process cannot vouch for anything.
 //!

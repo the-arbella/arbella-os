@@ -1,0 +1,12 @@
+# Erase from the sign-in screen (settings design 6.6): `agent erase` refuses a locked computer, otherwise requests the
+# factory reset (the FactoryResetRequest EFI variable) and reboots. Started on demand by `agent support host`
+# (systemctl start --no-block) when the sign-in screen's shortcut is confirmed; not enabled, no timer.
+# Not hardened like os-support.service: it must write the EFI variable and reboot, which that sandbox forbids.
+[Unit]
+Description=Arbella OS: erase this computer
+Documentation=file:/usr/lib/arbella-os/agent
+ConditionKernelCommandLine=!systemd.unit=os-installer.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/arbella-os/agent erase

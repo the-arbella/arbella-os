@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "نوێکردنەوەیەکی سیستەم ئامادەیە. کۆمپیوتەرەکە دووبارە دەستپێبکەرەوە بۆ تەواوکردنی دامەزراندنەکەی."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "پەڕگەکانی سیستەم پێویستیان بە چاککردنەوە هەیە. ئەمە بە شێوەی خۆکار ڕوودەدات کاتێک کۆمپیوتەرەکە جاری داهاتوو دەستپێدەکاتەوە."
 
@@ -43,3 +40,24 @@ msgstr "کەسێک هێشتا لەسەر ئەم ئامێرە چووەتە ژوو
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ئەم ئامێرە نەیتوانی دانیشتنەکەت ئامادە بکات. تۆزێکی تر دووبارە هەوڵ بدەرەوە، یان ئامێرەکە دووبارە پێبکەرەوە."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "ئەم هەژمارە سەر بە قوتابخانەیەک نییە. بە هەژماری قوتابخانەکەت بچۆ ژوورەوە."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "قوتابخانەکەت هێشتا ئەم سیستەمە بەکارناهێنێت. لە تیمی ئای تی ی قوتابخانەکەت بپرسە."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "قوتابخانەکەت هێشتا ڕێکخستنەکانی کۆمپیوتەرەکانی بڵاو نەکردووەتەوە. لە تیمی ئای تی ی قوتابخانەکەت بپرسە."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "چوونەژوورەوەکەت بەسەرچووە. تکایە دووبارە بچۆ ژوورەوە."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "ئەم کۆمپیوتەرە نەیتوانی بگاتە قوتابخانەکەت. تۆڕەکە بپشکنە و دووبارە هەوڵبدەرەوە."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "ئەم کۆمپیوتەرە نەیتوانی بچێتە ناو قوتابخانەکەتەوە. دووبارە هەوڵبدەرەوە، یان لە تیمی ئای تی ی قوتابخانەکەت بپرسە."
+
+msgid "This computer joined %s."
+msgstr "ئەم کۆمپیوتەرە بەشداری %s کرد."

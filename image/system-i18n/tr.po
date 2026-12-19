@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Bir sistem güncellemesi hazır. Kurulumu tamamlamak için bilgisayarı yeniden başlatın."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Sistem dosyalarının onarılması gerekiyor. Bu, bilgisayar bir sonraki yeniden başlatıldığında otomatik olarak yapılır."
 
@@ -43,3 +40,24 @@ msgstr "Bu cihazda hâlâ oturum açmış biri var. Önce oturumu kapatması ger
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Bu cihaz oturumunuzu hazırlayamadı. Birazdan yeniden deneyin ya da cihazı yeniden başlatın."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Bu hesap bir okula ait değil. Okul hesabınızla oturum açın."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Okulunuz bu sistemi henüz kullanmıyor. Okulunuzun BT ekibine danışın."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Okulunuz bilgisayarları için ayarları henüz yayımlamadı. Okulunuzun BT ekibine danışın."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Oturumunuzun süresi doldu. Lütfen yeniden oturum açın."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Bu bilgisayar okulunuza ulaşamadı. Ağı kontrol edip tekrar deneyin."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Bu bilgisayar okulunuza katılamadı. Tekrar deneyin veya okulunuzun BT ekibine danışın."
+
+msgid "This computer joined %s."
+msgstr "Bu bilgisayar katıldı: %s."

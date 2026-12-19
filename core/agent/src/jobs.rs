@@ -17,15 +17,14 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bundle::{Config, DeviceIdent, Group, ItemResult};
+use bundle::settings::{DeviceIdent, DeviceView, Settings};
+use bundle::ItemResult;
 use tokio::sync::{oneshot, watch, Notify};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep_until, Instant};
 use tokio_util::sync::CancellationToken;
 
-use crate::fetch::Fetcher;
 use crate::runner::Runner;
-use crate::seedpart::Identity;
 use crate::system::SysPaths;
 
 /// 叫醒离上一轮开始不到这么久就等到满这么久再跑（网络抖动时不反复托管、反复跑 cryptenroll）。
@@ -33,28 +32,31 @@ pub const MIN_WAKE_GAP: Duration = Duration::from_secs(60);
 
 pub type SideResults = Arc<Mutex<BTreeMap<String, ItemResult>>>;
 
-/// 这台机器眼下选中的分组（当前包的版本与它给这台机器选的分组）。
+/// The settings this computer runs now: the accepted version and what it gets of it. The background jobs read
+/// their inputs from here.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CurrentGroup {
     pub version: u64,
-    pub group: Group,
-    /// The Config `group` names; the jobs read their settings from it.
-    pub config: Config,
-    /// The bundle's `[school].escrow_recipients` (plan 6 Task 13): the LUKS job seals the
-    /// recovery key to them. Empty when the bundle names none.
-    pub escrow_recipients: Vec<String>,
-    /// The settings are format 3 (they have a user layer): the Device installs the union of the reachable user
-    /// configs' apps whatever its mode, and `config` already carries that union.
-    pub user_layer: bool,
+    /// The accepted settings, whole (jobs that install apps read the user layer's lists from it).
+    pub settings: Settings,
+    /// What this computer gets (its group, the computer settings, the lock).
+    pub device: DeviceView,
+}
+
+impl CurrentGroup {
+    pub fn new(loaded: &crate::apply::Loaded) -> CurrentGroup {
+        CurrentGroup {
+            version: loaded.settings.version,
+            settings: loaded.settings.clone(),
+            device: loaded.device.clone(),
+        }
+    }
 }
 
 pub struct JobCtx {
-    pub fetcher: Fetcher,
     pub ident: DeviceIdent,
     pub paths: SysPaths,
     pub runner: Arc<dyn Runner>,
-    /// 种子分区的 `identity.json`（托管凭据）；种子分区没挂上、读不出时为 None。
-    pub identity: Option<Identity>,
     /// 主循环每次接受新包（或启动时载入本地包）后发布这台机器选中的分组；还没有包时为 None。
     pub current: watch::Receiver<Option<Arc<CurrentGroup>>>,
     /// 后台任务改了应用步骤要读的状态（例如 Flatpak 装好了、Dock 要加上它）时 `notify_one`：主循环交一份应用请求。
@@ -64,6 +66,11 @@ pub struct JobCtx {
     pub fetch_error: watch::Receiver<Option<String>>,
     /// Since when the exam quiet is on (`None` when it is not); jobs that could disturb a kiosk session wait on it.
     pub quiet: crate::quiet::QuietRx,
+    /// The device API of each joined school with its credential, in join order (the earliest joined first); empty
+    /// while the computer is free.
+    pub clients: watch::Receiver<Vec<crate::client::Client>>,
+    /// The image's platform descriptor (`bundle::DESCRIPTOR_PATH`); `None` when it cannot be read.
+    pub descriptor: Option<Arc<bundle::Descriptor>>,
 }
 
 pub trait Job: Send + Sync {
@@ -235,7 +242,6 @@ async fn bundle_changed(
 mod tests {
     use super::*;
     use crate::system::SysPaths;
-    use bundle::Seed;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Counting {
@@ -272,29 +278,18 @@ mod tests {
 
     fn cx() -> Arc<JobCtx> {
         Arc::new(JobCtx {
-            fetcher: Fetcher::from_seed(&Seed {
-                server_url: "http://127.0.0.1:9".into(),
-                trust: vec![],
-                fetch_token: None,
-                group: None,
-                oidc: None,
-                min_version: None,
-                school_id: None,
-                wifi: vec![],
-                school_name: None,
-                it_account: None,
-            }),
             ident: DeviceIdent {
                 serial: None,
                 device_id: "d".into(),
             },
             paths: SysPaths::default(),
             runner: Arc::new(crate::runner::FakeRunner::new()),
-            identity: None,
             current: watch::channel(None).1,
             reapply: Default::default(),
             fetch_error: watch::channel(None).1,
             quiet: watch::channel(None).1,
+            clients: watch::channel(Vec::new()).1,
+            descriptor: None,
         })
     }
 
@@ -613,16 +608,9 @@ mod tests {
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(runs.load(Ordering::SeqCst), 1, "第一轮还卡着");
-        let mut m =
-            bundle::Manifest::parse("version = 1\n[[group]]\nid = \"a\"\nname = \"a\"\n").unwrap();
-        m.groups[0].name = "x".into();
-        tx.send_replace(Some(Arc::new(CurrentGroup {
-            version: 2,
-            group: m.groups.remove(0),
-            config: bundle::effective_config(&m, &m.configs[0]),
-            escrow_recipients: vec![],
-            user_layer: false,
-        })));
+        let mut cur = crate::testutil::Fixture::new("").current();
+        cur.version = 2;
+        tx.send_replace(Some(Arc::new(cur)));
         gate.notify_one();
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(

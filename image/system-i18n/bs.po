@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Ažuriranje sistema je spremno. Ponovo pokrenite računar da završite instalaciju."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Sistemske datoteke treba popraviti. To će se desiti automatski pri sljedećem ponovnom pokretanju računara."
 
@@ -43,3 +40,24 @@ msgstr "Neko je još uvijek prijavljen na ovom uređaju. Mora se prvo odjaviti i
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ovaj uređaj nije mogao pripremiti vašu sesiju. Pokušajte ponovo za trenutak ili ponovo pokrenite uređaj."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Ovaj račun ne pripada školi. Prijavite se školskim računom."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Vaša škola još ne koristi ovaj sistem. Obratite se IT timu svoje škole."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Vaša škola još nije objavila postavke za svoje računare. Obratite se IT timu svoje škole."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Vaša prijava je istekla. Prijavite se ponovo."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Ovaj računar nije mogao doći do vaše škole. Provjerite mrežu i pokušajte ponovo."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Ovaj računar se nije mogao pridružiti vašoj školi. Pokušajte ponovo ili se obratite IT timu svoje škole."
+
+msgid "This computer joined %s."
+msgstr "Ovaj računar se pridružio: %s."

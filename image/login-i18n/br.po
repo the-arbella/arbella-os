@@ -17,6 +17,9 @@ msgstr "Merdeiñ evel den pedet"
 msgid "Apps"
 msgstr "Arloadoù"
 
+msgid "Bottom Bar"
+msgstr "Barenn traoñ"
+
 msgid "Cancel"
 msgstr "Nullañ"
 
@@ -32,17 +35,11 @@ msgstr "Ne c'haller ket digeriñ ar bajenn gevreañ."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Ne c'haller ket tizhout ar skol. Kevreit ouzh ur rouedad Wi-Fi diwar ar varrenn el laez, hag adklaskit."
 
-msgid "IT maintenance sign-in"
-msgstr "Kevreañ evit trezalc'h an urzhiataerezh"
-
 msgid "Username"
 msgstr "Anv implijer"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ne c'hall ket ar gont-mañ kevreañ er mikrourzhiataer-mañ."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ne c'hall ket ar gont-mañ kevreañ er mikrourzhiataer-mañ. Implijit postel ho skol (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ne c'hall ket ar gont-mañ kevreañ er mikrourzhiataer-mañ. N'eo ket bet gwiriet e chomlec'h postel."
@@ -86,9 +83,6 @@ msgstr "Fazi en ur gavout ar jeton moned. Klaskit en-dro mar plij."
 msgid "Invalid user name"
 msgstr "Anv implijer direizh"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Prennet eo bet ar mikrourzhiataer-mañ gant ar skol; darempredit an TIC mar plij"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "N'eo ket aotreet ar gevreadur evel den pedet er mikrourzhiataer-mañ"
 
@@ -122,30 +116,6 @@ msgstr "Anv pe postel ar skol"
 msgid "Keep typing to narrow down"
 msgstr "Kendalc'hit da skrivañ evit strishaat ar roll"
 
-msgid "Get help"
-msgstr "Goulenn skoazell"
-
-msgid "Get help from IT"
-msgstr "Goulenn skoazell digant an TIC"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ne c'hallan ket kevreañ"
-
-msgid "An app"
-msgstr "Un arload"
-
-msgid "Screen, keys or sound"
-msgstr "Skramm, stokelloù pe son"
-
-msgid "Battery"
-msgstr "Batiri"
-
-msgid "Other"
-msgstr "All"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Petra zo c'hoarvezet? Na lakait ket gerioù-tremen na titouroù personel, mar plij."
 
@@ -161,14 +131,8 @@ msgstr "Serriñ"
 msgid "Sending…"
 msgstr "O kas…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Kaset. Tiked #%s. Kelaouet eo bet an TIC."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Enrollet. Kaset e vo pa vo kevreet ar mikrourzhiataer-mañ ouzh ar genrouedad."
-
-msgid "Help requests are turned off at this school."
-msgstr "Diweredekaet eo ar goulennoù skoazell er skol-mañ."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Kaset hoc'h eus 3 goulenn an eurvezh-mañ. Klaskit en-dro diwezhatoc'h, mar plij."
@@ -178,3 +142,54 @@ msgstr "N'eus ket bet gallet kas. Lavarit d'ur c'helenner, mar plij."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "An TIC a zastum titouroù diagnostik diwar ar mikrourzhiataer-mañ."
+
+msgid "Erase this computer?"
+msgstr "Skarzhañ an urzhiataer-mañ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Kement tra a zo war an urzhiataer-mañ a vo dilamet: an holl gontoù, restroù ha arventennoù. Ne c’haller ket dizober. Skrivit ERASE evit kadarnaat."
+
+msgid "Erase"
+msgstr "Skarzhañ"
+
+msgid "Couldn't erase this computer."
+msgstr "N’eus ket bet gallet skarzhañ an urzhiataer-mañ."
+
+msgid "Switching to %s…"
+msgstr "O cheñch da %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Ne c’heller ket cheñch da %s. Klaskit en-dro."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "N’eo ket stag an urzhiataer-mañ ouzh ur skol. Kevreit gant kont ho skol evit stagañ outi, pe implijit ar mod den pedet."
+
+msgid "Remove %s…"
+msgstr "Dilemel %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Dilemel %s eus an urzhiataer-mañ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Dilemel a ra kontoù %s war an urzhiataer-mañ hag o holl restroù. Ne c’haller ket dizober. Skrivit REMOVE evit kadarnaat."
+
+msgid "Remove"
+msgstr "Dilemel"
+
+msgid "Couldn't remove %s."
+msgstr "Ne c’heller ket dilemel %s."
+
+msgid "Feedback"
+msgstr "Evezhiadenn"
+
+msgid "Send feedback"
+msgstr "Kas un evezhiadenn"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Ho chomlec'h postel, ma fell deoc'h kaout ur respont (diret)"
+
+msgid "This email address doesn't look right."
+msgstr "Ne seblant ket ar chomlec'h postel-mañ bezañ mat."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Kaset. Tiked #%s. Kelaouet eo bet ar skoazell."

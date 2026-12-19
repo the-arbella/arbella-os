@@ -17,6 +17,9 @@ msgstr "እንደ እንግዳ አስስ"
 msgid "Apps"
 msgstr "መተግበሪያዎች"
 
+msgid "Bottom Bar"
+msgstr "የታችኛው አሞሌ"
+
 msgid "Cancel"
 msgstr "ተው"
 
@@ -32,17 +35,11 @@ msgstr "የመግቢያ ገጹን መክፈት አልተቻለም።"
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "ትምህርት ቤቱን ማግኘት አልተቻለም። ከላይኛው አሞሌ ከWi-Fi ጋር ይገናኙ፣ ከዚያ እንደገና ይሞክሩ።"
 
-msgid "IT maintenance sign-in"
-msgstr "የአይቲ ጥገና መግቢያ"
-
 msgid "Username"
 msgstr "የተጠቃሚ ስም"
 
 msgid "This account cannot sign in on this computer."
 msgstr "ይህ መለያ በዚህ ኮምፒውተር ላይ መግባት አይችልም።"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ይህ መለያ በዚህ ኮምፒውተር ላይ መግባት አይችልም። የትምህርት ቤት ኢሜይልዎን (%s) ይጠቀሙ።"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ይህ መለያ በዚህ ኮምፒውተር ላይ መግባት አይችልም። የኢሜይል አድራሻው አልተረጋገጠም።"
@@ -86,9 +83,6 @@ msgstr "የመዳረሻ ማስመሰያ በማምጣት ላይ ስህተት ተ�
 msgid "Invalid user name"
 msgstr "ልክ ያልሆነ የተጠቃሚ ስም"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ይህ ኮምፒውተር በትምህርት ቤቱ ተቆልፏል፤ እባክዎ አይቲን ያነጋግሩ"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "በዚህ ኮምፒውተር ላይ እንደ እንግዳ መግባት አይፈቀድም"
 
@@ -122,30 +116,6 @@ msgstr "ስም ወይም የትምህርት ቤት ኢሜይል"
 msgid "Keep typing to narrow down"
 msgstr "ዝርዝሩን ለማጥበብ መተየብዎን ይቀጥሉ"
 
-msgid "Get help"
-msgstr "እርዳታ ያግኙ"
-
-msgid "Get help from IT"
-msgstr "ከአይቲ እርዳታ ያግኙ"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "መግባት አልተቻለም"
-
-msgid "An app"
-msgstr "መተግበሪያ"
-
-msgid "Screen, keys or sound"
-msgstr "ስክሪን፣ ቁልፎች ወይም ድምፅ"
-
-msgid "Battery"
-msgstr "ባትሪ"
-
-msgid "Other"
-msgstr "ሌላ"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "ምን ተፈጠረ? እባክዎ የይለፍ ቃሎችን ወይም የግል መረጃዎችን አያካትቱ።"
 
@@ -161,14 +131,8 @@ msgstr "ዝጋ"
 msgid "Sending…"
 msgstr "በመላክ ላይ…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "ተልኳል። ትኬት #%s። ለአይቲ ተነግሯል።"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "ተቀምጧል። ይህ ኮምፒውተር ከበይነመረብ ጋር ሲገናኝ ይላካል።"
-
-msgid "Help requests are turned off at this school."
-msgstr "በዚህ ትምህርት ቤት የእርዳታ ጥያቄዎች ጠፍተዋል።"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "በዚህ ሰዓት 3 ጥያቄዎችን ልከዋል። እባክዎ ቆይተው እንደገና ይሞክሩ።"
@@ -178,3 +142,54 @@ msgstr "መላክ አልተቻለም። እባክዎ ለመምህር ይንገ�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "አይቲ ከዚህ ኮምፒውተር የምርመራ መረጃ እየሰበሰበ ነው።"
+
+msgid "Erase this computer?"
+msgstr "ይህን ኮምፒውተር ይደምሰስ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ይህ በዚህ ኮምፒውተር ላይ ያለውን ሁሉ ይሰርዛል፦ ሁሉንም መለያዎች፣ ፋይሎች እና ቅንብሮች። ይህን መመለስ አይቻልም። ለማረጋገጥ ERASE ብለው ይተይቡ።"
+
+msgid "Erase"
+msgstr "ደምስስ"
+
+msgid "Couldn't erase this computer."
+msgstr "ይህን ኮምፒውተር መደምሰስ አልተቻለም።"
+
+msgid "Switching to %s…"
+msgstr "ወደ %s በመቀየር ላይ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "ወደ %s መቀየር አልተቻለም። እንደገና ይሞክሩ።"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ይህ ኮምፒውተር ትምህርት ቤት አልተቀላቀለም። ለመቀላቀል በትምህርት ቤት መለያዎ ይግቡ፣ ወይም እንግዳ ይጠቀሙ።"
+
+msgid "Remove %s…"
+msgstr "%s አስወግድ…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s ከዚህ ኮምፒውተር ይወገድ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ይህ የ%s መለያዎችን እና ሁሉንም ፋይሎቻቸውን ከዚህ ኮምፒውተር ላይ ይሰርዛል። ይህ ሊመለስ አይችልም። ለማረጋገጥ REMOVE ብለው ይጻፉ።"
+
+msgid "Remove"
+msgstr "አስወግድ"
+
+msgid "Couldn't remove %s."
+msgstr "%s ማስወገድ አልተቻለም።"
+
+msgid "Feedback"
+msgstr "አስተያየት"
+
+msgid "Send feedback"
+msgstr "አስተያየት ላክ"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "መልስ ከፈለጉ የኢሜይል አድራሻዎ (አማራጭ)"
+
+msgid "This email address doesn't look right."
+msgstr "ይህ የኢሜይል አድራሻ ትክክል አይመስልም።"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "ተልኳል። ትኬት #%s። ለድጋፍ ቡድኑ ተነግሯል።"

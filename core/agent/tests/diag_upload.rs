@@ -1,37 +1,19 @@
-//! The three-step diagnostics upload (`POST /api/device/v1/diagnostics` → presigned `PUT` →
+//! The three-step diagnostics upload (`POST /api/device/v2/diagnostics` → presigned `PUT` →
 //! complete) against a local mock server that plays both the cloud and S3.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use agent::client::{Client, DeviceCred};
 use agent::diag::upload::{upload, DiagUploadError, MAX_ROUNDS};
-use agent::fetch::DeviceCred;
-use agent::Fetcher;
 use bundle::diag::{DiagUploadRequest, ErrorAction};
-use bundle::Seed;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-const TOKEN: &str = "fetch-token-value";
 const SIG: &str = "deadbeefsignaturevalue";
 const BODY: &[u8] = b"pretend this is a tar.zst diagnostics archive";
 const CHECKSUM: &str = "q83vEjRWeJA=";
-
-fn seed(url: &str) -> Seed {
-    Seed {
-        server_url: url.into(),
-        trust: vec![],
-        fetch_token: Some(TOKEN.into()),
-        group: None,
-        oidc: None,
-        min_version: None,
-        school_id: None,
-        wifi: vec![],
-        school_name: None,
-        it_account: None,
-    }
-}
 
 fn cred() -> DeviceCred {
     DeviceCred {
@@ -50,20 +32,20 @@ fn req() -> DiagUploadRequest {
 
 struct Env {
     srv: MockServer,
-    f: Fetcher,
+    client: Client,
     _dir: tempfile::TempDir,
     file: PathBuf,
 }
 
 async fn env() -> Env {
     let srv = MockServer::start().await;
-    let f = Fetcher::from_seed(&seed(&srv.uri()));
+    let client = Client::new(&srv.uri(), cred());
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("diag.tar.zst");
     std::fs::write(&file, BODY).unwrap();
     Env {
         srv,
-        f,
+        client,
         _dir: dir,
         file,
     }
@@ -96,7 +78,7 @@ fn presigned(srv: &MockServer, object: &str, expires_in: u64) -> ResponseTemplat
 }
 
 async fn mount_step1(srv: &MockServer, t: ResponseTemplate, times: Option<u64>) {
-    let m = Mock::given(method("POST")).and(path("/api/device/v1/diagnostics"));
+    let m = Mock::given(method("POST")).and(path("/api/device/v2/diagnostics"));
     let m = m.respond_with(t);
     let m = match times {
         Some(n) => m.up_to_n_times(n),
@@ -115,7 +97,7 @@ async fn mount_put(srv: &MockServer, object: &str, t: ResponseTemplate) {
 
 async fn mount_complete(srv: &MockServer, t: ResponseTemplate, times: Option<u64>) {
     let m = Mock::given(method("POST"))
-        .and(path("/api/device/v1/diagnostics/abc123/complete"))
+        .and(path("/api/device/v2/diagnostics/abc123/complete"))
         .respond_with(t);
     let m = match times {
         Some(n) => m.up_to_n_times(n),
@@ -142,7 +124,7 @@ fn api_error(status: u16, code: &str) -> ResponseTemplate {
 fn assert_clean(e: &DiagUploadError) {
     let text = format!("{e} {e:?}");
     assert!(text.starts_with("upload: "), "{text}");
-    for bad in ["X-Amz-Signature", SIG, TOKEN, &"S".repeat(43)] {
+    for bad in ["X-Amz-Signature", SIG, &"S".repeat(43)] {
         assert!(!text.contains(bad), "error leaks {bad:?}: {text}");
     }
 }
@@ -151,10 +133,9 @@ fn assert_clean(e: &DiagUploadError) {
 async fn upload_happy_path_sends_headers_verbatim() {
     let e = env().await;
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/diagnostics"))
-        .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
-        .and(header("x-mastersos-device", "dev-1"))
-        .and(header("x-mastersos-device-secret", "S".repeat(43).as_str()))
+        .and(path("/api/device/v2/diagnostics"))
+        .and(header("x-arbella-device", "dev-1"))
+        .and(header("x-arbella-device-secret", "S".repeat(43).as_str()))
         .and(body_json(serde_json::json!({
             "kind": "inbox", "inbox_seq": 7, "bytes": BODY.len(), "sha256": "a".repeat(64)
         })))
@@ -164,14 +145,14 @@ async fn upload_happy_path_sends_headers_verbatim() {
         .await;
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     Mock::given(method("POST"))
-        .and(path("/api/device/v1/diagnostics/abc123/complete"))
-        .and(header("x-mastersos-device", "dev-1"))
+        .and(path("/api/device/v2/diagnostics/abc123/complete"))
+        .and(header("x-arbella-device", "dev-1"))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
         .mount(&e.srv)
         .await;
 
-    let id = upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    let id = upload(&e.client, req(), &e.file).await.unwrap();
     assert_eq!(id, "abc123");
 
     let puts = requests(&e.srv, "PUT", "/s3/obj1").await;
@@ -210,10 +191,10 @@ async fn already_complete_skips_put() {
         .mount(&e.srv)
         .await;
     mount_complete(&e.srv, ResponseTemplate::new(204), None).await;
-    let id = upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    let id = upload(&e.client, req(), &e.file).await.unwrap();
     assert_eq!(id, "abc123");
     assert!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics/abc123/complete")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics/abc123/complete")
             .await
             .is_empty()
     );
@@ -226,10 +207,10 @@ async fn upload_mismatch_restarts_from_step_one() {
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, api_error(409, "upload_mismatch"), Some(1)).await;
     mount_complete(&e.srv, ResponseTemplate::new(204), None).await;
-    let id = upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    let id = upload(&e.client, req(), &e.file).await.unwrap();
     assert_eq!(id, "abc123");
     assert_eq!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics")
             .await
             .len(),
         2
@@ -246,10 +227,10 @@ async fn expires_in_elapsed_restarts() {
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     mount_put(&e.srv, "obj2", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, ResponseTemplate::new(204), None).await;
-    let id = upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    let id = upload(&e.client, req(), &e.file).await.unwrap();
     assert_eq!(id, "abc123");
     assert_eq!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics")
             .await
             .len(),
         2
@@ -274,10 +255,10 @@ async fn s3_request_expired_restarts() {
     .await;
     mount_put(&e.srv, "obj2", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, ResponseTemplate::new(204), None).await;
-    let id = upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    let id = upload(&e.client, req(), &e.file).await.unwrap();
     assert_eq!(id, "abc123");
     assert_eq!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics")
             .await
             .len(),
         2
@@ -290,14 +271,12 @@ async fn not_yours_and_expired_give_up() {
     for (status, code) in [(409u16, "not_yours"), (410, "expired")] {
         let e = env().await;
         mount_step1(&e.srv, api_error(status, code), None).await;
-        let err = upload(&e.f, &cred(), req(), &e.file, true)
-            .await
-            .unwrap_err();
+        let err = upload(&e.client, req(), &e.file).await.unwrap_err();
         assert_eq!(err.action, ErrorAction::GiveUp, "{code}: {err}");
         assert!(err.detail.contains(code), "{err}");
         assert_clean(&err);
         assert_eq!(
-            requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+            requests(&e.srv, "POST", "/api/device/v2/diagnostics")
                 .await
                 .len(),
             1,
@@ -309,12 +288,10 @@ async fn not_yours_and_expired_give_up() {
     mount_step1(&e.srv, presigned(&e.srv, "obj1", 900), None).await;
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, api_error(410, "expired"), None).await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, ErrorAction::GiveUp, "{err}");
     assert_eq!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics")
             .await
             .len(),
         1
@@ -327,15 +304,15 @@ async fn no_extra_headers_on_put() {
     mount_step1(&e.srv, presigned(&e.srv, "obj1", 900), None).await;
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, ResponseTemplate::new(204), None).await;
-    upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    upload(&e.client, req(), &e.file).await.unwrap();
     let puts = requests(&e.srv, "PUT", "/s3/obj1").await;
     let put = &puts[0];
     for banned in [
         "content-md5",
         "content-type",
         "authorization",
-        "x-mastersos-device",
-        "x-mastersos-device-secret",
+        "x-arbella-device",
+        "x-arbella-device-secret",
         "transfer-encoding",
     ] {
         assert!(put.headers.get(banned).is_none(), "PUT carries {banned}");
@@ -388,7 +365,7 @@ async fn put_sends_exactly_a_different_header_set() {
     .await;
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, ResponseTemplate::new(204), None).await;
-    upload(&e.f, &cred(), req(), &e.file, true).await.unwrap();
+    upload(&e.client, req(), &e.file).await.unwrap();
     let puts = requests(&e.srv, "PUT", "/s3/obj1").await;
     assert_exact_headers(&puts[0], &given);
 }
@@ -430,13 +407,11 @@ async fn every_error_table_row_is_handled() {
             None => ResponseTemplate::new(status),
         };
         mount_step1(&e.srv, t, None).await;
-        let err = upload(&e.f, &cred(), req(), &e.file, true)
-            .await
-            .unwrap_err();
+        let err = upload(&e.client, req(), &e.file).await.unwrap_err();
         assert_eq!(err.action, want, "{status} {code:?}: {err}");
         assert_clean(&err);
         assert_eq!(
-            requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+            requests(&e.srv, "POST", "/api/device/v2/diagnostics")
                 .await
                 .len(),
             1,
@@ -453,12 +428,10 @@ async fn every_error_table_row_is_handled() {
     // `upload_mismatch` from step 1 starts another round, up to MAX_ROUNDS.
     let e = env().await;
     mount_step1(&e.srv, api_error(409, "upload_mismatch"), None).await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, Backoff, "{err}");
     assert_eq!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics")
             .await
             .len(),
         MAX_ROUNDS as usize
@@ -466,9 +439,7 @@ async fn every_error_table_row_is_handled() {
     // The nested form with another code gives up the same way.
     let e = env().await;
     mount_step1(&e.srv, api_error(409, "not_yours"), None).await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, GiveUp, "{err}");
 }
 
@@ -478,14 +449,12 @@ async fn gives_up_after_three_rounds() {
     mount_step1(&e.srv, presigned(&e.srv, "obj1", 900), None).await;
     mount_put(&e.srv, "obj1", ResponseTemplate::new(200)).await;
     mount_complete(&e.srv, api_error(409, "upload_mismatch"), None).await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(MAX_ROUNDS, 3);
     assert_eq!(err.action, ErrorAction::Backoff, "{err}");
     assert_clean(&err);
     assert_eq!(
-        requests(&e.srv, "POST", "/api/device/v1/diagnostics")
+        requests(&e.srv, "POST", "/api/device/v2/diagnostics")
             .await
             .len(),
         3
@@ -507,9 +476,7 @@ async fn error_text_has_no_query_string() {
         )),
     )
     .await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_clean(&err);
     assert!(err.detail.contains("403"), "{err}");
 
@@ -528,9 +495,7 @@ async fn error_text_has_no_query_string() {
         None,
     )
     .await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, ErrorAction::Backoff, "{err}");
     assert_clean(&err);
     assert!(!err.to_string().contains("127.0.0.1:1"), "{err}");
@@ -545,9 +510,7 @@ async fn too_many_carries_retry_after() {
         None,
     )
     .await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, ErrorAction::RetryAfter, "{err}");
     assert_eq!(err.retry_after, Some(Duration::from_secs(120)));
     assert_clean(&err);
@@ -565,32 +528,16 @@ async fn s3_request_timeout_backs_off() {
             .set_body_string("<Error><Code>RequestTimeout</Code><Message>x</Message></Error>"),
     )
     .await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, ErrorAction::Backoff, "{err}");
     assert!(err.detail.contains("RequestTimeout"), "{err}");
-}
-
-/// The presigned URL carries the grant: never sent over http on a release image.
-#[tokio::test]
-async fn release_image_refuses_http() {
-    let e = env().await;
-    mount_step1(&e.srv, presigned(&e.srv, "obj1", 900), None).await;
-    let err = upload(&e.f, &cred(), req(), &e.file, false)
-        .await
-        .unwrap_err();
-    assert_clean(&err);
-    assert!(e.srv.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn not_available_is_a_backoff_with_its_own_detail() {
     let e = env().await;
     mount_step1(&e.srv, api_error(404, "not_available"), None).await;
-    let err = upload(&e.f, &cred(), req(), &e.file, true)
-        .await
-        .unwrap_err();
+    let err = upload(&e.client, req(), &e.file).await.unwrap_err();
     assert_eq!(err.action, ErrorAction::Backoff, "{err}");
     assert!(
         err.to_string().contains("not available on this server"),

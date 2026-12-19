@@ -17,6 +17,9 @@ msgstr "Foliumi kiel gasto"
 msgid "Apps"
 msgstr "Aplikaĵoj"
 
+msgid "Bottom Bar"
+msgstr "Malsupra breto"
+
 msgid "Cancel"
 msgstr "Nuligi"
 
@@ -32,17 +35,11 @@ msgstr "La saluta paĝo ne povis esti malfermita."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Ne eblas atingi la lernejon. Konektu al Wi-Fi per la supra breto kaj reprovu."
 
-msgid "IT maintenance sign-in"
-msgstr "Ensaluto por IT-prizorgado"
-
 msgid "Username"
 msgstr "Uzantnomo"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ĉi tiu konto ne povas saluti en ĉi tiu komputilo."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ĉi tiu konto ne povas saluti en ĉi tiu komputilo. Uzu vian lernejan retpoŝton (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ĉi tiu konto ne povas saluti en ĉi tiu komputilo. Ĝia retpoŝtadreso ne estas kontrolita."
@@ -86,9 +83,6 @@ msgstr "Eraro dum akiro de la alirsigno. Bonvolu reprovi."
 msgid "Invalid user name"
 msgstr "Nevalida uzantnomo"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Ĉi tiu komputilo estas ŝlosita de la lernejo; bonvolu kontakti IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gasta saluto ne estas permesita en ĉi tiu komputilo"
 
@@ -122,30 +116,6 @@ msgstr "Nomo aŭ lerneja retpoŝto"
 msgid "Keep typing to narrow down"
 msgstr "Daŭre tajpu por malvastigi la liston"
 
-msgid "Get help"
-msgstr "Peti helpon"
-
-msgid "Get help from IT"
-msgstr "Peti helpon de IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Ne eblas saluti"
-
-msgid "An app"
-msgstr "Aplikaĵo"
-
-msgid "Screen, keys or sound"
-msgstr "Ekrano, klavoj aŭ sono"
-
-msgid "Battery"
-msgstr "Baterio"
-
-msgid "Other"
-msgstr "Alia"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kio okazis? Bonvolu ne skribi pasvortojn aŭ personajn informojn."
 
@@ -161,14 +131,8 @@ msgstr "Fermi"
 msgid "Sending…"
 msgstr "Sendado…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Sendita. Bileto #%s. IT estas informita."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Konservita. Ĝi estos sendita kiam ĉi tiu komputilo estos konektita."
-
-msgid "Help requests are turned off at this school."
-msgstr "Helppetoj estas malŝaltitaj en ĉi tiu lernejo."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Vi sendis 3 petojn ĉi-hore. Bonvolu reprovi poste."
@@ -178,3 +142,54 @@ msgstr "Sendo ne eblis. Bonvolu diri al instruisto."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT kolektas diagnozajn informojn de ĉi tiu komputilo."
+
+msgid "Erase this computer?"
+msgstr "Ĉu forviŝi ĉi tiun komputilon?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Ĉi tio forigos ĉion en ĉi tiu komputilo: ĉiujn kontojn, dosierojn kaj agordojn. Ĝi ne malfareblas. Tajpu ERASE por konfirmi."
+
+msgid "Erase"
+msgstr "Forviŝi"
+
+msgid "Couldn't erase this computer."
+msgstr "Ne eblis forviŝi ĉi tiun komputilon."
+
+msgid "Switching to %s…"
+msgstr "Ŝanĝante al %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Ne eblis ŝanĝi al %s. Provu denove."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ĉi tiu komputilo ne aliĝis al lernejo. Salutu per via lerneja konto por aliĝi, aŭ uzu Gaston."
+
+msgid "Remove %s…"
+msgstr "Forigi %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Ĉu forigi %s de ĉi tiu komputilo?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Ĉi tio forigas la kontojn de %s en ĉi tiu komputilo kaj ĉiujn iliajn dosierojn. Ĝi ne malfareblas. Tajpu REMOVE por konfirmi."
+
+msgid "Remove"
+msgstr "Forigi"
+
+msgid "Couldn't remove %s."
+msgstr "Ne eblis forigi %s."
+
+msgid "Feedback"
+msgstr "Rimarkoj"
+
+msgid "Send feedback"
+msgstr "Sendi rimarkojn"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Via retpoŝtadreso, se vi volas respondon (nedevige)"
+
+msgid "This email address doesn't look right."
+msgstr "Ĉi tiu retpoŝtadreso ne ŝajnas ĝusta."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Sendita. Bileto #%s. La subtena teamo estas informita."

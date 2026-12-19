@@ -24,7 +24,7 @@ IOSchedulingClass=idle
 # /run/arbella-os holds the sysext merge lock shared with the Chrome unit.
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os
+ReadWritePaths=/var/lib/arbella-os/sysext-staged /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os
 ProtectHome=yes
 PrivateDevices=yes
 NoNewPrivileges=yes

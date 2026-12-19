@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "การอัปเดตระบบพร้อมแล้ว รีสตาร์ทคอมพิวเตอร์เพื่อติดตั้งให้เสร็จสมบูรณ์"
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "ไฟล์ระบบต้องได้รับการซ่อมแซม ระบบจะซ่อมแซมให้อัตโนมัติเมื่อรีสตาร์ทคอมพิวเตอร์ครั้งถัดไป"
 
@@ -43,3 +40,24 @@ msgstr "ยังมีคนเข้าสู่ระบบอยู่บน
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "อุปกรณ์นี้ไม่สามารถเตรียมเซสชันของคุณได้ ลองอีกครั้งในอีกสักครู่ หรือรีสตาร์ทอุปกรณ์"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "บัญชีนี้ไม่ได้เป็นของโรงเรียน โปรดลงชื่อเข้าใช้ด้วยบัญชีโรงเรียนของคุณ"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "โรงเรียนของคุณยังไม่ได้ใช้ระบบนี้ โปรดสอบถามทีมไอทีของโรงเรียน"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "โรงเรียนของคุณยังไม่ได้เผยแพร่การตั้งค่าสำหรับคอมพิวเตอร์ โปรดสอบถามทีมไอทีของโรงเรียน"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "การลงชื่อเข้าใช้ของคุณหมดอายุแล้ว โปรดลงชื่อเข้าใช้อีกครั้ง"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "คอมพิวเตอร์เครื่องนี้ติดต่อโรงเรียนของคุณไม่ได้ โปรดตรวจสอบเครือข่ายแล้วลองอีกครั้ง"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "คอมพิวเตอร์เครื่องนี้เข้าร่วมโรงเรียนของคุณไม่ได้ โปรดลองอีกครั้ง หรือสอบถามทีมไอทีของโรงเรียน"
+
+msgid "This computer joined %s."
+msgstr "คอมพิวเตอร์เครื่องนี้เข้าร่วม %s แล้ว"

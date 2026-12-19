@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "En systemoppdatering er klar. Start datamaskinen på nytt for å fullføre installasjonen."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Systemfiler må repareres. Dette skjer automatisk neste gang datamaskinen startes på nytt."
 
@@ -43,3 +40,24 @@ msgstr "Noen er fortsatt logget inn på denne enheten. De må logge ut først, e
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Denne enheten klarte ikke å gjøre økten din klar. Prøv igjen om litt, eller start enheten på nytt."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Denne kontoen tilhører ikke en skole. Logg inn med skolekontoen din."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Skolen din bruker ikke dette systemet ennå. Spør IT-teamet på skolen din."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Skolen din har ikke publisert innstillinger for datamaskinene sine ennå. Spør IT-teamet på skolen din."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Påloggingen din har utløpt. Logg inn på nytt."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Denne datamaskinen fikk ikke kontakt med skolen din. Sjekk nettverket og prøv igjen."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Denne datamaskinen kunne ikke bli med i skolen din. Prøv igjen, eller spør IT-teamet på skolen din."
+
+msgid "This computer joined %s."
+msgstr "Denne datamaskinen ble med i %s."

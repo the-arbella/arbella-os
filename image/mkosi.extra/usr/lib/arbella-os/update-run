@@ -31,12 +31,11 @@
 #   https, and writes the slot from local disk in minutes. After a successful update the staging tree is removed.
 #   Without usable transfers (none, a source that is not http(s), sources that differ), with too little free space or a
 #   check-new that cannot be judged, sysupdate runs directly as before.
-# Restart prompt (2026-11-06): after a successful round, update_pending looks at the UKIs on the ESP (the truth of what the
+# Pending record (2026-11-06): after a successful round, update_pending looks at the UKIs on the ESP (the truth of what the
 #   next boot starts) and, when one newer than the running IMAGE_VERSION is waiting there, writes its version to
-#   $pending (/run/os-update-pending, 0644: /run is emptied by the reboot that applies it) and tells the user of the
-#   active graphical session once per version; otherwise it removes the file. The agent reports the version
-#   (StatusReport.os_pending_version). `update-run --remind` is the user unit os-update-reminder.service: at the
-#   start of a regular desktop session it shows the same notification, as that user. Neither can change the exit code.
+#   $pending (/run/os-update-pending, 0644: /run is emptied by the reboot that applies it); otherwise it removes the file.
+#   The agent reports the version (StatusReport.os_pending_version) for the platform. Nobody is told: an update takes
+#   effect at the next restart and a person never notices it (settings design 6.9). It cannot change the exit code.
 # Paths, grace window and timeout can be overridden through environment variables for tests/update-run-test.sh.
 set -euo pipefail
 
@@ -64,13 +63,8 @@ max_file=${ARBELLA_OS_STAGING_MAX_FILE_BYTES:-4294967296}
 protos=http,https
 [ "${ARBELLA_OS_STAGING_FILE_URLS:-}" != 1 ] || protos=http,https,file
 
-# the restart prompt (update_pending, remind)
+# the pending record (update_pending)
 pending=${ARBELLA_OS_UPDATE_PENDING:-/run/os-update-pending}
-NOTIFY_TIMEOUT=${ARBELLA_OS_NOTIFY_TIMEOUT:-10} # seconds; the session bus belongs to the user, a hung bus must not stall us
-UPDATE_READY='A system update is ready. Restart the computer to finish installing it.'
-# notice_text: the notification in the system language (notice-lib; English when the library is missing)
-# shellcheck source-path=SCRIPTDIR source=notice-lib
-. "${ARBELLA_OS_NOTICE_LIB:-/usr/lib/arbella-os/notice-lib}" 2>/dev/null || notice_text() { printf '%s\n' "$1"; }
 
 # write_status <text>: atomically replace the record with "<UTC time> <text>".
 write_status() {
@@ -376,7 +370,7 @@ main() {
 	return "$rc2"
 }
 
-# --- restart prompt -------------------------------------------------------------------------------------------------------
+# --- pending record -------------------------------------------------------------------------------------------------------
 # ver_ok <v>: a release version YYYYMMDD.N
 ver_ok() { [[ $1 =~ ^[0-9]{8}\.[0-9]{1,9}$ ]]; }
 
@@ -428,41 +422,12 @@ pending_version() {
 	return 0
 }
 
-# notify_user <msgid>: show a desktop notification (notice_text of <msgid>) to the user of the active graphical session;
-# no such session = skip (integrity's notify_user)
-notify_user() {
-	local text loginctl=${ARBELLA_OS_LOGINCTL:-loginctl} runuser=${ARBELLA_OS_RUNUSER:-runuser} notify=${ARBELLA_OS_NOTIFY:-notify-send}
-	local id line active type name uid class
-	text=$(notice_text "$1")
-	while read -r id _; do
-		[ -n "$id" ] || continue
-		active="" type="" name="" uid="" class=""
-		while read -r line; do
-			case $line in
-			Active=*) active=${line#Active=} ;;
-			Type=*) type=${line#Type=} ;;
-			Class=*) class=${line#Class=} ;;
-			Name=*) name=${line#Name=} ;;
-			User=*) uid=${line#User=} ;;
-			esac
-		done < <("$loginctl" show-session "$id" -p Active -p Type -p Class -p Name -p User 2>/dev/null || true)
-		if [ "$active" != yes ] || [ "$class" != user ]; then continue; fi # not the GDM greeter (Class=greeter)
-		[ "$type" = wayland ] || [ "$type" = x11 ] || continue
-		if [ -z "$name" ] || ! [[ $uid =~ ^[0-9]+$ ]]; then continue; fi
-		timeout -k 2 "$NOTIFY_TIMEOUT" "$runuser" -u "$name" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" \
-			"$notify" '--app-name=Arbella OS' --urgency=normal "Arbella OS" "$text" ||
-			echo "update-run: notify-send for $name failed" >&2
-		return 0
-	done < <("$loginctl" list-sessions --no-legend 2>/dev/null || true)
-	return 0
-}
-
-# update_pending: write or remove $pending (see the top); notify when the waiting version is not the one $pending had
+# update_pending: write or remove $pending (see the top)
 update_pending() {
 	local cur v old=""
 	cur=$(running_version)
 	if ! ver_ok "$cur"; then
-		echo "update-run: no release IMAGE_VERSION in os-release ('${cur}'); no restart prompt" >&2
+		echo "update-run: no release IMAGE_VERSION in os-release ('${cur}'); no pending record" >&2
 		rm -f -- "$pending"
 		return 0
 	fi
@@ -479,35 +444,15 @@ update_pending() {
 		return 0
 	fi
 	echo "update-run: $v is installed and starts at the next restart" >&2
-	notify_user "$UPDATE_READY"
-}
-
-# remind: os-update-reminder.service at the start of a desktop session, as that user (its own session bus)
-remind() {
-	local v cur text notify=${ARBELLA_OS_NOTIFY:-notify-send}
-	# locked-app accounts get nothing (as in browser-wait); their session pulls in no reminder anyway
-	case ${USER:-$(id -un 2>/dev/null || :)} in
-	kiosk-*) return 0 ;;
-	esac
-	v=$(head -c 64 -- "$pending" 2>/dev/null) || v=""
-	ver_ok "$v" || return 0
-	cur=$(running_version)
-	if ver_ok "$cur" && ! ver_gt "$v" "$cur"; then return 0; fi
-	text=$(notice_text "$UPDATE_READY")
-	timeout -k 2 "$NOTIFY_TIMEOUT" "$notify" '--app-name=Arbella OS' --urgency=normal "Arbella OS" "$text" ||
-		echo "update-run: notify-send failed" >&2
-	return 0
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 	# --staged-update <dir or "">: main runs the school-cache attempt through this, under timeout(1)
 	if [ "${1:-}" = --staged-update ]; then
 		staged_update "${2:-}"
-	elif [ "${1:-}" = --remind ]; then
-		remind || true
 	else
 		# main keeps set -e: a subshell started as a plain statement is not a context in which -e is ignored (main || x
-		# would be). The restart prompt runs only after a round that succeeded and never changes the exit code.
+		# would be). The pending record is written only after a round that succeeded and never changes the exit code.
 		set +e
 		(
 			set -e
@@ -516,7 +461,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 		rc=$?
 		set -e
 		if [ "$rc" -eq 0 ]; then
-			(update_pending) || echo "update-run: the restart prompt failed" >&2
+			(update_pending) || echo "update-run: the pending record failed" >&2
 		fi
 		exit "$rc"
 	fi

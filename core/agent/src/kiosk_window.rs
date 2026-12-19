@@ -35,7 +35,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use bundle::kiosk;
 
-use bundle::diag::SupportUserKind;
+use crate::support::identity::SupportUserKind;
 
 use crate::kiosk_session::{browser_argv, read_launch};
 use crate::runner::{run_ok, Cmd, RealRunner, Runner};

@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "የሥርዓት ዝማኔ ዝግጁ ነው። ጭነቱን ለመጨረስ ኮምፒውተሩን እንደገና ያስጀምሩ።"
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "የሥርዓት ፋይሎች መጠገን አለባቸው። ኮምፒውተሩ በሚቀጥለው ጊዜ እንደገና ሲጀምር በራስ-ሰር ይጠገናሉ።"
 
@@ -43,3 +40,24 @@ msgstr "አንድ ሰው አሁንም በዚህ መሣሪያ ገብቷል። መ
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ይህ መሣሪያ ክፍለ-ጊዜዎን ማዘጋጀት አልቻለም። ትንሽ ቆይተው እንደገና ይሞክሩ፣ ወይም መሣሪያውን እንደገና ያስጀምሩ።"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "ይህ መለያ የትምህርት ቤት አይደለም። በትምህርት ቤትዎ መለያ ይግቡ።"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "ትምህርት ቤትዎ ይህን ሥርዓት ገና አይጠቀምም። የትምህርት ቤትዎን የአይቲ ቡድን ይጠይቁ።"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "ትምህርት ቤትዎ ለኮምፒውተሮቹ ቅንብሮችን ገና አላወጣም። የትምህርት ቤትዎን የአይቲ ቡድን ይጠይቁ።"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "መግቢያዎ ጊዜው አልፎበታል። እባክዎ እንደገና ይግቡ።"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን ማግኘት አልቻለም። አውታረ መረቡን ይፈትሹና እንደገና ይሞክሩ።"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን መቀላቀል አልቻለም። እንደገና ይሞክሩ፣ ወይም የትምህርት ቤትዎን የአይቲ ቡድን ይጠይቁ።"
+
+msgid "This computer joined %s."
+msgstr "ይህ ኮምፒውተር %s ን ተቀላቅሏል።"

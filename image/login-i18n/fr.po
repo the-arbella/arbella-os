@@ -17,6 +17,9 @@ msgstr "Naviguer en invité"
 msgid "Apps"
 msgstr "Applications"
 
+msgid "Bottom Bar"
+msgstr "Barre inférieure"
+
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -32,17 +35,11 @@ msgstr "Impossible d'ouvrir la page de connexion."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Impossible de joindre l'école. Connectez-vous au Wi-Fi depuis la barre supérieure, puis réessayez."
 
-msgid "IT maintenance sign-in"
-msgstr "Connexion pour la maintenance informatique"
-
 msgid "Username"
 msgstr "Nom d'utilisateur"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Ce compte ne peut pas se connecter sur cet ordinateur."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Ce compte ne peut pas se connecter sur cet ordinateur. Utilisez votre adresse e-mail de l'école (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Ce compte ne peut pas se connecter sur cet ordinateur. Son adresse e-mail n'a pas été vérifiée."
@@ -86,9 +83,6 @@ msgstr "Erreur lors de la récupération du jeton d'accès. Veuillez réessayer.
 msgid "Invalid user name"
 msgstr "Nom d'utilisateur non valide"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Cet ordinateur a été verrouillé par l'école ; veuillez contacter le service informatique"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "La connexion en invité n'est pas autorisée sur cet ordinateur"
 
@@ -122,30 +116,6 @@ msgstr "Nom ou adresse e-mail de l'école"
 msgid "Keep typing to narrow down"
 msgstr "Continuez à taper pour affiner la liste"
 
-msgid "Get help"
-msgstr "Obtenir de l'aide"
-
-msgid "Get help from IT"
-msgstr "Demander de l'aide au service informatique"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Connexion impossible"
-
-msgid "An app"
-msgstr "Une application"
-
-msgid "Screen, keys or sound"
-msgstr "Écran, clavier ou son"
-
-msgid "Battery"
-msgstr "Batterie"
-
-msgid "Other"
-msgstr "Autre"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Que s'est-il passé ? N'indiquez pas de mots de passe ni d'informations personnelles."
 
@@ -161,14 +131,8 @@ msgstr "Fermer"
 msgid "Sending…"
 msgstr "Envoi…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Envoyé. Ticket n° %s. Le service informatique a été prévenu."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Enregistré. Il sera envoyé dès que cet ordinateur sera en ligne."
-
-msgid "Help requests are turned off at this school."
-msgstr "Les demandes d'aide sont désactivées dans cette école."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Vous avez envoyé 3 demandes au cours de cette heure. Veuillez réessayer plus tard."
@@ -178,3 +142,54 @@ msgstr "Envoi impossible. Prévenez un enseignant."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Le service informatique collecte des informations de diagnostic sur cet ordinateur."
+
+msgid "Erase this computer?"
+msgstr "Effacer cet ordinateur ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Cette action supprime tout sur cet ordinateur : tous les comptes, fichiers et réglages. Elle est irréversible. Saisissez ERASE pour confirmer."
+
+msgid "Erase"
+msgstr "Effacer"
+
+msgid "Couldn't erase this computer."
+msgstr "Impossible d'effacer cet ordinateur."
+
+msgid "Switching to %s…"
+msgstr "Passage à %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Impossible de passer à %s. Réessayez."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Cet ordinateur n'a pas rejoint d'école. Connectez-vous avec votre compte scolaire pour le rattacher, ou utilisez Invité."
+
+msgid "Remove %s…"
+msgstr "Retirer %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Retirer %s de cet ordinateur ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Cela supprime les comptes de %s sur cet ordinateur et tous leurs fichiers. Cette action est irréversible. Saisissez REMOVE pour confirmer."
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Couldn't remove %s."
+msgstr "Impossible de retirer %s."
+
+msgid "Feedback"
+msgstr "Commentaires"
+
+msgid "Send feedback"
+msgstr "Envoyer des commentaires"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Votre adresse e-mail, si vous souhaitez une réponse (facultatif)"
+
+msgid "This email address doesn't look right."
+msgstr "Cette adresse e-mail ne semble pas correcte."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Envoyé. Ticket n° %s. Le support a été prévenu."

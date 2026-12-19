@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "עדכון מערכת מוכן. יש להפעיל מחדש את המחשב כדי להשלים את ההתקנה."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "יש לתקן קובצי מערכת. הדבר יקרה אוטומטית בפעם הבאה שהמחשב יופעל מחדש."
 
@@ -43,3 +40,24 @@ msgstr "מישהו עדיין מחובר למכשיר הזה. עליו להתנ�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "המכשיר הזה לא הצליח להכין את ההפעלה שלך. יש לנסות שוב בעוד רגע, או להפעיל מחדש את המכשיר."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "החשבון הזה אינו שייך לבית ספר. היכנסו עם החשבון של בית הספר שלכם."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "בית הספר שלכם עדיין לא משתמש במערכת הזו. פנו לצוות ה-IT של בית הספר."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "בית הספר שלכם עדיין לא פרסם הגדרות עבור המחשבים שלו. פנו לצוות ה-IT של בית הספר."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "תוקף הכניסה שלכם פג. היכנסו שוב."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "המחשב הזה לא הצליח להגיע לבית הספר שלכם. בדקו את הרשת ונסו שוב."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "המחשב הזה לא הצליח להצטרף לבית הספר שלכם. נסו שוב או פנו לצוות ה-IT של בית הספר."
+
+msgid "This computer joined %s."
+msgstr "מחשב זה הצטרף ל-%s."

@@ -1,7 +1,8 @@
 # 用 U 盘装 Arbella OS（给学校 IT）
 
-一根 U 盘装一台机器，可以反复用。带上学校的种子（`seed.toml`），装出来就是受学校管理的电脑；不带种子，
-装出来是一台普通的个人电脑。每台机器大约 5 分钟（不算第一次开机）。
+One stick installs one machine at a time and can be used again and again. There is one stick for everybody: nothing on it
+names a school. The installed computer starts free and joins a school when someone signs in with a school account.
+Each machine takes about 5 minutes (not counting the first boot).
 
 验收记录在 `lab/results/4a-t11-install.txt`，截图在 `lab/results/shots/`（`4a-t11-*`、`4a-t4-*`）。
 
@@ -42,41 +43,18 @@ Ventoy 一定要用 zip 里解出来的那个。
 
   `/dev/sdX` 是整块 U 盘（不是 `sdX1`），先用 `lsblk` 认准，写错了会抹掉别的盘。
 
-写好后拔下再插上，电脑上会出现一个叫 **ARBELLASEED** 的盘（Windows 可能还会提示另一个分区「需要格式化」——
-**点取消，千万别格式化**，那是系统分区）。
+After writing, the stick has no folder to fill in (Windows may offer to "format" a partition it cannot read:
+**cancel, never format it**, it is the system).
 
-## 3. 放种子（受管理的电脑才要）
+## 3. No seed: the stick is the same for every school
 
-1. 在管理网页的 **Install** 页下载种子。默认一份全校的，文件名 `seed-<学校短名>.toml`（如 `seed-eis.toml`；旧的 `seed.toml` 照样认）；
-   需要让某个分组的机器第一次开机就进那个分组时，在 Install 页「Add seed for a group」再加一份，
-   文件名 `seed-<学校短名>-<分组 id>.toml`。种子带的 Wi-Fi 与 IT 账号是那个分组展开后（Defaults + 覆盖）、**最新已发布版本**里的，
-   草稿里改了要发布后新下载的种子才带上。
-2. 把它复制到 U 盘的 **ARBELLASEED** 里，和 `README.txt` 放在一起。**一根盘可以放多份种子**：
-   - 文件名只认 `seed.toml` 和 `seed-<名字>.toml`（`<名字>` 只许小写字母、数字、`-`）。浏览器存成 `seed (1).toml`、
-     `seed(2).toml`、`seed_MIS.toml` 之类，改名后再用；ARBELLASEED 里不合这个规矩的 `.toml` 会在安装器的清单里
-     标成无效（写明命名规则），不能选。
-   - 只有一份有效种子（且没有别的 `.toml`）：安装器直接用，不问。有多份（或有一份无效的）：安装器在 TPM 与硬件检查之后、
-     选盘之前列出编号清单（学校名、Wi-Fi 名、文件名），输编号选一份；无效的列出原因、没有编号。全部无效则拒装，内置盘没动。
-   - 选中的那份按原样复制到电脑上，名字统一成 `seed.toml`。
-   - **设了 IT 账号（`it_account`）的种子必须用当前的 U 盘包**：旧安装器不认这个键，会把种子判为无效而拒装。
-     设了 IT 账号之后，U 盘包与 U 盘上的种子要一起换成新的。
-   - **新种子（带 Wi-Fi、学校名）需要 20261029.3 或更新的安装器**：旧安装器不认这些键，会把这份种子判为无效而拒装；
-     同一根盘上的 `seed-<名字>.toml` 也要新安装器才会被当作种子。
-   - 在 Mac 上，复制完先在 Finder 里「推出」再拔：Mac 会在 U 盘上留 `._seed-eis.toml` 这类隐藏文件。
-     新安装器忽略 `._` 开头的文件；旧安装器会把它当成第二份种子而拒装，遇到时在 Mac 终端里
-     `dot_clean /Volumes/ARBELLASEED`，或在 Windows 上显示隐藏文件后删掉它。
-3. 种子里有学校服务器的地址、拉取令牌、首次联网用的 Wi-Fi 密码，设了 IT 账号时还有它的口令哈希（丢了可能被离线猜口令，所以口令要长）：
-   **种子就是钥匙，带种子的 U 盘要当钥匙保管**，装完一批机器就把种子文件删掉。
-   丢了 U 盘：把全校钥匙轮换掉，改 Wi-Fi 密码与 IT 口令并发布（设计稿 §11「C 之前」那句；有了按种子撤销之后，改为撤销那份种子，其余同）。
-   种子里的 Wi-Fi 是机器第一次开机时用来连上学校服务器的网络；没有 Wi-Fi 的种子，机器要接网线（或装完再设）。
-4. 不放种子 = 装成不受管理的个人电脑（见第 7 节）。
-
-一根 U 盘可以反复用：换分组就换种子文件，或多放几份、装机时选。
+There is no seed file and no seed partition (settings v2). Nothing is copied onto the stick after writing it, and it holds no
+secret. A computer learns its school at the first sign-in (design `docs/specs/2026-12-18-settings-and-binding-design.md` §6).
+A lost stick therefore gives away nothing.
 
 ## 4. 从 U 盘启动
 
-**装之前在 BIOS 里打开 TPM 2.0（SHA-256 PCR bank）**：Arbella OS 用 TPM 加密数据分区，没有可用的 TPM 2.0 安装器拒装
-（不管带不带种子）。Dell：开机按 **F2** 进 BIOS，Security → **TPM 2.0 Security** 打开「TPM On」，PCR bank 选 **SHA-256**
+**装之前在 BIOS 里打开 TPM 2.0（SHA-256 PCR bank）**：Arbella OS 用 TPM 加密数据分区，没有可用的 TPM 2.0 安装器拒装。Dell：开机按 **F2** 进 BIOS，Security → **TPM 2.0 Security** 打开「TPM On」，PCR bank 选 **SHA-256**
 （较新的 Dell 默认就是这样；有的型号写作「SHA2」）。我们卖的翻新 Dell 出货时已经设好。
 
 插上 U 盘，开机。
@@ -114,10 +92,7 @@ NVRAM 里，重装系统不用再登记；只有有人清空了 NVRAM（BIOS 里
 U 盘的启动菜单只有 **Arbella OS Installer** 一项，等 5 秒自动进入（`4a-t11-f1-usb-menu.png`）。安装器在黑底文字屏上
 （只有英文：控制台字体没有中文字形）：
 
-1. **确认屏**（`4a-t11-s2-confirm.png`）：要抹掉的盘（型号、容量），以及
-   - 带种子：`Managed computer`、学校服务器地址、分组、`School:`（学校名）与 `Wi-Fi:`（第一个网络名，多个加 ` +N`；没有写 `none (connect a cable or set it up after install)`）。种子里的学校名、地址、网络名只显示 ASCII，其余字符显示成 `?`；
-   - 不带种子：`No seed: will be installed as an unmanaged personal computer`（`4a-t11-s3-confirm.png`）。
-   核对无误，敲 **`y`** 回车；别的任何输入都取消，什么都不写。
+1. **确认屏**（`4a-t11-s2-confirm.png`）：要抹掉的盘（型号、容量）。核对无误，敲 **`y`** 回车；别的任何输入都取消，什么都不写。
    有几块可装的内置盘时会先列出来让你选编号。U 盘本身、别的 U 盘与小于 48 GiB 的盘不会出现在列表里（系统盘上除了两套 `/usr` 还有一份 8.9 GiB 的黄金副本，用来在 `/usr` 被改坏时自动修复）。
 2. 安装（一两分钟），屏幕上一行行列出它在做什么。写盘之前先清掉内置盘上的旧分区表（`Releasing /dev/…: removing the old
    partition table`：抹掉旧分区与分区表的签名，让内核放下旧分区；真机上从 ChromeOS Flex 的 12 个分区装过来时，不这样做
@@ -137,7 +112,6 @@ U 盘的启动菜单只有 **Arbella OS Installer** 一项，等 5 秒自动进�
 
 | 屏幕上 | 原因与处理 |
 |---|---|
-| `The seed is invalid, refusing to install: …`（`4a-t11-s4-invalid-seed.png`） | 所有种子都坏了（`trust` 是空的、TOML 写错、文件名不合 `seed-<名字>.toml`……）。有好的种子时坏的只在清单里标出、不能选。按提示改好 U 盘上的 ARBELLASEED，重启再来 |
 | `Cannot mount the installer stick` / `Installer stick not found` | 不是用 make-installer.sh 做的 U 盘，或插了两根安装 U 盘。只留一根，重写 U 盘 |
 | `No ArbellaOS folder was found on any USB stick.`（Ventoy 盘，第 9 节） | 没在任何 U 盘上找到 `ArbellaOS` 文件夹。把 zip 解压到 Ventoy 数据分区根目录；数据分区须是 exFAT（或 FAT32）。`The disk has not been touched.` |
 | `ArbellaOS folder on the Ventoy stick not found`（Ventoy 盘） | 同上一行（安装器这一层的说法）：zip 解压到 Ventoy 盘根目录 |
@@ -148,11 +122,10 @@ U 盘的启动菜单只有 **Arbella OS Installer** 一项，等 5 秒自动进�
 | `The system file in the ArbellaOS folder is a different version (…); this installer is …` | 系统文件与安装器不是同一版。删掉 `ArbellaOS` 文件夹，重新解压**同一个** zip |
 | `The system file is incomplete (copying did not finish).` | 大小不对，拷贝没完成。重新拷贝；Mac 上先「推出」再拔 |
 | `The system file could not be opened as a disk.` | 重启再试；再不行重新拷贝一遍 |
-| 种子问题（Ventoy 盘） | 同第一行种子的那条，只是位置是 `ArbellaOS` 文件夹而不是 ARBELLASEED |
 | `No suitable internal disk` | 没有至少 48 GiB 的内置盘（或 BIOS 里 SATA 是 RAID 模式：改成 AHCI） |
 | `No usable TPM 2.0, cannot install Arbella OS`（`lab/results/2026-10-15-4b/4b-t3-166-no-tpm-refused.png`） | 下一行 `Reason:` 是原因，再下一行是 BIOS 里的改法（见下表）。在确认屏之前就停了，`The disk has not been touched.` |
 
-TPM 拒装的几种原因（检查在带不带种子都一样做，在确认屏之前，内置盘一个字节都不写；详见 `docs/keys.md`「TPM 2.0 是前提」）：
+TPM 拒装的几种原因（在确认屏之前，内置盘一个字节都不写；详见 `docs/keys.md`「TPM 2.0 是前提」）：
 
 | `Reason:` | 改法（屏幕上那一行） |
 |---|---|
@@ -204,35 +177,27 @@ TPM 检查之后、选盘与确认屏之前，安装器先打一行 `Checking ha
 
 ### 装好后的第一次开机
 
-- 第一次开机要多一点时间：建加密的数据分区（与这台机器的 TPM 绑定），然后
-  - 受管理的电脑：连上网就拉学校的设置，然后出登录界面；没网最多等约 45 秒，按种子的默认值出登录界面，连上网后几秒内拿到设置；
-    **访客总能登录**（锁定的机器除外）；用学校账号的学校，种子里带着学校的 `oidc`（下载种子时服务端取最新发布的
-    `[school].oidc`；默认分组允许 `sso` 而 `oidc` 没配好，下载种子回 409 `seed_sso_unset`），所以第一次拉到设置之前
-    就能用学校账号登录；已经拉到过设置的机器之后按缓存的设置走，不受影响。学校设置里的管理员（`admin_users`）不受登录方式、锁定与
-    域名限制约束，但他们用学校账号登录，分组的登录方式里要有 `sso`（见 `docs/idp.md`）；
-  - 不受管理的电脑：先在文字屏上建第一个用户（第 7 节）。
+- The first boot takes a little longer: it builds the encrypted data partition (bound to this machine's TPM). The computer then
+  shows the sign-in screen as a free computer: it has not joined a school, and the first person who signs in with a school
+  account joins it to that school. There is no local user to create and no setup wizard.
 - 新装与恢复出厂的机器，首次开机时数据分区会多一个**一次性的临时钥匙槽**（4b Task 4：数据盘的 TPM 钥匙只在 initrd 放行，
-  所以 agent 要靠它在用户态动 LUKS）。受管理的电脑上，agent 登记恢复密钥、托管成功、补上 pcrlock 之后（几分钟内，要连得上
-  学校的服务端）就自动去掉这个临时钥匙槽；之后 `luks:tpm` 回报成功。用 `cryptsetup luksDump` 看到数据分区上一个 recovery
-  槽 + 一个 TPM2 槽、没有别的，就是收尾好了。不受管理的电脑不跑 agent，这个临时钥匙槽会一直留着（无害）。
-- 不会再出现蓝色的 MOK 屏（证书已经登记了），启动菜单默认不显示。开机按住**空格**才出菜单，里面有
-  「恢复出厂（ERASE ALL DATA - factory reset, asks to confirm）」——会清空这台机器上的所有数据。菜单里没有安装器。
+  所以 agent 要靠它在用户态动 LUKS）。Once the computer has joined a school, the agent registers the recovery key, the escrow succeeds and pcrlock is added (within
+  minutes, the school server must be reachable); then it removes this slot by itself；之后 `luks:tpm` 回报成功。用 `cryptsetup luksDump` 看到数据分区上一个 recovery
+  槽 + 一个 TPM2 槽、没有别的，就是收尾好了。A computer that has not joined a school keeps this slot (harmless).
+- 不会再出现蓝色的 MOK 屏（证书已经登记了），启动菜单默认不显示。开机按住**空格**才出菜单。菜单里没有安装器，也没有恢复出厂项。
   恢复出厂怎么做见下面一节。
 
 ### 恢复出厂（给 IT）
 
-恢复出厂会删掉这台机器的数据分区：本机的文件、账号都没了；种子分区留着，重新开机后分组与学校的设置自动回来，面板上还是
-同一台。**TPM 用不了的机器上不会清数据**（恢复出厂后会装不上），屏幕上会说明原因——先在 BIOS 里把 TPM 弄好（第 4 节）。
+恢复出厂会删掉这台机器的数据分区：本机的文件、账号都没了；Nothing outlives the erase: the school, the identity and the settings are on the encrypted data partition, so the computer is free again afterwards.**TPM 用不了的机器上不会清数据**（恢复出厂后会装不上），屏幕上会说明原因——先在 BIOS 里把 TPM 弄好（第 4 节）。
 
 - **主路径：面板上远程恢复出厂。** 「机器」页这台的那一行点「远程恢复出厂」，照着键入它的序列号确认，然后**发布**
   （只改草稿，发布才生效；发布页会以警告列出这次要恢复出厂的机器，发布前可以点「撤销恢复出厂」）。机器联网拿到新设置
   后一分钟内回报「正在恢复出厂」，重启，启动时不问任何东西就重建数据分区，回来后照常回报。面板显示「恢复出厂失败」时
-  （原因写在提示里，例如种子分区没挂上、TPM 一时判断不了），重启那台机器或再发布一次，它会再检查一次。每个请求只执行一次；
+  （原因写在提示里，例如 TPM 一时判断不了），重启那台机器或再发布一次，它会再检查一次。每个请求只执行一次；
   重装之前发起的请求重装后不执行。执行完可以在面板上撤掉这个请求（不撤也不会再执行）。
-- **本机：启动菜单里的「恢复出厂」。** 受管理的电脑（装的时候带了种子）要先输**这台的恢复密钥**（在面板上按机器读取，
-  读取会记审计；输入时空格、`-`、大小写都不要紧），对了再打 `ERASE`。输错三次、或者某一次 300 秒没人输，照常开机、数据不动；慢慢输不要紧，每次提示有完整的 300 秒，不会在输到一半时重启。
-  这台还没托管过恢复密钥（装好后一直没连上学校的服务端）时，本机不能恢复出厂：用面板远程恢复出厂，或用 U 盘重装。
-  不受管理的电脑只要打 `ERASE`。
+- **本机：登录界面按 Ctrl+Alt+Shift+R。** 出现确认框，输入 `ERASE`（大写，分大小写）后「Erase」才能点；点了就清空这台电脑并重启，
+  回来是一台空闲的电脑。这是唯一的本机恢复出厂：连登录界面都到不了的电脑用 U 盘重装。
 
 ## 6. 安装时 Secure Boot 关着
 
@@ -258,37 +223,21 @@ After enabling Secure Boot, enroll the key when prompted.
      第 2 步选内置盘、第 3 步选 `mok.der`（装好的系统盘上有一份，`4a-t11-f1-sbon-internal-filelist.png`）。
      VM 实测（Task 11 修复轮）：先以 Secure Boot 关着开过机、再打开，**不会要恢复密钥**——Secure Boot 关着时 agent
      不绑 pcrlock（数据分区只有签名的 PCR 11），打开之后它才补绑。
-   - **只限不受管理的电脑**（受管理的机器上没有管理员账号）：回 BIOS 关掉 Secure Boot，开机用管理员账号在终端里
-     重新预约，再打开 Secure Boot、守着屏幕重启：
-
-     ```bash
-     sudo mokutil --import /usr/share/arbella-os/mok.der   # 问两次口令：输入 arbellaos
-     ```
 
 Secure Boot 关着的机器也能用，但数据分区的保护弱一档（TPM 不再锁 Secure Boot 状态，见 `docs/keys.md`）；交给学生之前要打开。
 
-## 7. 不受管理的电脑：第一次开机建用户
+## 7. A computer that has not joined a school
 
-没带种子装的机器，第一次开机在文字屏上问（`4a-t11-s3-firstrun.png`）：
+Every computer starts like this (there is no seed and no first-boot user program). Nobody can sign in on a free computer
+except with a school account, which joins it to that school; a person without a school cannot sign in. Erasing (the
+Ctrl+Alt+Shift+R shortcut on the sign-in screen, or reinstalling from the stick) returns any computer to this state.
 
-1. 用户名（小写字母、数字、`-`、`_`，字母开头，不能是 `root`、`guest`）；
-2. 口令，再输一次（输入时不显示）。
-
-这个用户就是这台电脑的管理员（能用 `sudo`）。之后出登录界面，用它登录。系统里没有 Ubuntu 的「欢迎 / 初始设置」向导，
-也没有任何预置账号。恢复出厂后没有用户时会再问一次。
-
-| 情况 | 原因与处理 |
-|---|---|
-| 开机直接出登录界面，**一个用户都没有**，也没有问建用户 | 系统盘上的种子分区没挂上：判断不了这台是不是受管的，首次开机程序宁可不建账号（免得在学校的机器上建出管理员）。用 U 盘重装一次；重装后还这样，多半是硬盘有问题 |
-
-**不受管理的电脑没有恢复密钥（终审 I3）。** 恢复密钥的登记、托管与 pcrlock 都是 agent 的后台任务，只在有种子的机器上跑；
-不带种子装的机器数据分区一直只有首次开机绑的 TPM 槽（签名的 PCR 11），盘上没有恢复槽，哪里也没有存下恢复密钥。
-所以**TPM 被清空或重置**（BIOS 里「Clear TPM」、换主板、fTPM 随固件更新重置）之后，这台电脑的数据就再也解不开，
-只能恢复出厂。个人电脑的主人要自己备份 `/home`。这台也没有 pcrlock，所以**挡不住摸得到机器的人**：关掉 Secure Boot、
-在启动菜单改内核命令行（`init=/bin/sh`），签名的 PCR 11 照样放行（`docs/keys.md` 矩阵第 5 行的「解不开」只在绑了 pcrlock 时成立）。
-没设 BIOS 管理员密码的个人电脑一直如此。
-更好的做法（首次开机程序在屏幕上给出一把本机生成的恢复密钥让主人抄下来，Secure Boot 开着时不带种子也补绑 pcrlock）
-排在 4b（spec §6.12）。
+**A free computer has no recovery key.** The recovery key is registered, escrowed and sealed with pcrlock by the agent once the
+computer has joined a school. Until then the data partition has only the TPM slot bound at the first boot (signed PCR 11), so
+**if the TPM is cleared or reset** (BIOS "Clear TPM", a new mainboard, an fTPM reset by a firmware update) the data on a free
+computer can no longer be unlocked and the computer has to be erased. Nothing valuable is on it before it joins a school.
+Without pcrlock, signed PCR 11 also lets through someone who has the machine in hand (Secure Boot off, kernel command line
+`init=/bin/sh`); `docs/keys.md` has the matrix.
 
 ## 8. 可选：防止学生自己重装
 
@@ -297,8 +246,8 @@ Arbella OS 不阻止有人用 U 盘重装（spec §2.2：这一点不防）。�
 - 在 Dell BIOS 里设**管理员密码**（Setup Password），
 - 关掉 **USB 启动**（Boot Configuration → Enable USB Boot 取消），并把启动顺序锁定在内置盘。
 
-之后要重装或修机器时，IT 输入 BIOS 密码临时打开 USB 启动。丢失的机器要当种子已泄露处理：换拉取令牌、换 Wi‑Fi 密码，
-在管理网页上重置这台的托管凭据（`docs/keys.md`）。
+之后要重装或修机器时，IT 输入 BIOS 密码临时打开 USB 启动。A lost machine is an erased machine: its data is on the encrypted partition, and the school removes the computer in the console
+(`docs/keys.md`).
 
 ## 9. 用 Ventoy U 盘
 
@@ -316,13 +265,9 @@ Ventoy 的数据分区须是 **exFAT**（或 FAT32；不支持 NTFS）。
      ArbellaOS-installer_<版本>_x86-64.efi   Ventoy 菜单里唯一的一项
      ArbellaOS-system_<版本>_x86-64.raw      系统文件（约 3 GB），Ventoy 不认它、菜单里看不到
      README.txt
-     seed.toml                               受管理的电脑才放（下一步）
    ```
 
    盘上**只放一个 `ArbellaOS` 文件夹**。升级 = 删掉旧文件夹、解压新 zip。
-3. **放种子**（受管理的电脑才要）：从管理网页下载这个分组的种子，存成 **`seed-<学校短名>.toml`**（或 `seed.toml`），放进 `ArbellaOS` 文件夹。规矩同第 3 节
-   （可以放多份 `seed-<名字>.toml`，装机时选；浏览器存成 `seed (1).toml` 要改名；Mac 复制完先「推出」再拔；种子是钥匙，装完就删）。**这根盘的种子在
-   `ArbellaOS` 文件夹里，不在 ARBELLASEED**——系统文件里自带的种子分区在 Ventoy 模式下不读。不放种子 = 装成不受管理的电脑。
 
 ### 9.2 第一次从 Ventoy 启动（每台机器两次蓝屏，各一次）
 
@@ -380,10 +325,6 @@ Ventoy 第一次启动安装器之后屏幕先黑十来秒（找 U 盘：最多�
 不完整。
 （lab 版安装器的控制台在串口上，屏幕是黑的；这几屏是用去掉了命令行末尾 `console=ttyS0` 的 lab 安装器拷贝截的。正式安装器的命令行只有 `console=tty0`，屏幕上预期就是这样，出货前要在真 U 盘、真机上再核对一次。）
 
-种子的问题（两份、坏、`._` 文件）在安装器里拒装，见第 5 节的表；截图：
-两份、坏种子、
-`._seed.toml`。
-
 ### 9.4 装完：登记 Arbella OS 的证书（蓝屏）
 
 Secure Boot 开着、这台机器还没登记过 Arbella OS 的证书（新机器都是）时，结束屏会多一段，开头是
@@ -432,7 +373,7 @@ Secure Boot 开着且证书之前已登记过（重装、救机）：结束屏�
 IT 想把它去掉也行，手动做。证书文件就是 Ventoy U 盘 **VTOYEFI** 分区根目录里的 `ENROLL_THIS_KEY_IN_MOKMANAGER.cer`（第 9.2 节第 4 步选的那个）；
 装好的机器上没有它，要自己拷过去：
 
-1. 在别的电脑上把 VTOYEFI 分区里的 `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` 拷到 U 盘或其它地方，再放到装好的那台机器上（不受管理的电脑才有管理员账号可用）。
+1. 在别的电脑上把 VTOYEFI 分区里的 `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` 拷到 U 盘或其它地方，再放到装好的那台机器上。
 2. 在 root shell 里 `mokutil --delete ENROLL_THIS_KEY_IN_MOKMANAGER.cer`，按提示设一个**一次性口令**（问两次）。
 3. 重启。蓝屏上选 **Delete MOK**，输入刚才的口令，确认（Yes），再 **Reboot**。
 
@@ -445,10 +386,9 @@ IT 想把它去掉也行，手动做。证书文件就是 Ventoy U 盘 **VTOYEFI
   并对写好的 U 盘 ESP 再查一遍；lab 构建要显式 `--profile lab`。
 - 发布：版本先进 `stable`（`publish.sh <版本> stable` 或 `promote.sh`），再 `publish.sh <版本> installer`
   把 U 盘镜像放进 `<根>/installer/`（UKI 必须与 stable 里那份逐字节相同）。
-- U 盘的分区：mkosi 的 `.raw`（ESP + A 槽的三个 `/usr` 分区）加末尾 64 MiB 的 ARBELLASEED（FAT，GPT 类型
-  Microsoft basic data，GPT 标签 `os-usb-seed`）。ESP 上多了安装器 UKI（`EFI/Linux/ArbellaOS-installer_<版本>_x86-64.efi`，
+- U 盘的分区：mkosi 的 `.raw`（ESP + A 槽的三个 `/usr` 分区）原样，没有别的分区（没有种子分区）。ESP 上多了安装器 UKI（`EFI/Linux/ArbellaOS-installer_<版本>_x86-64.efi`，
   主 UKI 的内核与 initrd、`installer/installer.cmdline`：`root=tmpfs`、屏蔽 repart、进 `os-installer.target`），
   `loader/loader.conf` 换成 `installer/usb-loader.conf`。主 UKI 挪到 `EFI/arbella-os/`（安装器从那里复制到内置盘的
-  `EFI/Linux/`）：U 盘的 `EFI/Linux/` 里只有安装器，启动菜单里没有主系统与「恢复出厂」——选了它们会在 U 盘上建分区。
+  `EFI/Linux/`）：U 盘的 `EFI/Linux/` 里只有安装器，启动菜单里没有主系统——选了它会在 U 盘上建分区。
 - 安装器在内置盘上按 `installer/install.repart.d` 分区（与首次开机的 `/usr/lib/repart.d` 相同、去掉根分区，
-  `tests/check-tree.sh` 第 5 条核对；另加 8–11 号四个空的黄金分区，种子是 12 号，黄金分区由第一次好的开机填上），A 槽从 U 盘逐块复制；根分区由目标机首次开机时 initrd 里的 repart 建。
+  `tests/check-tree.sh` 第 5 条核对；另加 8–11 号四个空的黄金分区，黄金分区由第一次好的开机填上），A 槽从 U 盘逐块复制；根分区由目标机首次开机时 initrd 里的 repart 建。

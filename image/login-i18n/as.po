@@ -17,6 +17,9 @@ msgstr "অতিথি হিচাপে ব্ৰাউজ কৰক"
 msgid "Apps"
 msgstr "এপসমূহ"
 
+msgid "Bottom Bar"
+msgstr "তলৰ বাৰ"
+
 msgid "Cancel"
 msgstr "বাতিল কৰক"
 
@@ -32,17 +35,11 @@ msgstr "ছাইন ইনৰ পৃষ্ঠা খুলিব পৰা ন�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "বিদ্যালয়ৰ লগত সংযোগ কৰিব পৰা নগ'ল। ওপৰৰ বাৰৰ পৰা Wi-Fi-ত সংযোগ কৰক, তাৰ পিছত পুনৰ চেষ্টা কৰক।"
 
-msgid "IT maintenance sign-in"
-msgstr "আইটি পৰিচালনাৰ ছাইন-ইন"
-
 msgid "Username"
 msgstr "ব্যৱহাৰকাৰীৰ নাম"
 
 msgid "This account cannot sign in on this computer."
 msgstr "এই একাউণ্টে এই কমপিউটাৰত ছাইন ইন কৰিব নোৱাৰে।"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "এই একাউণ্টে এই কমপিউটাৰত ছাইন ইন কৰিব নোৱাৰে। আপোনাৰ বিদ্যালয়ৰ ইমেইল (%s) ব্যৱহাৰ কৰক।"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "এই একাউণ্টে এই কমপিউটাৰত ছাইন ইন কৰিব নোৱাৰে। ইয়াৰ ইমেইল ঠিকনা সত্যাপন কৰা হোৱা নাই।"
@@ -86,9 +83,6 @@ msgstr "এক্সেছ টোকেন আনোতে ত্ৰুটি �
 msgid "Invalid user name"
 msgstr "অবৈধ ব্যৱহাৰকাৰীৰ নাম"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "এই কমপিউটাৰটো বিদ্যালয়ৰ দ্বাৰা লক কৰা হৈছে; অনুগ্ৰহ কৰি আই.টি.ৰ সৈতে যোগাযোগ কৰক"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "এই কমপিউটাৰত অতিথি হিচাপে ছাইন ইন কৰাৰ অনুমতি নাই"
 
@@ -122,30 +116,6 @@ msgstr "নাম বা বিদ্যালয়ৰ ইমেইল"
 msgid "Keep typing to narrow down"
 msgstr "তালিকা সৰু কৰিবলৈ টাইপ কৰি থাকক"
 
-msgid "Get help"
-msgstr "সহায় লওক"
-
-msgid "Get help from IT"
-msgstr "আই.টি.ৰ পৰা সহায় লওক"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "ছাইন ইন কৰিব পৰা নাই"
-
-msgid "An app"
-msgstr "এটা এপ"
-
-msgid "Screen, keys or sound"
-msgstr "স্ক্ৰীন, কী বা শব্দ"
-
-msgid "Battery"
-msgstr "বেটাৰী"
-
-msgid "Other"
-msgstr "অন্যান্য"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "কি হ'ল? অনুগ্ৰহ কৰি পাছৱৰ্ড বা ব্যক্তিগত তথ্য নিদিব।"
 
@@ -161,14 +131,8 @@ msgstr "বন্ধ কৰক"
 msgid "Sending…"
 msgstr "পঠিয়াই আছে…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "পঠিওৱা হ'ল। টিকেট #%s। আই.টি.ক জনোৱা হৈছে।"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "সংৰক্ষণ কৰা হ'ল। এই কমপিউটাৰটো অনলাইন হ'লে পঠিওৱা হ'ব।"
-
-msgid "Help requests are turned off at this school."
-msgstr "এই বিদ্যালয়ত সহায়ৰ অনুৰোধ বন্ধ কৰা আছে।"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "আপুনি এই ঘণ্টাত 3 টা অনুৰোধ পঠিয়াইছে। অনুগ্ৰহ কৰি পিছত পুনৰ চেষ্টা কৰক।"
@@ -178,3 +142,54 @@ msgstr "পঠিয়াব পৰা নগ'ল। অনুগ্ৰহ ক�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "আই.টি.য়ে এই কমপিউটাৰৰ পৰা ডায়াগনষ্টিক তথ্য সংগ্ৰহ কৰি আছে।"
+
+msgid "Erase this computer?"
+msgstr "এই কম্পিউটাৰ মচিব নেকি?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ইয়াৰ ফলত এই কম্পিউটাৰৰ সকলো মচি পেলোৱা হ'ব: সকলো একাউণ্ট, ফাইল আৰু ছেটিং। এইটো পূৰ্বাৱস্থালৈ ঘূৰাব নোৱাৰি। নিশ্চিত কৰিবলৈ ERASE টাইপ কৰক।"
+
+msgid "Erase"
+msgstr "মচক"
+
+msgid "Couldn't erase this computer."
+msgstr "এই কম্পিউটাৰ মচিব পৰা নগ'ল।"
+
+msgid "Switching to %s…"
+msgstr "%s লৈ সলনি কৰি আছে…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s লৈ সলনি কৰিব পৰা নগ’ল। আকৌ চেষ্টা কৰক।"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "এই কম্পিউটাৰটো কোনো বিদ্যালয়ত যোগ দিয়া নাই। যোগ দিবলৈ আপোনাৰ বিদ্যালয়ৰ একাউণ্টেৰে ছাইন ইন কৰক, অথবা অতিথি ব্যৱহাৰ কৰক।"
+
+msgid "Remove %s…"
+msgstr "%s আঁতৰাওক…"
+
+msgid "Remove %s from this computer?"
+msgstr "এই কম্পিউটাৰৰ পৰা %s আঁতৰাব নেকি?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "এইটোৱে এই কম্পিউটাৰত %s ৰ একাউণ্টবোৰ আৰু সিহঁতৰ সকলো ফাইল মচি পেলাব। ইয়াক পূৰ্বাবস্থালৈ ঘূৰাব নোৱাৰি। নিশ্চিত কৰিবলৈ REMOVE লিখক।"
+
+msgid "Remove"
+msgstr "আঁতৰাওক"
+
+msgid "Couldn't remove %s."
+msgstr "%s আঁতৰাব পৰা নগ’ল।"
+
+msgid "Feedback"
+msgstr "প্ৰতিক্ৰিয়া"
+
+msgid "Send feedback"
+msgstr "প্ৰতিক্ৰিয়া পঠিয়াওক"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "আপুনি উত্তৰ বিচাৰিলে আপোনাৰ ইমেইল ঠিকনা (ঐচ্ছিক)"
+
+msgid "This email address doesn't look right."
+msgstr "এই ইমেইল ঠিকনাটো শুদ্ধ যেন নালাগে।"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "পঠিওৱা হ'ল। টিকেট #%s। সহায়তা দলক জনোৱা হৈছে।"

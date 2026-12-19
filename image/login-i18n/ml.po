@@ -17,6 +17,9 @@ msgstr "അതിഥിയായി ബ്രൗസ് ചെയ്യുക"
 msgid "Apps"
 msgstr "ആപ്പുകൾ"
 
+msgid "Bottom Bar"
+msgstr "താഴത്തെ ബാർ"
+
 msgid "Cancel"
 msgstr "റദ്ദാക്കുക"
 
@@ -32,17 +35,11 @@ msgstr "സൈൻ ഇൻ പേജ് തുറക്കാൻ കഴിഞ്�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "സ്കൂളുമായി ബന്ധപ്പെടാൻ കഴിയുന്നില്ല. മുകളിലെ ബാറിൽ നിന്ന് Wi-Fi-യിൽ കണക്റ്റ് ചെയ്ത ശേഷം വീണ്ടും ശ്രമിക്കുക."
 
-msgid "IT maintenance sign-in"
-msgstr "ഐടി പരിപാലന സൈൻ ഇൻ"
-
 msgid "Username"
 msgstr "ഉപയോക്തൃനാമം"
 
 msgid "This account cannot sign in on this computer."
 msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല. നിങ്ങളുടെ സ്കൂൾ ഇമെയിൽ (%s) ഉപയോഗിക്കുക."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "ഈ അക്കൗണ്ടിന് ഈ കമ്പ്യൂട്ടറിൽ സൈൻ ഇൻ ചെയ്യാൻ കഴിയില്ല. ഇതിന്റെ ഇമെയിൽ വിലാസം സ്ഥിരീകരിച്ചിട്ടില്ല."
@@ -86,9 +83,6 @@ msgstr "ആക്സസ് ടോക്കൺ ലഭിക്കുന്നത�
 msgid "Invalid user name"
 msgstr "അസാധുവായ ഉപയോക്തൃനാമം"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "ഈ കമ്പ്യൂട്ടർ സ്കൂൾ ലോക്ക് ചെയ്തിരിക്കുന്നു; ദയവായി IT-യെ ബന്ധപ്പെടുക"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "ഈ കമ്പ്യൂട്ടറിൽ അതിഥി സൈൻ ഇൻ അനുവദനീയമല്ല"
 
@@ -122,30 +116,6 @@ msgstr "പേര് അല്ലെങ്കിൽ സ്കൂൾ ഇമെയ
 msgid "Keep typing to narrow down"
 msgstr "പട്ടിക ചുരുക്കാൻ ടൈപ്പ് ചെയ്യുന്നത് തുടരുക"
 
-msgid "Get help"
-msgstr "സഹായം നേടുക"
-
-msgid "Get help from IT"
-msgstr "IT-യിൽ നിന്ന് സഹായം നേടുക"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "സൈൻ ഇൻ ചെയ്യാൻ കഴിയുന്നില്ല"
-
-msgid "An app"
-msgstr "ഒരു ആപ്പ്"
-
-msgid "Screen, keys or sound"
-msgstr "സ്ക്രീൻ, കീകൾ അല്ലെങ്കിൽ ശബ്ദം"
-
-msgid "Battery"
-msgstr "ബാറ്ററി"
-
-msgid "Other"
-msgstr "മറ്റുള്ളവ"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "എന്താണ് സംഭവിച്ചത്? ദയവായി പാസ്‌വേഡുകളോ സ്വകാര്യ വിവരങ്ങളോ ചേർക്കരുത്."
 
@@ -161,14 +131,8 @@ msgstr "അടയ്ക്കുക"
 msgid "Sending…"
 msgstr "അയയ്ക്കുന്നു…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "അയച്ചു. ടിക്കറ്റ് #%s. IT-യെ അറിയിച്ചു."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "സംരക്ഷിച്ചു. ഈ കമ്പ്യൂട്ടർ ഓൺലൈനാകുമ്പോൾ അയയ്ക്കും."
-
-msgid "Help requests are turned off at this school."
-msgstr "ഈ സ്കൂളിൽ സഹായ അഭ്യർത്ഥനകൾ ഓഫാക്കിയിരിക്കുന്നു."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ഈ മണിക്കൂറിൽ നിങ്ങൾ 3 അഭ്യർത്ഥനകൾ അയച്ചു. ദയവായി പിന്നീട് വീണ്ടും ശ്രമിക്കുക."
@@ -178,3 +142,54 @@ msgstr "അയയ്ക്കാൻ കഴിഞ്ഞില്ല. ദയവാ
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT ഈ കമ്പ്യൂട്ടറിൽ നിന്ന് ഡയഗ്നോസ്റ്റിക് വിവരങ്ങൾ ശേഖരിക്കുന്നു."
+
+msgid "Erase this computer?"
+msgstr "ഈ കമ്പ്യൂട്ടർ മായ്ക്കണോ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "ഇത് ഈ കമ്പ്യൂട്ടറിലെ എല്ലാം ഇല്ലാതാക്കും: എല്ലാ അക്കൗണ്ടുകളും ഫയലുകളും ക്രമീകരണങ്ങളും. ഇത് പഴയപടിയാക്കാൻ കഴിയില്ല. സ്ഥിരീകരിക്കാൻ ERASE എന്ന് ടൈപ്പ് ചെയ്യുക."
+
+msgid "Erase"
+msgstr "മായ്ക്കുക"
+
+msgid "Couldn't erase this computer."
+msgstr "ഈ കമ്പ്യൂട്ടർ മായ്ക്കാൻ കഴിഞ്ഞില്ല."
+
+msgid "Switching to %s…"
+msgstr "%s ലേക്ക് മാറുന്നു…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s ലേക്ക് മാറാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ഈ കമ്പ്യൂട്ടർ ഒരു സ്കൂളിലും ചേർന്നിട്ടില്ല. ചേരാൻ നിങ്ങളുടെ സ്കൂൾ അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക, അല്ലെങ്കിൽ അതിഥിയെ ഉപയോഗിക്കുക."
+
+msgid "Remove %s…"
+msgstr "%s നീക്കം ചെയ്യുക…"
+
+msgid "Remove %s from this computer?"
+msgstr "ഈ കമ്പ്യൂട്ടറിൽ നിന്ന് %s നീക്കം ചെയ്യണോ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "ഇത് ഈ കമ്പ്യൂട്ടറിലെ %s ന്റെ അക്കൗണ്ടുകളും അവയുടെ എല്ലാ ഫയലുകളും ഇല്ലാതാക്കുന്നു. ഇത് പഴയപടിയാക്കാൻ കഴിയില്ല. സ്ഥിരീകരിക്കാൻ REMOVE എന്ന് ടൈപ്പ് ചെയ്യുക."
+
+msgid "Remove"
+msgstr "നീക്കം ചെയ്യുക"
+
+msgid "Couldn't remove %s."
+msgstr "%s നീക്കം ചെയ്യാൻ കഴിഞ്ഞില്ല."
+
+msgid "Feedback"
+msgstr "ഫീഡ്ബാക്ക്"
+
+msgid "Send feedback"
+msgstr "ഫീഡ്ബാക്ക് അയയ്ക്കുക"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "മറുപടി വേണമെങ്കിൽ നിങ്ങളുടെ ഇമെയിൽ വിലാസം (ഓപ്ഷണൽ)"
+
+msgid "This email address doesn't look right."
+msgstr "ഈ ഇമെയിൽ വിലാസം ശരിയല്ലെന്നു തോന്നുന്നു."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "അയച്ചു. ടിക്കറ്റ് #%s. പിന്തുണാ ടീമിനെ അറിയിച്ചു."

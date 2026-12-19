@@ -17,6 +17,9 @@ msgstr "Navega com a convidat"
 msgid "Apps"
 msgstr "Aplicacions"
 
+msgid "Bottom Bar"
+msgstr "Barra inferior"
+
 msgid "Cancel"
 msgstr "Cancel·la"
 
@@ -32,17 +35,11 @@ msgstr "No s'ha pogut obrir la pàgina d'inici de sessió."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "No es pot contactar amb l'escola. Connecteu-vos al Wi-Fi des de la barra superior i torneu-ho a provar."
 
-msgid "IT maintenance sign-in"
-msgstr "Inici de sessió de manteniment informàtic"
-
 msgid "Username"
 msgstr "Nom d'usuari"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Aquest compte no pot iniciar la sessió en aquest ordinador."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Aquest compte no pot iniciar la sessió en aquest ordinador. Feu servir el correu de l'escola (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Aquest compte no pot iniciar la sessió en aquest ordinador. La seva adreça electrònica no s'ha verificat."
@@ -86,9 +83,6 @@ msgstr "S'ha produït un error en obtenir el testimoni d'accés. Torneu-ho a pro
 msgid "Invalid user name"
 msgstr "Nom d'usuari no vàlid"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "L'escola ha bloquejat aquest ordinador; contacteu amb TI"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "En aquest ordinador no es permet iniciar la sessió com a convidat"
 
@@ -122,30 +116,6 @@ msgstr "Nom o correu de l'escola"
 msgid "Keep typing to narrow down"
 msgstr "Continueu escrivint per reduir la llista"
 
-msgid "Get help"
-msgstr "Demaneu ajuda"
-
-msgid "Get help from IT"
-msgstr "Demaneu ajuda a TI"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "No puc iniciar la sessió"
-
-msgid "An app"
-msgstr "Una aplicació"
-
-msgid "Screen, keys or sound"
-msgstr "Pantalla, tecles o so"
-
-msgid "Battery"
-msgstr "Bateria"
-
-msgid "Other"
-msgstr "Altres"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Què ha passat? No hi incloeu contrasenyes ni dades personals."
 
@@ -161,14 +131,8 @@ msgstr "Tanca"
 msgid "Sending…"
 msgstr "S'està enviant…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Enviat. Tiquet #%s. S'ha avisat TI."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Desat. S'enviarà quan aquest ordinador estigui connectat."
-
-msgid "Help requests are turned off at this school."
-msgstr "Les sol·licituds d'ajuda estan desactivades en aquesta escola."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Heu enviat 3 sol·licituds en aquesta hora. Torneu-ho a provar més tard."
@@ -178,3 +142,54 @@ msgstr "No s'ha pogut enviar. Digueu-ho a un docent."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "TI està recollint informació de diagnòstic d'aquest ordinador."
+
+msgid "Erase this computer?"
+msgstr "Voleu esborrar aquest ordinador?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Això esborrarà tot el que hi ha en aquest ordinador: tots els comptes, fitxers i paràmetres. No es pot desfer. Escriviu ERASE per confirmar."
+
+msgid "Erase"
+msgstr "Esborra"
+
+msgid "Couldn't erase this computer."
+msgstr "No s'ha pogut esborrar aquest ordinador."
+
+msgid "Switching to %s…"
+msgstr "S'està canviant a %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "No s'ha pogut canviar a %s. Torneu-ho a provar."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Aquest ordinador no s'ha unit a cap escola. Inicieu la sessió amb el compte de l'escola per unir-vos-hi, o feu servir Convidat."
+
+msgid "Remove %s…"
+msgstr "Elimina %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Voleu eliminar %s d'aquest ordinador?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Això suprimeix els comptes de %s en aquest ordinador i tots els seus fitxers. No es pot desfer. Escriviu REMOVE per confirmar."
+
+msgid "Remove"
+msgstr "Elimina"
+
+msgid "Couldn't remove %s."
+msgstr "No s'ha pogut eliminar %s."
+
+msgid "Feedback"
+msgstr "Comentaris"
+
+msgid "Send feedback"
+msgstr "Envia comentaris"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "La vostra adreça electrònica, si voleu una resposta (opcional)"
+
+msgid "This email address doesn't look right."
+msgstr "Aquesta adreça electrònica no sembla correcta."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Enviat. Tiquet #%s. S'ha avisat el suport."

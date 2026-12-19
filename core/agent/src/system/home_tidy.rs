@@ -38,7 +38,7 @@ use crate::homes::trash::to_trash_entry_os;
 use crate::runner::{Cmd, Runner};
 use crate::safefs::bounded::dir_flags;
 use crate::system::ephemeral::PAM_CMD_TIMEOUT;
-use crate::system::lock::{self, LOGIN_CMD_TIMEOUT};
+use crate::system::sessions::{self, LOGIN_CMD_TIMEOUT};
 use crate::system::{exec_block, SysPaths};
 
 /// Top-level dot entries that are kept as they are (none: `.pki` is a container, see [`CONTAINERS`]).
@@ -859,7 +859,7 @@ fn user_gone(runner: &dyn Runner, uid: u32, id: &str, dl: &Deadline) -> Option<b
     let cmd = dl.cmd("loginctl", &["list-users", "--no-legend", "--json=short"])?;
     if let Ok(o) = runner.run(&cmd) {
         if o.code == 0 && !crate::runner::was_cut(&o.stdout) {
-            if let Ok(users) = lock::parse_users(&o.stdout) {
+            if let Ok(users) = sessions::parse_users(&o.stdout) {
                 return Some(!users.iter().any(|u| u.uid == uid));
             }
         }
@@ -872,22 +872,13 @@ fn user_gone(runner: &dyn Runner, uid: u32, id: &str, dl: &Deadline) -> Option<b
     })
 }
 
-/// Under the user layer (format 3): switch off linger for every person account, administrators included (design §4.5:
-/// no linger for human sessions; the agent stops each person's user manager at logout).
+/// Switches off linger for every person account, administrators included (design §4.5: no linger for human sessions;
+/// the agent stops each person's user manager at logout), so no user manager starts at boot before anyone signs in. All
+/// of them are tried; failures are reported as a count only.
 pub fn linger_off_for_everyone(runner: &dyn Runner) -> Result<()> {
-    linger_off_for_students(runner, &[])
-}
-
-/// Learning mode: switch off linger for every person account that is not an administrator (case-insensitive), so no
-/// user manager starts at boot before anyone logs in. All of them are tried; failures are reported as a count only.
-pub fn linger_off_for_students(runner: &dyn Runner, admins: &[String]) -> Result<()> {
-    let users = lock::parse_users(&lock::list_users(runner)?)?;
+    let users = sessions::parse_users(&sessions::list_users(runner)?)?;
     let mut failed = 0usize;
-    for u in users
-        .iter()
-        .filter(|u| u.linger && lock::is_person(u))
-        .filter(|u| !admins.iter().any(|a| a.eq_ignore_ascii_case(&u.user)))
-    {
+    for u in users.iter().filter(|u| u.linger && sessions::is_person(u)) {
         let id = u.uid.to_string();
         let cmd = Cmd::new("loginctl", &["disable-linger", &id]).timeout(LOGIN_CMD_TIMEOUT);
         match runner.run(&cmd) {

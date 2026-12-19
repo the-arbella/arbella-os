@@ -4,12 +4,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 
-use bundle::diag::{SupportCategory, SupportUserKind};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Value};
 
 use super::host::{Host, Reply};
-use super::identity::{identify, Account, Peer, SystemWho, Who};
+use super::identity::{identify, Account, Peer, SupportUserKind, SystemWho, Who};
 use super::native_host;
 use super::store::{ItemState, Store};
 use super::*;
@@ -91,27 +90,11 @@ impl Rig {
             runner: Arc::new(FakeRunner::new()),
         };
         std::fs::create_dir_all(r.dir.path().join("state")).unwrap();
-        r.set_enabled(Some(true));
         r
-    }
-
-    fn public(&self) -> std::path::PathBuf {
-        self.dir.path().join("public")
     }
 
     fn queue(&self) -> std::path::PathBuf {
         self.dir.path().join("state/support-queue")
-    }
-
-    fn set_enabled(&self, enabled: Option<bool>) {
-        std::fs::create_dir_all(self.public()).unwrap();
-        let p = self.public().join(SUPPORT_JSON);
-        match enabled {
-            Some(e) => std::fs::write(&p, json!({ "enabled": e }).to_string()).unwrap(),
-            None => {
-                let _ = std::fs::remove_file(&p);
-            }
-        }
     }
 
     /// A fresh host over the same directories: what a restarted service sees.
@@ -119,7 +102,6 @@ impl Rig {
         Host {
             store: Store::new(self.queue()),
             upload: crate::upload::queue::Queue::new(&self.dir.path().join("state")),
-            public_dir: self.public(),
             root: self.dir.path().to_path_buf(),
             os_release: self.dir.path().join("os-release"),
             who: Box::new(who()),
@@ -137,12 +119,12 @@ fn reply_value(r: &Reply) -> Value {
     serde_json::to_value(r).unwrap()
 }
 
-fn submit(category: &str, text: &str, session: &str) -> Value {
+fn submit(text: &str, session: &str) -> Value {
     json!({
         "op": "submit",
-        "category": category,
         "text": text,
         "session": session,
+        "reply_email": null,
         "screenshot_png_b64": null,
     })
 }
@@ -166,7 +148,7 @@ fn rejects_client_supplied_identity() {
         ("kind", json!("sso")),
         ("uid", json!(0)),
     ] {
-        let mut req = submit("wifi", "no internet", "desktop");
+        let mut req = submit("no internet", "desktop");
         req[extra.0] = extra.1;
         assert_eq!(
             rig.ask(req, ME, now()),
@@ -175,10 +157,6 @@ fn rejects_client_supplied_identity() {
             extra.0
         );
     }
-    assert_eq!(
-        rig.ask(json!({"op": "enabled", "user": "x"}), ME, now()),
-        json!({"ok": false, "error": "invalid"})
-    );
     assert_eq!(
         rig.ask(
             json!({"op": "status", "client_id": "x", "uid": 1}),
@@ -190,25 +168,100 @@ fn rejects_client_supplied_identity() {
     assert!(Store::new(rig.queue()).list().unwrap().is_empty());
 
     // A local user claiming the login screen is still a local user on the desktop.
-    let r = rig.ask(submit("wifi", "no internet", "login"), ME, now());
+    let r = rig.ask(submit("no internet", "login"), ME, now());
     assert_eq!(r["ok"], json!(true), "{r}");
     let item = Store::new(rig.queue())
         .get(r["client_id"].as_str().unwrap())
         .unwrap()
         .unwrap();
-    assert_eq!(item.request.user.kind, SupportUserKind::Local);
-    assert_eq!(item.request.user.name.as_deref(), Some("student"));
-    assert_eq!(item.request.session, "desktop");
+    assert_eq!(
+        item.ticket.login_name, None,
+        "a local account is no school member"
+    );
+    assert_eq!(item.ticket.place, "desktop");
     assert_eq!(item.uid, ME);
     // A kiosk account claiming the desktop is its kiosk app.
-    let r = rig.ask(submit("app", "", "desktop"), KIOSK, now());
+    let r = rig.ask(submit("", "desktop"), KIOSK, now());
     let item = Store::new(rig.queue())
         .get(r["client_id"].as_str().unwrap())
         .unwrap()
         .unwrap();
-    assert_eq!(item.request.session, "kiosk:nwea");
-    assert_eq!(item.request.user.kind, SupportUserKind::None);
-    assert_eq!(item.request.user.name, None);
+    assert_eq!(item.ticket.place, "kiosk:nwea");
+    assert_eq!(item.ticket.login_name, None);
+}
+
+/// The person a ticket names is the computer's own knowledge of the sender: an SSO account's name, nothing for a
+/// local account, the guest, a locked app or the sign-in screen; the address to answer is the sign-in screen's alone.
+#[test]
+fn the_ticket_names_the_sso_person_and_only_the_sign_in_screen_may_leave_an_address() {
+    let rig = Rig::new();
+    // Hours apart: the budget of an hour is not what this is about.
+    let hr = |h: i64| now() + Duration::hours(h);
+    let stored = |r: &Value| {
+        Store::new(rig.queue())
+            .get(r["client_id"].as_str().unwrap())
+            .unwrap()
+            .unwrap()
+    };
+    let r = rig.ask(submit("it flickers", "desktop"), SSO, hr(0));
+    let tk = stored(&r).ticket;
+    assert_eq!(tk.login_name.as_deref(), Some("ana@school.example"));
+    assert_eq!((tk.place.as_str(), tk.reply_email), ("desktop", None));
+    let guest = crate::system::guest::GUEST_UID;
+    let r = rig.ask(submit("it flickers", "desktop"), guest, hr(2));
+    assert_eq!(stored(&r).ticket.login_name, None);
+
+    let mut req = submit("cannot sign in", "login");
+    req["reply_email"] = json!("parent@example.com");
+    let r = rig.ask(req.clone(), GREETER, hr(4));
+    assert_eq!(r["ok"], json!(true), "{r}");
+    let tk = stored(&r).ticket;
+    assert_eq!(
+        (tk.place.as_str(), tk.login_name, tk.reply_email.as_deref()),
+        ("login", None, Some("parent@example.com"))
+    );
+    // Anyone else, a signed-in person above all, names no address: they are known already.
+    for uid in [SSO, ME, KIOSK] {
+        assert_eq!(
+            rig.ask(req.clone(), uid, hr(6)),
+            json!({"ok": false, "error": "invalid"}),
+            "{uid}"
+        );
+    }
+    // An address the platform would refuse is refused here.
+    for bad in ["no-at-sign", "two@@signs", "a b@example.com", ""] {
+        let mut req = submit("cannot sign in", "login");
+        req["reply_email"] = json!(bad);
+        assert_eq!(
+            rig.ask(req, GREETER, hr(6)),
+            json!({"ok": false, "error": "invalid"}),
+            "{bad:?}"
+        );
+    }
+}
+
+/// The computer's own serial, model and system version go with the ticket (the platform's support asks for them).
+#[test]
+fn the_ticket_carries_the_computers_identity() {
+    let rig = Rig::new();
+    let dmi = rig.dir.path().join("sys/class/dmi/id");
+    std::fs::create_dir_all(&dmi).unwrap();
+    std::fs::write(dmi.join("product_serial"), "PF2ABC12\n").unwrap();
+    std::fs::write(dmi.join("product_name"), "Latitude 3140\n").unwrap();
+    std::fs::write(
+        rig.dir.path().join("os-release"),
+        "VERSION_ID=\"2027.1.0\"\n",
+    )
+    .unwrap();
+    let r = rig.ask(submit("hello", "desktop"), ME, now());
+    let t = Store::new(rig.queue())
+        .get(r["client_id"].as_str().unwrap())
+        .unwrap()
+        .unwrap()
+        .ticket;
+    assert_eq!(t.serial.as_deref(), Some("PF2ABC12"));
+    assert_eq!(t.model.as_deref(), Some("Latitude 3140"));
+    assert_eq!(t.os_version.as_deref(), Some("2027.1.0"));
 }
 
 #[test]
@@ -471,31 +524,28 @@ fn rate_limit_survives_restart() {
     let rig = Rig::new();
     for (i, uid) in [ME, OTHER, ME].into_iter().enumerate() {
         let t = now() + Duration::minutes(i as i64);
-        let r = rig.ask(submit("wifi", "", "desktop"), uid, t);
+        let r = rig.ask(submit("", "desktop"), uid, t);
         assert_eq!(r["ok"], json!(true), "{i}: {r}");
     }
     let t = now() + Duration::minutes(10);
     // rig.ask builds a new Host each time: nothing is kept in memory.
     assert_eq!(
-        rig.ask(submit("wifi", "", "desktop"), OTHER, t),
+        rig.ask(submit("", "desktop"), OTHER, t),
         json!({"ok": false, "error": "rate_limited"})
     );
     assert_eq!(Store::new(rig.queue()).list().unwrap().len(), 3);
     assert_eq!(mode(&rig.queue().join(store::RATE_FILE)), 0o600);
     // An hour after the first one, one slot is free again.
     let t = now() + Duration::minutes(60) + Duration::seconds(1);
+    assert_eq!(rig.ask(submit("", "desktop"), OTHER, t)["ok"], json!(true));
     assert_eq!(
-        rig.ask(submit("wifi", "", "desktop"), OTHER, t)["ok"],
-        json!(true)
-    );
-    assert_eq!(
-        rig.ask(submit("wifi", "", "desktop"), OTHER, t)["error"],
+        rig.ask(submit("", "desktop"), OTHER, t)["error"],
         json!("rate_limited")
     );
     // A clock set back does not lock the machine out for good: times in the future are dropped.
     let earlier = now() - Duration::days(1);
     assert_eq!(
-        rig.ask(submit("wifi", "", "desktop"), ME, earlier)["ok"],
+        rig.ask(submit("", "desktop"), ME, earlier)["ok"],
         json!(true)
     );
 }
@@ -509,7 +559,7 @@ fn rate_limit_per_uid_inside_machine_budget() {
     let rig = Rig::new();
     let at = |m: i64| now() + Duration::minutes(m);
     let ask = |host: &Host, uid: u32, t| {
-        let line = format!("{}\n", submit("wifi", "", "desktop"));
+        let line = format!("{}\n", submit("", "desktop"));
         reply_value(&host.handle(line.as_bytes(), peer(uid), t))
     };
     let w = who();
@@ -542,7 +592,7 @@ fn queue_full_refuses_new_and_keeps_old() {
     assert_eq!(store::MAX_QUEUE_ITEMS, 20);
     assert_eq!(store::MAX_QUEUE_BYTES, 50 * 1024 * 1024);
     let rig = Rig::new();
-    let line = format!("{}\n", submit("wifi", "", "desktop"));
+    let line = format!("{}\n", submit("", "desktop"));
     // Hours apart, so only the queue's size is in the way.
     let at = |h: i64| now() + Duration::hours(h);
     let mut host = rig.host();
@@ -567,7 +617,7 @@ fn queue_full_refuses_new_and_keeps_old() {
     );
     // Once the sender is done with one, there is room again.
     host.store = Store::new(rig.queue()).with_limits(2, u64::MAX);
-    host.store.remove(&before[0].request.client_id).unwrap();
+    host.store.remove(before[0].client_id()).unwrap();
     assert_eq!(
         reply_value(&host.handle(line.as_bytes(), peer(ME), at(7)))["ok"],
         json!(true)
@@ -579,22 +629,27 @@ fn queue_full_refuses_new_and_keeps_old() {
 fn non_submit_ops_are_small() {
     let rig = Rig::new();
     let host = rig.host();
-    let padded = |n: usize| format!("{{\"op\":\"enabled\"{}}}\n", " ".repeat(n));
+    let padded = |n: usize| {
+        format!(
+            "{{\"op\":\"new_person\",\"open\":false{}}}\n",
+            " ".repeat(n)
+        )
+    };
     assert_eq!(
-        reply_value(&host.handle(padded(10).as_bytes(), peer(ME), now())),
-        json!({"ok": true, "enabled": true})
+        reply_value(&host.handle(padded(10).as_bytes(), peer(GREETER), now())),
+        json!({"ok": true})
     );
     assert_eq!(
         reply_value(&host.handle(
             padded(host::SMALL_REQUEST_BYTES).as_bytes(),
-            peer(ME),
+            peer(GREETER),
             now()
         )),
         json!({"ok": false, "error": "invalid"})
     );
     // JSON that is not an object is not a request, even when a struct could be read from it.
     assert_eq!(
-        reply_value(&host.handle(b"[\"enabled\"]\n", peer(ME), now())),
+        reply_value(&host.handle(b"[\"new_person\", false]\n", peer(GREETER), now())),
         json!({"ok": false, "error": "invalid"})
     );
 }
@@ -608,7 +663,7 @@ fn queue_survives_restart_and_reuses_client_id() {
         v
     };
     let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &png);
-    let mut req = submit("hardware", "  no sound  ", "desktop");
+    let mut req = submit("  no sound  ", "desktop");
     req["screenshot_png_b64"] = json!(b64);
     let r = rig.ask(req, ME, now());
     assert_eq!(r["ok"], json!(true), "{r}");
@@ -632,30 +687,28 @@ fn queue_survives_restart_and_reuses_client_id() {
     let items = store.list().unwrap();
     assert_eq!(items.len(), 1);
     let item = &items[0];
-    assert_eq!(item.request.client_id, id);
-    assert_eq!(item.request.category, SupportCategory::Hardware);
-    assert_eq!(item.request.text, "no sound");
-    assert!(item.request.screenshot);
-    assert_eq!(item.request.created_at, now());
+    assert_eq!(item.client_id(), id);
+    assert_eq!(item.ticket.text, "no sound");
+    assert!(item.ticket.screenshot);
     assert_eq!(item.created_at, now());
     assert_eq!(item.state, ItemState::Queued);
-    assert_eq!(item.ticket, None);
-    assert!(!item.attach_done);
-    item.request.validate().unwrap();
+    assert_eq!(item.number, None);
+    assert!(!item.logs_done);
+    item.ticket.validate(item.created_at).unwrap();
     assert_eq!(store.screenshot(&id).unwrap().as_deref(), Some(&png[..]));
 
     // The sender records the ticket; a restarted service answers from disk with the same id.
     let mut sent = item.clone();
     sent.state = ItemState::Sent;
-    sent.ticket = Some("1042".into());
+    sent.number = Some("T-1042".into());
     store.update(&sent).unwrap();
     assert_eq!(
         rig.ask(json!({"op": "status", "client_id": id}), ME, now()),
-        json!({"ok": true, "state": "sent", "ticket": "1042"})
+        json!({"ok": true, "state": "sent", "ticket": "T-1042"})
     );
     let again = Store::new(rig.queue()).get(&id).unwrap().unwrap();
-    assert_eq!(again.request.client_id, id);
-    assert_eq!(again.request, item.request);
+    assert_eq!(again.client_id(), id);
+    assert_eq!(again.ticket, item.ticket);
     // Removing an item takes its screenshot too.
     store.remove(&id).unwrap();
     assert!(store.list().unwrap().is_empty());
@@ -668,23 +721,23 @@ fn text_over_1000_chars_invalid() {
     // Characters, not bytes: 1000 two-byte characters are fine, 1001 are not.
     let ok = "é".repeat(1000);
     assert_eq!(
-        rig.ask(submit("other", &ok, "desktop"), ME, now())["ok"],
+        rig.ask(submit(&ok, "desktop"), ME, now())["ok"],
         json!(true)
     );
     let long = "é".repeat(1001);
     assert_eq!(
-        rig.ask(submit("other", &long, "desktop"), ME, now()),
+        rig.ask(submit(&long, "desktop"), ME, now()),
         json!({"ok": false, "error": "invalid"})
     );
     // Other malformed submits are invalid too.
     for bad in [
-        submit("printer", "", "desktop"),
-        submit("wifi", "", "office"),
-        submit("wifi", "", "kiosk:"),
-        json!({"op": "submit", "category": "wifi", "session": "desktop"}),
-        json!({"op": "submit", "category": "wifi", "text": 3, "session": "desktop"}),
-        json!({"op": "submit", "category": "wifi", "text": "", "session": "desktop", "screenshot_png_b64": "bm90IGEgcG5n"}),
-        json!({"op": "submit", "category": "wifi", "text": "", "session": "desktop", "screenshot_png_b64": "%%%"}),
+        submit("", "office"),
+        submit("", "kiosk:"),
+        json!({"op": "submit", "session": "desktop"}),
+        json!({"op": "submit", "text": 3, "session": "desktop"}),
+        json!({"op": "submit", "category": "wifi", "text": "", "session": "desktop"}),
+        json!({"op": "submit", "text": "", "session": "desktop", "screenshot_png_b64": "bm90IGEgcG5n"}),
+        json!({"op": "submit", "text": "", "session": "desktop", "screenshot_png_b64": "%%%"}),
         json!({"op": "nope"}),
         json!(["submit"]),
     ] {
@@ -695,7 +748,11 @@ fn text_over_1000_chars_invalid() {
         );
     }
     let host = rig.host();
-    for line in [&b"not json\n"[..], b"", b"{\"op\":\"enabled\"}{}\n"] {
+    for line in [
+        &b"not json\n"[..],
+        b"",
+        b"{\"op\":\"status\",\"client_id\":\"x\"}{}\n",
+    ] {
         assert_eq!(
             reply_value(&host.handle(line, peer(ME), now())),
             json!({"ok": false, "error": "invalid"})
@@ -705,41 +762,9 @@ fn text_over_1000_chars_invalid() {
 }
 
 #[test]
-fn disabled_config_refuses_submit() {
-    let rig = Rig::new();
-    for enabled in [None, Some(false)] {
-        rig.set_enabled(enabled);
-        assert_eq!(
-            rig.ask(submit("wifi", "", "desktop"), ME, now()),
-            json!({"ok": false, "error": "disabled"})
-        );
-        assert_eq!(
-            rig.ask(json!({"op": "enabled"}), ME, now()),
-            json!({"ok": true, "enabled": false})
-        );
-    }
-    std::fs::write(rig.public().join(SUPPORT_JSON), b"{garbage").unwrap();
-    assert_eq!(
-        rig.ask(json!({"op": "enabled"}), ME, now()),
-        json!({"ok": true, "enabled": false})
-    );
-    assert!(Store::new(rig.queue()).list().unwrap().is_empty());
-    assert!(rig.runner.calls().is_empty());
-    rig.set_enabled(Some(true));
-    assert_eq!(
-        rig.ask(json!({"op": "enabled"}), ME, now()),
-        json!({"ok": true, "enabled": true})
-    );
-    assert_eq!(
-        rig.ask(submit("wifi", "", "desktop"), ME, now())["ok"],
-        json!(true)
-    );
-}
-
-#[test]
 fn status_only_for_own_uid() {
     let rig = Rig::new();
-    let r = rig.ask(submit("battery", "", "desktop"), ME, now());
+    let r = rig.ask(submit("", "desktop"), ME, now());
     let id = r["client_id"].as_str().unwrap();
     assert_eq!(
         rig.ask(json!({"op": "status", "client_id": id}), ME, now()),
@@ -781,7 +806,7 @@ fn native_host_frames_roundtrip() {
         serde_json::from_slice(&out[4..]).unwrap()
     };
     // Exactly what kiosk-extension/background.js sends for a submit.
-    let msg = json!({"op": "submit", "category": "hardware", "text": "no sound", "session": "kiosk", "screenshot_png_b64": null});
+    let msg = json!({"op": "submit", "text": "no sound", "session": "kiosk", "reply_email": null, "screenshot_png_b64": null});
     let mut sent = Vec::new();
     let mut out = Vec::new();
     let ok = native_host::run(
@@ -806,11 +831,9 @@ fn native_host_frames_roundtrip() {
         json!({"ok": true, "client_id": "c1", "state": "queued"})
     );
 
-    // enabled and status pass through unchanged.
-    for msg in [
-        json!({"op": "enabled"}),
-        json!({"op": "status", "client_id": "c1"}),
-    ] {
+    // status passes through unchanged.
+    {
+        let msg = json!({"op": "status", "client_id": "c1"});
         let mut sent = Vec::new();
         let mut out = Vec::new();
         native_host::run(
@@ -819,18 +842,18 @@ fn native_host_frames_roundtrip() {
             Some("kiosk:nwea"),
             &mut |line: &[u8]| {
                 sent.push(line.to_vec());
-                Ok(b"{\"ok\":true,\"enabled\":true}\n".to_vec())
+                Ok(b"{\"ok\":true,\"state\":\"queued\"}\n".to_vec())
             },
         );
         assert_eq!(serde_json::from_slice::<Value>(&sent[0]).unwrap(), msg);
-        assert_eq!(unframe(&out), json!({"ok": true, "enabled": true}));
+        assert_eq!(unframe(&out), json!({"ok": true, "state": "queued"}));
     }
 
     // No socket, a broken reply, a truncated or oversized frame, a frame that is not an object: one
     // {"ok":false,"error":"unreachable"} or "invalid" frame back, and nothing broken reaches the socket.
     let mut out = Vec::new();
     assert!(!native_host::run(
-        &mut Cursor::new(frame(&json!({"op": "enabled"}))),
+        &mut Cursor::new(frame(&json!({"op": "status", "client_id": "c1"}))),
         &mut out,
         None,
         &mut |_: &[u8]| Err(anyhow::anyhow!("no socket")),
@@ -838,7 +861,7 @@ fn native_host_frames_roundtrip() {
     assert_eq!(unframe(&out), json!({"ok": false, "error": "unreachable"}));
     let mut out = Vec::new();
     native_host::run(
-        &mut Cursor::new(frame(&json!({"op": "enabled"}))),
+        &mut Cursor::new(frame(&json!({"op": "status", "client_id": "c1"}))),
         &mut out,
         None,
         &mut |_: &[u8]| Ok(b"<html>\n".to_vec()),
@@ -853,7 +876,7 @@ fn native_host_frames_roundtrip() {
         vec![5, 0, 0, 0, b'{'],
         vec![1, 0],
         frame(&json!(["op"])),
-        frame(&json!("enabled")),
+        frame(&json!("status")),
     ] {
         let mut out = Vec::new();
         let mut called = false;
@@ -908,7 +931,7 @@ async fn host_serves_one_line_per_connection() {
             out
         }
     };
-    let out = ask(format!("{}\n", submit("wifi", "", "desktop"))).await;
+    let out = ask(format!("{}\n", submit("", "desktop"))).await;
     assert!(out.ends_with('\n'));
     let v: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["ok"], json!(true), "{v}");
@@ -917,9 +940,9 @@ async fn host_serves_one_line_per_connection() {
         .unwrap()
         .unwrap();
     assert_eq!(item.uid, me);
-    assert_eq!(item.request.user.name.as_deref(), Some("tester"));
-    let out = ask("{\"op\":\"enabled\"}\n".into()).await;
-    assert_eq!(out, "{\"ok\":true,\"enabled\":true}\n");
+    assert_eq!(item.ticket.place, "desktop");
+    let out = ask("{\"op\":\"status\",\"client_id\":\"x\"}\n".into()).await;
+    assert_eq!(out, "{\"ok\":false,\"error\":\"invalid\"}\n");
     // Idle for longer than the limit: the server returns (socket activation starts it again).
     tokio::time::timeout(std::time::Duration::from_secs(10), server)
         .await
@@ -959,7 +982,9 @@ async fn host_drops_connections_over_the_cap() {
     }
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let mut extra = tokio::net::UnixStream::connect(&sock).await.unwrap();
-    let _ = extra.write_all(b"{\"op\":\"enabled\"}\n").await;
+    let _ = extra
+        .write_all(b"{\"op\":\"status\",\"client_id\":\"x\"}\n")
+        .await;
     let mut got = Vec::new();
     let n = tokio::time::timeout(
         std::time::Duration::from_secs(1),
@@ -978,10 +1003,12 @@ async fn host_drops_connections_over_the_cap() {
         assert_eq!(out, "{\"ok\":false,\"error\":\"invalid\"}\n");
     }
     let mut s = tokio::net::UnixStream::connect(&sock).await.unwrap();
-    s.write_all(b"{\"op\":\"enabled\"}\n").await.unwrap();
+    s.write_all(b"{\"op\":\"status\",\"client_id\":\"x\"}\n")
+        .await
+        .unwrap();
     let mut out = String::new();
     s.read_to_string(&mut out).await.unwrap();
-    assert_eq!(out, "{\"ok\":true,\"enabled\":true}\n");
+    assert_eq!(out, "{\"ok\":false,\"error\":\"invalid\"}\n");
     tokio::time::timeout(std::time::Duration::from_secs(10), server)
         .await
         .expect("the server should exit when idle")
@@ -989,71 +1016,222 @@ async fn host_drops_connections_over_the_cap() {
         .unwrap();
 }
 
+const START_ERASE: &str = "systemctl start --no-block os-erase.service";
+
 #[test]
-fn step_writes_support_json() {
-    use crate::apply::Phase;
-    use crate::system::tests::{paths, tmp_root, with_ctx};
-    use bundle::School;
-    use std::sync::atomic::AtomicBool;
-    let root = tmp_root();
-    let p = paths(root.path());
-    let r = FakeRunner::new();
-    let flag = AtomicBool::new(false);
-    for enabled in [true, false] {
-        let mut sys = crate::system::SysState::default();
-        let out = with_ctx(&School::default(), Phase::Full, &flag, |ctx| {
-            let mut c = ctx.config.clone();
-            c.support_enabled = enabled;
-            let ctx = crate::apply::ApplyContext { config: &c, ..*ctx };
-            let mut env = crate::system::Env {
-                paths: &p,
-                runner: &r,
-                sys: &mut sys,
-            };
-            (step().run)(&ctx, &mut env)
-        });
-        assert_eq!(out, vec![crate::system::ok(ITEM)]);
-        let f = p.public_dir.join(SUPPORT_JSON);
-        assert_eq!(mode(&f), 0o644);
-        let v: Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
-        assert_eq!(v, json!({ "enabled": enabled && HELP_AVAILABLE }));
+fn erase_is_for_the_login_screen_only() {
+    let rig = Rig::new();
+    for op in ["erase"] {
+        for uid in [ME, KIOSK, SSO] {
+            assert_eq!(
+                rig.ask(json!({ "op": op }), uid, now()),
+                json!({"ok": false, "error": "invalid"}),
+                "{op} from {uid}"
+            );
+        }
     }
-    assert!(step().fast);
+    assert!(!rig
+        .runner
+        .calls()
+        .iter()
+        .any(|c| c.starts_with(START_ERASE)));
 }
 
 #[test]
-fn support_enabled_is_both() {
-    assert!(support_enabled(true, true));
-    assert!(!support_enabled(true, false));
-    assert!(!support_enabled(false, true));
-    assert!(!support_enabled(false, false));
-}
-
-#[test]
-fn support_json_is_off_in_phase_1_even_when_enabled() {
-    use crate::apply::Phase;
-    use crate::system::tests::{paths, tmp_root, with_ctx};
-    use bundle::School;
-    use std::sync::atomic::AtomicBool;
-    let root = tmp_root();
-    let p = paths(root.path());
-    let r = FakeRunner::new();
-    let flag = AtomicBool::new(false);
-    let mut sys = crate::system::SysState::default();
-    let out = with_ctx(&School::default(), Phase::Full, &flag, |ctx| {
-        let mut c = ctx.config.clone();
-        c.support_enabled = true;
-        let ctx = crate::apply::ApplyContext { config: &c, ..*ctx };
-        let mut env = crate::system::Env {
-            paths: &p,
-            runner: &r,
-            sys: &mut sys,
-        };
-        (step().run)(&ctx, &mut env)
-    });
-    assert_eq!(out, vec![crate::system::ok(ITEM)]);
+fn the_login_screen_may_erase() {
+    let rig = Rig::new();
     assert_eq!(
-        std::fs::read_to_string(p.public_dir.join(SUPPORT_JSON)).unwrap(),
-        "{\"enabled\":false}\n"
+        rig.ask(json!({"op": "erase"}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert_eq!(
+        rig.runner
+            .calls()
+            .iter()
+            .filter(|c| c.starts_with(START_ERASE))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn an_erase_request_names_no_other_field() {
+    let rig = Rig::new();
+    assert_eq!(
+        rig.ask(json!({"op": "erase", "user": "x"}), GREETER, now()),
+        json!({"ok": false, "error": "invalid"})
+    );
+}
+
+const SCHOOL_A: &str = "00000000-0000-4000-8000-00000000000a";
+const SCHOOL_C: &str = "00000000-0000-4000-8000-00000000000c";
+
+/// The public view of a computer joined to school A.
+fn joined_a(rig: &Rig) {
+    let f = rig.dir.path().join(crate::school::PUBLIC_FILE);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(
+        f,
+        json!({"selected": SCHOOL_A, "schools": [{"id": SCHOOL_A, "name": "A", "logo": null}], "people": {}})
+            .to_string(),
+    )
+    .unwrap();
+}
+
+fn unit_starts(rig: &Rig, prefix: &str) -> Vec<String> {
+    rig.runner
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with(&format!("systemctl start {prefix}")))
+        .collect()
+}
+
+/// The school menu's ops (plan Task 10 interface item 2) answer only the sign-in screen.
+#[test]
+fn school_ops_are_for_the_login_screen_only() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    for req in [
+        json!({"op": "select", "school": SCHOOL_A}),
+        json!({"op": "remove", "school": SCHOOL_A, "confirm": "REMOVE"}),
+        json!({"op": "new_person", "open": true}),
+    ] {
+        for uid in [ME, KIOSK, SSO] {
+            assert_eq!(
+                rig.ask(req.clone(), uid, now()),
+                json!({"ok": false, "error": "invalid"}),
+                "{req} from {uid}"
+            );
+        }
+    }
+    assert!(rig.runner.calls().is_empty(), "{:?}", rig.runner.calls());
+    assert!(!rig.dir.path().join(crate::join::NEW_PERSON).exists());
+}
+
+/// `select` of a joined school runs the select unit for its key and answers once the unit has finished.
+#[test]
+fn the_login_screen_selects_a_joined_school() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    assert_eq!(
+        rig.ask(json!({"op": "select", "school": SCHOOL_A}), GREETER, now()),
+        json!({"ok": true})
+    );
+    let key = crate::school::school_key(SCHOOL_A);
+    assert_eq!(
+        unit_starts(&rig, "os-school-select@"),
+        [format!("systemctl start os-school-select@{key}.service")]
+    );
+}
+
+/// Join.tla Select and RemoveFirst need `~newp`: while a new person's card is open (the marker), the agent refuses
+/// both (`invalid`, nothing started), whatever the screen shows; once the card is closed they go again.
+#[test]
+fn select_and_remove_wait_for_the_new_persons_card() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    let marker = rig.dir.path().join(crate::join::NEW_PERSON);
+    std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+    std::fs::write(&marker, b"").unwrap();
+    let select = json!({"op": "select", "school": SCHOOL_A});
+    let remove = json!({"op": "remove", "school": SCHOOL_A, "confirm": "REMOVE"});
+    for req in [&select, &remove] {
+        assert_eq!(
+            rig.ask(req.clone(), GREETER, now()),
+            json!({"ok": false, "error": "invalid"}),
+            "{req}"
+        );
+    }
+    assert!(rig.runner.calls().is_empty(), "{:?}", rig.runner.calls());
+    assert_eq!(
+        rig.ask(json!({"op": "new_person", "open": false}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert_eq!(rig.ask(select, GREETER, now()), json!({"ok": true}));
+}
+
+/// A school not joined, or a request with another field, is `invalid` and starts nothing; a unit that fails is
+/// `failed`.
+#[test]
+fn select_answers_invalid_or_failed() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    for req in [
+        json!({"op": "select", "school": SCHOOL_C}),
+        json!({"op": "select", "school": SCHOOL_A, "user": "x"}),
+        json!({"op": "select"}),
+    ] {
+        assert_eq!(
+            rig.ask(req.clone(), GREETER, now()),
+            json!({"ok": false, "error": "invalid"}),
+            "{req}"
+        );
+    }
+    assert!(rig.runner.calls().is_empty());
+    rig.runner
+        .respond("systemctl start os-school-select@", Output::fail(1, ""));
+    assert_eq!(
+        rig.ask(json!({"op": "select", "school": SCHOOL_A}), GREETER, now()),
+        json!({"ok": false, "error": "failed"})
+    );
+}
+
+/// `remove` needs the typed `REMOVE`; then it runs the remove unit for the school's key and answers once it finished.
+#[test]
+fn remove_needs_the_typed_confirmation() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    for confirm in ["remove", "", "ERASE"] {
+        assert_eq!(
+            rig.ask(
+                json!({"op": "remove", "school": SCHOOL_A, "confirm": confirm}),
+                GREETER,
+                now()
+            ),
+            json!({"ok": false, "error": "invalid"})
+        );
+    }
+    assert!(rig.runner.calls().is_empty());
+    assert_eq!(
+        rig.ask(
+            json!({"op": "remove", "school": SCHOOL_A, "confirm": "REMOVE"}),
+            GREETER,
+            now()
+        ),
+        json!({"ok": true})
+    );
+    let key = crate::school::school_key(SCHOOL_A);
+    assert_eq!(
+        unit_starts(&rig, "os-school-remove@"),
+        [format!("systemctl start os-school-remove@{key}.service")]
+    );
+}
+
+/// `new_person` open writes the marker (root, 0644, empty) the broker reads as "no expected org"; closed removes it.
+#[test]
+fn new_person_writes_and_removes_the_marker() {
+    let rig = Rig::new();
+    let m = rig.dir.path().join(crate::join::NEW_PERSON);
+    std::fs::create_dir_all(m.parent().unwrap()).unwrap();
+    assert_eq!(
+        rig.ask(json!({"op": "new_person", "open": true}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert_eq!(std::fs::read(&m).unwrap(), b"");
+    assert_eq!(mode(&m), 0o644);
+    assert_eq!(
+        rig.ask(json!({"op": "new_person", "open": false}), GREETER, now()),
+        json!({"ok": true})
+    );
+    assert!(!m.exists());
+}
+
+/// `erase_allowed` is gone: every computer may be erased, the screen does not ask.
+#[test]
+fn erase_allowed_is_gone() {
+    let rig = Rig::new();
+    assert_eq!(
+        rig.ask(json!({"op": "erase_allowed"}), GREETER, now()),
+        json!({"ok": false, "error": "invalid"})
     );
 }

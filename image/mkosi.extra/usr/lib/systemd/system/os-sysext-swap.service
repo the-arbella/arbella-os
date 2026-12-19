@@ -1,0 +1,19 @@
+# The switch to the new Chrome and .deb app versions (design §6.9): a new version is unpacked into the staging directory
+# /var/lib/arbella-os/sysext-staged/<name> (outside every systemd-sysext search path) while the computer runs and takes the
+# place of /var/lib/extensions/<name> only here, while the computer starts, before systemd-sysext merges. Nothing is merged
+# yet, so no program of an extension is running and no refresh is needed. Also deletes the extensions marked for removal,
+# and finishes a swap that a power cut interrupted (core/agent/src/sysext/boot.rs).
+# Enabled by the sysinit.target.wants link (a unit added by an image update gets no preset on an installed computer).
+[Unit]
+Description=Arbella OS: switch to the Chrome and .deb app versions that waited for this start
+DefaultDependencies=no
+After=local-fs.target
+RequiresMountsFor=/var/lib/extensions
+Before=systemd-sysext.service sysinit.target shutdown.target
+Conflicts=shutdown.target
+ConditionKernelCommandLine=!systemd.unit=os-installer.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/arbella-os/agent sysext-swap

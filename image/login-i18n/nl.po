@@ -17,6 +17,9 @@ msgstr "Surfen als gast"
 msgid "Apps"
 msgstr "Apps"
 
+msgid "Bottom Bar"
+msgstr "Onderbalk"
+
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -32,17 +35,11 @@ msgstr "De aanmeldpagina kon niet worden geopend."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "De school is niet bereikbaar. Maak verbinding met Wi-Fi via de bovenbalk en probeer het opnieuw."
 
-msgid "IT maintenance sign-in"
-msgstr "Aanmelden voor IT-onderhoud"
-
 msgid "Username"
 msgstr "Gebruikersnaam"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Dit account kan zich niet aanmelden op deze computer."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Dit account kan zich niet aanmelden op deze computer. Gebruik je school-e-mailadres (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Dit account kan zich niet aanmelden op deze computer. Het e-mailadres ervan is niet geverifieerd."
@@ -86,9 +83,6 @@ msgstr "Fout bij het ophalen van het toegangstoken. Probeer het opnieuw."
 msgid "Invalid user name"
 msgstr "Ongeldige gebruikersnaam"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Deze computer is door de school vergrendeld; neem contact op met ICT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Aanmelden als gast is op deze computer niet toegestaan"
 
@@ -122,30 +116,6 @@ msgstr "Naam of school-e-mailadres"
 msgid "Keep typing to narrow down"
 msgstr "Blijf typen om de lijst te verkleinen"
 
-msgid "Get help"
-msgstr "Hulp vragen"
-
-msgid "Get help from IT"
-msgstr "Hulp vragen aan ICT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Kan niet aanmelden"
-
-msgid "An app"
-msgstr "Een app"
-
-msgid "Screen, keys or sound"
-msgstr "Scherm, toetsen of geluid"
-
-msgid "Battery"
-msgstr "Batterij"
-
-msgid "Other"
-msgstr "Anders"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Wat is er gebeurd? Vermeld geen wachtwoorden of persoonlijke gegevens."
 
@@ -161,14 +131,8 @@ msgstr "Sluiten"
 msgid "Sending…"
 msgstr "Versturen…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Verstuurd. Ticket #%s. ICT is op de hoogte."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Opgeslagen. Wordt verstuurd zodra deze computer online is."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hulpverzoeken staan uit op deze school."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Je hebt dit uur 3 verzoeken verstuurd. Probeer het later opnieuw."
@@ -178,3 +142,54 @@ msgstr "Versturen is mislukt. Vertel het aan een leraar."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ICT verzamelt diagnostische gegevens van deze computer."
+
+msgid "Erase this computer?"
+msgstr "Deze computer wissen?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Hiermee wordt alles op deze computer gewist: alle accounts, bestanden en instellingen. Dit kan niet ongedaan worden gemaakt. Typ ERASE om te bevestigen."
+
+msgid "Erase"
+msgstr "Wissen"
+
+msgid "Couldn't erase this computer."
+msgstr "Kan deze computer niet wissen."
+
+msgid "Switching to %s…"
+msgstr "Overschakelen naar %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Kan niet overschakelen naar %s. Probeer het opnieuw."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Deze computer is niet aangesloten bij een school. Meld je aan met je schoolaccount om je aan te sluiten, of gebruik Gast."
+
+msgid "Remove %s…"
+msgstr "%s verwijderen…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s van deze computer verwijderen?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Hiermee worden de accounts van %s op deze computer en al hun bestanden verwijderd. Dit kan niet ongedaan worden gemaakt. Typ REMOVE om te bevestigen."
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Couldn't remove %s."
+msgstr "Kan %s niet verwijderen."
+
+msgid "Feedback"
+msgstr "Feedback"
+
+msgid "Send feedback"
+msgstr "Feedback versturen"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Je e-mailadres, als je een antwoord wilt (optioneel)"
+
+msgid "This email address doesn't look right."
+msgstr "Dit e-mailadres lijkt niet te kloppen."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Verstuurd. Ticket #%s. De support is op de hoogte."

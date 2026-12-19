@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "సిస్టమ్ అప్‌డేట్ సిద్ధంగా ఉంది. ఇన్‌స్టాలేషన్ పూర్తి చేయడానికి కంప్యూటర్‌ను పునఃప్రారంభించండి."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "సిస్టమ్ ఫైళ్లను మరమ్మతు చేయాలి. తదుపరిసారి కంప్యూటర్ పునఃప్రారంభమైనప్పుడు ఇది స్వయంచాలకంగా జరుగుతుంది."
 
@@ -43,3 +40,24 @@ msgstr "ఎవరో ఇంకా ఈ పరికరంలో సైన్ ఇ�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ఈ పరికరం మీ సెషన్‌ను సిద్ధం చేయలేకపోయింది. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి, లేదా పరికరాన్ని రీస్టార్ట్ చేయండి."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "ఈ ఖాతా ఏ పాఠశాలకు చెందినది కాదు. మీ పాఠశాల ఖాతాతో సైన్ ఇన్ చేయండి."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "మీ పాఠశాల ఇంకా ఈ వ్యవస్థను ఉపయోగించడం లేదు. మీ పాఠశాల ఐటీ బృందాన్ని అడగండి."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "మీ పాఠశాల ఇంకా తన కంప్యూటర్ల సెట్టింగ్‌లను ప్రచురించలేదు. మీ పాఠశాల ఐటీ బృందాన్ని అడగండి."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "మీ సైన్-ఇన్ గడువు ముగిసింది. దయచేసి మళ్లీ సైన్ ఇన్ చేయండి."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "ఈ కంప్యూటర్ మీ పాఠశాలను చేరుకోలేకపోయింది. నెట్‌వర్క్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "ఈ కంప్యూటర్ మీ పాఠశాలలో చేరలేకపోయింది. మళ్లీ ప్రయత్నించండి, లేదా మీ పాఠశాల ఐటీ బృందాన్ని అడగండి."
+
+msgid "This computer joined %s."
+msgstr "ఈ కంప్యూటర్ %s లో చేరింది."

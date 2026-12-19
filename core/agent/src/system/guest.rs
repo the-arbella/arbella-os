@@ -12,8 +12,8 @@
 //!   [`super::ephemeral::session_open`]；访客之后与其余用户一样进登录队列，锁定应用的会话不进（不跑分组的 login 脚本、
 //!   不发过期提示）。锁定应用的账号只许开 `os-kiosk` 会话（PAM 环境的 `XDG_SESSION_DESKTOP`），在登录界面换成
 //!   Ubuntu 会话的拒绝（[`login::DENY_KIOSK_SESSION`]）。
-//! - Step `guest`: always keeps the guest account (guest sign-in is always on; a locked device is denied in `pam-check`
-//!   via `decide`). The removal path is reachable only through `converge(false)` and is kept for a possible future switch.
+//! - Step `guest`: makes the guest account when it is missing, on free and joined computers alike (guest sign-in is
+//!   always on; a locked computer denies it in `pam-check`).
 //!
 //! 访客与锁定应用的账号能从哪个 PAM 服务登录由 `pam-check`（[`super::login::GUEST_SERVICES`]）管，这里只认同一张表。
 
@@ -25,18 +25,18 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{bail, Result};
-use bundle::{HomeMode, ItemResult, Seed};
+use bundle::settings::HomeMode;
+use bundle::{Descriptor, ItemResult};
 
 use super::ephemeral::{
-    self, account, remove_named, reset_password, run_dir, session_open, wait_slice_gone, Ephemeral,
-    EphemeralEnv, ProcMounts, SystemdProcs, CMD_TIMEOUT, LINGER_DIR, PAM_CMD_TIMEOUT,
+    self, account, reset_password, session_open, Ephemeral, EphemeralEnv, ProcMounts, SystemdProcs,
+    PAM_CMD_TIMEOUT,
 };
 use super::kiosk;
 use super::login::{self, LoginPolicy, GUEST_SERVICES};
 use super::{failed, ok, Env, Step};
 use crate::apply::ApplyContext;
 use crate::runner::{run_ok, Cmd, RealRunner, Runner};
-use crate::safefs;
 use crate::user_layer::switch::OpenOutcome;
 
 pub const GUEST_USER: &str = login::GUEST_USER;
@@ -70,32 +70,29 @@ pub fn step() -> Step {
         name: "guest",
         fast: true,
         run,
-        without_bundle: Some(run_seed),
+        free: Some(run_free),
     }
 }
 
-fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    let p = login::policy_from_bundle(ctx.school, ctx.config, ctx.lock);
-    converge(env, p.methods.iter().any(|m| m == "guest"))
+fn run(_: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
+    converge(env)
 }
 
-fn run_seed(seed: &Seed, env: &mut Env) -> Vec<ItemResult> {
-    let p = login::policy_from_seed(seed);
-    converge(env, p.methods.iter().any(|m| m == "guest"))
+fn run_free(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    converge(env)
 }
 
-/// `want == false` is not reachable from the step today (guest is always on); kept for a possible future switch.
-fn converge(env: &mut Env, want: bool) -> Vec<ItemResult> {
-    vec![match converge_inner(env, want) {
+fn converge(env: &mut Env) -> Vec<ItemResult> {
+    vec![match converge_inner(env.runner) {
         Ok(()) => ok(ITEM),
         Err(e) => failed(ITEM, format!("{e:#}")),
     }]
 }
 
-fn converge_inner(env: &mut Env, want: bool) -> Result<()> {
-    let r = env.runner;
-    match (want, account(r, GUEST_USER)?) {
-        (true, None) => {
+/// Makes the guest account when it is missing (and its first tmpfs home); one of another uid is left alone.
+fn converge_inner(r: &dyn Runner) -> Result<()> {
+    match account(r, GUEST_USER)? {
+        None => {
             run_ok(
                 r,
                 Cmd::new(
@@ -116,50 +113,17 @@ fn converge_inner(env: &mut Env, want: bool) -> Result<()> {
                 ),
             )?;
             reset_password(r, &ephemeral::guest())?;
-            // 备好第一份 tmpfs。--no-block：开机快速应用（os-agent-local）里也跑这一步
+            // The first tmpfs. --no-block: this step also runs in the fast boot apply (os-agent-local)
             run_ok(
                 r,
                 Cmd::new("systemctl", &["start", "--no-block", CLEANUP_UNIT]),
             )?;
             Ok(())
         }
-        (true, Some((uid, _))) if uid != GUEST_UID => {
+        Some((uid, _)) if uid != GUEST_UID => {
             bail!("the existing {GUEST_USER} account has uid {uid}, not {GUEST_UID}; leaving it alone")
         }
-        (true, Some(_)) | (false, None) => Ok(()),
-        (false, Some((uid, _))) => {
-            if uid != GUEST_UID {
-                bail!("the existing {GUEST_USER} account has uid {uid}, not {GUEST_UID}; leaving it alone");
-            }
-            let acct = ephemeral::guest();
-            let procs = SystemdProcs {
-                runner: r,
-                timeout: CMD_TIMEOUT,
-            };
-            let genv = EphemeralEnv {
-                runner: r,
-                procs: &procs,
-                root: &env.paths.root,
-                uid: acct.uid,
-                mounts: &ProcMounts,
-                acct: &acct,
-            };
-            // linger 文件 userdel 不删，留着 user manager 就停不下（复审 I2）
-            remove_named(&genv, LINGER_DIR, GUEST_USER)?;
-            // 没登录时 terminate-user 退出码非 0：不算错，下面等 slice 停下才是判据
-            let _ = r.run(&Cmd::new("loginctl", &["terminate-user", GUEST_USER]));
-            wait_slice_gone(&genv)?;
-            run_ok(r, Cmd::new("userdel", &[GUEST_USER]))?;
-            // user@1999 停下时拉起的清理可能在 userdel 之前看到账号、写了标记（复审 M3）：账号没了，标记也不该在
-            let run = run_dir(&genv, true)?;
-            safefs::remove_at(&run, &acct.ready_mark)?;
-            // 卸载与清 /tmp 交给清理服务（账号没了它就不再挂 tmpfs）
-            run_ok(
-                r,
-                Cmd::new("systemctl", &["start", "--no-block", CLEANUP_UNIT]),
-            )?;
-            Ok(())
-        }
+        Some(_) => Ok(()),
     }
 }
 
@@ -237,10 +201,11 @@ pub fn session_desktop(
 }
 
 /// 名字精确比较（`Guest`、`guest `、`Kiosk-x` 是别的账号）。访客只有 GDM 的 open_session 走 [`ephemeral::session_open`]，
-/// close_session 放行，其余一律拒绝。锁定应用的账号与 `pam-check` 同一个分法（[`login::classify`] 加上受管机器上保留的
-/// `kiosk-` 前缀）：名单里的同样只有 GDM 的 open_session 开会话，临时账号由 [`ephemeral::kiosk_account`] 按策略里的名字与
-/// `uid`（`getent` 现查，只在要开会话时才查）造，uid 不在 1900–1989 就拒；名单外的（受管机器上）open_session 拒、
-/// close_session 放行。其他用户只有 open_session 进登录队列，其余什么都不做。
+/// close_session 放行，其余一律拒绝。A locked exam app's account is told apart as `pam-check` does ([`login::classify`]
+/// plus the reserved `kiosk-` prefix of local names): a listed one also opens a session only on GDM's open_session, its
+/// temporary account built by [`ephemeral::kiosk_account`] from the policy's name and the `uid` (looked up with `getent`
+/// only when a session opens), denied when the uid is not in 1900–1989; an unlisted one is denied on open_session and
+/// passes on close_session. Other users only enter the login queue on open_session, nothing else.
 ///
 /// `desktop` is what [`session_desktop`] found (the PAM environment's `XDG_SESSION_DESKTOP`, or AccountsService for a
 /// kiosk account on GDM 50). A listed kiosk account may only open [`kiosk::SESSION`]: a full Ubuntu session picked in
@@ -251,7 +216,6 @@ pub fn session_action(
     service: &str,
     user: &str,
     desktop: Option<&str>,
-    managed: bool,
     policy: Option<&LoginPolicy>,
     uid: impl FnOnce() -> Option<u32>,
 ) -> SessionAction {
@@ -266,8 +230,8 @@ pub fn session_action(
         };
     }
     let listed = login::classify(user, policy) == login::UserClass::Kiosk;
-    // 带 @ 的 SSO 账号不算（login::is_reserved_kiosk_name）：与 pam-check 同一个分法
-    if listed || (managed && login::is_reserved_kiosk_name(user)) {
+    // A name with @ is a school account (login::is_reserved_kiosk_name), as in pam-check
+    if listed || login::is_reserved_kiosk_name(user) {
         return match pam_type {
             "close_session" => SessionAction::Ignore,
             _ if !listed => SessionAction::DenyEphemeral(login::DENY_KIOSK_UNKNOWN),
@@ -297,6 +261,21 @@ pub fn session_action(
         "close_session" if user_layer(policy) => SessionAction::Close(user.to_string()),
         _ => SessionAction::Ignore,
     }
+}
+
+/// Before a session of `user` opens (open_session, [`SessionAction::Enqueue`]): a school account selects its school when
+/// the computer holds it, else joins it ([`crate::join::at_sign_in`]). `Some(msgid)`: the session is
+/// refused with that sentence. Other accounts never join. Model: MemberHasSchoolSettings (the session opens only after
+/// the join stored the school's settings).
+fn join_gate(
+    user: &str,
+    policy: Option<&LoginPolicy>,
+    join: impl FnOnce(&str) -> Option<&'static str>,
+) -> Option<&'static str> {
+    if login::classify(user, policy) != login::UserClass::Sso {
+        return None;
+    }
+    join(user)
 }
 
 /// The installed login policy is format 3: human sessions get a user config (design §4.3).
@@ -528,9 +507,11 @@ pub fn pam_session_main() -> ExitCode {
         let _ = out.flush();
         return ExitCode::FAILURE;
     }
+    // The join's outcome and every other line go to the journal (pam_exec does not log the child's stderr)
+    crate::syslog::install();
     let user = env_str("PAM_USER");
     // 与 pam-check 读同一份策略（锁定应用的名单）；读不到时名单为空，kiosk 账号往拒绝的方向落
-    let (managed, policy) = login::installed_policy();
+    let policy = login::installed_policy();
     // pam_exec hands the PAM environment to the child; GDM 50 has no XDG_SESSION_DESKTOP there yet (session_desktop)
     let pam_type = env_str("PAM_TYPE");
     let desktop = session_desktop(
@@ -545,7 +526,6 @@ pub fn pam_session_main() -> ExitCode {
         &env_str("PAM_SERVICE"),
         &user,
         desktop.as_deref(),
-        managed,
         policy.as_ref(),
         || login::lookup_uid_checked(&user),
     );
@@ -583,6 +563,10 @@ pub fn pam_session_main() -> ExitCode {
             exit_of(&layer(LayerPhase::Close { user: &user, uid }))
         }
         SessionAction::Enqueue(user) => {
+            // A school account on a free computer joins the school before its session opens; any refusal denies it.
+            if let Some(msgid) = join_gate(&user, policy.as_ref(), crate::join::at_sign_in) {
+                return deny(&login::session_refusal(&RealRunner, root, msgid));
+            }
             let uid = login::lookup_uid_checked(&user);
             // Format 3: the session gets its user config before it starts; nothing of it may open without one.
             let tidy = match layer(LayerPhase::Open { user: &user, uid }) {
@@ -812,18 +796,35 @@ mod tests {
     use super::super::ephemeral::{
         account_mount_under, cleanup, rel, unescape_findmnt, Ephemeral, MountOps, Procs, TMP_DIRS,
     };
-    use super::super::tests::{group, paths, tmp_root};
+    use super::super::tests::{paths, tmp_root};
     use super::*;
-    use crate::apply::Phase;
+
+    /// MemberHasSchoolSettings, mutations "session opens before join" and "session opens on refusal": a school
+    /// account's session waits for the join and is refused with the join's sentence; local accounts never join.
+    #[test]
+    fn school_session_opens_only_after_join() {
+        let mut asked = Vec::new();
+        let refused = join_gate("alice@a.example", None, |u| {
+            asked.push(u.to_string());
+            Some(crate::join::JOIN_FAILED)
+        });
+        assert_eq!(refused, Some(crate::join::JOIN_FAILED));
+        assert_eq!(asked, vec!["alice@a.example"]);
+        assert_eq!(join_gate("alice@a.example", None, |_| None), None);
+        for local in ["itadmin", "student"] {
+            assert_eq!(
+                join_gate(local, None, |_| panic!("{local} does not join")),
+                None
+            );
+        }
+    }
     use crate::runner::{FakeRunner, Output};
     use crate::system::SysState;
     use anyhow::anyhow;
-    use bundle::{Manifest, School};
     use std::collections::VecDeque;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, LazyLock, Mutex};
     use std::time::Duration;
 
@@ -936,9 +937,9 @@ mod tests {
         }
     }
 
-    /// 访客与普通用户的判定与是否受管、名单无关：未受管、没有策略、查不到 uid。
+    /// The guest and other users are judged without the list: no policy, no uid found.
     fn sa(pam_type: &str, service: &str, user: &str) -> SessionAction {
-        session_action(pam_type, service, user, None, false, None, || None)
+        session_action(pam_type, service, user, None, None, || None)
     }
 
     fn me() -> u32 {
@@ -1864,13 +1865,13 @@ mod tests {
     fn user_layer_close_session_of_humans_is_close() {
         let mut p = kpol();
         let act = |p: &LoginPolicy, t: &str, user: &str| {
-            session_action(t, "gdm-authd", user, None, true, Some(p), || Some(1900))
+            session_action(t, "gdm-authd", user, None, Some(p), || Some(1900))
         };
-        for user in ["alice", "a@school.ac.th", "guest", "itadmin"] {
+        for user in ["alice", "a@school.ac.th", "guest", "bob"] {
             assert_eq!(act(&p, "close_session", user), SessionAction::Ignore);
         }
         p.user_layer = true;
-        for user in ["alice", "a@school.ac.th", "guest", "itadmin"] {
+        for user in ["alice", "a@school.ac.th", "guest", "bob"] {
             assert_eq!(
                 act(&p, "close_session", user),
                 SessionAction::Close(user.into()),
@@ -1923,9 +1924,8 @@ mod tests {
                 user: "bob".into(),
                 user_config: "teacher".into(),
                 dir: config_dir_name("teacher"),
-                caps: bundle::Caps::new(),
+                caps: crate::user_layer::Caps::new(),
                 state,
-                reason: None,
                 opened_at: 1,
                 seen: true,
                 held: false,
@@ -1998,7 +1998,7 @@ mod tests {
         assert_eq!((d.exit_status(), out), (Some(1), unavailable()));
         // neither the chosen config nor the fallback can be switched in
         let (_root, p, index) = tests::rendered();
-        for c in index.configs.values() {
+        for c in index.views.values() {
             fs::remove_file(
                 p.var_dir
                     .join("user-layer")
@@ -2029,7 +2029,7 @@ mod tests {
             uid: Some(20000),
         };
         let (d, out) = decide(open, true, &p, Some(&pol), &r);
-        let tidy = index.configs["primary"].home == HomeMode::Tidy;
+        let tidy = index.views["defaults"].home == HomeMode::Tidy;
         assert_eq!(d, LayerDecision::Proceed { tidy: Some(tidy) });
         assert_eq!(d.exit_status(), None);
         assert!(out.is_empty());
@@ -2199,9 +2199,7 @@ mod tests {
     // --- 锁定应用的账号（计划 9 Task 4） ---
 
     fn kpol() -> LoginPolicy {
-        let mut p = login::policy_from_seed(
-            &Seed::parse("server_url = \"https://m.school.ac.th\"\ntrust = []\n").unwrap(),
-        );
+        let mut p = login::free_policy();
         p.kiosk_users = vec![login::KioskUser {
             user: "kiosk-nwea".into(),
             name: "NWEA MAP".into(),
@@ -2215,7 +2213,6 @@ mod tests {
             service,
             user,
             Some(super::super::kiosk::SESSION),
-            true,
             Some(&kpol()),
             || uid,
         )
@@ -2269,7 +2266,7 @@ mod tests {
                 "{uid:?}"
             );
         }
-        // 受管机器上名单外的 kiosk- 名字：开会话拒，关会话放行
+        // An unlisted kiosk- name: open_session denied, close_session passes
         assert_eq!(
             ka("open_session", "gdm-authd", "kiosk-old", Some(1901)),
             SessionAction::DenyEphemeral(login::DENY_KIOSK_UNKNOWN)
@@ -2278,23 +2275,22 @@ mod tests {
             ka("close_session", "gdm-authd", "kiosk-old", Some(1901)),
             SessionAction::Ignore
         );
-        // 受管而读不到策略：同样拒
+        // No readable policy: denied too
         assert_eq!(
             session_action(
                 "open_session",
                 "gdm-authd",
                 "kiosk-nwea",
                 Some(super::super::kiosk::SESSION),
-                true,
                 None,
                 || Some(1900)
             ),
             SessionAction::DenyEphemeral(login::DENY_KIOSK_UNKNOWN)
         );
-        // 未受管：kiosk-x 是普通的本机账号
+        // Without a policy an unlisted kiosk- name is still no local account
         assert_eq!(
             sa("open_session", "gdm-authd", "kiosk-x"),
-            SessionAction::Enqueue("kiosk-x".into())
+            SessionAction::DenyEphemeral(login::DENY_KIOSK_UNKNOWN)
         );
         // kiosk- 开头的 SSO 账号与别的 SSO 账号一样进登录队列
         assert_eq!(
@@ -2338,7 +2334,6 @@ mod tests {
                 "gdm-authd",
                 user,
                 desktop,
-                true,
                 Some(&kpol()),
                 || Some(1900),
             )
@@ -2372,7 +2367,6 @@ mod tests {
                 "gdm-password",
                 "kiosk-nwea",
                 Some("arbella-os"),
-                true,
                 Some(&kpol()),
                 || {
                     asked.set(true);
@@ -2389,7 +2383,6 @@ mod tests {
                 "gdm-authd",
                 "kiosk-nwea",
                 Some("arbella-os"),
-                true,
                 Some(&kpol()),
                 || Some(1900),
             ),
@@ -2401,7 +2394,6 @@ mod tests {
                 "sshd",
                 "kiosk-nwea",
                 Some("os-kiosk"),
-                true,
                 Some(&kpol()),
                 || Some(1900),
             ),
@@ -2945,47 +2937,7 @@ mod tests {
         }
     }
 
-    fn manifest_group(methods: &str) -> bundle::Config {
-        Manifest::parse(&format!(
-            "version = 1\n[[group]]\nid = \"default\"\nname = \"d\"\nlogin_methods = {methods}\n"
-        ))
-        .unwrap()
-        .effective_of_group("default")
-        .unwrap()
-    }
-
-    fn run_step(r: &Arc<FakeRunner>, root: &Path, methods: &str) -> Vec<ItemResult> {
-        let p = paths(root);
-        let g = manifest_group(methods);
-        let mut sys = SysState::default();
-        let mut env = Env {
-            paths: &p,
-            runner: r.as_ref(),
-            sys: &mut sys,
-        };
-        let flag = AtomicBool::new(false);
-        let school = School::default();
-        let bundle = tempfile::tempdir().unwrap();
-        let ctx = ApplyContext {
-            seed: &crate::system::tests::test_seed(),
-            school: &school,
-            group: &group(),
-            config: &g,
-            lock: None,
-            bundle_dir: bundle.path(),
-            phase: Phase::Full,
-            superseded: &flag,
-            quiet: &std::sync::atomic::AtomicBool::new(false),
-            device: None,
-            ident: &crate::system::tests::test_ident(),
-            manifest: None,
-            fetch_token: None,
-        };
-        (step().run)(&ctx, &mut env)
-    }
-
-    /// Guest sign-in is always on, so the step never asks for removal; exercise the removal path of `converge` directly.
-    fn run_want(r: &Arc<FakeRunner>, root: &Path, want: bool) -> Vec<ItemResult> {
+    fn run_step(r: &Arc<FakeRunner>, root: &Path) -> Vec<ItemResult> {
         let p = paths(root);
         let mut sys = SysState::default();
         let mut env = Env {
@@ -2993,126 +2945,56 @@ mod tests {
             runner: r.as_ref(),
             sys: &mut sys,
         };
-        converge(&mut env, want)
+        let fx = crate::testutil::Fixture::new("");
+        let dir = tempfile::tempdir().unwrap();
+        (step().run)(&fx.ctx(dir.path()), &mut env)
     }
 
-    /// The step ends up wanting the guest even when the configuration lists no login methods.
-    #[test]
-    fn step_always_wants_guest() {
-        let root = tmp_root();
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", Output::fail(2, ""));
-        assert_eq!(run_step(&r, root.path(), "[]"), vec![ok(ITEM)]);
-        assert!(
-            idx(&r.calls(), "passwd -d guest").is_some(),
-            "{:?}",
-            r.calls()
-        );
+    fn run_free_step(r: &Arc<FakeRunner>, root: &Path) -> Vec<ItemResult> {
+        let p = paths(root);
+        let mut sys = SysState::default();
+        let mut env = Env {
+            paths: &p,
+            runner: r.as_ref(),
+            sys: &mut sys,
+        };
+        (step().free.unwrap())(&crate::testutil::descriptor(), &mut env)
     }
 
+    /// The guest account is made on free and joined computers alike, once.
     #[test]
-    fn guest_created_when_enabled_and_removed_when_disabled() {
+    fn guest_created_when_missing() {
         let root = tmp_root();
-        // Account missing: create it, drop the password, prepare the tmpfs
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", Output::fail(2, ""));
-        let out = run_step(&r, root.path(), r#"["guest", "local"]"#);
-        assert_eq!(out, vec![ok(ITEM)]);
         let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-        assert_eq!(
-            r.calls(),
-            vec![
-                "getent passwd guest".to_string(),
-                "useradd --uid 1999 --user-group --no-create-home --home-dir /home/guest --shell /bin/bash --comment 访客 Guest guest".into(),
-                "passwd -d guest".into(),
-                format!("chage -m 99999 -d {today} guest"),
-                "systemctl start --no-block os-guest-cleanup.service".into(),
-            ]
-        );
-        // 已经有了：什么都不做
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", getent_line(GUEST_UID));
-        assert_eq!(run_step(&r, root.path(), r#"["guest"]"#), vec![ok(ITEM)]);
-        assert_eq!(r.calls(), vec!["getent passwd guest"]);
-        // Removal path (`converge(false)`, account present): end the session, wait for the slice to stop, delete the account, clean up
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", getent_line(GUEST_UID));
-        r.respond(
-            "systemctl is-active user-1999.slice",
-            Output::ok("active\n"),
-        );
-        r.respond(
-            "systemctl is-active user-1999.slice",
-            Output {
-                code: 3,
-                stdout: "inactive\n".into(),
-                stderr: String::new(),
-            },
-        );
-        assert_eq!(run_want(&r, root.path(), false), vec![ok(ITEM)]);
-        let calls = r.calls();
-        let term = idx(&calls, "loginctl terminate-user guest").unwrap();
-        let del = idx(&calls, "userdel guest").unwrap();
-        let last_poll = calls
-            .iter()
-            .rposition(|c| c == "systemctl is-active user-1999.slice")
-            .unwrap();
-        assert!(term < last_poll && last_poll < del, "{calls:?}");
-        assert_eq!(
-            calls.last().unwrap(),
-            "systemctl start --no-block os-guest-cleanup.service"
-        );
-        // Removal path, account already absent: do nothing
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", Output::fail(2, ""));
-        assert_eq!(run_want(&r, root.path(), false), vec![ok(ITEM)]);
-        assert_eq!(r.calls(), vec!["getent passwd guest"]);
-    }
-
-    /// 复审 I2、M3：关掉访客时 linger 文件先删（userdel 不删它），userdel 之后清理服务可能刚写的标记也删掉。
-    #[test]
-    fn guest_removal_drops_linger_and_mark() {
-        let root = tmp_root();
-        let p = root.path();
-        for d in ["var/lib/systemd/linger", "run/arbella-os"] {
-            fs::create_dir_all(p.join(d)).unwrap();
+        for run in [run_step, run_free_step] {
+            let r = Arc::new(FakeRunner::new());
+            r.respond("getent passwd guest", Output::fail(2, ""));
+            assert_eq!(run(&r, root.path()), vec![ok(ITEM)]);
+            assert_eq!(
+                r.calls(),
+                vec![
+                    "getent passwd guest".to_string(),
+                    "useradd --uid 1999 --user-group --no-create-home --home-dir /home/guest --shell /bin/bash --comment 访客 Guest guest".into(),
+                    "passwd -d guest".into(),
+                    format!("chage -m 99999 -d {today} guest"),
+                    "systemctl start --no-block os-guest-cleanup.service".into(),
+                ]
+            );
+            // Already there: nothing to do
+            let r = Arc::new(FakeRunner::new());
+            r.respond("getent passwd guest", getent_line(GUEST_UID));
+            assert_eq!(run(&r, root.path()), vec![ok(ITEM)]);
+            assert_eq!(r.calls(), vec!["getent passwd guest"]);
         }
-        fs::write(p.join("var/lib/systemd/linger/guest"), b"").unwrap();
-        fs::write(mark(p), b"").unwrap();
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", getent_line(GUEST_UID));
-        r.respond(
-            "systemctl is-active user-1999.slice",
-            Output {
-                code: 3,
-                stdout: "inactive\n".into(),
-                stderr: String::new(),
-            },
-        );
-        assert_eq!(run_want(&r, p, false), vec![ok(ITEM)]);
-        assert!(!p.join("var/lib/systemd/linger/guest").exists());
-        assert!(!mark(p).exists());
-        assert!(idx(&r.calls(), "userdel guest").is_some());
     }
 
+    /// A `guest` account of another uid was made by somebody else: left alone, reported.
     #[test]
-    fn guest_removal_waits_for_slice_and_reports_failure() {
+    fn foreign_guest_account_is_left_alone() {
         let root = tmp_root();
-        let r = Arc::new(FakeRunner::new());
-        r.respond("getent passwd guest", getent_line(GUEST_UID));
-        r.respond("systemctl is-active user-1999.slice", Output::ok("bogus\n"));
-        let out = run_want(&r, root.path(), false);
-        assert_eq!(out.len(), 1);
-        assert!(!out[0].ok);
-        assert!(
-            r.calls().iter().all(|c| !c.starts_with("userdel")),
-            "{:?}",
-            r.calls()
-        );
-        // uid 不是 1999 的 guest 账号：不动它
         let r = Arc::new(FakeRunner::new());
         r.respond("getent passwd guest", getent_line(1500));
-        let out = run_want(&r, root.path(), false);
+        let out = run_step(&r, root.path());
         assert!(!out[0].ok);
         assert_eq!(r.calls(), vec!["getent passwd guest"]);
     }

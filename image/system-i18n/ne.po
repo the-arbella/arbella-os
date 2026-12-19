@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "प्रणाली अद्यावधिक तयार छ। स्थापना पूरा गर्न कम्प्युटर पुनः सुरु गर्नुहोस्।"
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "प्रणाली फाइलहरू मर्मत गर्नुपर्छ। अर्को पटक कम्प्युटर पुनः सुरु हुँदा यो स्वचालित रूपमा हुन्छ।"
 
@@ -43,3 +40,24 @@ msgstr "कोही अझै यो उपकरणमा साइन इन 
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "यो उपकरणले तपाईंको सत्र तयार गर्न सकेन। केही बेरपछि फेरि प्रयास गर्नुहोस्, वा उपकरण रिस्टार्ट गर्नुहोस्।"
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "यो खाता कुनै विद्यालयको होइन। आफ्नो विद्यालयको खाताबाट साइन इन गर्नुहोस्।"
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "तपाईंको विद्यालयले अहिलेसम्म यो प्रणाली प्रयोग गरेको छैन। आफ्नो विद्यालयको आईटी टोलीलाई सोध्नुहोस्।"
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "तपाईंको विद्यालयले अहिलेसम्म आफ्ना कम्प्युटरका सेटिङहरू प्रकाशित गरेको छैन। आफ्नो विद्यालयको आईटी टोलीलाई सोध्नुहोस्।"
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "तपाईंको साइन-इनको अवधि सकियो। कृपया फेरि साइन इन गर्नुहोस्।"
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "यो कम्प्युटर तपाईंको विद्यालयसम्म पुग्न सकेन। नेटवर्क जाँच गरेर फेरि प्रयास गर्नुहोस्।"
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "यो कम्प्युटर तपाईंको विद्यालयमा सामेल हुन सकेन। फेरि प्रयास गर्नुहोस्, वा आफ्नो विद्यालयको आईटी टोलीलाई सोध्नुहोस्।"
+
+msgid "This computer joined %s."
+msgstr "यो कम्प्युटर %s मा सामेल भयो।"

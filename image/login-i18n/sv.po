@@ -17,6 +17,9 @@ msgstr "Surfa som gäst"
 msgid "Apps"
 msgstr "Appar"
 
+msgid "Bottom Bar"
+msgstr "Nedre fält"
+
 msgid "Cancel"
 msgstr "Avbryt"
 
@@ -32,17 +35,11 @@ msgstr "Det gick inte att öppna inloggningssidan."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Det går inte att nå skolan. Anslut till Wi-Fi från översta fältet och försök igen."
 
-msgid "IT maintenance sign-in"
-msgstr "Inloggning för IT-underhåll"
-
 msgid "Username"
 msgstr "Användarnamn"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Det här kontot kan inte logga in på den här datorn."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Det här kontot kan inte logga in på den här datorn. Använd din skolmejl (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Det här kontot kan inte logga in på den här datorn. Dess e-postadress har inte verifierats."
@@ -86,9 +83,6 @@ msgstr "Det gick inte att hämta åtkomsttoken. Försök igen."
 msgid "Invalid user name"
 msgstr "Ogiltigt användarnamn"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Den här datorn har låsts av skolan. Kontakta IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Gästinloggning är inte tillåten på den här datorn"
 
@@ -122,30 +116,6 @@ msgstr "Namn eller skolans e-post"
 msgid "Keep typing to narrow down"
 msgstr "Fortsätt skriva för att begränsa listan"
 
-msgid "Get help"
-msgstr "Få hjälp"
-
-msgid "Get help from IT"
-msgstr "Få hjälp av IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Kan inte logga in"
-
-msgid "An app"
-msgstr "En app"
-
-msgid "Screen, keys or sound"
-msgstr "Skärm, tangenter eller ljud"
-
-msgid "Battery"
-msgstr "Batteri"
-
-msgid "Other"
-msgstr "Annat"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Vad hände? Skriv inte lösenord eller personuppgifter."
 
@@ -161,14 +131,8 @@ msgstr "Stäng"
 msgid "Sending…"
 msgstr "Skickar…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Skickat. Ärende #%s. IT har fått veta."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Sparat. Det skickas när den här datorn är online."
-
-msgid "Help requests are turned off at this school."
-msgstr "Hjälpförfrågningar är avstängda på den här skolan."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Du har skickat 3 förfrågningar den här timmen. Försök igen senare."
@@ -178,3 +142,54 @@ msgstr "Det gick inte att skicka. Säg till en lärare."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT samlar in diagnostikinformation från den här datorn."
+
+msgid "Erase this computer?"
+msgstr "Radera den här datorn?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Det här raderar allt på datorn: alla konton, filer och inställningar. Det går inte att ångra. Skriv ERASE för att bekräfta."
+
+msgid "Erase"
+msgstr "Radera"
+
+msgid "Couldn't erase this computer."
+msgstr "Det gick inte att radera datorn."
+
+msgid "Switching to %s…"
+msgstr "Byter till %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Det gick inte att byta till %s. Försök igen."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Den här datorn har inte anslutits till någon skola. Logga in med ditt skolkonto för att ansluta den, eller använd gäst."
+
+msgid "Remove %s…"
+msgstr "Ta bort %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Ta bort %s från den här datorn?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Detta raderar kontona för %s på den här datorn och alla deras filer. Det går inte att ångra. Skriv REMOVE för att bekräfta."
+
+msgid "Remove"
+msgstr "Ta bort"
+
+msgid "Couldn't remove %s."
+msgstr "Det gick inte att ta bort %s."
+
+msgid "Feedback"
+msgstr "Feedback"
+
+msgid "Send feedback"
+msgstr "Skicka feedback"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Din e-postadress, om du vill ha svar (valfritt)"
+
+msgid "This email address doesn't look right."
+msgstr "Den här e-postadressen verkar inte stämma."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Skickat. Ärende #%s. Supporten har fått veta."

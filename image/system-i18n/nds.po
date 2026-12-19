@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "En Systemupdate is praat. Start den Reekner nee, üm dat Installeren aftosluten."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Systemdateien mööt repareert warrn. Dat passeert automaatsch, wenn de Reekner dat nächste Maal nee start."
 
@@ -43,3 +40,24 @@ msgstr "Dor is noch een op dit Reedschap anmellt. De mutt sik eerst afmellen, od
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Dit Reedschap kunn dien Törn nich klaarmaken. Versöök dat glieks noch maal, oder start dat Reedschap nieg."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Disse Konto höört to keen School. Mell di mit dien School-Konto an."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Dien School bruukt dit System noch nich. Fraag dat IT-Team vun dien School."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Dien School hett noch keen Instellen för ehr Reekners publiceert. Fraag dat IT-Team vun dien School."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Dien Anmellen is aflopen. Mell di bitte nochmal an."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Disse Reekner kunn dien School nich eriken. Pröf dat Netz un versöök dat nochmal."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Disse Reekner kunn nich bi dien School mitmaken. Versöök dat nochmal oder fraag dat IT-Team vun dien School."
+
+msgid "This computer joined %s."
+msgstr "Disse Reekner is %s bietreden."

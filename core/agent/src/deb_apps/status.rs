@@ -3,8 +3,9 @@
 //! Split as Chrome's ([`crate::chrome_sysext::ChromeStatus`]): the one-shot unit `os-deb-apps.service` does the work
 //! ([`super::round`]); the resident agent's [`DebAppsStatus`] only hands it the settings and reads what it wrote.
 //!
-//! - `<work>/wanted.json` (0600): the effective `[config.apps.deb]` and `ubuntu_mirror` of this device, and the applied
-//!   bundle's directory (icons). Written by [`DebAppsStatus`] from the settings the main loop publishes (the unit runs
+//! - `<work>/wanted.json` (0600): the `.deb` apps of this computer ([`WantedApp`]: the locked exam apps' `.deb`s and the
+//!   `.deb` apps of every view a person here can get), `ubuntu_mirror`, and the applied package's directory (icons).
+//!   Written by [`DebAppsStatus`] from the settings the main loop publishes (the unit runs
 //!   under `ProtectSystem=strict` and cannot unpack or select a bundle itself); a changed one starts the unit at once.
 //! - `<work>/result.json` (0600): the last round's [`AppResult`] per app and the round's own error.
 //! - `/var/lib/os-public/deb-apps.json` (0644, [`PUBLIC_FILE`]): only what the kiosk and desktop steps need,
@@ -20,7 +21,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use bundle::{DebApp, ItemResult};
+use bundle::settings::user_views;
+use bundle::ItemResult;
 use serde::{Deserialize, Serialize};
 
 use super::WORK_DIR;
@@ -48,8 +50,8 @@ pub enum AppState {
     Ready,
     /// Not installed yet (first install under way or postponed).
     Installing,
-    /// A new version (or the removal) waits until nobody uses the app.
-    WaitingForClose,
+    /// A new version (or the removal) waits for the next start.
+    WaitingForRestart,
     Failed,
 }
 
@@ -90,7 +92,7 @@ impl AppResult {
         let state = match self.state {
             AppState::Ready => "ready",
             AppState::Installing => "installing",
-            AppState::WaitingForClose => "waiting for the app to close",
+            AppState::WaitingForRestart => "waiting for the next start",
             AppState::Failed => "failed",
         };
         let mut s = state.to_string();
@@ -162,11 +164,35 @@ pub(crate) fn write_public(path: &Path, apps: &BTreeMap<String, PublicApp>) -> R
     Ok(())
 }
 
+/// One `.deb` app a round installs: a locked exam app's `deb` (`kiosk`) or an app of a person's app grid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WantedApp {
+    /// Shown in the app grid and on the sign-in screen.
+    pub name: String,
+    /// An `https://` address of the `.deb` file.
+    pub url: String,
+    /// Written: only that exact file is installed. Absent: the app follows the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// Extra Ubuntu packages the program needs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub packages: Vec<String>,
+    /// The program to start (an absolute path under `/opt/` or `/usr/`); absent: read from the package's `.desktop`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exec: Option<String>,
+    /// A `files/...` file in the package or an `https://` link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// A locked exam app (it has a kiosk account), not an app of a person's app grid.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kiosk: bool,
+}
+
 /// The settings a round works from (see the module docs).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Wanted {
     #[serde(default)]
-    pub apps: BTreeMap<String, DebApp>,
+    pub apps: BTreeMap<String, WantedApp>,
     #[serde(default)]
     pub ubuntu_mirror: Option<String>,
     /// The applied bundle's unpacked directory (`files/…` icons); `None` when unknown.
@@ -216,19 +242,53 @@ pub(crate) fn write_saved(work: &std::os::fd::OwnedFd, s: &Saved) -> Result<()> 
     t.commit()
 }
 
-/// The settings for the unit from the main loop's current group; `state_dir` locates the applied bundle. In a mode
-/// without the Config's apps (the legacy browser mode, deb-apps design §4.1; the same switch as the Flatpaks,
-/// [`crate::system::desktop::Profile::flatpaks`]) no app: the round installs nothing and removes what is installed.
+/// The apps of a computer: those of its locked exam apps (`deb` of `apps.kiosk`, keyed by the app's id) and the `.deb`
+/// apps of every view a person here can get ([`user_views`]). One id is one app: a locked app wins over a person's app of
+/// the same id, and of two views the first in [`user_views`] order (`[user_defaults]` first, then the groups in file
+/// order) wins.
+pub fn wanted_apps(cur: &CurrentGroup) -> BTreeMap<String, WantedApp> {
+    let mut apps: BTreeMap<String, WantedApp> = cur
+        .device
+        .settings
+        .kiosk
+        .iter()
+        .filter_map(|(id, k)| {
+            let d = k.deb.as_ref()?;
+            Some((
+                id.clone(),
+                WantedApp {
+                    name: k.name.clone(),
+                    url: d.url.clone(),
+                    sha256: Some(d.sha256.clone()),
+                    packages: d.packages.clone(),
+                    exec: Some(d.exec.clone()),
+                    icon: k.icon.clone(),
+                    kiosk: true,
+                },
+            ))
+        })
+        .collect();
+    for view in user_views(&cur.settings, cur.device.group.as_deref()) {
+        for (id, d) in view.deb {
+            apps.entry(id).or_insert_with(|| WantedApp {
+                name: d.name,
+                url: d.url,
+                sha256: d.sha256,
+                packages: d.packages,
+                exec: d.exec,
+                icon: d.icon,
+                kiosk: false,
+            });
+        }
+    }
+    apps
+}
+
+/// The settings for the unit from the main loop's current settings; `state_dir` locates the applied package.
 pub fn wanted_from(cur: &CurrentGroup, state_dir: &Path) -> Wanted {
-    // Format 3 installs the union of the user configs' apps whatever the mode (user layer design §4.6)
-    let shown = cur.user_layer || crate::system::desktop::profile(&cur.config).flatpaks;
     Wanted {
-        apps: if shown {
-            cur.config.apps.deb.clone()
-        } else {
-            BTreeMap::new()
-        },
-        ubuntu_mirror: cur.config.apps.ubuntu_mirror.clone(),
+        apps: wanted_apps(cur),
+        ubuntu_mirror: cur.device.settings.ubuntu_mirror.clone(),
         bundle_dir: crate::state::current_version_name(state_dir)
             .map(|n| state_dir.join("versions").join(n)),
     }

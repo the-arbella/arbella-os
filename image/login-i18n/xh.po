@@ -18,6 +18,9 @@ msgstr "Khangela njengendwendwe"
 msgid "Apps"
 msgstr "Ii-app"
 
+msgid "Bottom Bar"
+msgstr "Ibha Esezantsi"
+
 msgid "Cancel"
 msgstr "Rhoxisa"
 
@@ -33,17 +36,11 @@ msgstr "Iphepha lokungena alikwazanga ukuvulwa."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Akukwazeki ukufikelela isikolo. Qhagamshela kwi-Wi-Fi ukusuka kwibha ephezulu, uze uzame kwakhona."
 
-msgid "IT maintenance sign-in"
-msgstr "Ukungena kolondolozo lwe-IT"
-
 msgid "Username"
 msgstr "Igama lomsebenzisi"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Le akhawunti ayikwazi ukungena kule khompyutha."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Le akhawunti ayikwazi ukungena kule khompyutha. Sebenzisa i-imeyile yakho yesikolo (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Le akhawunti ayikwazi ukungena kule khompyutha. Idilesi yayo ye-imeyile ayikaqinisekiswa."
@@ -87,9 +84,6 @@ msgstr "Kubekho impazamo ekufumaneni i-token yokufikelela. Nceda uzame kwakhona.
 msgid "Invalid user name"
 msgstr "Igama lomsebenzisi alivumelekanga"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Le khompyutha ivalwe sisikolo; nceda uqhagamshelane ne-IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Ukungena njengendwendwe akuvumelekanga kule khompyutha"
 
@@ -123,30 +117,6 @@ msgstr "Igama okanye i-imeyile yesikolo"
 msgid "Keep typing to narrow down"
 msgstr "Qhubeka uchwetheza ukuze unciphise uluhlu"
 
-msgid "Get help"
-msgstr "Fumana uncedo"
-
-msgid "Get help from IT"
-msgstr "Fumana uncedo kwi-IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Andikwazi ukungena"
-
-msgid "An app"
-msgstr "I-app"
-
-msgid "Screen, keys or sound"
-msgstr "Isikrini, amaqhosha okanye isandi"
-
-msgid "Battery"
-msgstr "Ibhetri"
-
-msgid "Other"
-msgstr "Okunye"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Kwenzeke ntoni? Nceda ungafaki iiphasiwedi okanye iinkcukacha zakho."
 
@@ -162,14 +132,8 @@ msgstr "Vala"
 msgid "Sending…"
 msgstr "Iyathunyelwa…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Ithunyelwe. Itikiti #%s. I-IT yaziswe."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Igciniwe. Iya kuthunyelwa xa le khompyutha ikwi-intanethi."
-
-msgid "Help requests are turned off at this school."
-msgstr "Izicelo zoncedo zicinyiwe kwesi sikolo."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Uthumele izicelo ezi-3 kule yure. Nceda uzame kwakhona kamva."
@@ -179,3 +143,54 @@ msgstr "Akukwazekanga ukuthumela. Nceda uxelele utitshala."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "I-IT iqokelela ulwazi lokuxilonga kule khompyutha."
+
+msgid "Erase this computer?"
+msgstr "Cima le khompyuter?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Oku kuza kucima yonke into kule khompyuter: onke ama-akhawunti, iifayile neesetingi. Akunakuphindwa. Chwetheza ERASE ukuze uqinisekise."
+
+msgid "Erase"
+msgstr "Cima"
+
+msgid "Couldn't erase this computer."
+msgstr "Ayikwazanga ukucima le khompyuter."
+
+msgid "Switching to %s…"
+msgstr "Kutshintshelwa kwi-%s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Akwenzekanga ukutshintshela kwi-%s. Zama kwakhona."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Le khompyuter ayijoyinanga sikolo. Ngena ngeakhawunti yakho yesikolo ukuze ujoyine, okanye sebenzisa Indwendwe."
+
+msgid "Remove %s…"
+msgstr "Susa i-%s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Susa i-%s kule khompyuter?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Oku kucima iiakhawunti ze-%s kule khompyuter kunye neefayile zazo zonke. Akunakuphindwa. Chwetheza REMOVE ukuqinisekisa."
+
+msgid "Remove"
+msgstr "Susa"
+
+msgid "Couldn't remove %s."
+msgstr "Akwenzekanga ukususa i-%s."
+
+msgid "Feedback"
+msgstr "Impendulo"
+
+msgid "Send feedback"
+msgstr "Thumela impendulo"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Idilesi yakho ye-imeyile, ukuba ufuna impendulo (ayiyonyanzelo)"
+
+msgid "This email address doesn't look right."
+msgstr "Le dilesi ye-imeyile ayibonakali ichane."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Ithunyelwe. Itikiti #%s. Iqela lenkxaso liyaziswe."

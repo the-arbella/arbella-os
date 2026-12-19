@@ -152,7 +152,7 @@ PCR 签名、进到了用户态的 UKI——另一块装着 Arbella OS 的盘、
   （上「lab 的钥匙」）：正式机器的 shim 不启动 lab 签的 systemd-boot，Secure Boot 被关掉时 lab UKI 的 `.pcrpkey`
   也不是正式的那把，TPM 不放行。
 - **(a) 别的签名用户态（已修，4b Task 4）**：不带种子的**正式**镜像装在另一块盘上（或 U 盘启动），
-  `firstrun` 让装的人自己建 sudo 管理员——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
+  当时的首次开机程序让装的人自己建 sudo 管理员（现已去掉）——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
   都签，TPM 照样放行（缺口）。修法：数据盘的 PCR 签名只签 `enter-initrd`（上一段），离开 initrd 之后 TPM 不再
   放行；首次开机 / 恢复出厂时 initrd 里的 repart 用一把一次性的临时钥匙再加一个钥匙槽，agent 在用户态用它
   （不靠 TPM）登记恢复密钥、换 TPM 槽，之后去掉临时钥匙槽（下「顺序」「agent 怎么做」）。换签名阶段要连 PCR
@@ -325,8 +325,7 @@ PIN 放在加密的根分区上：能读它的人已经在一台解开了的机�
 我们卖的翻新 Dell 都有 TPM 2.0。**没有可用 TPM 的机器安装器拒装**，带不带种子都一样；4a 的无 TPM 路径（initrd 里把根分区
 建成空口令 LUKS 的单元、开机先试空口令、agent 在 TPM 后来能用时补绑）已经去掉，数据分区一定有 TPM2 槽。
 
-「可用」的判断在 `agent::tpm::probe`（安装器用它）；initrd 里的 `/usr/lib/arbella-os/tpm-probe` 是同一套规则的 shell 版，
-留给恢复出厂的确认（TPM 用不了时不清数据），退出码 0 = 可用、1 = 确认用不了（标准输出一行中英双语原因）、255 = 判断不了。
+「可用」的判断在 `agent::tpm::probe`（安装器用它）；恢复出厂（远程与本机）在 `reset::tpm_usable` 里用同一套规则：TPM 用不了时不清数据。
 按序：
 
 | 情况 | 判定 | 拒装时屏幕上的改法 |
@@ -344,7 +343,7 @@ PIN 放在加密的根分区上：能读它的人已经在一台解开了的机�
 No usable TPM 2.0, cannot install Arbella OS」、原因一行、上表的改法与「磁盘没有改动 / The disk has not been touched.」。拒装之前
 安装器只跑只读的命令（`lsblk`、`udevadm settle`、`systemd-analyze has-tpm2`、试封装的 `systemd-creds encrypt`）。
 
-`build.sh` 在构建时检查 initrd 里有 `tpm-probe` 与恢复出厂确认要用的命令、`libtss2-{esys,rc,mu,tcti-device}.so.0` 与我们的单元
+`build.sh` 在构建时检查 initrd 里有 `libtss2-{esys,rc,mu,tcti-device}.so.0` 与我们的单元
 （查 mkosi 产出的 `initrd.cpio.zst`，并核对它就是 UKI `.initrd` 段的开头），缺了就拒绝构建。
 
 装好之后 TPM 才坏的机器（被清、lockout）每次开机要恢复密钥，照旧。分区没有 TPM2 槽的机器（4a 按空口令装的，只有 lab 的
@@ -353,10 +352,10 @@ VM 166；或被人手工改过）agent 只回报 `luks:tpm` 失败「数据分�
 
 ## 恢复出厂
 
-恢复出厂由 IT 控制（4b Ruling 22，不依赖 BIOS 锁定）：**主路径是面板远程发起**；本机从启动菜单发起时，受管的机器要先输
-**这台的恢复密钥**。两条路都在 TPM 用不了时不清数据——repart 会在删掉旧分区之后建不出新的，机器就开不了机了。
+恢复出厂有两条路：面板远程发起，或本机登录界面的快捷键 Ctrl+Alt+Shift+R（见下面「Local (sign-in screen)」；锁定的电脑不响应）。
+两条路都在 TPM 用不了时不清数据——repart 会在删掉旧分区之后建不出新的，机器就开不了机了。
 恢复出厂删掉并重建加密的根分区（`/etc`、`/var`、`/home`、本机账号都没了，新的 LUKS UUID，TPM 槽绑签名 PCR 11）；
-种子分区（种子、缓存的设置包、`identity.json`、`inbox-reset-seq`）保留，所以回来之后分组与设置按学校的回来、面板上还是同一台。
+没有种子分区：恢复出厂之后电脑是自由的，成员再登录一次就重新加入学校。
 
 ### Remote (from the server)
 
@@ -376,69 +375,29 @@ Order, per message (`core/agent/src/inbox.rs`, `reset.rs`):
 
 1. The machine's clock must be sane (not before 2026-01-01) and the message not expired by the machine's clock; otherwise
    the message is acked `failed` and nothing runs.
-2. `reset::precheck`: the seed partition is mounted and writable (the command's `seq` must be recorded there), and
-   `tpm::probe` is usable (without a usable TPM repart cannot create the new data partition after deleting the old one).
-   Not met: acked `failed` with the reason, no data is touched.
+2. `reset::precheck`: `tpm::probe` is usable (without a usable TPM repart cannot create the new data partition after
+   deleting the old one). Not met: acked `failed` with the reason, no data is touched.
 3. Ack `running` and make sure the server recorded it. After `running` the server stops handing the message out, which is
    what keeps the reset from running twice. Not acked (network error, 5xx): run nothing and retry the sync later. Refused
    with 409 (already final there, e.g. expired by the server's clock): the message is skipped, nothing runs, and the `seq` is passed.
-4. Write the `seq` to the seed partition file `inbox-reset-seq` (the reset wipes `state.json`; the seed partition stays), so the
-   new system acks `done` for it.
-5. `/usr/lib/systemd/systemd-factory-reset request` (sets the `FactoryResetRequest` EFI variable), then `systemctl reboot`.
-   The initrd's confirmation unit only looks at the kernel command line, so a reset started by the EFI variable asks nothing
+4. `/usr/lib/systemd/systemd-factory-reset request` (sets the `FactoryResetRequest` EFI variable), then `systemctl reboot`.
+   A reset started by the EFI variable asks nothing in the initrd (the boot-menu confirmation is gone),
    and repart rebuilds at once. A failing step is acked `failed` naming it. Once the reset started, later messages wait.
 
-`apply-local` does not run it (nothing destructive before GDM). The seed partition (seed, cached settings bundle,
-`identity.json`, `inbox-reset-seq`) survives, so the machine comes back in the school's Group with the school's settings.
-The cached bundle is the last version the machine accepted, kept with the keys that verified it
-(`cache/verified-by.json`): after the reset the machine accepts it with those keys and goes on from that version and that
-trust, also when the school replaced its keys after the install; without that record, or when it does not fit the cached
-bundle, the bundle is checked against the seed's keys. On the first boot after the reset `apply-local` applies the cached
-settings, then asks the server once within its 45-second budget and applies a newer version before the login screen
-(`docs/specs/2026-11-25-reset-keeps-settings-design.md`).
+`apply-local` does not run it (nothing destructive before GDM). The reset wipes the encrypted root, so the computer comes back free.
 
-### 本机（启动菜单）
+### Local (sign-in screen)
 
-主 UKI 的 profile 1（`uki-profiles/factory-reset.conf`），菜单里是「Arbella OS <版本> (Ubuntu 26.04) (ERASE ALL DATA - factory reset,
-asks to confirm)」，命令行追加 `systemd.factory_reset=1`。正式镜像开机按空格出菜单。这个 profile 同样签了 PCR 11。
+The only local reset is the shortcut Ctrl+Alt+Shift+R on the sign-in screen (settings design 6.6). The sign-in extension opens a dialog at once (every computer may be
+erased, there is no lock, nothing to ask the agent first). The dialog asks to type `ERASE` (case-sensitive) before its Erase button works,
+then `erase` (on the support socket, the same channel as Get help; only the login screen may ask) makes `agent support host` start `os-erase.service`, which runs `agent erase`: the TPM check, `systemd-factory-reset request`
+and `systemctl reboot`, the same steps as the remote reset (`core/agent/src/erase.rs`, `reset.rs`). The initrd asks nothing: the EFI variable is a
+deliberate request from user space. The encrypted root is rebuilt and the computer is free.
 
-initrd 里的 `os-factory-reset-confirm.service`（条件：命令行带 `systemd.factory_reset`；排在 `tpm2.target`、
-`systemd-tpm2-setup-early.service` 与 `initrd-usr-fs.target` 之后、repart 之前；输出也上控制台）按序：
+There is no boot-menu entry for a factory reset any more (the UKI profile and the initrd confirmation are gone). A computer that no longer
+reaches the sign-in screen is reinstalled from the USB stick.
 
-时间：问恢复密钥每次 300 秒、最多 3 次，`ERASE` 60 秒，最长约 16 分钟；每个提示超时都按「不清数据」处理。根设备的等待
-（`dev-disk-by\x2ddesignator-root.device` 的 330 秒，加上加密根分区设备自己的等待）排在这个单元**之后**才开始计时
-（`After=os-factory-reset-confirm.service`，Task 5 复审 I1）：慢慢输入恢复密钥不会被它在中途打断、重启。
-
-1. `tpm-probe` 不是 0（用不了，或判断不了）→ 打印「TPM 用不了，恢复出厂后会装不上，这次不清数据 / The TPM is unusable;
-   factory reset would fail, keeping the data」，不清数据。
-2. 受不受管：根分区（`/dev/disk/by-designator/root-luks-ignore-factory-reset`——恢复出厂模式下 udev 只建这个名字、
-   不建 `root-luks`，VM 165 实测——其次 `root-luks`；都不在时用 `LoaderDevicePartUUID` 找到的 ESP）所在的磁盘上找 GPT
-   标签 `os-seed` 的分区，只读挂到 `/run/arbella-os/seed-check`（`ro,nosuid,nodev,noexec`）看有没有 `seed.toml`，卸载。
-   有 → 受管；分区在但挂不上、或找不到这块磁盘 → 按受管处理；没有这个分区或没有 `seed.toml` → 未受管。别的盘、U 盘上同名
-   的分区不算。
-3. 受管且根分区是 LUKS：LUKS 头里有 `systemd-recovery` token → 问恢复密钥（`systemd-ask-password`，300 秒、`--echo=masked`、
-   最多 3 次）。输入去掉空白与 `-`、转小写，是 64 个 modhex 字母就每 8 个插回 `-`，经标准输入交给
-   `cryptsetup open --test-passphrase --disable-external-tokens --key-file=- <root-luks>` 对着 LUKS 头核对——不加
-   `--disable-external-tokens` 时任何口令都会经 TPM token「通过」（4a 实测）。密钥不进日志、不进任何命令行。三次都不对、或
-   300 秒没人输 → 不清数据。**没有恢复 token**（托管还没成功过）→ 打印「这台机器还没有托管恢复密钥：请用面板远程恢复出厂
-   或用 U 盘重装 / No escrowed recovery key yet: use remote reset or reinstall from USB」，不清数据。两个链接都没有时在
-   启动盘上按 GPT 类型（x86-64 root）找根分区。确定盘上没有根分区、或 `cryptsetup isLuks` 说它不是 LUKS（退出 1）→ 没有
-   可保护的数据，直接第 4 步；判断不了（找不到盘、列不出分区、有分区读不到类型、`isLuks` 退出 0/1 之外的值）→ 不清数据。
-   未受管的机器跳过这一步。
-4. 打 `ERASE`（不分大小写，60 秒）。
-
-任何一步不对都跑 systemd 自己的 `systemd-factory-reset complete --retrigger`（写 `/run/systemd/factory-reset-complete`、
-清 `FactoryResetRequest` EFI 变量、重新触发块设备），repart 看到「恢复出厂已完成」就不删任何分区，**照常开机进系统，数据不动**。
-离不开恢复出厂模式时确认单元失败：`systemd-repart.service` 对它是 `Requires=`，repart 不跑、什么都不删，这次开机找不到根分区、
-initrd 重启。
-
-为什么还要 `ERASE`：systemd-boot 里**所有** UKI 条目的快捷键都是 `l`，`j`/`k` 上下移，`d` 设默认，回车启动——标题写什么都改变
-不了这一点（systemd-boot 把 profile 的 TITLE 接在系统名后面，条目开头总是「Arbella OS」）。输恢复密钥的人（modhex 字母，含 j、k、
-l、d，最后一下是回车）在提示超时重启时还在打字，就可能在菜单里选中恢复出厂；Task 3 的 lab 里真的发生过。先问恢复密钥再问
-`ERASE`：继续打进来的恢复密钥拼不出 `ERASE`（a、s 不是 modhex 字母）。万一 `d` 把恢复出厂设成了默认项：每次开机问一次、
-照常开机，在菜单里对正常项按 `d` 改回来。
-
-边界（Ruling 18，物理攻击不在防护范围）：知道恢复密钥的人本来就能解开数据；拆盘、改种子分区让机器「看起来未受管」的人
+边界（Ruling 18，物理攻击不在防护范围）：知道恢复密钥的人本来就能解开数据；拆盘让机器「看起来未受管」的人
 本来就能擦盘。这里挡的是坐在机器前、没有恢复密钥的学生。
 
 ## 照抄的 systemd 原文（systemd 259.5-0ubuntu3.4）

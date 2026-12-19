@@ -1,7 +1,6 @@
 use super::*;
-use crate::fetch::Fetcher;
 use crate::runner::{FakeRunner, Output};
-use bundle::{DeviceIdent, Seed};
+use bundle::settings::DeviceIdent;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::watch;
 
@@ -28,10 +27,9 @@ fn only_sso_users_are_candidates() {
         e("guest", 1999, Some("2026-01-01T00:00:00Z")),
         // 锁定应用的账号（计划 9）：家目录是 tmpfs，由它自己的清理收拾，这里从不删
         e("kiosk-nwea", 1900, Some("2026-01-01T00:00:00Z")),
-        e("it@school.ac.th", 10000, Some("2026-01-01T00:00:00Z")),
         e("s1@school.ac.th", 10001, Some("2026-01-02T00:00:00Z")),
     ];
-    let c = candidates(&entries, &["IT@School.AC.th".into()], &BTreeSet::new());
+    let c = candidates(&entries, &BTreeSet::new());
     assert_eq!(uids(&c), vec![10001]);
 }
 
@@ -41,7 +39,7 @@ fn active_users_are_never_candidates() {
         e("a@school.ac.th", 10001, Some("2026-01-01T00:00:00Z")),
         e("b@school.ac.th", 10002, Some("2026-01-02T00:00:00Z")),
     ];
-    let c = candidates(&entries, &[], &BTreeSet::from([10001]));
+    let c = candidates(&entries, &BTreeSet::from([10001]));
     assert_eq!(uids(&c), vec![10002]);
 }
 
@@ -52,7 +50,7 @@ fn oldest_login_first() {
         e("a@school.ac.th", 10001, Some("2026-01-01T00:00:00Z")),
         e("b@school.ac.th", 10002, Some("2026-02-01T00:00:00Z")),
     ];
-    let c = candidates(&entries, &[], &BTreeSet::new());
+    let c = candidates(&entries, &BTreeSet::new());
     assert_eq!(uids(&c), vec![10001, 10002, 10003]);
 }
 
@@ -89,7 +87,7 @@ fn unseen_users_get_now_not_epoch() {
         })
         .collect();
     assert_eq!(
-        uids(&candidates(&entries, &[], &BTreeSet::new())),
+        uids(&candidates(&entries, &BTreeSet::new())),
         vec![10001, 10002],
         "users recorded as now sort after those with older records"
     );
@@ -269,24 +267,14 @@ const USERS: &[(u32, &str)] = &[
 
 const ROOT_ONLY: &str = r#"[{"uid":0,"user":"root","linger":false,"state":"active"}]"#;
 
-fn setup(admins: &[&str]) -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>) {
-    setup_with(admins, Output::ok(ROOT_ONLY))
+fn setup() -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>) {
+    setup_with(Output::ok(ROOT_ONLY))
 }
 
-fn write_policy(paths: &SysPaths, admins: &[&str], from_bundle: bool) {
+fn write_policy(paths: &SysPaths, from_bundle: bool) {
     let policy = LoginPolicy {
-        methods: vec!["sso".into()],
-        allowed_domains: vec![],
-        admin_users: admins.iter().map(|a| a.to_string()).collect(),
-        locked: false,
-        lock_message: None,
         from_bundle,
-        kiosk_users: vec![],
-        it_account: false,
-        it_account_uid: None,
-        local_users_admin: false,
-        user_layer: false,
-        mastersos_claims: false,
+        ..crate::system::login::free_policy()
     };
     std::fs::write(
         paths.var_dir.join("login/policy.json"),
@@ -295,7 +283,7 @@ fn write_policy(paths: &SysPaths, admins: &[&str], from_bundle: bool) {
     .unwrap();
 }
 
-fn setup_with(admins: &[&str], loginctl: Output) -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>) {
+fn setup_with(loginctl: Output) -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>) {
     let d = tempfile::tempdir().unwrap();
     let paths = SysPaths {
         root: d.path().into(),
@@ -304,7 +292,7 @@ fn setup_with(admins: &[&str], loginctl: Output) -> (tempfile::TempDir, SysPaths
         state_dir: d.path().join("state"),
     };
     std::fs::create_dir_all(paths.var_dir.join("login")).unwrap();
-    write_policy(&paths, admins, true);
+    write_policy(&paths, true);
     let mut map = BTreeMap::new();
     for (i, (uid, _)) in USERS.iter().enumerate() {
         map.insert(*uid, t(&format!("2026-0{}-01T00:00:00Z", i + 1)));
@@ -337,29 +325,18 @@ fn inactive(r: &FakeRunner, uid: u32, n: usize) {
 
 fn cx(runner: Arc<FakeRunner>, paths: SysPaths) -> JobCtx {
     JobCtx {
-        fetcher: Fetcher::from_seed(&Seed {
-            server_url: "http://127.0.0.1:9".into(),
-            trust: vec![],
-            fetch_token: None,
-            group: None,
-            oidc: None,
-            min_version: None,
-            school_id: None,
-            wifi: vec![],
-            school_name: None,
-            it_account: None,
-        }),
         ident: DeviceIdent {
             serial: None,
             device_id: "d".into(),
         },
         paths,
         runner,
-        identity: None,
         current: watch::channel(None).1,
         reapply: Default::default(),
         fetch_error: watch::channel(None).1,
         quiet: watch::channel(None).1,
+        clients: tokio::sync::watch::channel(Vec::new()).1,
+        descriptor: None,
     }
 }
 
@@ -374,7 +351,7 @@ async fn run_job(fs: Arc<dyn HomeFs>, r: Arc<FakeRunner>, paths: SysPaths) -> It
 
 #[tokio::test]
 async fn stops_when_enough_space() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     for u in [10001, 10002, 10003] {
         inactive(&r, u, 2);
     }
@@ -392,7 +369,7 @@ async fn stops_when_enough_space() {
 /// 复审 I1：先清上一轮留下的回收目录，再把家目录挪进回收目录，然后才删。
 #[tokio::test]
 async fn trash_first_then_move_then_delete() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     inactive(&r, 10001, 2);
     let fs = FakeFs::new(&[LOW, PLENTY], &[10001]);
     let res = run_job(fs.clone(), r.clone(), paths).await;
@@ -412,7 +389,7 @@ async fn trash_first_then_move_then_delete() {
 
 #[tokio::test]
 async fn plenty_of_space_touches_nothing() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     let fs = FakeFs::new(&[PLENTY], &[10001]);
     let res = run_job(fs.clone(), r.clone(), paths).await;
     assert!(res.ok);
@@ -425,24 +402,23 @@ async fn plenty_of_space_touches_nothing() {
 }
 
 #[tokio::test]
-async fn admin_and_logged_in_users_are_kept_and_shortage_is_reported() {
-    // 10001 是管理员；10002 登录着（loginctl 里有）；10003 没有会话但 slice 还 active（FakeRunner 默认退出码 0）
-    let (_d, paths, r) = setup_with(
-        &["A@School.ac.th"],
-        Output::ok(r#"[{"uid":10002,"user":"b@school.ac.th","linger":false,"state":"active"}]"#),
-    );
+async fn logged_in_users_are_kept_and_shortage_is_reported() {
+    // 10002 登录着（loginctl 里有）；10003 没有会话但 slice 还 active（FakeRunner 默认退出码 0）
+    let (_d, paths, r) = setup_with(Output::ok(
+        r#"[{"uid":10002,"user":"b@school.ac.th","linger":false,"state":"active"},{"uid":10001,"user":"a@school.ac.th","linger":false,"state":"active"}]"#,
+    ));
     let fs = FakeFs::new(&[LOW, STILL_LOW], &[0, 1001, 10001, 10002, 10003]);
     let res = run_job(fs.clone(), r.clone(), paths).await;
     assert!(
         fs.removed().is_empty(),
-        "administrators, signed-in users and active slices are not removed"
+        "signed-in users and active slices are not removed"
     );
     assert!(!res.ok, "still low on space must report failure: {res:?}");
 }
 
 #[tokio::test]
 async fn rechecks_slice_before_delete() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     // 10001：枚举时 inactive，删除前已经 active（有人刚登录）
     inactive(&r, 10001, 1);
     r.respond(
@@ -464,7 +440,7 @@ async fn rechecks_slice_before_delete() {
 /// 删除前再列一次 loginctl：这时出现了就跳过。
 #[tokio::test]
 async fn rechecks_sessions_before_delete() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     r.respond(
         "loginctl list-users",
         Output::ok(r#"[{"uid":10001,"user":"a@school.ac.th"}]"#),
@@ -479,7 +455,7 @@ async fn rechecks_sessions_before_delete() {
 
 #[tokio::test]
 async fn unknown_slice_state_counts_as_active() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     r.respond(
         "systemctl is-active user-10001.slice",
         Output {
@@ -499,7 +475,7 @@ async fn unknown_slice_state_counts_as_active() {
 
 #[tokio::test]
 async fn loginctl_failure_deletes_nothing() {
-    let (_d, paths, r) = setup_with(&[], Output::fail(1, "timeout"));
+    let (_d, paths, r) = setup_with(Output::fail(1, "timeout"));
     for u in [10001, 10002, 10003] {
         inactive(&r, u, 2);
     }
@@ -512,7 +488,7 @@ async fn loginctl_failure_deletes_nothing() {
 /// 复审 M8：getent 的第 3 列不是这个 uid、或目录名与用户名不同（复审 M3）：都不删。
 #[tokio::test]
 async fn mismatched_names_are_never_deleted() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     let r2 = Arc::new(FakeRunner::new());
     r2.respond(
         "getent passwd -- 10001",
@@ -535,7 +511,7 @@ async fn mismatched_names_are_never_deleted() {
 /// 复审 M8：挪不走的计一个失败、接着处理下一个；只删了一部分的回报出来。
 #[tokio::test]
 async fn failures_continue_and_are_counted() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     for u in [10001, 10002, 10003] {
         inactive(&r, u, 2);
     }
@@ -562,7 +538,7 @@ async fn failures_continue_and_are_counted() {
 /// 上一轮留下的回收目录删不干净：空间够也回报出来。
 #[tokio::test]
 async fn leftover_trash_problems_are_reported() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     let fs = FakeFs::build(
         &[PLENTY],
         &[10001],
@@ -579,7 +555,7 @@ async fn leftover_trash_problems_are_reported() {
 
 #[tokio::test]
 async fn report_has_no_names() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     for u in [10001, 10002, 10003] {
         inactive(&r, u, 2);
     }
@@ -604,7 +580,7 @@ async fn report_has_no_names() {
 #[tokio::test]
 async fn unreadable_policy_deletes_nothing() {
     for garbage in [None, Some(&b"{not json"[..])] {
-        let (_d, paths, r) = setup(&[]);
+        let (_d, paths, r) = setup();
         for u in [10001, 10002, 10003] {
             inactive(&r, u, 2);
         }
@@ -619,16 +595,16 @@ async fn unreadable_policy_deletes_nothing() {
         assert!(!res.ok);
         assert_eq!(
             res.detail.as_deref(),
-            Some("cannot read the administrator list; not cleaning up this round")
+            Some("cannot read the login policy; not cleaning up this round")
         );
     }
 }
 
-/// 复审 M2：种子写的默认策略（没有管理员）不算管理员名单：一个都不删。
+/// 复审 M2：不是设置包写的策略（这台电脑还没有学校）：一个都不删。
 #[tokio::test]
 async fn seed_policy_deletes_nothing() {
-    let (_d, paths, r) = setup(&[]);
-    write_policy(&paths, &[], false);
+    let (_d, paths, r) = setup();
+    write_policy(&paths, false);
     for u in [10001, 10002] {
         inactive(&r, u, 2);
     }
@@ -636,13 +612,13 @@ async fn seed_policy_deletes_nothing() {
     let res = run_job(fs.clone(), r, paths).await;
     assert!(fs.removed().is_empty());
     assert!(!res.ok);
-    assert!(res.detail.unwrap().contains("administrator list unknown"));
+    assert!(res.detail.unwrap().contains("the computer has no school"));
 }
 
 /// 没有登录记录的 uid：每轮都补记 now（空间够时也补），排在有旧记录的人后面。
 #[tokio::test]
 async fn unseen_uid_is_backfilled_by_the_job() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     // 空间够的一轮：补记，不跑命令
     let fs = FakeFs::new(&[PLENTY], &[10009, 10001]);
     run_job(fs, r.clone(), paths.clone()).await;
@@ -681,7 +657,7 @@ async fn unseen_uid_is_backfilled_by_the_job() {
 /// 复审 M5：登录记录坏了：改名为 .bad、回报一次（下一轮不再报）。
 #[tokio::test]
 async fn corrupt_record_is_reported_once() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     std::fs::write(last_login_path(&paths), b"not json").unwrap();
     let job = HomeCleanupJob::with_fs(r.clone(), FakeFs::new(&[PLENTY], &[10001]));
     let c = cx(r, paths.clone());
@@ -773,7 +749,7 @@ fn crash_mid_delete_leaves_only_trash_and_next_round_cleans_it() {
         "only the trash directory is left"
     );
     // 下一轮
-    let (_d2, paths, r) = setup(&[]);
+    let (_d2, paths, r) = setup();
     let res = cleanup(&fs, r.as_ref(), &paths, Utc::now(), &Default::default());
     assert!(trash_entries(&home).is_empty(), "{res:?}");
 }
@@ -913,7 +889,7 @@ fn untrusted_trash_is_refused() {
 /// 登录记录（15 分钟内），还是记号还在登录队列里没被取走。
 #[tokio::test]
 async fn login_before_session_appears_is_never_a_candidate() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     // 10001 最旧，但一分钟前刚登录（记录已写进去）；会话还没出现
     record_login(
         &last_login_path(&paths),
@@ -956,7 +932,7 @@ async fn login_during_the_round_is_skipped_at_the_recheck() {
             self.inner.empty_trash()
         }
     }
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     for u in [10001, 10002] {
         inactive(&r, u, 2);
     }
@@ -982,7 +958,7 @@ fn record_login_never_goes_back() {
 /// 复审 N2：上一轮留下、删不掉的那一处，不算到之后每个家目录头上。
 #[tokio::test]
 async fn stale_leftover_is_not_recounted_per_home() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     for u in [10001, 10002] {
         inactive(&r, u, 2);
     }
@@ -1006,7 +982,7 @@ async fn stale_leftover_is_not_recounted_per_home() {
 /// 复审 N3：挪走了但没收好：照样删、算空间、看够不够（不去动下一个人），记一个错误。
 #[tokio::test]
 async fn moved_but_unsealed_still_counts_and_stops() {
-    let (_d, paths, r) = setup(&[]);
+    let (_d, paths, r) = setup();
     for u in [10001, 10002] {
         inactive(&r, u, 2);
     }
@@ -1057,7 +1033,7 @@ fn queue_with(d: &Path, uids: &[u32]) -> PathBuf {
 /// 复审 R1：记录写进去的时候记号还在（清理那一轮先看队列再看记录：两处之一一定看得到刚登录的人）；写完才删记号。
 #[test]
 fn record_is_written_before_the_queue_marker_goes() {
-    let (_d, paths, _r) = setup(&[]);
+    let (_d, paths, _r) = setup();
     let q = queue_with(&paths.root, &[10001]);
     let p = last_login_path(&paths);
     let now = Utc::now();
@@ -1085,7 +1061,7 @@ fn record_is_written_before_the_queue_marker_goes() {
 /// 复审 R1：记录写不进去时队列里的记号留着（这个人仍算正在用），uid 照样交给登录脚本。
 #[test]
 fn failed_record_keeps_the_queue_marker() {
-    let (_d, paths, _r) = setup(&[]);
+    let (_d, paths, _r) = setup();
     let q = queue_with(&paths.root, &[10001]);
     // homes/ 是个普通文件：记录写不进去
     let bad_var = paths.root.join("badvar");

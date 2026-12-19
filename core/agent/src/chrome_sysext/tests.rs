@@ -9,13 +9,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Result;
-use bundle::{DeviceIdent, ItemResult, Seed};
+use bundle::settings::DeviceIdent;
+use bundle::ItemResult;
 use sha2::{Digest, Sha256};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
-use crate::fetch::Fetcher;
 use crate::runner::{Cmd, FakeRunner, Output, Runner};
 use crate::system::SysPaths;
 use std::time::SystemTime;
@@ -27,6 +27,7 @@ const STABLE: &str = "google-chrome-stable";
 const RELEASE_EPOCH: i64 = 1_791_882_411;
 /// agent 跑在自己的挂载命名空间里（PrivateTmp=yes），合并要交给 PID 1 的 systemd-sysext.service 做。
 const REFRESH: &str = "systemctl reload-or-restart systemd-sysext.service";
+const FIRST_INSTALL: &str = "systemctl start os-sysext-first-install.service";
 const DEB_PATH: &str =
     "/pool/main/g/google-chrome-stable/google-chrome-stable_155.0.8059.39-1_amd64.deb";
 
@@ -152,34 +153,31 @@ struct LabRunner {
     fake: Arc<FakeRunner>,
     release: String,
     desktop: bool,
-    /// `<ext>.new`：每次合并时记下它在不在（先合并、后删）。
-    new_dir: PathBuf,
-    new_at_refresh: std::sync::Mutex<Vec<bool>>,
     /// 这个程序起不来（Runner 返回错误，例如找不到可执行文件）。
     spawn_fail: std::sync::Mutex<Option<String>>,
+    /// The extension directory and the staging directory `os-sysext-first-install.service` works on.
+    dirs: (PathBuf, PathBuf),
 }
 
 impl LabRunner {
-    fn new(fake: Arc<FakeRunner>, release: String, desktop: bool, ext: &Path) -> Self {
+    fn new(
+        fake: Arc<FakeRunner>,
+        release: String,
+        desktop: bool,
+        dirs: (PathBuf, PathBuf),
+    ) -> Self {
         LabRunner {
             fake,
             release,
             desktop,
-            new_dir: ext.with_file_name("google-chrome.new"),
-            new_at_refresh: Default::default(),
             spawn_fail: Default::default(),
+            dirs,
         }
     }
 }
 
 impl Runner for LabRunner {
     fn run(&self, cmd: &Cmd) -> Result<Output> {
-        if cmd.line() == REFRESH {
-            self.new_at_refresh
-                .lock()
-                .unwrap()
-                .push(self.new_dir.exists());
-        }
         if self.spawn_fail.lock().unwrap().as_deref() == Some(cmd.program.as_str()) {
             self.fake.run(cmd)?;
             anyhow::bail!("{} 无法运行", cmd.program);
@@ -192,6 +190,16 @@ impl Runner for LabRunner {
             fs::write(&a[i + 1], &self.release)?;
         }
         if out.code != 0 {
+            return Ok(out);
+        }
+        if cmd.line() == FIRST_INSTALL {
+            // os-sysext-first-install.service: the same function the unit runs
+            crate::sysext::apply_waiting(
+                &self.dirs.0,
+                &self.dirs.1,
+                crate::sysext::Mode::FirstInstalls,
+                self,
+            )?;
             return Ok(out);
         }
         if cmd.program == "dpkg-deb" && a[0] == "-x" {
@@ -249,10 +257,9 @@ fn at(s: &str) -> chrono::DateTime<chrono::FixedOffset> {
 
 struct Lab {
     _dir: tempfile::TempDir,
-    /// 主 agent 的 `SysState` 放在这里（`chrome_window`、`chrome_pause_until`）。
-    sys: SysPaths,
     work: PathBuf,
     ext: PathBuf,
+    staged: PathBuf,
     fake: Arc<FakeRunner>,
     runner: Arc<LabRunner>,
     job: ChromeJob,
@@ -292,33 +299,26 @@ impl Lab {
         let dir = tempfile::tempdir().unwrap();
         let work = dir.path().join("var/lib/arbella-os/chrome");
         let ext = dir.path().join("var/lib/extensions/google-chrome");
+        let staged = dir.path().join("var/lib/arbella-os/sysext-staged");
         // 真机上 /var/lib/arbella-os 与 /var/lib 本来就在
         fs::create_dir_all(work.parent().unwrap()).unwrap();
         let fake = Arc::new(FakeRunner::new());
-        let runner = Arc::new(LabRunner::new(fake.clone(), release, desktop, &ext));
-        let sys = SysPaths {
-            root: dir.path().into(),
-            var_dir: dir.path().join("var/lib/os-system"),
-            public_dir: dir.path().join("var/lib/os-public"),
-            state_dir: dir.path().join("var/lib/arbella-os"),
-        };
-        let job = ChromeJob::with_paths(runner.clone(), &srv.uri(), work.clone(), ext.clone())
-            .with_boot_id(|| Some("this-boot".into()))
-            .with_settings(sys.clone())
-            .with_now(lab_noon);
+        let runner = Arc::new(LabRunner::new(
+            fake.clone(),
+            release,
+            desktop,
+            (ext.parent().unwrap().to_path_buf(), staged.clone()),
+        ));
+        let job = ChromeJob::with_paths(
+            runner.clone(),
+            &srv.uri(),
+            work.clone(),
+            ext.clone(),
+            staged.clone(),
+        )
+        .with_boot_id(|| Some("this-boot".into()))
+        .with_now(lab_noon);
         let cx = JobCtx {
-            fetcher: Fetcher::from_seed(&Seed {
-                server_url: "http://127.0.0.1:9".into(),
-                trust: vec![],
-                fetch_token: None,
-                group: None,
-                oidc: None,
-                min_version: None,
-                school_id: None,
-                wifi: vec![],
-                school_name: None,
-                it_account: None,
-            }),
             ident: DeviceIdent {
                 serial: None,
                 device_id: "d".into(),
@@ -327,15 +327,16 @@ impl Lab {
             runner: runner.clone(),
             current: tokio::sync::watch::channel(None).1,
             reapply: Default::default(),
-            identity: None,
             fetch_error: tokio::sync::watch::channel(None).1,
             quiet: tokio::sync::watch::channel(None).1,
+            clients: tokio::sync::watch::channel(Vec::new()).1,
+            descriptor: None,
         };
         Lab {
             _dir: dir,
-            sys,
             work,
             ext,
+            staged,
             fake,
             runner,
             job,
@@ -351,15 +352,12 @@ impl Lab {
         fs::write(self.ext.join("opt/google/chrome/chrome"), b"old").unwrap();
     }
 
-    /// 主 agent 应用设置时写下的 Chrome 更新时段与暂停。
-    fn settings(&self, window: Option<&str>, pause: Option<&str>) {
-        crate::system::SysState {
-            chrome_window: window.map(Into::into),
-            chrome_pause_until: pause.map(Into::into),
-            ..Default::default()
-        }
-        .save(&self.sys)
-        .unwrap();
+    /// A complete waiting tree `<ext>.new` of `version`.
+    fn waiting(&self, version: &str) {
+        let new = self.staged.join("google-chrome");
+        fs::create_dir_all(new.join("opt/google/chrome")).unwrap();
+        fs::write(new.join("opt/google/chrome/chrome"), b"staged").unwrap();
+        fs::write(new.join(".os-version"), format!("{version}\n")).unwrap();
     }
 
     /// 上一次真的查过源（取到并核对了索引）是 `ago` 之前（相对 [`lab_noon`]）。
@@ -371,12 +369,6 @@ impl Lab {
 
     fn checked_at(&self) -> Option<i64> {
         fs::read_to_string(self.work.join("checked-at"))
-            .ok()
-            .map(|s| s.trim().parse().unwrap())
-    }
-
-    fn window_clock(&self) -> Option<i64> {
-        fs::read_to_string(self.work.join("window-clock"))
             .ok()
             .map(|s| s.trim().parse().unwrap())
     }
@@ -419,6 +411,10 @@ impl Lab {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, vec!["google-chrome"], "不留半成品");
+        assert!(
+            !self.staged.exists() || fs::read_dir(&self.staged).unwrap().next().is_none(),
+            "nothing half built is left waiting"
+        );
     }
 }
 
@@ -462,11 +458,12 @@ async fn packages_hash_mismatch_stops_before_download() {
             lab.fake.clone(),
             RELEASE.to_string(),
             true,
-            &lab.ext,
+            (lab.ext.parent().unwrap().to_path_buf(), lab.staged.clone()),
         )),
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     );
     let r = job.update_once().await;
     assert!(!r.ok);
@@ -599,8 +596,12 @@ async fn first_install_builds_extension() {
         fs::read_to_string(e.join(".os-version")).unwrap().trim(),
         "155.0.8059.39-1"
     );
-    assert!(!e.with_file_name("google-chrome.new").exists());
-    assert_eq!(lab.fake.calls().last().unwrap(), REFRESH);
+    assert!(!lab.staged.join("google-chrome").exists());
+    // the service only built the tree in the staging directory; the first-install unit moved it in and merged
+    let calls = lab.fake.calls();
+    assert_eq!(calls.last().unwrap(), REFRESH);
+    assert_eq!(calls[calls.len() - 2], FIRST_INSTALL, "{calls:?}");
+    assert!(!lab.staged.join("google-chrome").exists());
     assert!(!lab.ran("dpkg --compare-versions"), "没装过就不比");
     // 两个 .desktop 都改指绝对路径
     assert!(
@@ -651,66 +652,138 @@ async fn missing_desktop_file_is_an_error() {
             .contains("google-chrome.desktop"),
         "{r:?}"
     );
-    assert!(!lab.ext.exists() && !lab.ext.with_file_name("google-chrome.new").exists());
+    assert!(!lab.ext.exists() && !lab.staged.join("google-chrome").exists());
     assert!(!lab.ran(REFRESH));
 }
 
 #[tokio::test]
-async fn leftover_new_dir_is_cleared_and_refreshed() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    // 上一轮在互换之后、refresh 之前断电：换下来的旧目录还在 .new
-    fs::create_dir_all(lab.ext.with_file_name("google-chrome.new").join("opt")).unwrap();
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert!(!lab.ext.with_file_name("google-chrome.new").exists());
-    // 先合并（.new 可能正是合并着的那一层）、再删
-    assert_eq!(*lab.runner.new_at_refresh.lock().unwrap(), vec![true]);
-    assert!(!lab.ran("dpkg-deb"));
-}
-
-#[cfg(target_os = "linux")]
-#[tokio::test]
-async fn upgrade_swaps_and_removes_old() {
+async fn upgrade_waits_for_the_next_start() {
     let lab = Lab::new(b"new deb", b"new deb", true).await;
     lab.installed("154.0.1-1");
     lab.fake
         .respond("dpkg --compare-versions", Output::fail(1, ""));
     let r = lab.run().await;
     assert!(r.ok, "{r:?}");
+    assert!(r.detail.as_deref().unwrap().contains("155.0.8059.39-1"));
+    // nothing running is touched: the current tree stays, no swap, no refresh
+    assert!(!lab.ran(REFRESH), "{:?}", lab.fake.calls());
     assert_eq!(
         fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
-        b"new deb"
+        b"old"
     );
-    assert!(
-        !lab.ext.with_file_name("google-chrome.new").exists(),
-        "换下来的旧目录删掉"
-    );
-    let calls = lab.fake.calls();
-    let refresh = calls.iter().position(|c| c == REFRESH).unwrap();
-    assert_eq!(refresh, calls.len() - 1);
-}
-
-#[cfg(target_os = "linux")]
-#[tokio::test]
-async fn refresh_failure_swaps_back() {
-    let lab = Lab::new(b"new deb", b"new deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.fake
-        .respond("dpkg --compare-versions", Output::fail(1, ""));
-    lab.fake.respond(REFRESH, Output::fail(1, "boom"));
-    let r = lab.run().await;
-    assert!(!r.ok, "{r:?}");
-    assert!(r.detail.as_deref().unwrap().contains("systemctl"), "{r:?}");
-    // 换回旧的之后再合并一次（失败的那次可能已经卸下了旧的），成功了才删 .new
-    assert_eq!(*lab.runner.new_at_refresh.lock().unwrap(), vec![true, true]);
-    lab.old_untouched();
     assert_eq!(
         fs::read_to_string(lab.ext.join(".os-version"))
             .unwrap()
             .trim(),
         "154.0.1-1"
     );
+    let new = lab.staged.join("google-chrome");
+    assert_eq!(
+        fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
+        b"new deb"
+    );
+    assert_eq!(
+        fs::read_to_string(new.join(".os-version")).unwrap().trim(),
+        "155.0.8059.39-1"
+    );
+    // the start unit makes it current
+    crate::sysext::apply_waiting(
+        lab.ext.parent().unwrap(),
+        &lab.staged,
+        crate::sysext::Mode::Boot,
+        &*lab.fake,
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
+        b"new deb"
+    );
+    assert!(!new.exists());
+}
+
+#[tokio::test]
+async fn a_waiting_tree_of_the_source_version_is_kept_and_not_built_again() {
+    let lab = Lab::new(b"new deb", b"new deb", true).await;
+    lab.installed("154.0.1-1");
+    lab.waiting("155.0.8059.39-1");
+    lab.fake
+        .respond("dpkg --compare-versions", Output::fail(1, ""));
+    let r = lab.run().await;
+    assert!(r.ok, "{r:?}");
+    assert!(
+        !lab.ran("dpkg-deb") && !lab.ran(REFRESH),
+        "{:?}",
+        lab.fake.calls()
+    );
+    assert!(!lab
+        .paths_requested()
+        .await
+        .iter()
+        .any(|p| p.ends_with(".deb")));
+    let new = lab.staged.join("google-chrome");
+    assert_eq!(
+        fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
+        b"staged"
+    );
+}
+
+#[tokio::test]
+async fn a_newer_source_replaces_the_waiting_tree() {
+    let lab = Lab::new(b"newer deb", b"newer deb", true).await;
+    lab.installed("154.0.1-1");
+    lab.waiting("154.0.2-1");
+    lab.fake
+        .respond("dpkg --compare-versions", Output::fail(1, ""));
+    let r = lab.run().await;
+    assert!(r.ok, "{r:?}");
+    assert!(!lab.ran(REFRESH));
+    let new = lab.staged.join("google-chrome");
+    assert_eq!(
+        fs::read(new.join("opt/google/chrome/chrome")).unwrap(),
+        b"newer deb"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_build_leaves_the_current_tree_and_no_waiting_one() {
+    let lab = Lab::new(b"good deb", b"good deb", false).await;
+    lab.installed("154.0.1-1");
+    lab.fake
+        .respond("dpkg --compare-versions", Output::fail(1, ""));
+    let r = lab.run().await;
+    assert!(!r.ok, "{r:?}");
+    assert!(!lab.ran(REFRESH));
+    lab.old_untouched();
+}
+
+#[tokio::test]
+async fn a_failed_first_install_unit_fails_the_item() {
+    let lab = Lab::new(b"good deb", b"good deb", true).await;
+    lab.fake.respond(FIRST_INSTALL, Output::fail(1, "boom"));
+    let r = lab.run().await;
+    assert!(!r.ok, "{r:?}");
+    assert!(
+        r.detail
+            .as_deref()
+            .unwrap()
+            .contains("first Chrome version"),
+        "{r:?}"
+    );
+    assert!(
+        !lab.ext.exists(),
+        "the service never renames into the extension directory"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn first_install_merge_failure_leaves_nothing_installed() {
+    let lab = Lab::new(b"good deb", b"good deb", true).await;
+    lab.fake.respond(REFRESH, Output::fail(1, "boom"));
+    let r = lab.run().await;
+    assert!(!r.ok, "{r:?}");
+    assert!(r.detail.as_deref().unwrap().contains("systemctl"), "{r:?}");
+    assert!(!lab.ext.exists());
 }
 
 #[test]
@@ -870,11 +943,12 @@ async fn release_without_date_refuses() {
             lab.fake.clone(),
             RELEASE.replace("Date: ", "X-Date: "),
             true,
-            &lab.ext,
+            (lab.ext.parent().unwrap().to_path_buf(), lab.staged.clone()),
         )),
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     );
     let r = job.update_once().await;
     assert!(!r.ok, "{r:?}");
@@ -953,6 +1027,7 @@ async fn oversized_deb_is_refused() {
         &lab.srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     )
     .max_deb_bytes(2);
     let r = job.update_once().await;
@@ -1223,6 +1298,7 @@ async fn index_fetch_is_retried() {
         &srv.uri(),
         lab.work.clone(),
         lab.ext.clone(),
+        lab.staged.clone(),
     )
     .retry_delays(vec![Duration::ZERO, Duration::ZERO]);
     let r = job.update_once().await;
@@ -1259,77 +1335,10 @@ async fn index_fetch_is_retried() {
     assert!(r.ok, "第三次取到了：{r:?}");
 }
 
-// ---- Task 23：更新时段与暂停 ----
-
 #[tokio::test]
-async fn outside_window_skips_download_and_reports_ok() {
-    let lab = Lab::new(b"new deb", b"new deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.settings(Some("16:00-07:00"), None);
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    let d = r.detail.as_deref().unwrap();
-    assert!(
-        d.contains("waiting for the update window") && d.contains("16:00-07:00"),
-        "{d}"
-    );
-    assert!(d.contains("154.0.1-1"), "带上当前版本：{d}");
-    assert!(
-        lab.paths_requested().await.is_empty(),
-        "不发 InRelease 请求：{:?}",
-        lab.paths_requested().await
-    );
-    assert!(!lab.ran("gpgv") && !lab.ran("dpkg"));
-    lab.old_untouched();
-    // 结果照样写进 result.json（ChromeStatus 回报它）
-    assert!(lab.work.join("result.json").exists());
-}
-
-#[tokio::test]
-async fn paused_skips_download() {
-    let lab = Lab::new(b"new deb", b"new deb", true).await;
-    lab.installed("154.0.1-1");
-    // 暂停到今天（含）：今天也不换
-    lab.settings(Some("11:00-14:00"), Some("2026-11-10"));
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    let d = r.detail.as_deref().unwrap();
-    assert!(
-        d.contains("paused until 2026-11-10") && d.contains("154.0.1-1"),
-        "{d}"
-    );
-    assert!(lab.paths_requested().await.is_empty());
-    lab.old_untouched();
-    // 暂停已过（昨天为止）、又在时段内：照常查源
-    lab.settings(Some("11:00-14:00"), Some("2026-11-09"));
-    let r = lab.run().await;
-    assert!(
-        lab.paths_requested()
-            .await
-            .iter()
-            .any(|p| p.ends_with("/InRelease")),
-        "{r:?}"
-    );
-}
-
-#[tokio::test]
-async fn first_install_ignores_window_and_pause() {
-    let lab = Lab::new(b"good deb", b"good deb", true).await;
-    lab.settings(Some("16:00-07:00"), Some("2026-11-20"));
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
-    assert_eq!(
-        fs::read(lab.ext.join("opt/google/chrome/chrome")).unwrap(),
-        b"good deb"
-    );
-}
-
-#[tokio::test]
-async fn no_downgrade_unchanged_when_window_opens() {
+async fn an_older_source_does_not_downgrade() {
     let lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("160.0");
-    lab.settings(Some("11:00-14:00"), Some("2026-11-01"));
     lab.fake.respond("dpkg --compare-versions", Output::ok(""));
     let r = lab.run().await;
     assert!(!r.ok, "{r:?}");
@@ -1348,106 +1357,13 @@ async fn no_downgrade_unchanged_when_window_opens() {
     lab.old_untouched();
 }
 
-#[tokio::test]
-async fn unmanaged_machine_unaffected() {
-    // 没有种子的机器：没有 system-state.json（连目录都没有）→ 照常查源
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    assert!(!lab.sys.var_dir.exists());
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
-    assert!(lab
-        .paths_requested()
-        .await
-        .iter()
-        .any(|p| p.ends_with("/InRelease")));
-    assert!(!lab.sys.var_dir.exists(), "只读，不建目录");
-    // 受管但这两项没设、或状态文件坏了：同样照常（宁可更新，也不因读不懂而一直不更新）
-    for text in [&b"{}"[..], b"{garbage"] {
-        fs::create_dir_all(&lab.sys.var_dir).unwrap();
-        fs::write(lab.sys.var_dir.join("system-state.json"), text).unwrap();
-        let before = lab.paths_requested().await.len();
-        let r = lab.run().await;
-        assert!(r.ok, "{r:?}");
-        assert!(lab.paths_requested().await.len() > before);
-    }
-    // 设了、但值读不懂（只可能是手改的）：不限制
-    lab.settings(Some("bad"), Some("bad"));
-    let before = lab.paths_requested().await.len();
-    assert!(lab.run().await.ok);
-    assert!(lab.paths_requested().await.len() > before);
-}
-
 // ---- Task 23 复审修复 1 ----
 
-const DAY: Duration = Duration::from_secs(86_400);
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// 复审 I1：只因时段被挡、而上一次真的查源已超过 7 天（例如推车夜里都关机）——不再等，这一轮照常查，detail 里说明。
+/// 定时器触发（`--scheduled`）：上一次查源不到 6 小时就不联网；手动跑（不带 --scheduled）照查。
 #[tokio::test]
-async fn window_is_overridden_after_7_days_without_a_check() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    lab.settings(Some("16:00-07:00"), None);
-    lab.checked_ago(8 * DAY);
-    let r = lab.run().await;
-    assert!(r.ok, "{r:?}");
-    assert!(lab.asked_source().await);
-    let d = r.detail.unwrap();
-    assert!(
-        d.contains("155.0.8059.39-1") && d.contains("超过 7 天"),
-        "{d}"
-    );
-    assert_eq!(
-        lab.checked_at(),
-        Some(lab_noon().timestamp()),
-        "真查过源：记下时刻"
-    );
-}
-
-/// 7 天以内照样等；还没有记录（升级上来的机器）时从现在开始算，不立刻破例。
-#[tokio::test]
-async fn window_holds_within_7_days_and_starts_the_clock() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.settings(Some("16:00-07:00"), None);
-    let r = lab.run().await;
-    assert!(r.detail.unwrap().contains("waiting for the update window"));
-    assert!(!lab.asked_source().await);
-    assert_eq!(lab.checked_at(), None, "没查源就不写 checked-at（复审 N3）");
-    assert_eq!(
-        lab.window_clock(),
-        Some(lab_noon().timestamp()),
-        "从现在开始算 7 天"
-    );
-    lab.checked_ago(6 * DAY);
-    let r = lab.run().await;
-    assert!(r.detail.unwrap().contains("waiting for the update window"));
-    assert!(!lab.asked_source().await);
-    assert_eq!(
-        lab.checked_at(),
-        Some(lab_noon().timestamp() - (6 * DAY).as_secs() as i64),
-        "被挡下的一轮不改记录"
-    );
-}
-
-/// 暂停不破例（它本来最多 14 天）。
-#[tokio::test]
-async fn pause_is_never_overridden() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("154.0.1-1");
-    lab.settings(Some("16:00-07:00"), Some("2026-11-12"));
-    lab.checked_ago(30 * DAY);
-    let r = lab.run().await;
-    assert!(r.detail.unwrap().contains("paused until 2026-11-12"));
-    assert!(!lab.asked_source().await);
-}
-
-/// 定时器触发（`--scheduled`）、没设时段：上一次查源不到 6 小时就不联网；手动跑（不带 --scheduled）照查；
-/// 设了时段的机器在时段内每小时都查。
-#[tokio::test]
-async fn scheduled_round_without_window_checks_at_most_every_6_hours() {
+async fn scheduled_round_checks_at_most_every_6_hours() {
     let mut lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("155.0.8059.39-1");
     lab.job = lab.job.scheduled(true);
@@ -1456,11 +1372,7 @@ async fn scheduled_round_without_window_checks_at_most_every_6_hours() {
     assert!(r.ok, "{r:?}");
     assert_eq!(r.detail.as_deref(), Some("155.0.8059.39-1"));
     assert!(!lab.asked_source().await, "不到 6 小时：不联网");
-    // 设了时段、正在时段内：每小时都查
-    lab.settings(Some("11:00-14:00"), None);
-    assert!(lab.run().await.ok);
-    assert!(lab.asked_source().await);
-    // 没设时段、上一次查过 7 小时：查
+    // Last checked 7 hours ago: check.
     let mut lab = Lab::new(b"deb", b"deb", true).await;
     lab.installed("155.0.8059.39-1");
     lab.job = lab.job.scheduled(true);
@@ -1473,44 +1385,6 @@ async fn scheduled_round_without_window_checks_at_most_every_6_hours() {
     lab.checked_ago(HOUR);
     assert!(lab.run().await.ok);
     assert!(lab.asked_source().await);
-}
-
-/// 时段与暂停的判断（纯函数）：跨午夜的两端、写进 SysState 的离谱日期（复审 M1、M8）。
-#[test]
-fn hold_reason_edges() {
-    let sys = |w: Option<&str>, p: Option<&str>| crate::system::SysState {
-        chrome_window: w.map(Into::into),
-        chrome_pause_until: p.map(Into::into),
-        ..Default::default()
-    };
-    let w = sys(Some("16:00-07:00"), None);
-    assert!(hold_reason(&w, at("2026-11-10 06:59")).is_none());
-    assert!(matches!(
-        hold_reason(&w, at("2026-11-10 07:00")),
-        Some(Hold::Window(_))
-    ));
-    assert!(matches!(
-        hold_reason(&w, at("2026-11-10 15:59")),
-        Some(Hold::Window(_))
-    ));
-    assert!(hold_reason(&w, at("2026-11-10 16:00")).is_none());
-    match hold_reason(&w, at("2026-11-10 12:00")) {
-        Some(Hold::Window(d)) => assert!(d.contains("UTC+7"), "{d}"),
-        other => panic!("{other:?}"),
-    }
-    // 暂停到今天（含）在暂停；离今天超过 14 天（+1 天余量）的不当真
-    assert!(matches!(
-        hold_reason(&sys(None, Some("2026-11-10")), at("2026-11-10 23:59")),
-        Some(Hold::Pause(_))
-    ));
-    assert!(hold_reason(&sys(None, Some("2026-11-09")), at("2026-11-10 00:00")).is_none());
-    assert!(matches!(
-        hold_reason(&sys(None, Some("2026-11-25")), at("2026-11-10 12:00")),
-        Some(Hold::Pause(_))
-    ));
-    assert!(hold_reason(&sys(None, Some("2027-01-01")), at("2026-11-10 12:00")).is_none());
-    // 太短的时段（只可能是手改的）：不限
-    assert!(hold_reason(&sys(Some("16:30-17:00"), None), at("2026-11-10 12:00")).is_none());
 }
 
 // ---- Task 23 复审修复 2 ----
@@ -1557,80 +1431,18 @@ async fn checked_at_only_after_a_successful_round() {
     assert_eq!(lab.checked_at(), None);
 }
 
-/// 复审 N1：被时段挡下的一轮，上一轮失败时仍回报失败（带上在等的原因）。
-#[tokio::test]
-async fn held_round_keeps_a_previous_failure() {
-    let lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("160.0");
-    lab.fake.respond("dpkg --compare-versions", Output::ok(""));
-    assert!(!lab.run().await.ok, "refusing to downgrade");
-    lab.settings(Some("16:00-07:00"), None);
-    let r = lab.run().await;
-    assert!(!r.ok, "{r:?}");
-    let d = r.detail.unwrap();
-    assert!(
-        d.contains("refusing to downgrade") && d.contains("waiting for the update window"),
-        "{d}"
+#[test]
+fn installed_version_reads_the_record_of_the_last_round() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(installed_version(root.path()), None, "no Chrome");
+    let ext = root.path().join(EXT_DIR.trim_start_matches('/'));
+    fs::create_dir_all(&ext).unwrap();
+    assert_eq!(installed_version(root.path()), None, "no record");
+    fs::write(ext.join(".os-version"), "155.0.8059.39-1\n").unwrap();
+    assert_eq!(
+        installed_version(root.path()).as_deref(),
+        Some("155.0.8059.39-1")
     );
-    let again = lab.run().await;
-    assert_eq!(again.detail.unwrap(), d, "连着被挡下不越接越长");
-}
-
-fn nov21_0740() -> chrono::DateTime<chrono::FixedOffset> {
-    at("2026-11-21 07:40")
-}
-fn nov28_0740() -> chrono::DateTime<chrono::FixedOffset> {
-    at("2026-11-28 07:40")
-}
-
-/// 复审 N2：brief 的例子——放学后的时段加考试周暂停。暂停期间不算进 7 天，暂停结束后的第一个早上不在上课时更新；
-/// 暂停结束 7 天以后仍没查过源才破例。
-#[tokio::test]
-async fn pause_days_do_not_count_toward_the_window_override() {
-    let mut lab = Lab::new(b"deb", b"deb", true).await;
-    lab.installed("155.0.8059.39-1");
-    lab.settings(Some("16:00-07:00"), Some("2026-11-20"));
-    fs::create_dir_all(&lab.work).unwrap();
-    let t = at("2026-11-11 16:30").timestamp();
-    fs::write(lab.work.join("checked-at"), format!("{t}\n")).unwrap();
-    lab.job = lab.job.with_now(nov21_0740);
-    let r = lab.run().await;
-    assert!(
-        r.detail.unwrap().contains("waiting for the update window"),
-        "暂停刚结束：照样等时段"
-    );
-    assert!(!lab.asked_source().await);
-    lab.job = lab.job.with_now(nov28_0740);
-    let r = lab.run().await;
-    assert!(
-        r.detail.unwrap().contains("超过 7 天"),
-        "暂停结束 7 天后破例"
-    );
-    assert!(lab.asked_source().await);
-}
-
-/// 复审 N4：checked-at 读不懂、或在将来超过一天（时钟被往回拨过）：当作没有记录，时段照样等、从现在开始算。
-#[tokio::test]
-async fn corrupt_or_future_checked_at_holds_and_restarts_the_clock() {
-    for content in [
-        "garbage".to_string(),
-        format!("{}", lab_noon().timestamp() + 30 * 86_400),
-    ] {
-        let lab = Lab::new(b"deb", b"deb", true).await;
-        lab.installed("155.0.8059.39-1");
-        lab.settings(Some("16:00-07:00"), None);
-        fs::create_dir_all(&lab.work).unwrap();
-        fs::write(lab.work.join("checked-at"), &content).unwrap();
-        let r = lab.run().await;
-        assert!(
-            r.ok && r.detail.unwrap().contains("waiting for the update window"),
-            "{content}"
-        );
-        assert!(!lab.asked_source().await);
-        assert_eq!(
-            lab.window_clock(),
-            Some(lab_noon().timestamp()),
-            "{content}"
-        );
-    }
+    fs::write(ext.join(".os-version"), "not a version; rm -rf\n").unwrap();
+    assert_eq!(installed_version(root.path()), None, "garbage");
 }

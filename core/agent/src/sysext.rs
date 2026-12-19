@@ -3,8 +3,9 @@
 //!
 //! - [`download`]: streams a file into a private directory with a timeout and a size cap, hashing while downloading,
 //!   optionally as a conditional GET (`ETag` / `Last-Modified`).
-//! - [`swap_in`] / [`swap_in_all`] / [`remove_ext`] / [`recover_leftover`]: change what is merged and let PID 1 re-merge ([`refresh_cmd`]),
-//!   rolling back when the merge fails.
+//! - [`swap_in_all`]: merge first installs while running (`agent sysext-swap --first-installs`) and let PID 1 re-merge
+//!   ([`refresh_cmd`]), rolling back when the merge fails. [`apply_waiting`]: while the computer starts, before the merge, switch every waiting
+//!   `<name>.new` and delete what is marked for removal; nothing running is ever replaced.
 //!
 //! **One merger at a time.** A refresh replaces the whole `/usr` overlay, which every extension shares, so whoever changes
 //! the merged entries of `/var/lib/extensions` and refreshes holds [`MERGE_LOCK`] (an `flock`) for the whole
@@ -21,11 +22,16 @@ use anyhow::{bail, Context, Result};
 use crate::runner::Cmd;
 use crate::safefs;
 
+mod boot;
 mod download;
 mod swap;
 
+pub use boot::{
+    apply_waiting, cancel_removal, queue_removal, removals, Applied, Mode, READY_MARKER,
+    REMOVE_LIST, STAGED_DIR,
+};
 pub use download::{download, download_sized, download_with, FetchOutcome, Fetched, ShaMismatch};
-pub use swap::{recover_leftover, remove_ext, swap_in, swap_in_all};
+pub use swap::swap_in_all;
 
 /// The merge lock; `/run/arbella-os` is created 0700 root by tmpfiles (and the initrd) and is writable for
 /// `os-chrome.service` and `os-deb-apps.service`.
@@ -44,6 +50,13 @@ pub fn refresh_cmd() -> Cmd {
         "systemctl",
         &["reload-or-restart", "systemd-sysext.service"],
     )
+}
+
+/// The unit that moves first installs from the staging directory into `/var/lib/extensions` and merges them. The services
+/// that build trees (Chrome, .deb apps) are sandboxed and may only write the staging directory; they start this unit and
+/// wait for it (`systemctl start` on a oneshot returns when it has finished, and fails when it failed).
+pub fn first_install_cmd() -> Cmd {
+    Cmd::new("systemctl", &["start", "os-sysext-first-install.service"])
 }
 
 /// Takes [`MERGE_LOCK`] (exclusive `flock`, waiting up to `timeout`); released when the returned fd is dropped.
@@ -76,7 +89,7 @@ pub(crate) fn lock_file(path: &Path, timeout: Duration) -> Result<OwnedFd> {
         Mode::from_raw_mode(0o600),
     )
     .map_err(std::io::Error::from)
-    .with_context(|| format!("opening the sysext merge lock {}", path.display()))?;
+    .with_context(|| format!("opening the lock {}", path.display()))?;
     let start = Instant::now();
     let mut pause = Duration::from_millis(50);
     loop {
@@ -85,13 +98,13 @@ pub(crate) fn lock_file(path: &Path, timeout: Duration) -> Result<OwnedFd> {
             Err(e) if e == rustix::io::Errno::WOULDBLOCK => {}
             Err(e) => {
                 return Err(std::io::Error::from(e))
-                    .with_context(|| format!("locking the sysext merge lock {}", path.display()))
+                    .with_context(|| format!("locking {}", path.display()))
             }
         }
         let waited = start.elapsed();
         if waited >= timeout {
             bail!(
-                "timed out after {} s waiting for the sysext merge lock {} (another job is merging extensions); retrying next round",
+                "timed out after {} s waiting for the lock {} (another process holds it)",
                 timeout.as_secs(),
                 path.display()
             );

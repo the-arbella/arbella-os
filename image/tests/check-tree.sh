@@ -167,7 +167,7 @@ else
 fi
 [ "$r" = 0 ] && ok 4 "transfer 模板与 stable 一致，源都是 @BASE@"
 
-# 5. 安装器的分区定义（installer/install.repart.d）与首次开机的一致（除 40-root.conf）
+# 5. 安装器的分区定义（installer/install.repart.d）与首次开机的一致（除 40-root.conf）；任何分区定义里都没有种子分区
 seq_of() { # 按文件名排序，输出每个文件的 Type/Label/SizeMin/SizeMax
 	local d=$1 f
 	for f in "$d"/*.conf; do # glob 按文件名排好序
@@ -189,7 +189,7 @@ if [ -d "$rel/installer/install.repart.d" ]; then
 		r=1
 	fi
 	ir=$rel/installer/install.repart.d
-	# 根分区只由目标机首次开机建（TPM 登记在它自己身上）；A 槽逐块复制；ESP 不拷文件；种子从安装器摆好的目录来
+	# 根分区只由目标机首次开机建（TPM 登记在它自己身上）；A 槽逐块复制；ESP 不拷文件
 	if [ -e "$ir/40-root.conf" ]; then
 		bad 5 "$ir 里不能有 40-root.conf"
 		r=1
@@ -204,11 +204,12 @@ if [ -d "$rel/installer/install.repart.d" ]; then
 		bad 5 "$ir/00-esp.conf 不拷文件（installer 复制）"
 		r=1
 	fi
-	grep -qx 'CopyFiles=/run/os-install/seed:/' "$ir/30-seed.conf" 2>/dev/null || {
-		bad 5 "$ir/30-seed.conf 应 CopyFiles=/run/os-install/seed:/"
+	# No seed partition any more (settings v2: a computer joins a school at the first sign-in; identity lives on the encrypted root)
+	if seedhits=$(grep -rilE 'seed' "$ir" "$rel/mkosi.extra/usr/lib/repart.d" "$rel/mkosi.repart" 2>/dev/null) && [ -n "$seedhits" ]; then
+		bad 5 "no repart definition may create a seed partition: $seedhits"
 		r=1
-	}
-	[ "$r" = 0 ] && ok 5 "安装器与首次开机的分区定义一致（除根分区）、A 槽逐块复制、种子从安装器摆好的目录来"
+	fi
+	[ "$r" = 0 ] && ok 5 "安装器与首次开机的分区定义一致（除根分区）、A 槽逐块复制、没有种子分区"
 else
 	echo "check-tree: skip [5] 还没有 installer/install.repart.d（Task 11 之后生效）"
 fi
@@ -364,8 +365,7 @@ if ! grep -qxF 'OnSuccess=os-guest-cleanup.service' "$gd" 2>/dev/null ||
 	bad 12 "$gd 应在访客的 user manager 停下时（OnSuccess= 与 OnFailure=）拉起 os-guest-cleanup.service"
 	r=1
 fi
-# 更新记录（4b Task 12 复审 F3）：/etc/.updated 要在 sysext 合并之前记，否则更新上来的机器不再跑 sysusers（os-localadmin
-# 组）与 hwdb；上游的 systemd-update-done 停掉；旧镜像留下的假记录在 sysusers 之前删掉
+# 更新记录（4b Task 12 复审 F3）：/etc/.updated 要在 sysext 合并之前记，否则更新上来的机器不再跑 sysusers 与 hwdb；上游的 systemd-update-done 停掉；旧镜像留下的假记录在 sysusers 之前删掉
 ud=$sysd/os-update-done.service
 us=$sysd/os-update-stamp.service
 udd=$sysd/systemd-update-done.service.d/50-arbella-os.conf
@@ -374,9 +374,8 @@ if ! grep -qE '^Before=.*systemd-sysext\.service' "$ud" 2>/dev/null || grep -qE 
 	! grep -qE '^Before=.*systemd-sysusers\.service' "$us" 2>/dev/null ||
 	! grep -qxF 'ConditionNeedsUpdate=' "$udd" 2>/dev/null || ! grep -qE '^ConditionPathExists=/usr/lib/arbella-os/' "$udd" ||
 	[ -e "$rel/mkosi.extra/usr/lib/arbella-os/run-upstream-update-done" ] ||
-	[ ! -L "$sysd/sysinit.target.wants/os-update-done.service" ] || [ ! -L "$sysd/sysinit.target.wants/os-update-stamp.service" ] ||
-	! grep -qxF 'echo "g os-localadmin -"' <(sed 's/^[[:space:]]*//' "$rel/mkosi.finalize"); then
-	bad 12 "os-update-done 应在 sysusers、hwdb 之后、systemd-sysext 之前无条件地跑（不用 ConditionNeedsUpdate=，/usr 是 overlay 时不记）systemd-update-done；os-update-stamp 在 sysusers 之前删掉比 /usr 新的 /etc/.updated；上游 systemd-update-done 由 drop-in 停掉；两者由 sysinit.target.wants 启用；finalize 写 g os-localadmin -"
+	[ ! -L "$sysd/sysinit.target.wants/os-update-done.service" ] || [ ! -L "$sysd/sysinit.target.wants/os-update-stamp.service" ]; then
+	bad 12 "os-update-done 应在 sysusers、hwdb 之后、systemd-sysext 之前无条件地跑（不用 ConditionNeedsUpdate=，/usr 是 overlay 时不记）systemd-update-done；os-update-stamp 在 sysusers 之前删掉比 /usr 新的 /etc/.updated；上游 systemd-update-done 由 drop-in 停掉；两者由 sysinit.target.wants 启用"
 	r=1
 fi
 # 复审 N1、N2：判断在 /usr/lib/arbella-os/update-done（tests/update-done-test.sh 测），/usr 顶层的类型用 stat -f（findmnt <路径>
@@ -395,11 +394,11 @@ if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/update-done record' "$ud" 2>/dev/n
 	bad 12 "update-done：单元调 /usr/lib/arbella-os/update-done record|drop-stale；脚本用 stat -f 看 /usr 顶层是不是 overlayfs、不用 findmnt；两个单元不排在 sysext 合并之后的单元后面；os-update-stamp 在 hwdb-update 与 os-update-done 之前；mkosi 不固定 SourceDateEpoch；finalize 对 ConditionNeedsUpdate 单元把关"
 	r=1
 fi
-# 管理员组的成员由 agent 管（复审 F6）：sysusers 的 m 行会在它跑的时候把人加回 sudo/admin/os-localadmin。finalize 拒绝构建
-# 出这样的镜像；仓库里的 sysusers.d 也不许有
-if ! grep -qF 'sysusers 的 m 行把人加进管理员组' "$rel/mkosi.finalize" ||
-	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin|os-localadmin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
-	bad 12 "mkosi.finalize 应拒绝把成员加进 sudo/admin/os-localadmin 的 sysusers m 行，仓库里也不许有这样的行"
+# Nobody administers a computer: finalize refuses an image whose sysusers `m` lines add someone to sudo or admin, and
+# the repository's own sysusers.d has no such line
+if ! grep -qF 'a sysusers m line adds someone to the sudo or admin group' "$rel/mkosi.finalize" ||
+	grep -rhsE '^m[[:space:]]+[^[:space:]]+[[:space:]]+(sudo|admin)([[:space:]]|$)' "$rel"/mkosi.extra/usr/lib/sysusers.d "$rel"/mkosi.profiles 2>/dev/null | grep -q .; then
+	bad 12 "mkosi.finalize should refuse sysusers m lines that add members to sudo or admin, and the repository should have none"
 	r=1
 fi
 gl=$rel/mkosi.extra/usr/lib/systemd/logind.conf.d/50-os-guest.conf
@@ -457,13 +456,6 @@ if ! grep -qxE 'JobRunningTimeoutSec=3[0-9]{2}' "$dt" 2>/dev/null ||
 	bad 13 "$dt 应把根设备的等待放宽到比口令提示的 300 秒长（否则 90 秒后就重启）"
 	r=1
 fi
-# 根设备与加密根分区的等待都排在恢复出厂的确认之后（Task 5 复审 I1）：否则 330 秒在问恢复密钥时就在走
-for d in "$dt" "$initrd_sysd/"'dev-disk-by\x2ddesignator-root\x2dluks.device.d'/50-os-factory-reset.conf; do
-	if ! grep -qx 'After=os-factory-reset-confirm.service' "$d" 2>/dev/null; then
-		bad 13 "$d 应有 After=os-factory-reset-confirm.service（问恢复密钥时设备等待不能计时）"
-		r=1
-	fi
-done
 # TPM 2.0 是前提（4b Task 3，Ruling 17）：没有可用 TPM 的降级路径不许回来。查镜像树（lab/results/ 是验收记录，
 # 本脚本自己列着这些词，都不算）与 core
 pat='try-empty-password|notpm|--unlock-key-file=/dev/null|--wipe-slot=password'
@@ -474,11 +466,6 @@ nt=$(git ls-files -co --exclude-standard -- "$rel" "$core" |
 if [ -n "$nt" ]; then
 	bad 13 "没有 TPM 的降级路径（空口令、notpm）不许回来："
 	printf '%s\n' "$nt" | sed 's/^/    /' >&2
-	r=1
-fi
-tp=$rel/mkosi.initrd.conf/mkosi.extra/usr/lib/arbella-os/tpm-probe
-if [ ! -x "$tp" ] || [ "$(git ls-files -s -- "$tp" | cut -c1-6)" = 100644 ]; then
-	bad 13 "initrd 树里应有可执行的 usr/lib/arbella-os/tpm-probe（恢复出厂的确认用它）"
 	r=1
 fi
 # 用户态不再用 TPM 解锁（4b Task 4，Ruling 28）：进镜像的树（mkosi.extra、mkosi.initrd.conf）与 core 里
@@ -545,23 +532,11 @@ for pair in "keys keys/retired" "keys/lab keys/lab/retired"; do
 		r=1
 	fi
 done
-frd=$initrd_sysd/systemd-repart.service.d/50-os-factory-reset-confirm.conf
-if ! grep -qx 'Requires=os-factory-reset-confirm.service' "$frd" 2>/dev/null ||
-	! grep -qx 'ConditionKernelCommandLine=systemd.factory_reset' "$initrd_sysd/os-factory-reset-confirm.service" 2>/dev/null; then
-	bad 13 "恢复出厂要先确认：$frd 应 Requires= os-factory-reset-confirm.service（条件只写键名 systemd.factory_reset，=yes/=true/裸键名都要问）"
-	r=1
-fi
 if [ "$(grep -cvE '^[[:space:]]*(#|$)' "$rel/systemd-version.verified" 2>/dev/null)" != 1 ]; then
 	bad 13 "$rel/systemd-version.verified 应恰好一行 systemd 版本（initrd drop-in 照抄的 ExecStart 核对过的版本）"
 	r=1
 fi
-fr=$rel/uki-profiles/factory-reset.conf
-if ! grep -qE '^UnifiedKernelImageProfiles=uki-profiles/factory-reset\.conf$' "$rel/mkosi.conf" ||
-	! grep -qE '^Cmdline=systemd\.factory_reset=1$' "$fr" 2>/dev/null; then
-	bad 13 "mkosi.conf 应以 UnifiedKernelImageProfiles= 带上 ${fr}（Cmdline=systemd.factory_reset=1）"
-	r=1
-fi
-[ "$r" = 0 ] && ok 13 "pcrlock 只锁 PCR 7、根分区解锁选项与等待、没有无 TPM 的降级路径与 --unlock-tpm2-device、tpm-probe、首次开机临时钥匙单元、Encrypt=key-file+tpm2、退役 PCR 公钥、恢复出厂 profile 与确认、systemd 版本都接上了"
+[ "$r" = 0 ] && ok 13 "pcrlock 只锁 PCR 7、根分区解锁选项与等待、没有无 TPM 的降级路径与 --unlock-tpm2-device、首次开机临时钥匙单元、Encrypt=key-file+tpm2、退役 PCR 公钥、没有启动菜单的恢复出厂项、systemd 版本都接上了"
 
 # 14. Secure Boot 与引导程序更新（Task 4）：MOK 证书是 DER 的 X.509；更新单元只在被标好的开机之后跑
 #     （Requisite=，不是 Requires=），由 /usr/lib 的链接启用；finalize 把签好的三个文件放进 /usr/lib/arbella-os/esp
@@ -776,8 +751,8 @@ if [ "$(grep -c '^ReadWritePaths=' "$svc" 2>/dev/null)" != 1 ] || grep -q '^\[In
 	bad 17 "$svc 只许一行 ReadWritePaths=（它的状态目录），也不许有 [Install]（由 D-Bus 激活）"
 	r=1
 fi
-# The skeleton has no identity provider (the agent writes issuer into broker.conf.d) and allowed_users = ALL (the
-# school's domains go to os-allowed-domains beside it, patch 0006, and pam-check checks them again)
+# The skeleton has no identity provider (the agent writes issuer into broker.conf.d) and allowed_users = ALL (patch 0007
+# admits the joined school's members only)
 bc=$ex/etc/authd/oidc/broker.conf
 if grep -qE '^[[:space:]]*(issuer|client_id|client_secret)[[:space:]]*=' "$bc" 2>/dev/null ||
 	! grep -qxF 'allowed_users = ALL' "$bc" 2>/dev/null; then
@@ -1344,7 +1319,7 @@ fi
 [ "$r" = 0 ] && ok 31 "os-update.service runs update-run; fallback directory and record names match between agent and script"
 
 # 32. Carried authd-oidc patches (plan 5 Task 13): patches/ holds only patches/authd-oidc/NNNN-<name>.patch; each one
-#     changes only authd-oidc-brokers/ and brings its own Go test (func TestMastersOS…, the tests mkosi.build runs);
+#     changes only authd-oidc-brokers/ and brings its own Go test (func TestArbella…, the tests mkosi.build runs);
 #     mkosi.build applies the whole directory in name order (git apply --check first) and records every patch's
 #     sha256 in authd-oidc.build-info, and build.sh requires that line and compares it with the directory
 r=0
@@ -1364,15 +1339,15 @@ for f in "${files[@]}"; do
 		bad 32 "$f should be a git patch against the authd repository root that changes only authd-oidc-brokers/"
 		r=1
 	fi
-	if ! grep -q '^+func TestMastersOS' "$f"; then
-		bad 32 "$f should bring its own test (func TestMastersOS…, run by mkosi.build)"
+	if ! grep -q '^+func TestArbella' "$f"; then
+		bad 32 "$f should bring its own test (func TestArbella…, run by mkosi.build)"
 		r=1
 	fi
 done
 # shellcheck disable=SC2016 # the patterns are literal text of mkosi.build / build.sh
 if ! grep -qF 'for p in "$SRCDIR"/patches/authd-oidc/*.patch; do' "$mb" || ! grep -qF 'git -C "$work/authd" apply --check "$p"' "$mb" ||
-	! grep -qF 'echo "authd_oidc_patches=$patches"' "$mb" || ! grep -qF "go test -count=1 -v -run '^TestMastersOS' ./internal/broker/" "$mb"; then
-	bad 32 "$mb should apply every patches/authd-oidc/*.patch (git apply --check first), run their TestMastersOS tests and write authd_oidc_patches= into the build-info"
+	! grep -qF 'echo "authd_oidc_patches=$patches"' "$mb" || ! grep -qF "go test -count=1 -v -run '^TestArbella' ./internal/broker/" "$mb"; then
+	bad 32 "$mb should apply every patches/authd-oidc/*.patch (git apply --check first), run their TestArbella tests and write authd_oidc_patches= into the build-info"
 	r=1
 fi
 # shellcheck disable=SC2016 # the patterns are literal text of build.sh
@@ -1380,7 +1355,7 @@ if ! grep -qE '^for k in .*authd_oidc_patches' "$rel/build.sh" || ! grep -qF 'fo
 	bad 32 "build.sh should require authd_oidc_patches in the image's authd-oidc.build-info and compare it with patches/authd-oidc/"
 	r=1
 fi
-[ "$r" = 0 ] && ok 32 "authd-oidc patches: $n in $pdir, each only under authd-oidc-brokers/ with its own TestMastersOS test; mkosi.build applies and records them, build.sh compares"
+[ "$r" = 0 ] && ok 32 "authd-oidc patches: $n in $pdir, each only under authd-oidc-brokers/ with its own TestArbella test; mkosi.build applies and records them, build.sh compares"
 
 # 33. 锁定应用的两个入口（计划 9 Task 6）：/usr/lib/arbella-os/kiosk 与 native messaging 宿主的包装（宿主清单的 path 带不了参数）
 #     都只是 exec 进 agent 的 kiosk 子命令（core 的 kiosk_session.rs）；可执行、进 CI 的 shellcheck；desktop.rs 的启动器执行前者
@@ -2164,7 +2139,7 @@ fi
 #     the agent's redirect filter equals the patch's redirect, and build.sh pins gnome-shell (the extension patches its private code).
 r=0
 le=$gs/extensions/os-login@arbellalabs.com
-for f in area.js brand.js card.js card-url.js help-model.js help.js people.js setup-focus.js setup.js shelf.js strings.js watch.js; do
+for f in area.js brand.js card.js feedback-model.js feedback.js first-run.js people.js schools-model.js schools.js setup-focus.js setup.js shelf.js strings.js text.js watch.js; do
 	[ -f "$le/$f" ] || {
 		bad 49 "$le/$f is missing"
 		r=1
@@ -2434,8 +2409,7 @@ fi
 
 # 52. Boot splash (design 2026-11-04 visual identity §5.2): the arbella-os two-step theme is in the image and in the initrd, the two
 #     copies identical (the initrd is built from packages and does not see mkosi.extra); both trees make it the default theme; the
-#     kernel command line has quiet and splash; the factory reset confirmation (it reads the keyboard in the initrd) quits Plymouth
-#     first; the initrd gets Plymouth with the text label plugin (the recovery key prompt needs it); the installer keeps Plymouth off.
+#     kernel command line has quiet and splash; the initrd gets Plymouth with the text label plugin (the recovery key prompt needs it); the installer keeps Plymouth off.
 r=0
 th=usr/share/plymouth/themes/arbella-os
 ix=$rel/mkosi.initrd.conf/mkosi.extra
@@ -2489,18 +2463,6 @@ for pkg in plymouth plymouth-label plymouth-theme-spinner; do
 		r=1
 	}
 done
-# The confirmation asks through systemd-ask-password. Once Plymouth runs, the console agent's path unit was skipped at boot
-# (ConditionPathExists=!/run/plymouth/pid) and the Plymouth agent has no daemon after the quit: hand the questions back to the
-# console agent, or nobody can answer (and the recovery key prompt after keep_data hangs until emergency).
-frc=$ix/usr/lib/systemd/system/os-factory-reset-confirm.service
-for k in 'ExecStartPre=-/usr/bin/plymouth --wait quit' \
-	'ExecStartPre=-/usr/bin/systemctl --no-block stop systemd-ask-password-plymouth.path systemd-ask-password-plymouth.service' \
-	'ExecStartPre=-/usr/bin/systemctl --no-block start systemd-ask-password-console.path'; do
-	grep -qxF -- "$k" "$frc" || {
-		bad 52 "os-factory-reset-confirm.service lacks $k"
-		r=1
-	}
-done
 # The initrd failure message must not sit behind the splash (upstream's emergency.service quits Plymouth; our drop-in empties
 # ExecStartPre= and must put the quit back).
 grep -qxF 'ExecStartPre=-/usr/bin/plymouth --wait quit' "$ix/usr/lib/systemd/system/emergency.service.d/50-os-reboot.conf" || {
@@ -2526,7 +2488,7 @@ grep -qx 'plymouth.enable=0' "$rel/installer/installer.cmdline" || {
 	bad 52 "installer.cmdline must keep plymouth.enable=0"
 	r=1
 }
-[ "$r" = 0 ] && ok 52 "boot splash: arbella-os two-step theme in the image and the initrd (identical), default theme, quiet splash, factory reset confirm quits plymouth, installer keeps plymouth off"
+[ "$r" = 0 ] && ok 52 "boot splash: arbella-os two-step theme in the image and the initrd (identical), default theme, quiet splash, installer keeps plymouth off"
 
 # 53. Login screen and lock screen look (design 2026-11-04 visual identity §5.4–5.5): the login background is the night picture,
 #     both extensions put the Arbella OS mark (class os-brand-corner) in the top bar, no Google-blue focus ring is left in
@@ -2751,7 +2713,17 @@ grep -qxF '      - run: bash image/tests/setup-focus-test.sh' .github/workflows/
 	bad 58 "CI (ci.yml image-lint) does not run image/tests/setup-focus-test.sh"
 	r=1
 }
-[ "$r" = 0 ] && ok 58 "first-run language screen: the login dialog stays hidden when the greeter wakes from idle; Tab goes list, list, buttons"
+# The language screen comes up, and the greeter restarts in the language set, only between sign-ins: its reset cancelled the
+# first sign-in that joined a school while GDM was opening the session (20261218 lab). first-run.js decides; its test is in CI.
+grep -qxF "import {firstRunStep, shouldAskLanguage} from './first-run.js';" "$ld/extension.js" || {
+	bad 58 "extension.js should take the first-run steps from first-run.js (no language screen or restart during a sign-in)"
+	r=1
+}
+grep -qxF '      - run: bash image/tests/first-run-test.sh' .github/workflows/ci.yml || {
+	bad 58 "CI (ci.yml image-lint) does not run image/tests/first-run-test.sh"
+	r=1
+}
+[ "$r" = 0 ] && ok 58 "first-run language screen: the login dialog stays hidden when the greeter wakes from idle; Tab goes list, list, buttons; never during a sign-in"
 
 # 59. GDM builds the login dialog and asks for the user name the stock way ("Username", a back arrow) before the extension is
 #     enabled, so the patched _askForUsernameAndBeginVerification only runs from the next reset on: on 20261104.6 every fresh
@@ -2809,38 +2781,14 @@ CARD
 fi
 [ "$r" = 0 ] && ok 61 "login: one card around avatar and entry, no inner box, entry focus ring kept"
 
-# 62. Domain completion (design 2026-11-03 login single field §3): the school domains are offered as soon as a name is typed,
-#     in the same list as the people under the entry (people.js suggestDomains, unit-tested in login-people-test.mjs), not in
-#     a PopupMenu that only a trailing '@' opened: that menu took the keyboard and was a second list beside the people.
-#     Enter on a selected address fills it in instead of signing in.
-r=0
-lx=$ld/extension.js
-grep -qE "^import \{[^}]*suggestDomains[^}]*\} from './people.js';" "$lx" || {
-	bad 62 "extension.js does not take the domain suggestions from people.js suggestDomains"
-	r=1
-}
-if grep -qF "endsWith('@')" "$lx" || grep -qF '_showDomains' "$lx"; then
-	bad 62 "extension.js still opens the school domains only on a trailing '@' (_showDomains)"
-	r=1
-fi
-keys=$(awk '/key-press-event/ {on = 1} on {print} on && /^        \}\);$/ {exit}' "$lx")
-if ! grep -qF 'Clutter.KEY_Return' <<<"$keys" || ! grep -qF '_fillAddress' <<<"$keys"; then
-	bad 62 "extension.js: Enter on a selected school address does not fill it in (_fillAddress in the key handler)"
-	r=1
-fi
-grep -qE '^export function suggestDomains\(' "$ld/people.js" || {
-	bad 62 "people.js has no suggestDomains"
-	r=1
-}
-[ "$r" = 0 ] && ok 62 "login: school domains offered while the name is typed, in the people list, Enter fills the address"
-
-# 63. New settings reach a login screen that is already up (Dell, 2026-11-05): the agent wrote new allowed domains to
+# 63. New settings reach a login screen that is already up (Dell, 2026-11-05): the agent wrote a new school name to
 #     branding.json and a new locked app under kiosk/<id>/, and the greeter kept the old ones until it restarted, because the
 #     extension read them only in enable(). watch.js watches the branding directory (branding.json is replaced by rename) and
 #     the kiosk directory with each app's own directory (its files are written one level down, after the directory appears),
-#     waits until the writes settle, and the extension then applies domains, "Managed by" and Apps; monitors and the timeout
-#     go in disable().
+#     waits until the writes settle, and the extension then applies the Apps (the school line and its menu come from schools.json,
+#     watched with the public directory: _publicChanged -> _schoolsChanged); monitors and the timeout go in disable().
 r=0
+lx=$ld/extension.js
 lw=$ld/watch.js
 if ! grep -qF 'monitor_directory(' "$lw" 2>/dev/null || ! grep -qF 'GLib.timeout_add(' "$lw" ||
 	! grep -qF '.cancel()' "$lw" || ! grep -qF 'GLib.source_remove(' "$lw" || ! grep -qE '^export const SETTLE_MS = [345][0-9]{2};' "$lw"; then
@@ -2856,70 +2804,30 @@ grep -qE "new Watch\(\[[^]]*BRANDING_DIR[^]]*KIOSK_DIR|new Watch\(\[[^]]*KIOSK_D
 	r=1
 }
 changed=$(awk '/^    _settingsChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
-for want in 'this._domains = domainList(' 'this._shelf?.setManaged(' 'this._shelf?.refreshApps()'; do
-	grep -qF "$want" <<<"$changed" || {
-		bad 63 "extension.js _settingsChanged does not apply $want"
-		r=1
-	}
-done
+grep -qF 'this._shelf?.refreshApps()' <<<"$changed" || {
+	bad 63 "extension.js _settingsChanged does not apply this._shelf?.refreshApps()"
+	r=1
+}
+grep -qF 'this._schoolsChanged()' <(awk '/^    _publicChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
+	bad 63 "extension.js _publicChanged does not apply this._schoolsChanged()"
+	r=1
+}
+grep -qF 'this._shelf?.setSchools(' <(awk '/^    _schoolsChanged\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx") || {
+	bad 63 "extension.js _schoolsChanged does not apply this._shelf?.setSchools("
+	r=1
+}
 off=$(awk '/^    disable\(\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
 grep -qF 'this._watch?.destroy()' <<<"$off" || {
 	bad 63 "extension.js disable() does not stop the settings watch"
 	r=1
 }
-grep -qE '^    setManaged\(' "$ld/shelf.js" || {
-	bad 63 "shelf.js has no setManaged"
+grep -qE '^    setSchools\(' "$ld/shelf.js" || {
+	bad 63 "shelf.js has no setSchools"
 	r=1
 }
 [ "$r" = 0 ] && ok 63 "login: new branding and locked apps are applied while the login screen is up"
 
-# 64. The IT maintenance sign-in moved from a "Local manager" link under the email field to the "Managed by <school>" line on
-#     the shelf (product owner, 2026-11-05): the card keeps only the entry, and the line reads as plain text until the pointer
-#     or the keyboard reaches it. It is a focusable St.Button (track_hover for the hover look, an accessible name that says
-#     what it opens) that starts exactly what the link did, _signInAs(IT_ACCOUNT), and like the link it is clickable only on
-#     the username step: _askForUsernameAndBeginVerification turns it on, _beginVerification (any sign-in, the card) off.
-r=0
-for want in "itSignIn: () => this._signInAs(IT_ACCOUNT)" 'this._shelf?.setItSignIn('; do
-	grep -qF "$want" "$lx" || {
-		bad 64 "extension.js does not wire the Managed-by line to the IT sign-in ($want)"
-		r=1
-	}
-done
-if grep -qE '_itLink|itLink|os-login-link' "$lx" "$ld/strings.js" "$ld/stylesheet.css" ||
-	grep -qxF 'msgid "Local manager"' "$rel/login-i18n/os-login.pot"; then
-	bad 64 "the Local manager link (or its string or style) is still there"
-	r=1
-fi
-step=$(awk '/_askForUsernameAndBeginVerification., original =>/ {on = 1} on {print} on && /^            \}\);$/ {exit}' "$lx")
-begin=$(awk '/._beginVerification., original =>/ {on = 1} on {print} on && /^            \}\);$/ {exit}' "$lx")
-on=$(awk '/^    _setItSignIn\(on\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$lx")
-if ! grep -qF 'ext._setItSignIn(true)' <<<"$step" || ! grep -qF 'ext._setItSignIn(false)' <<<"$begin" ||
-	! grep -qF 'this._shelf?.setItSignIn(' <<<"$on"; then
-	bad 64 "extension.js: the IT sign-in is not on exactly on the username step (_setItSignIn true/false)"
-	r=1
-fi
-sh=$(awk '/^    setItSignIn\(on\) \{/ {on = 1} on {print} on && /^    \}$/ {exit}' "$ld/shelf.js")
-for want in 'reactive' 'can_focus' 'track_hover' 'accessible_name'; do
-	grep -qF "$want" <<<"$sh" || {
-		bad 64 "shelf.js setItSignIn does not set $want"
-		r=1
-	}
-done
-if ! grep -qF "this._managed = new St.Button(" "$ld/shelf.js" || ! grep -qF 'actions.itSignIn()' "$ld/shelf.js"; then
-	bad 64 "shelf.js: the Managed-by line is not a button that calls actions.itSignIn()"
-	r=1
-fi
-for sel in '.os-login-managed:hover' '.os-login-managed:focus'; do
-	grep -qF "$sel {" "$ld/stylesheet.css" || {
-		bad 64 "stylesheet.css has no $sel"
-		r=1
-	}
-done
-grep -qF "itSignIn: _('IT maintenance sign-in')," "$ld/strings.js" || {
-	bad 64 "strings.js has no itSignIn text for the accessible name"
-	r=1
-}
-[ "$r" = 0 ] && ok 64 "login: \"Managed by <school>\" opens the IT maintenance sign-in; no Local manager link in the card"
+# 64. (retired)
 
 # 65. The USB developer diagnostics were removed (docs/specs/2026-11-05-remote-diagnostics-and-help-design.md, design 1):
 #     none of their scripts, units, links, drop-ins, udev rule or tests may come back, and a machine installed with the old
@@ -2950,14 +2858,16 @@ grep -qxF 'R /var/lib/os-diag' "$rel/mkosi.extra/usr/lib/tmpfiles.d/os-diag-clea
 }
 [ "$r" = 0 ] && ok 65 "the USB diagnostics are gone, and the old switch folder is removed on boot"
 
-# 66. Get help (plan 2026-11-05 Task 6): the dialog (help.js) and its logic (help-model.js, unit-tested by help-model-test.sh,
+# 66. Feedback (plan 2026-11-05 Task 6, design 2026-12-18 §6.11): the dialog (feedback.js) and its logic (feedback-model.js, unit-tested by feedback-model-test.sh,
 #     which CI runs) are the same bytes in the login and the desktop extension, and so is their block of styles. Every text the
-#     model marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue). help.js takes the gettext
-#     it is given; the desktop extension reads the login extension's catalogues. Both entries hide unless support.json says
-#     enabled, each says which session it is, and the login screen shows the collecting notice from status.json.
+#     model marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue). feedback.js takes the gettext
+#     it is given; the desktop extension reads the login extension's catalogues. The one way in is the floating button
+#     (FeedbackFab, in feedback.js) on the login screen and the desktop, always shown (nothing reads support.json); the
+#     old entries (the shelf pill, the quick settings row) are gone. Each says which session it is, and the login screen
+#     shows the collecting notice from status.json.
 r=0
 md=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-managed@arbellalabs.com
-for f in help-model.js help.js; do
+for f in feedback-model.js feedback.js; do
 	if [ ! -f "$ld/$f" ] || [ ! -f "$md/$f" ]; then
 		bad 66 "$f should be in both $ld and $md"
 		r=1
@@ -2966,54 +2876,67 @@ for f in help-model.js help.js; do
 		r=1
 	fi
 done
-if ! why=$(python3 -I - "$ld" "$md" "$rel/login-i18n/os-login.pot" 2>&1 <<'HELP'
+if ! why=$(python3 -I - "$ld" "$md" "$rel/login-i18n/os-login.pot" 2>&1 <<'FEEDBACK'
 import re, sys
 ld, md, pot = sys.argv[1:]
 errs = []
 def block(path):
-    m = re.search(r"/\* Get help dialog \(help\.js\).*?/\* End of the Get help dialog\. \*/", open(path, encoding="utf-8").read(), re.S)
+    m = re.search(r"/\* Feedback dialog \(feedback\.js\).*?/\* End of the Feedback dialog\. \*/", open(path, encoding="utf-8").read(), re.S)
     return m.group(0) if m else None
 a, b = block(f"{ld}/stylesheet.css"), block(f"{md}/stylesheet.css")
 if not a or a != b:
-    errs.append("the Get help styles are missing from a stylesheet.css or differ between the two extensions")
-model = open(f"{ld}/help-model.js", encoding="utf-8").read()
+    errs.append("the Feedback styles are missing from a stylesheet.css or differ between the two extensions")
+model = open(f"{ld}/feedback-model.js", encoding="utf-8").read()
 ids = re.findall(r"""N_\((?:'([^'\\]*)'|"([^"\\]*)")\)""", model)
 ids = [x or y for x, y in ids]
-if len(ids) < 20:
-    errs.append(f"help-model.js marks only {len(ids)} texts with N_")
+if len(ids) < 15:
+    errs.append(f"feedback-model.js marks only {len(ids)} texts with N_")
 text = open(pot, encoding="utf-8").read()
 missing = [i for i in ids if f'msgid "{i}"' not in text]
 if missing:
     errs.append(f"not in os-login.pot: {missing}")
 if errs:
     sys.exit("; ".join(errs))
-HELP
+FEEDBACK
 ); then
-	bad 66 "help: $why"
+	bad 66 "feedback: $why"
 	r=1
 fi
-hj=$ld/help.js
+hj=$ld/feedback.js
 if grep -qF "from 'resource:///org/gnome/shell/extensions/extension.js'" "$hj" 2>/dev/null ||
 	! grep -qF '_init({session, gettext})' "$hj" 2>/dev/null; then
-	bad 66 "help.js should take session and gettext from its caller, not the extension's own gettext"
+	bad 66 "feedback.js should take session and gettext from its caller, not the extension's own gettext"
 	r=1
 fi
 grep -qF "bindtextdomain('os-login', LOGIN_LOCALE)" "$md/extension.js" || {
-	bad 66 "os-managed should translate Get help through the login extension's catalogues (os-login)"
+	bad 66 "os-managed should translate Feedback through the login extension's catalogues (os-login)"
 	r=1
 }
-for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:setHelpAvailable(readSupportEnabled())" \
-	"$md/extension.js:readSupportEnabled()" "$lx:collectingFor(" "$ld/shelf.js:setCollecting(on)" "$ld/shelf.js:actions.help()"; do
+for want in "$lx:session: 'login'" "$md/extension.js:session: 'desktop'" "$lx:new FeedbackDialog(" \
+	"$md/extension.js:new FeedbackDialog(" "$lx:collectingFor(" "$ld/shelf.js:setCollecting(on)" \
+	"$ld/feedback.js:class FeedbackFab" "$lx:new FeedbackFab(" "$md/extension.js:new FeedbackFab("; do
 	grep -qF "${want#*:}" "${want%%:*}" || {
 		bad 66 "${want%%:*} has no ${want#*:}"
 		r=1
 	}
 done
-grep -qxF '      - run: bash image/tests/help-model-test.sh' .github/workflows/ci.yml || {
-	bad 66 "CI (ci.yml image-lint) does not run image/tests/help-model-test.sh"
+# The two old entries are gone: no shelf pill, no quick settings row (so no row styles either).
+if grep -qE 'actions\.feedback|feedback\(\)' "$ld/shelf.js" || grep -qE "os-feedback-row|_feedbackMenuId" "$md/extension.js" "$md/stylesheet.css"; then
+	bad 66 "the shelf pill or the quick settings row of Feedback is still there (the floating button is the only entry)"
+	r=1
+fi
+# The switches of the old Get help are gone: nothing reads support.json, no entry hides, nobody asks for a category.
+for f in "$ld/extension.js" "$ld/shelf.js" "$ld/feedback.js" "$ld/feedback-model.js" "$md/extension.js"; do
+	if grep -qE 'readSupportEnabled|supportEnabled|setHelpAvailable|HELP_AVAILABLE|CATEGORIES|support\.json' "$f"; then
+		bad 66 "$f still has a trace of the old Get help switches (support.json, categories)"
+		r=1
+	fi
+done
+grep -qxF '      - run: bash image/tests/feedback-model-test.sh' .github/workflows/ci.yml || {
+	bad 66 "CI (ci.yml image-lint) does not run image/tests/feedback-model-test.sh"
 	r=1
 }
-[ "$r" = 0 ] && ok 66 "Get help: one dialog and model in both extensions, every text in the catalogues, hidden unless enabled, collecting notice on the login screen"
+[ "$r" = 0 ] && ok 66 "Feedback: one dialog and model in both extensions, every text in the catalogues, always shown, collecting notice on the login screen"
 
 # 67. The sign-in handoff (design 2026-11-05 browser sign-in handoff): the card unit stops Chrome with SIGINT (it writes its
 #     cookies then) and runs the agent's begin and stash steps as root outside the sandbox; the names the agent uses are the
@@ -3132,9 +3055,9 @@ if ! grep -qF 'pub const QUEUE_DIR: &str = "upload-queue";' "$core/agent/src/upl
 fi
 [ "$r" = 0 ] && ok 68 "upload queue: oneshot drain with resource limits, 30-minute timer, NetworkManager kick, names agree with the agent"
 
-# 69. Get help, the machine side (plan 2026-11-05 Task 5): os-support.socket (0666, Accept=no) is enabled through a
+# 69. Feedback, the machine side (plan 2026-11-05 Task 5): os-support.socket (0666, Accept=no) is enabled through a
 #     sockets.target.wants link and starts os-support.service, which runs the agent's `support host` with the socket
-#     as stdin and its output in the journal; the socket path, the queue directory and support.json are the agent's and
+#     as stdin and its output in the journal; the socket path, and the queue directory are the agent's and
 #     the dialogs' names, and the socket is in its own 0755 directory, never in the 0700 /run/arbella-os; main.rs dispatches
 #     `support`; the kiosk host manifest allows the same origin as the exit host's.
 r=0
@@ -3171,7 +3094,7 @@ if [ "$(grep -c '^ExecStart=' "$sv" 2>/dev/null)" != 1 ] || grep -qxF '[Install]
 	r=1
 fi
 for want in 'pub const SOCKET_PATH: &str = "/run/os-support/support.sock";' \
-	'pub const QUEUE_DIR: &str = "/var/lib/arbella-os/support-queue";' 'pub const SUPPORT_JSON: &str = "support.json";' \
+	'pub const QUEUE_DIR: &str = "/var/lib/arbella-os/support-queue";' \
 	'pub const UPLOAD_UNIT: &str = "os-upload.service";'; do
 	grep -qxF -- "$want" "$sm" || {
 		bad 69 "$sm should have: $want"
@@ -3179,10 +3102,9 @@ for want in 'pub const SOCKET_PATH: &str = "/run/os-support/support.sock";' \
 	}
 done
 for e in os-login@arbellalabs.com os-managed@arbellalabs.com; do
-	h=$ex/usr/share/gnome-shell/extensions/$e/help.js
-	if ! grep -qxF "export const SOCKET = '/run/os-support/support.sock';" "$h" ||
-		! grep -qxF "export const SUPPORT_JSON = '/var/lib/os-public/support.json';" "$h"; then
-		bad 69 "$h should use /run/os-support/support.sock and /var/lib/os-public/support.json (the agent's names)"
+	h=$ex/usr/share/gnome-shell/extensions/$e/feedback.js
+	if ! grep -qxF "export const SOCKET = '/run/os-support/support.sock';" "$h"; then
+		bad 69 "$h should use /run/os-support/support.sock (the agent's name)"
 		r=1
 	fi
 done
@@ -3195,9 +3117,9 @@ if ! python3 -I -c 'import json, sys; a, b = (json.load(open(p)) for p in sys.ar
 	bad 69 "$rel/kiosk-ext/com.arbellalabs.os.support.json.in should be com.arbellalabs.os.support with the exit host's allowed_origins"
 	r=1
 fi
-[ "$r" = 0 ] && ok 69 "Get help: support socket (0666, Accept=no, enabled) starts support host with the socket as stdin; names match the agent and the dialogs; kiosk host manifest"
+[ "$r" = 0 ] && ok 69 "Feedback: support socket (0666, Accept=no, enabled) starts support host with the socket as stdin; names match the agent and the dialogs; kiosk host manifest"
 
-# 70. Get help, sending (plan 2026-11-05 Task 5b): the support host queues each request for os-upload.service as a
+# 70. Feedback, sending (plan 2026-11-05 Task 5b): the support host queues each request for os-upload.service as a
 #     `support` item in /var/lib/arbella-os/upload-queue, so its sandbox (ProtectSystem=strict) must make that folder
 #     writable too; without it every submit fails on a read-only file system.
 r=0
@@ -3209,54 +3131,17 @@ grep -qF '.enqueue_support(' "$core/agent/src/support/host.rs" || {
 	bad 70 "support/host.rs should queue a support item for the sender (enqueue_support)"
 	r=1
 }
-[ "$r" = 0 ] && ok 70 "Get help: the support host may write the upload queue, and queues each request there"
+[ "$r" = 0 ] && ok 70 "Feedback: the support host may write the upload queue, and queues each request there"
 
-# 71. [school.oidc] idp_hint: the agent writes it to login-browser/card.json (beside the Chrome policy directory, so Chrome
-#     never reads it), card.js reads that file and adds the hint to the URL it leaves for the browser through card-url.js
-#     (unit-tested by card-url-test.sh in CI), and both sides keep the same rule for the value.
-r=0
-lc=$ex/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
-lr=$core/agent/src/system/login.rs
-for want in 'pub const LOGIN_CARD_DIR: &str = "login-browser";' 'pub const LOGIN_CARD_FILE: &str = "card.json";'; do
-	grep -qxF -- "$want" "$lr" || {
-		bad 71 "$lr should have: $want"
-		r=1
-	}
-done
-grep -qxF "export const CARD_SETTINGS = '/var/lib/os-public/login-browser/card.json';" "$lc/card-url.js" 2>/dev/null || {
-	bad 71 "card-url.js should read /var/lib/os-public/login-browser/card.json (login.rs LOGIN_CARD_DIR/LOGIN_CARD_FILE)"
-	r=1
-}
-grep -qxF 'const IDP_HINT = /^[A-Za-z0-9_-]{1,64}$/;' "$lc/card-url.js" 2>/dev/null || {
-	bad 71 "card-url.js should accept the hints checks::idp_hint accepts: /^[A-Za-z0-9_-]{1,64}\$/"
-	r=1
-}
-grep -qxF 'pub const MAX_IDP_HINT_BYTES: usize = 64;' "$core/bundle/src/checks.rs" || {
-	bad 71 "checks.rs MAX_IDP_HINT_BYTES should stay 64 (card-url.js has the same limit)"
-	r=1
-}
-# shellcheck disable=SC2016 # literal text of card.js
-grep -qF '${withIdpHint(url, readIdpHint())}' "$lc/card.js" || {
-	bad 71 "card.js should add the idp_hint to the URL it leaves for the browser (withIdpHint)"
-	r=1
-}
-grep -qxF '      - run: bash image/tests/card-url-test.sh' .github/workflows/ci.yml || {
-	bad 71 "CI (ci.yml image-lint) does not run image/tests/card-url-test.sh"
-	r=1
-}
-[ "$r" = 0 ] && ok 71 "idp_hint: agent card.json, card.js adds it to the URL through card-url.js (tested in CI), same rule on both sides"
-
-# 72. Restart prompt (2026-11-06, docs/update-channels.md): update-run writes /run/os-update-pending after a successful
-#     round and has the --remind mode the user unit runs; the agent reads the same path (report.rs UPDATE_PENDING_REL) for
-#     StatusReport.os_pending_version; tests/update-run-test.sh (in CI) covers both modes; the user unit runs as the user,
-#     only when the file is there, and is pulled in only by the regular desktop sessions' targets through plain-file drop-ins.
+# 72. Pending record (2026-11-06, settings design 6.9): update-run writes /run/os-update-pending after a successful round; the
+#     agent reads the same path (report.rs UPDATE_PENDING_REL) for StatusReport.os_pending_version (the platform shows it);
+#     tests/update-run-test.sh (in CI) covers it. Nobody is told about it: no notification, no reminder unit.
 r=0
 upr=$rel/mkosi.extra/usr/lib/arbella-os/update-run
 su=$ex/usr/lib/systemd/user
-ru=$su/os-update-reminder.service
 # shellcheck disable=SC2016 # literal text of update-run
-for want in 'pending=${ARBELLA_OS_UPDATE_PENDING:-/run/os-update-pending}' '	elif [ "${1:-}" = --remind ]; then' \
-	'			(update_pending) || echo "update-run: the restart prompt failed" >&2'; do
+for want in 'pending=${ARBELLA_OS_UPDATE_PENDING:-/run/os-update-pending}' \
+	'			(update_pending) || echo "update-run: the pending record failed" >&2'; do
 	grep -qxF -- "$want" "$upr" 2>/dev/null || {
 		bad 72 "$upr should have the line: $want"
 		r=1
@@ -3270,32 +3155,11 @@ grep -qxF '      - run: bash image/tests/update-run-test.sh' .github/workflows/c
 	bad 72 "CI (ci.yml image-lint) does not run image/tests/update-run-test.sh"
 	r=1
 }
-for l in 'PartOf=gnome-session.target' 'After=gnome-session.target' 'ConditionUser=!@system' \
-	'ConditionPathExists=/run/os-update-pending' 'Type=oneshot' 'ExecStart=/usr/lib/arbella-os/update-run --remind' \
-	'TimeoutStartSec=30' 'Restart=no'; do
-	grep -qxF -- "$l" "$ru" 2>/dev/null || {
-		bad 72 "$ru should have the line: $l"
-		r=1
-	}
-done
-if grep -qxF '[Install]' "$ru" 2>/dev/null; then
-	bad 72 "$ru must have no [Install] (drop-ins pull it in)"
+if grep -nE 'notify|--remind|notice_text|notice-lib' "$upr" >/dev/null || grep -rlE 'os-update-reminder|update-run --remind' "$su" "$rel/mkosi.extra/usr/share/wayland-sessions" 2>/dev/null | grep -q .; then
+	bad 72 "update-run must not notify anyone, and no os-update-reminder unit or drop-in may exist: an update is never noticed"
 	r=1
 fi
-# shellcheck disable=SC2043 # one desktop session target since the arbella-os session (2026-11-10)
-for s in gnome; do
-	d=$su/gnome-session@$s.target.d/os-update-reminder.conf
-	if [ -L "$d" ] || [ ! -f "$d" ] || ! grep -qxF 'Wants=os-update-reminder.service' "$d"; then
-		bad 72 "$d should be a plain file with Wants=os-update-reminder.service"
-		r=1
-	fi
-done
-if grep -rlF 'os-update-reminder.service' "$su" | grep -vE '/(os-update-reminder\.service|gnome-session@gnome\.target\.d/os-update-reminder\.conf)$' | grep -q . ||
-	find "$ex" -name 'os-update-reminder.service' -type l | grep -q .; then
-	bad 72 "os-update-reminder.service is pulled in by something other than the two desktop session drop-ins"
-	r=1
-fi
-[ "$r" = 0 ] && ok 72 "restart prompt: update-run writes the pending file and reminds, the agent reads the same path, user unit only in desktop sessions"
+[ "$r" = 0 ] && ok 72 "pending record: update-run writes the pending file, the agent reads the same path, nobody is notified"
 
 # 73. System notices go through i18n (system-i18n/README.md): the catalogues of os-system are exactly login-i18n's set,
 #     each has every msgid of the template with the same %s; every notice_text '...' of the scripts and every AGENT_MSGIDS entry
@@ -3305,7 +3169,7 @@ fi
 r=0
 si=$rel/system-i18n
 ml=$rel/mkosi.extra/usr/lib/arbella-os
-notice_scripts=("$ml/notice-lib" "$ml/update-run" "$ml/integrity" "$ml/browser-wait" "$ml/interface-denied")
+notice_scripts=("$ml/notice-lib" "$ml/integrity" "$ml/browser-wait" "$ml/interface-denied")
 if ! why=$(python3 -I - "$si" "$rel/login-i18n" "$core/agent/src" "${notice_scripts[@]}" <<'SYSTEM_I18N'
 import glob, os, re, sys
 
@@ -3400,14 +3264,14 @@ done
 [ "$r" = 0 ] && ok 73 "system notices: catalogues complete with login-i18n's language set, every script and agent msgid in the template, compiled into /usr/share/locale, gettext in the image, no hand-picked languages"
 
 
-# 74. /tmp and the seed mount before tmpfiles (2026-11-06): local-fs.target's start job is cancelled on this image (no dm udev rules
-#     in the main system, so coldplug stops usr.mount), so systemd-tmpfiles-setup.service must wait for tmp.mount and the seed
-#     mount itself; otherwise /tmp/.X11-unix lands under the tmpfs and the first desktop session's gnome-shell aborts. GDM also
+# 74. /tmp mounts before tmpfiles (2026-11-06): local-fs.target's start job is cancelled on this image (no dm udev rules
+#     in the main system, so coldplug stops usr.mount), so systemd-tmpfiles-setup.service must wait for tmp.mount
+#     itself; otherwise /tmp/.X11-unix lands under the tmpfs and the first desktop session's gnome-shell aborts. GDM also
 #     resets /tmp/.X11-unix and /tmp/.ICE-unix to root:root 1777 before the greeter starts.
 r=0
 tf=$ex/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/50-os-mounts.conf
-if ! grep -qxF '[Unit]' "$tf" 2>/dev/null || ! grep -qxF 'WantsMountsFor=/tmp /var/lib/os-seed' "$tf"; then
-	bad 74 "$tf should have WantsMountsFor=/tmp /var/lib/os-seed in [Unit]"
+if ! grep -qxF '[Unit]' "$tf" 2>/dev/null || ! grep -qxF 'WantsMountsFor=/tmp' "$tf"; then
+	bad 74 "$tf should have WantsMountsFor=/tmp in [Unit]"
 	r=1
 fi
 gx=$ex/usr/lib/systemd/system/gdm.service.d/50-os-x11-unix.conf
@@ -3416,7 +3280,7 @@ if ! grep -qxF '[Service]' "$gx" 2>/dev/null ||
 	bad 74 "$gx should run ExecStartPre=-/usr/bin/systemd-tmpfiles --create --boot --prefix=/tmp/.X11-unix --prefix=/tmp/.ICE-unix"
 	r=1
 fi
-[ "$r" = 0 ] && ok 74 "systemd-tmpfiles-setup waits for /tmp and the seed mount; GDM resets /tmp/.X11-unix to root:root 1777 before the greeter"
+[ "$r" = 0 ] && ok 74 "systemd-tmpfiles-setup waits for /tmp; GDM resets /tmp/.X11-unix to root:root 1777 before the greeter"
 
 # 76. On a learning-mode device the session environment comes from the system only (locked-session hardening, 2026-11-10): the
 #     user manager ignores the user's environment.d and Flatpak's per-user exports (both masked in /usr/local, reading the agent's
@@ -3583,7 +3447,7 @@ grep -qF 'pub const USR_PATHS: &str = "/usr/lib/arbella-os/usr-paths";' core/age
 }
 du=$qd/os-deb-apps.service
 for l in 'ExecStart=/usr/lib/arbella-os/agent deb-apps' \
-	'ReadWritePaths=/var/lib/extensions /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
+	'ReadWritePaths=/var/lib/arbella-os/sysext-staged /var/lib/arbella-os/deb-apps /var/lib/os-public /run/arbella-os' \
 	'TimeoutStartSec=3h' 'Nice=10' 'IOSchedulingClass=idle' 'Type=oneshot' 'ProtectSystem=strict' 'NoNewPrivileges=yes' \
 	'CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_FSETID' \
 	'ConditionKernelCommandLine=!systemd.unit=os-installer.target'; do
@@ -3655,8 +3519,8 @@ for f in image/tests/fixtures/card-policy/*.json; do
 		r=1
 	}
 done
-[ "$n" -ge 5 ] || {
-	bad 80 "image/tests/fixtures/card-policy should hold the five card policies"
+[ "$n" -ge 3 ] || {
+	bad 80 "image/tests/fixtures/card-policy should hold the three card policies"
 	r=1
 }
 card=image/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/card.js
@@ -3670,18 +3534,22 @@ if ! { grep -qxF 'const CARD_LIFETIME_S = 10 * 60 - 30;' "$card" &&
 fi
 [ "$r" = 0 ] && ok 80 "sign-in card: its policies are checked in a real Chrome from fixtures kept equal to the agent's code; it closes just before the broker's 10 minutes"
 
-# 81. The broker's facts directory (2026-11-19, user layer plan C): tmpfiles makes /run/arbella-os/facts root 0700, and the
-#     broker's drop-in lets the broker write there. The "-" prefix: a missing directory must not stop the broker, so school
+# 81. The broker's facts and join directories (2026-11-19, user layer plan C; join: settings v2): tmpfiles makes
+#     /run/arbella-os/facts and /run/arbella-os/join root 0700, and the broker's drop-in lets the broker write there. The "-" prefix: a missing directory must not stop the broker, so school
 #     sign-in keeps working and the person just gets the fallback config. No other drop-in may open a writable path.
 r=0
 grep -qxF 'd /run/arbella-os/facts 0700 root root -' image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf || {
 	bad 81 "image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf should have the line d /run/arbella-os/facts 0700 root root -"
 	r=1
 }
+grep -qxF 'd /run/arbella-os/join 0700 root root -' image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf || {
+	bad 81 "image/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf should have the line d /run/arbella-os/join 0700 root root -"
+	r=1
+}
 fd=image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/50-os-facts.conf
 # shellcheck disable=SC2016 # the $ in the grep pattern is a regex anchor, not an expansion
-if [ "$(grep -vE '^[[:space:]]*(#|$)' "$fd" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ReadWritePaths=-/run/arbella-os/facts')" ]; then
-	bad 81 "$fd should hold only [Service] and ReadWritePaths=-/run/arbella-os/facts (comments aside)"
+if [ "$(grep -vE '^[[:space:]]*(#|$)' "$fd" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ReadWritePaths=-/run/arbella-os/facts' 'ReadWritePaths=-/run/arbella-os/join')" ]; then
+	bad 81 "$fd should hold only [Service], ReadWritePaths=-/run/arbella-os/facts and ReadWritePaths=-/run/arbella-os/join (comments aside)"
 	r=1
 fi
 for d in image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/*.conf; do
@@ -3691,7 +3559,7 @@ for d in image/mkosi.extra/usr/lib/systemd/system/authd-oidc.service.d/*.conf; d
 		r=1
 	}
 done
-[ "$r" = 0 ] && ok 81 "broker may write /run/arbella-os/facts (root 0700 via tmpfiles, optional via ReadWritePaths=-), and no other drop-in opens a writable path"
+[ "$r" = 0 ] && ok 81 "broker may write /run/arbella-os/facts and /run/arbella-os/join (root 0700 via tmpfiles, optional via ReadWritePaths=-), and no other drop-in opens a writable path"
 
 # 82. GitHub's latest release is always a command line release (2026-12-05): install.sh and install.ps1 install
 #     releases/latest. Image releases are made as prereleases, and promote makes them stable without taking latest;
@@ -3716,10 +3584,10 @@ grep -A1 -E 'gh release create "\$TAG"' "$w/cli-release.yml" | grep -qE -- '--la
 [ "$r" = 0 ] && ok 82 "GitHub's latest release is always a command line release (image releases never take latest)"
 
 # 84. Source commit of the linux-bins binaries (2026-12-06): .source-commit is written per build by
-# tools/e2e/stamp-source.sh and never tracked (a tracked one would name an old commit); the build reads it.
+# tools/stamp-source.sh and never tracked (a tracked one would name an old commit); the build reads it.
 r=0
 if git ls-files --error-unmatch .source-commit >/dev/null 2>&1; then
-	bad 84 ".source-commit is tracked; it is written per build by tools/e2e/stamp-source.sh"
+	bad 84 ".source-commit is tracked; it is written per build by tools/stamp-source.sh"
 	r=1
 fi
 # shellcheck disable=SC2016 # the build's text, not an expansion
@@ -3779,13 +3647,6 @@ if ! out=$(python3 -I "$rel/tests/old-name-check.py"); then
 	echo "$out" >&2
 	r=1
 fi
-# The seed partition's FAT label is what IT sees on Windows and macOS: at most 11 characters (a longer one is cut,
-# as ARBELLAOS-SEED showed as ARBELLAOS-S), and the product name
-label=$(sed -n 's/^mformat .* -v \([^ ]*\) ::$/\1/p' "$rel/make-installer.sh")
-if [ "$label" != ARBELLASEED ] || [ ${#label} -gt 11 ]; then
-	bad 86 "make-installer.sh: the seed partition's FAT label is '$label', want ARBELLASEED (11 characters at most)"
-	r=1
-fi
 # Workflows recognise this repository by its id, which a rename keeps (a guard on the name would skip publishing
 # without a word after the rename)
 if grep -n "github.repository ==" .github/workflows/*.yml >&2; then
@@ -3793,5 +3654,229 @@ if grep -n "github.repository ==" .github/workflows/*.yml >&2; then
 	r=1
 fi
 [ "$r" = 0 ] && ok 86 "the old product name is only where old-name-check.py allows it; workflows know the repository by its id"
+
+# 87. Erase from the sign-in screen (settings design 6.6): the shortcut is wired in the login extension, every text the model
+#     marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue), the agent has the erase unit and the
+#     boot-menu reset (UKI profile, initrd confirmation) stays gone.
+r=0
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+if ! grep -qF "captured-event" "$ld/extension.js" || ! grep -qF "isEraseShortcut" "$ld/extension.js"; then
+	bad 87 "$ld/extension.js should catch the erase shortcut on the stage (captured-event, isEraseShortcut)"
+	r=1
+fi
+if ! why=$(python3 -I - "$ld/erase-model.js" "$rel/login-i18n/os-login.pot" 2>&1 <<'ERASEI18N'
+import re, sys
+model = open(sys.argv[1], encoding="utf-8").read()
+ids = [x or y for x, y in re.findall(r"""N_\((?:'([^'\\]*)'|"([^"\\]*)")\)""", model)]
+if len(ids) != 4:
+    sys.exit(f"erase-model.js marks {len(ids)} texts with N_, want 4")
+pot = open(sys.argv[2], encoding="utf-8").read()
+missing = [i for i in ids if f'msgid "{i}"' not in pot]
+if missing:
+    sys.exit(f"not in os-login.pot: {missing}")
+ERASEI18N
+); then
+	bad 87 "erase: $why"
+	r=1
+fi
+eu=$rel/mkosi.extra/usr/lib/systemd/system/os-erase.service
+if ! grep -qx 'ExecStart=/usr/lib/arbella-os/agent erase' "$eu" 2>/dev/null ||
+	! grep -qF 'pub const UNIT: &str = "os-erase.service";' "$core/agent/src/erase.rs"; then
+	bad 87 "$eu should run 'agent erase' and match erase::UNIT"
+	r=1
+fi
+gone=$(git ls-files -co --exclude-standard -- "$rel" | grep -E 'uki-profiles/|factory-reset-confirm' || true)
+if [ -n "$gone" ] || grep -qE '^UnifiedKernelImageProfiles=' "$rel/mkosi.conf"; then
+	bad 87 "the boot-menu factory reset must stay removed: $gone"
+	r=1
+fi
+[ "$r" = 0 ] && ok 87 "erase: shortcut wired on the sign-in screen, texts in the template, erase unit matches the agent, no boot-menu reset"
+
+# 88. The platform descriptor is written at build time (docs/protocol.md §2): platform-descriptor.sh is executable and build.sh
+#     calls it before mkosi; the release build step of image.yml passes the five ARBELLA_OS_PLATFORM_* values from the
+#     environment variables (not secrets); its test runs in .labtest.yml and in CI's image-lint.
+r=0
+pd=$rel/platform-descriptor.sh
+# shellcheck disable=SC2016 # the literal text of build.sh, not an expansion
+if [ ! -x "$pd" ] || ! grep -qF 'platform-descriptor.sh" "$extra/usr/lib/arbella-os/platform.toml"' "$rel/build.sh"; then
+	bad 88 "$pd should be executable and build.sh should call it for usr/lib/arbella-os/platform.toml"
+	r=1
+fi
+for v in ORIGIN ISSUER CLIENT_ID SETTINGS_KEYS ESCROW_RECIPIENT; do
+	grep -qF "ARBELLA_OS_PLATFORM_$v: \${{ vars.ARBELLA_OS_PLATFORM_$v }}" .github/workflows/image.yml || {
+		bad 88 ".github/workflows/image.yml's release build should pass ARBELLA_OS_PLATFORM_$v from vars"
+		r=1
+	}
+done
+if ! grep -qF 'platform-descriptor-test' .labtest.yml || ! grep -qF 'bash image/tests/platform-descriptor-test.sh' .github/workflows/ci.yml; then
+	bad 88 "platform-descriptor-test should run in .labtest.yml (image-tests) and in CI's image-lint"
+	r=1
+fi
+[ "$r" = 0 ] && ok 88 "platform descriptor: script executable, called by build.sh, five variables passed to the release build, test wired"
+
+# 89. The switch at start (settings design 6.9): os-sysext-swap.service runs the agent's sysext-swap before systemd-sysext merges
+#     and before sysinit.target, is enabled by a sysinit.target.wants link, and waits for nothing that comes after the merge.
+r=0
+ss=$rel/mkosi.extra/usr/lib/systemd/system/os-sysext-swap.service
+if ! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap' "$ss" 2>/dev/null ||
+	! grep -qE '^Before=.*systemd-sysext\.service' "$ss" || ! grep -qE '^Before=.*sysinit\.target' "$ss" ||
+	! grep -qxF 'DefaultDependencies=no' "$ss" || ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$ss" ||
+	grep -hE '^(After|Requires|Wants|BindsTo|Requisite)=' "$ss" | grep -qE '(^|[= ])(systemd-sysext|systemd-tmpfiles-setup|sysinit\.target|basic\.target)(\.service)?( |$)' ||
+	[ ! -L "$rel/mkosi.extra/usr/lib/systemd/system/sysinit.target.wants/os-sysext-swap.service" ] ||
+	! grep -qxE 'd /var/lib/arbella-os/sysext-staged 0700 root root -' "$rel/mkosi.extra/usr/lib/tmpfiles.d/arbella-os.conf" ||
+	! grep -qF 'pub const STAGED_DIR: &str = "/var/lib/arbella-os/sysext-staged";' "$core/agent/src/sysext/boot.rs" ||
+	! grep -qE '^ReadWritePaths=(.* )?/var/lib/arbella-os/sysext-staged( |$)' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" ||
+	! grep -qxF 'ExecStart=/usr/lib/arbella-os/agent sysext-swap --first-installs' "$rel/mkosi.extra/usr/lib/systemd/system/os-sysext-first-install.service" ||
+	grep -qE '^(ProtectSystem|ReadWritePaths|DefaultDependencies)=' "$rel/mkosi.extra/usr/lib/systemd/system/os-sysext-first-install.service" ||
+	grep -hE '^ReadWritePaths=' "$rel/mkosi.extra/usr/lib/systemd/system/os-chrome.service" "$rel/mkosi.extra/usr/lib/systemd/system/os-deb-apps.service" | grep -qF '/var/lib/extensions' ||
+	! grep -qF 'pub fn first_install_cmd() -> Cmd {' "$core/agent/src/sysext.rs" ||
+	! grep -qF '"os-sysext-first-install.service"' "$core/agent/src/sysext.rs" ||
+	! grep -qF 'SysextSwap' "$core/agent/src/main.rs"; then
+	bad 89 "$ss should run 'agent sysext-swap' before systemd-sysext.service and sysinit.target, without default dependencies, outside the installer, after nothing that follows the merge, enabled by a sysinit.target.wants link; the staging directory is made by tmpfiles and is the only extension path the Chrome and deb-apps units may write (a rename into /var/lib/extensions from their mount namespace fails with EXDEV); os-sysext-first-install.service (no sandbox) moves in first installs"
+	r=1
+fi
+[ "$r" = 0 ] && ok 89 "os-sysext-swap.service switches waiting extensions before systemd-sysext merges; os-sysext-first-install.service moves in first installs; the build units write only the staging directory"
+
+# 90. The sign-in screen with several schools (settings design 6.10, plan Task 10): the extension reads schools.json, selects the
+#     person's school and marks a new person's card through the agent's ops, and the school menu and removal exist; every text
+#     schools-model.js marks N_ is a msgid of os-login.pot (rule 50 then wants it in every catalogue); its test is wired.
+r=0
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+if ! grep -qF "'/var/lib/os-public/schools.json'" "$ld/schools.js" || ! grep -qF "planSignIn" "$ld/extension.js" ||
+	! grep -qF "newPersonRequest" "$ld/extension.js" || ! grep -qF "RemoveDialog" "$ld/extension.js" ||
+	! grep -qF "selectSchool" "$ld/shelf.js"; then
+	bad 90 "the login extension should read schools.json, plan the sign-in by the person's school (planSignIn), mark a new person's card (newPersonRequest), and offer the school menu and RemoveDialog"
+	r=1
+fi
+if ! why=$(python3 -I - "$ld/schools-model.js" "$rel/login-i18n/os-login.pot" 2>&1 <<'SCHOOLSI18N'
+import re, sys
+model = open(sys.argv[1], encoding="utf-8").read()
+ids = [x or y for x, y in re.findall(r"""N_\((?:'([^'\\]*)'|"([^"\\]*)")\)""", model)]
+if len(ids) != 8:
+    sys.exit(f"schools-model.js marks {len(ids)} texts with N_, want 8")
+pot = open(sys.argv[2], encoding="utf-8").read()
+missing = [i for i in ids if f'msgid "{i}"' not in pot]
+if missing:
+    sys.exit(f"not in os-login.pot: {missing}")
+SCHOOLSI18N
+); then
+	bad 90 "schools: $why"
+	r=1
+fi
+if grep -rqF 'erase_allowed' "$ld"; then
+	bad 90 "the erase dialog opens at once: nothing in the extension may ask erase_allowed"
+	r=1
+fi
+if ! grep -qF 'schools-model-test' .labtest.yml || ! grep -qF 'bash image/tests/schools-model-test.sh' .github/workflows/ci.yml; then
+	bad 90 "schools-model-test should run in .labtest.yml (image-tests) and in CI's image-lint"
+	r=1
+fi
+[ "$r" = 0 ] && ok 90 "several schools on the sign-in screen: schools.json read, person's school selected, new person marked, school menu and removal, texts in the template, test wired"
+# 91. The sign-in screen's school menu (settings design 6.7, 6.10): the select and remove template units run the agent's
+#     `school select|remove %i` under the names support host starts, outside the installer; support host may write the
+#     new person's marker in /run/arbella-os.
+r=0
+for op in select remove; do
+	su=$rel/mkosi.extra/usr/lib/systemd/system/os-school-$op@.service
+	if ! grep -qxF "ExecStart=/usr/lib/arbella-os/agent school $op %i" "$su" 2>/dev/null ||
+		! grep -qxF 'Type=oneshot' "$su" || ! grep -qxF 'ConditionKernelCommandLine=!systemd.unit=os-installer.target' "$su" ||
+		grep -qE '^\[Install\]' "$su"; then
+		bad 91 "$su should be a oneshot running 'agent school $op %i' outside the installer, not enabled"
+		r=1
+	fi
+done
+if ! grep -qF 'pub const SELECT_UNIT: &str = "os-school-select@";' "$core/agent/src/school_cmd.rs" ||
+	! grep -qF 'pub const REMOVE_UNIT: &str = "os-school-remove@";' "$core/agent/src/school_cmd.rs" ||
+	! grep -qxF 'ReadWritePaths=/run/arbella-os' "$rel/mkosi.extra/usr/lib/systemd/system/os-support.service"; then
+	bad 91 "school_cmd's unit names should match the units, and os-support.service should write /run/arbella-os"
+	r=1
+fi
+# The screen waits longer than support host does for each op, or it reports a failure the agent then finishes.
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+for op in SELECT REMOVE; do
+	host_s=$(sed -nE "s/^pub const ${op}_TIMEOUT: Duration = Duration::from_secs\(([0-9]+)\);$/\1/p" "$core/agent/src/support/host.rs")
+	screen_s=$(sed -nE "s/^export const ${op}_OP_S = ([0-9]+);$/\1/p" "$ld/schools.js")
+	if [ -z "$host_s" ] || [ -z "$screen_s" ] || [ "$screen_s" -le "$host_s" ]; then
+		bad 91 "schools.js ${op}_OP_S (${screen_s:-missing} s) should exceed support host's ${op}_TIMEOUT (${host_s:-missing} s)"
+		r=1
+	fi
+done
+[ "$r" = 0 ] && ok 91 "school menu: select and remove units match the agent; support host writes the new person's marker; the screen outwaits the host"
+
+# 92. No image logs anyone in by itself. GDM autologin of a local account is refused by the agent's pam-check (a local account
+#     has no way in), and the greeter then shows only its splash. A lab VM signs in at the greeter like any computer.
+auto=$(git ls-files -co --exclude-standard -- "$rel/mkosi.extra" "$rel/mkosi.profiles" "$rel/mkosi.conf.d" |
+	while IFS= read -r f; do [ -f "$f" ] && grep -HnEi '^[[:space:]]*(AutomaticLoginEnable|TimedLoginEnable)[[:space:]]*=[[:space:]]*(true|1|yes|on)' "$f" || true; done)
+if [ -n "$auto" ]; then
+	bad 92 "GDM autologin is enabled (the agent refuses a local account, the greeter would show only its splash):"
+	printf '%s\n' "$auto" | sed 's/^/    /' >&2
+else
+	ok 92 "no profile enables GDM autologin"
+fi
+
+
+# 93. A wrapper of a GNOME Shell method hands back what the method returned. GNOME 50's _updateBanner is async and its callers
+#     write `this._updateBanner().catch(logError)`: the os-login wrapper dropped the promise, and the agent's banner change in
+#     the middle of a sign-in threw "can't access property catch" (20261218 lab). Every call of `original` in the extensions is
+#     returned, or kept in a const that the same function returns; every _patch replacement calls it `original` or takes nothing.
+mapfile -t wrapjs < <(git ls-files -co --exclude-standard -- "$rel/mkosi.extra/usr/share/gnome-shell/extensions" | grep -E '\.js$')
+if ! why=$(python3 -I - "${wrapjs[@]}" <<'WRAP'
+import re, sys
+
+errs = []
+for path in sys.argv[1:]:
+    lines = open(path, encoding="utf-8").read().split("\n")
+    for i, line in enumerate(lines):
+        # The replacement takes the method as `original` (or ignores it): another name would slip past the check below.
+        patch = re.search(r"\._patch\((?!object, name, replacement\))[^,]+, '[^']+', (.*?)=>", line)
+        if "._patch(" in line and "_patch(object, name, replacement)" not in line and (
+                not patch or patch.group(1).strip() not in ("original", "()")):
+            errs.append(f"{path}:{i + 1}: a _patch replacement should take `original` or `()`")
+        if not re.search(r"\boriginal\.(call|apply)\(", line):
+            continue
+        if re.match(r"\s*return (await )?original\.(call|apply)\(", line):
+            continue
+        kept = re.match(r"\s*const (\w+) = (await )?original\.(call|apply)\(", line)
+        if kept:
+            depth = 0
+            for later in lines[i + 1:]:
+                if re.search(rf"\breturn\b.*\b{kept.group(1)}\b", later):
+                    break
+                depth += later.count("{") - later.count("}")
+                if depth < 0:
+                    errs.append(f"{path}:{i + 1}: {kept.group(1)} is never returned")
+                    break
+            continue
+        errs.append(f"{path}:{i + 1}: {line.strip()}")
+if errs:
+    print("; ".join(errs[:6]), f"({len(errs)} in all)")
+    sys.exit(1)
+WRAP
+); then
+	bad 93 "a wrapper drops what the GNOME Shell method returned: $why"
+else
+	ok 93 "every wrapper of a GNOME Shell method returns what the method returned"
+fi
+
+
+# 94. The keyboard reaches everything on the sign-in screen. GNOME moves the focus on Tab only inside a focus group, and the
+#     login dialog is one of its own (loginDialog.js open(): ctrlAltTabManager.addGroup): Tab went between the email field and the
+#     accessibility button, and the shelf and the Feedback button were out of reach (20261218 lab). Each is a group of its own,
+#     reached with Ctrl+Alt+Tab like GNOME's top bar.
+r=0
+ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
+grep -qF 'Main.ctrlAltTabManager.addGroup(this.actor, text.bottomBar,' "$ld/shelf.js" || {
+	bad 94 "shelf.js should register the shelf with Main.ctrlAltTabManager (a focus group of its own)"
+	r=1
+}
+grep -qF 'Main.ctrlAltTabManager.addGroup(this._fab, this._text.feedback,' "$ld/extension.js" || {
+	bad 94 "extension.js should register the Feedback button with Main.ctrlAltTabManager (a focus group of its own)"
+	r=1
+}
+grep -qF "bottomBar: _('Bottom Bar')," "$ld/strings.js" || {
+	bad 94 "strings.js should name the shelf's Ctrl+Alt+Tab entry (Bottom Bar, as GNOME names the top bar)"
+	r=1
+}
+[ "$r" = 0 ] && ok 94 "the shelf and the Feedback button are focus groups reached with Ctrl+Alt+Tab"
 
 exit $fail

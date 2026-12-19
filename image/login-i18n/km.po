@@ -17,6 +17,9 @@ msgstr "រុករកជាភ្ញៀវ"
 msgid "Apps"
 msgstr "កម្មវិធី"
 
+msgid "Bottom Bar"
+msgstr "របារក្រោម"
+
 msgid "Cancel"
 msgstr "បោះបង់"
 
@@ -32,17 +35,11 @@ msgstr "មិនអាចបើកទំព័រចូលប្រើបាន
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "មិនអាចភ្ជាប់ទៅសាលាបានទេ។ សូមភ្ជាប់ Wi-Fi ពីរបារខាងលើ រួចព្យាយាមម្ដងទៀត។"
 
-msgid "IT maintenance sign-in"
-msgstr "ការចូលសម្រាប់ការថែទាំ IT"
-
 msgid "Username"
 msgstr "ឈ្មោះអ្នកប្រើ"
 
 msgid "This account cannot sign in on this computer."
 msgstr "គណនីនេះមិនអាចចូលប្រើក្នុងកុំព្យូទ័រនេះបានទេ។"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "គណនីនេះមិនអាចចូលប្រើក្នុងកុំព្យូទ័រនេះបានទេ។ សូមប្រើអ៊ីមែលសាលារបស់អ្នក (%s)។"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "គណនីនេះមិនអាចចូលប្រើក្នុងកុំព្យូទ័រនេះបានទេ។ អាសយដ្ឋានអ៊ីមែលរបស់វាមិនទាន់បានផ្ទៀងផ្ទាត់ទេ។"
@@ -86,9 +83,6 @@ msgstr "មានបញ្ហាក្នុងការទាញយកថូខ
 msgid "Invalid user name"
 msgstr "ឈ្មោះអ្នកប្រើមិនត្រឹមត្រូវ"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "កុំព្យូទ័រនេះត្រូវបានសាលាចាក់សោ សូមទាក់ទងផ្នែក IT"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "មិនអនុញ្ញាតឱ្យចូលជាភ្ញៀវក្នុងកុំព្យូទ័រនេះទេ"
 
@@ -122,30 +116,6 @@ msgstr "ឈ្មោះ ឬអ៊ីមែលសាលា"
 msgid "Keep typing to narrow down"
 msgstr "បន្តវាយ ដើម្បីបង្រួមបញ្ជី"
 
-msgid "Get help"
-msgstr "ស្នើសុំជំនួយ"
-
-msgid "Get help from IT"
-msgstr "ស្នើសុំជំនួយពីផ្នែក IT"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "មិនអាចចូលបាន"
-
-msgid "An app"
-msgstr "កម្មវិធី"
-
-msgid "Screen, keys or sound"
-msgstr "អេក្រង់ គ្រាប់ចុច ឬសំឡេង"
-
-msgid "Battery"
-msgstr "ថ្ម"
-
-msgid "Other"
-msgstr "ផ្សេងៗ"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "តើមានអ្វីកើតឡើង? សូមកុំបញ្ចូលពាក្យសម្ងាត់ ឬព័ត៌មានផ្ទាល់ខ្លួន។"
 
@@ -161,14 +131,8 @@ msgstr "បិទ"
 msgid "Sending…"
 msgstr "កំពុងផ្ញើ…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "បានផ្ញើ។ សំបុត្រលេខ #%s។ ផ្នែក IT បានទទួលដំណឹងហើយ។"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "បានរក្សាទុក។ វានឹងត្រូវផ្ញើនៅពេលកុំព្យូទ័រនេះភ្ជាប់អ៊ីនធឺណិត។"
-
-msgid "Help requests are turned off at this school."
-msgstr "សំណើសុំជំនួយត្រូវបានបិទនៅសាលានេះ។"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "អ្នកបានផ្ញើសំណើ 3 ក្នុងម៉ោងនេះ។ សូមព្យាយាមម្ដងទៀតនៅពេលក្រោយ។"
@@ -178,3 +142,54 @@ msgstr "មិនអាចផ្ញើបានទេ។ សូមប្រា�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "ផ្នែក IT កំពុងប្រមូលព័ត៌មានវិនិច្ឆ័យពីកុំព្យូទ័រនេះ។"
+
+msgid "Erase this computer?"
+msgstr "លុបកុំព្យូទ័រនេះឬ?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "សកម្មភាពនេះនឹងលុបអ្វីៗទាំងអស់នៅលើកុំព្យូទ័រនេះ៖ គណនី ឯកសារ និងការកំណត់ទាំងអស់។ មិនអាចត្រឡប់វិញបានទេ។ សូមវាយ ERASE ដើម្បីបញ្ជាក់។"
+
+msgid "Erase"
+msgstr "លុប"
+
+msgid "Couldn't erase this computer."
+msgstr "មិនអាចលុបកុំព្យូទ័រនេះបានទេ។"
+
+msgid "Switching to %s…"
+msgstr "កំពុងប្តូរទៅ %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "មិនអាចប្តូរទៅ %s បានទេ។ សូមព្យាយាមម្តងទៀត។"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "កុំព្យូទ័រនេះមិនទាន់ចូលរួមជាមួយសាលាណាមួយទេ។ ចូលដោយប្រើគណនីសាលារបស់អ្នក ដើម្បីចូលរួម ឬប្រើភ្ញៀវ។"
+
+msgid "Remove %s…"
+msgstr "ដក %s ចេញ…"
+
+msgid "Remove %s from this computer?"
+msgstr "ដក %s ចេញពីកុំព្យូទ័រនេះឬ?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "វានឹងលុបគណនីរបស់ %s នៅលើកុំព្យូទ័រនេះ និងឯកសារទាំងអស់របស់ពួកគេ។ មិនអាចត្រឡប់វិញបានទេ។ វាយ REMOVE ដើម្បីបញ្ជាក់។"
+
+msgid "Remove"
+msgstr "ដកចេញ"
+
+msgid "Couldn't remove %s."
+msgstr "មិនអាចដក %s ចេញបានទេ។"
+
+msgid "Feedback"
+msgstr "មតិកែលម្អ"
+
+msgid "Send feedback"
+msgstr "ផ្ញើមតិកែលម្អ"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "អាសយដ្ឋានអ៊ីមែលរបស់អ្នក ប្រសិនបើអ្នកចង់បានចម្លើយ (ស្រេចចិត្ត)"
+
+msgid "This email address doesn't look right."
+msgstr "អាសយដ្ឋានអ៊ីមែលនេះមើលទៅហាក់ដូចជាមិនត្រឹមត្រូវទេ។"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "បានផ្ញើ។ សំបុត្រលេខ #%s។ ក្រុមជំនួយបានទទួលដំណឹងហើយ។"

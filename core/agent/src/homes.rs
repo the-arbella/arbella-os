@@ -11,11 +11,11 @@
 //!   1. 先删回收目录（[`trash::TRASH`]）里上一轮没删完的（中途崩溃、断电留下的）。
 //!   2. 每轮都给没有记录的 uid 补记「第一次见到」的时刻（不只在空间不够时）。
 //!   3. `/home` 的可用空间低于 [`needs_cleanup`] 的线才往下走。
-//!   4. 管理员名单读 Task 10 写的登录策略（`login::POLICY_PATH`）；读不到、或它还不是由设置包写的（`from_bundle`
-//!      为假：种子的默认值里没有管理员），这一轮一个都不删。
+//!   4. 读 Task 10 写的登录策略（`login::POLICY_PATH`）；读不到、或它还不是由设置包写的（`from_bundle`
+//!      为假：这台电脑还没有学校），这一轮一个都不删。
 //!   5. 枚举 `/home` 的直接子目录（不跟随链接），名字经 `getent passwd <uid>`（authd 的用户不在 `/etc/passwd` 里）；
 //!      只认目录名与属主的用户名相同的那一个（复审 M3）。[`candidates`] 只留 SSO 账号（名字含 `@`，与 Task 17 一致），
-//!      去掉管理员、访客与正在用的人（`loginctl list-users` 里的，加上 `user-<uid>.slice` 还 active 的），按最近一次
+//!      去掉访客与正在用的人（`loginctl list-users` 里的，加上 `user-<uid>.slice` 还 active 的），按最近一次
 //!      登录从旧到新。
 //!   6. 逐个：再列一次 `loginctl`、再看一次 slice，然后 [`trash::to_trash`] 原子地挪进回收目录（之后登录的人由
 //!      `pam_mkhomedir` 拿到新的家目录），再 [`trash::empty_trash`] 有界地删（不跟随链接、不跨挂载、出错跳过计数）。
@@ -47,8 +47,8 @@ use rustix::fs::{AtFlags, FileType};
 use crate::jobs::{Job, JobCtx};
 use crate::runner::{Cmd, Runner};
 use crate::safefs;
-use crate::system::lock::{self, LOGIN_CMD_TIMEOUT};
 use crate::system::login::{LoginPolicy, MAX_POLICY_BYTES};
+use crate::system::sessions::{self, LOGIN_CMD_TIMEOUT};
 use crate::system::SysPaths;
 pub use trash::Removal;
 
@@ -222,16 +222,11 @@ pub struct HomeEntry {
 }
 
 /// 可以删的家目录，最久未登录的在前（见模块文档）。没有记录的排在最后（调用方先 [`fill_unseen`]，正常不会出现）。
-pub fn candidates(
-    entries: &[HomeEntry],
-    admins: &[String],
-    active_uids: &BTreeSet<u32>,
-) -> Vec<HomeEntry> {
+pub fn candidates(entries: &[HomeEntry], active_uids: &BTreeSet<u32>) -> Vec<HomeEntry> {
     let mut out: Vec<HomeEntry> = entries
         .iter()
         .filter(|e| e.name.contains('@'))
         .filter(|e| !e.name.eq_ignore_ascii_case(GUEST))
-        .filter(|e| !admins.iter().any(|a| a.eq_ignore_ascii_case(&e.name)))
         .filter(|e| !active_uids.contains(&e.uid))
         .cloned()
         .collect();
@@ -354,7 +349,7 @@ fn slice_active(uid: u32, runner: &dyn Runner) -> bool {
 
 /// 登录着的 uid（`loginctl list-users`）；列不出、解析不了是错误。
 fn logged_in(runner: &dyn Runner) -> Result<BTreeSet<u32>> {
-    lock::list_users(runner).and_then(|j| lock::logged_in_uids(&j))
+    sessions::list_users(runner).and_then(|j| sessions::logged_in_uids(&j))
 }
 
 /// 登录记录在这么久之内的人当作正在用（复审 T19 N1）。
@@ -401,14 +396,14 @@ fn in_use_now(uid: u32, runner: &dyn Runner, paths: &SysPaths) -> bool {
     recent(&map, Utc::now()).contains(&uid)
 }
 
-/// 管理员名单读不到、或还不是包给的。
-enum AdminsUnknown {
+/// 登录策略读不到、或还不是设置包写的。
+enum PolicyUnknown {
     Unreadable,
     NotFromBundle,
 }
 
-/// 管理员名单（登录策略里的 `admin_users`）：文件缺失、超过 `MAX_POLICY_BYTES`、解析不了，或不是由设置包写的，都不行。
-fn read_admins(paths: &SysPaths) -> std::result::Result<Vec<String>, AdminsUnknown> {
+/// 登录策略：文件缺失、超过 `MAX_POLICY_BYTES`、解析不了，或不是由设置包写的，都不行。
+fn check_policy(paths: &SysPaths) -> std::result::Result<(), PolicyUnknown> {
     let read = || -> Result<LoginPolicy> {
         let dir = safefs::open_abs_dir(&paths.var_dir.join(POLICY_SUBDIR), false)?;
         let f = safefs::open_file_at(&dir, POLICY_FILE)?.context("no login policy file")?;
@@ -421,11 +416,11 @@ fn read_admins(paths: &SysPaths) -> std::result::Result<Vec<String>, AdminsUnkno
         serde_json::from_slice(&buf).context("parsing the login policy")
     };
     match read() {
-        Ok(p) if p.from_bundle => Ok(p.admin_users),
-        Ok(_) => Err(AdminsUnknown::NotFromBundle),
+        Ok(p) if p.from_bundle => Ok(()),
+        Ok(_) => Err(PolicyUnknown::NotFromBundle),
         Err(e) => {
-            log::warn!("homes: cannot read the administrator list: {e:#}");
-            Err(AdminsUnknown::Unreadable)
+            log::warn!("homes: cannot read the login policy: {e:#}");
+            Err(PolicyUnknown::Unreadable)
         }
     }
 }
@@ -537,20 +532,20 @@ pub fn cleanup(
     if !needs_cleanup(free0, total) {
         return with_notes(true, "enough free space; no cleanup needed".into(), &notes);
     }
-    // 4. 管理员名单
-    let admins = match read_admins(paths) {
-        Ok(a) => a,
-        Err(AdminsUnknown::Unreadable) => {
-            return with_notes(false, "cannot read the administrator list; not cleaning up this round".into(), &notes)
+    // 4. 登录策略
+    match check_policy(paths) {
+        Ok(()) => {}
+        Err(PolicyUnknown::Unreadable) => {
+            return with_notes(false, "cannot read the login policy; not cleaning up this round".into(), &notes)
         }
-        Err(AdminsUnknown::NotFromBundle) => {
+        Err(PolicyUnknown::NotFromBundle) => {
             return with_notes(
                 false,
-                "no login policy has been written from a bundle yet (administrator list unknown); not cleaning up this round".into(),
+                "no login policy has been written from a bundle yet (the computer has no school); not cleaning up this round".into(),
                 &notes,
             )
         }
-    };
+    }
     // 5. 候选：目录名与属主的用户名相同的那一个
     let entries: Vec<HomeEntry> = homes
         .iter()
@@ -597,7 +592,7 @@ pub fn cleanup(
     // 6. 逐个挪走、删
     let (mut removed, mut errors, mut partial, mut left) = (0usize, 0usize, 0usize, 0usize);
     let mut free = free0;
-    for c in candidates(&entries, &admins, &active) {
+    for c in candidates(&entries, &active) {
         if in_use_now(c.uid, runner, paths) {
             log::info!("homes: a candidate started a session before removal; skipping it");
             continue;

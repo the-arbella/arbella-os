@@ -17,6 +17,9 @@ msgstr "Shfleto si vizitor"
 msgid "Apps"
 msgstr "Aplikacione"
 
+msgid "Bottom Bar"
+msgstr "Shiriti i poshtëm"
+
 msgid "Cancel"
 msgstr "Anulo"
 
@@ -32,17 +35,11 @@ msgstr "Faqja e hyrjes nuk u hap dot."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Nuk lidhet dot me shkollën. Lidhu me Wi-Fi nga shiriti lart dhe provo përsëri."
 
-msgid "IT maintenance sign-in"
-msgstr "Hyrje për mirëmbajtjen e IT-së"
-
 msgid "Username"
 msgstr "Emri i përdoruesit"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Kjo llogari nuk mund të hyjë në këtë kompjuter."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Kjo llogari nuk mund të hyjë në këtë kompjuter. Përdor email-in e shkollës (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Kjo llogari nuk mund të hyjë në këtë kompjuter. Adresa e saj e email-it nuk është verifikuar."
@@ -86,9 +83,6 @@ msgstr "Gabim gjatë marrjes së tokenit të hyrjes. Provo përsëri."
 msgid "Invalid user name"
 msgstr "Emër përdoruesi i pavlefshëm"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Ky kompjuter është kyçur nga shkolla; kontakto IT-në"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Hyrja si vizitor nuk lejohet në këtë kompjuter"
 
@@ -122,30 +116,6 @@ msgstr "Emri ose email-i i shkollës"
 msgid "Keep typing to narrow down"
 msgstr "Vazhdoni të shkruani për të ngushtuar listën"
 
-msgid "Get help"
-msgstr "Merr ndihmë"
-
-msgid "Get help from IT"
-msgstr "Merr ndihmë nga IT-ja"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Nuk mund të hyj"
-
-msgid "An app"
-msgstr "Një aplikacion"
-
-msgid "Screen, keys or sound"
-msgstr "Ekrani, tastet ose zëri"
-
-msgid "Battery"
-msgstr "Bateria"
-
-msgid "Other"
-msgstr "Tjetër"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Çfarë ndodhi? Mos shkruaj fjalëkalime ose të dhëna personale."
 
@@ -161,14 +131,8 @@ msgstr "Mbyll"
 msgid "Sending…"
 msgstr "Po dërgohet…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "U dërgua. Kërkesa #%s. IT-ja u njoftua."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "U ruajt. Do të dërgohet kur ky kompjuter të jetë në linjë."
-
-msgid "Help requests are turned off at this school."
-msgstr "Kërkesat për ndihmë janë çaktivizuar në këtë shkollë."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Ke dërguar 3 kërkesa këtë orë. Provo përsëri më vonë."
@@ -178,3 +142,54 @@ msgstr "Nuk u dërgua dot. Tregoji një mësuesi."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT-ja po mbledh të dhëna diagnostikuese nga ky kompjuter."
+
+msgid "Erase this computer?"
+msgstr "Të fshihet ky kompjuter?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Kjo fshin gjithçka në këtë kompjuter: të gjitha llogaritë, skedarët dhe cilësimet. Nuk mund të zhbëhet. Shkruani ERASE për të konfirmuar."
+
+msgid "Erase"
+msgstr "Fshi"
+
+msgid "Couldn't erase this computer."
+msgstr "Ky kompjuter nuk u fshi dot."
+
+msgid "Switching to %s…"
+msgstr "Po kalohet te %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Nuk u kalua dot te %s. Provoni përsëri."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Ky kompjuter nuk i është bashkuar asnjë shkolle. Hyni me llogarinë e shkollës për t'u bashkuar, ose përdorni Vizitor."
+
+msgid "Remove %s…"
+msgstr "Hiq %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Të hiqet %s nga ky kompjuter?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Kjo fshin llogaritë e %s në këtë kompjuter dhe të gjitha skedarët e tyre. Nuk mund të zhbëhet. Shkruani REMOVE për të konfirmuar."
+
+msgid "Remove"
+msgstr "Hiq"
+
+msgid "Couldn't remove %s."
+msgstr "Nuk u hoq dot %s."
+
+msgid "Feedback"
+msgstr "Koment"
+
+msgid "Send feedback"
+msgstr "Dërgo koment"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Adresa juaj e emailit, nëse dëshironi një përgjigje (opsionale)"
+
+msgid "This email address doesn't look right."
+msgstr "Kjo adresë emaili nuk duket e saktë."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "U dërgua. Kërkesa #%s. Mbështetja u njoftua."

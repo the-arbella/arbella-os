@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Aleqqem n unagraw yewjed. Ales asenker n uselkim akken ad yemmed usebded-ines."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Ifuyla n unagraw ḥwaǧen ad ttwaseggmen. Ayagi ad yeḍru s wudem awurman tikkelt i d-iteddun ara yales usenker uselkim."
 
@@ -43,3 +40,24 @@ msgstr "Yella win i yettwasekren yakan ɣef yibenk-a. Yessefk ad d-yeffeɣ uqbel
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ibenk-a ur yezmir ara ad iheggi tiɣimit-ik. Ɛreḍ tikkelt nniḍen ticki, neɣ ales asenker n yibenk."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Amiḍan-agi ur yettwali ara i uɣerbaz. Kcem s umiḍan n uɣerbaz-ik."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Aɣerbaz-ik ur yesseqdac ara anagraw-a i tikkelt-a. Steqsi agraw IT n uɣerbaz-ik."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Aɣerbaz-ik ur d-yessufeɣ ara iɣewwaren n yiselkimen-is. Steqsi agraw IT n uɣerbaz-ik."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Tuqqna-ik tfat. Ma ulac aɣilif, kcem tikkelt-nniḍen."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Aselkim-a ur yezmir ara ad yaweḍ ɣer uɣerbaz-ik. Senqed aẓeṭṭa syen ɛreḍ tikkelt-nniḍen."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Aselkim-a ur yezmir ara ad yeddukkel ɣer uɣerbaz-ik. Ɛreḍ tikkelt-nniḍen, neɣ steqsi agraw IT n uɣerbaz-ik."
+
+msgid "This computer joined %s."
+msgstr "Aselkim-a yernu ɣer %s."

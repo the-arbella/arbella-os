@@ -17,6 +17,9 @@ msgstr "Pori fel gwestai"
 msgid "Apps"
 msgstr "Apiau"
 
+msgid "Bottom Bar"
+msgstr "Bar gwaelod"
+
 msgid "Cancel"
 msgstr "Diddymu"
 
@@ -32,17 +35,11 @@ msgstr "Doedd dim modd agor y dudalen mewngofnodi."
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "Methu cyrraedd yr ysgol. Cysylltwch â Wi-Fi o'r bar uchaf, yna ceisiwch eto."
 
-msgid "IT maintenance sign-in"
-msgstr "Mewngofnodi cynnal a chadw TG"
-
 msgid "Username"
 msgstr "Enw defnyddiwr"
 
 msgid "This account cannot sign in on this computer."
 msgstr "Does dim modd i'r cyfrif hwn fewngofnodi ar y cyfrifiadur hwn."
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "Does dim modd i'r cyfrif hwn fewngofnodi ar y cyfrifiadur hwn. Defnyddiwch e-bost eich ysgol (%s)."
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "Does dim modd i'r cyfrif hwn fewngofnodi ar y cyfrifiadur hwn. Nid yw ei gyfeiriad e-bost wedi'i wirio."
@@ -86,9 +83,6 @@ msgstr "Gwall wrth nôl y tocyn mynediad. Ceisiwch eto."
 msgid "Invalid user name"
 msgstr "Enw defnyddiwr annilys"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "Mae'r ysgol wedi cloi'r cyfrifiadur hwn; cysylltwch â TG"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "Ni chaniateir mewngofnodi fel gwestai ar y cyfrifiadur hwn"
 
@@ -122,30 +116,6 @@ msgstr "Enw neu e-bost yr ysgol"
 msgid "Keep typing to narrow down"
 msgstr "Daliwch ati i deipio i gulhau'r rhestr"
 
-msgid "Get help"
-msgstr "Cael help"
-
-msgid "Get help from IT"
-msgstr "Cael help gan TG"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "Methu mewngofnodi"
-
-msgid "An app"
-msgstr "Ap"
-
-msgid "Screen, keys or sound"
-msgstr "Sgrin, bysellau neu sain"
-
-msgid "Battery"
-msgstr "Batri"
-
-msgid "Other"
-msgstr "Arall"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "Beth ddigwyddodd? Peidiwch â chynnwys cyfrineiriau na manylion personol."
 
@@ -161,14 +131,8 @@ msgstr "Cau"
 msgid "Sending…"
 msgstr "Wrthi'n anfon…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "Wedi anfon. Tocyn #%s. Mae TG wedi cael gwybod."
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "Wedi cadw. Bydd yn cael ei anfon pan fydd y cyfrifiadur hwn ar-lein."
-
-msgid "Help requests are turned off at this school."
-msgstr "Mae ceisiadau am help wedi'u diffodd yn yr ysgol hon."
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "Rydych chi wedi anfon 3 chais yr awr hon. Ceisiwch eto nes ymlaen."
@@ -178,3 +142,54 @@ msgstr "Methu anfon. Dywedwch wrth athro."
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "Mae TG yn casglu gwybodaeth ddiagnostig o'r cyfrifiadur hwn."
+
+msgid "Erase this computer?"
+msgstr "Dileu popeth ar y cyfrifiadur hwn?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "Bydd hyn yn dileu popeth ar y cyfrifiadur hwn: pob cyfrif, ffeil a gosodiad. Ni ellir ei ddadwneud. Teipiwch ERASE i gadarnhau."
+
+msgid "Erase"
+msgstr "Dileu"
+
+msgid "Couldn't erase this computer."
+msgstr "Methwyd dileu'r cyfrifiadur hwn."
+
+msgid "Switching to %s…"
+msgstr "Newid i %s…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "Methwyd newid i %s. Rhowch gynnig arall arni."
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "Nid yw'r cyfrifiadur hwn wedi ymuno ag ysgol. Mewngofnodwch gyda chyfrif eich ysgol i ymuno, neu defnyddiwch Gwestai."
+
+msgid "Remove %s…"
+msgstr "Dileu %s…"
+
+msgid "Remove %s from this computer?"
+msgstr "Dileu %s o'r cyfrifiadur hwn?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "Bydd hyn yn dileu cyfrifon %s ar y cyfrifiadur hwn a'u holl ffeiliau. Ni ellir dadwneud hyn. Teipiwch REMOVE i gadarnhau."
+
+msgid "Remove"
+msgstr "Dileu"
+
+msgid "Couldn't remove %s."
+msgstr "Methwyd dileu %s."
+
+msgid "Feedback"
+msgstr "Adborth"
+
+msgid "Send feedback"
+msgstr "Anfon adborth"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "Eich cyfeiriad e-bost, os ydych eisiau ateb (dewisol)"
+
+msgid "This email address doesn't look right."
+msgstr "Nid yw'r cyfeiriad e-bost hwn yn edrych yn iawn."
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "Wedi anfon. Tocyn #%s. Mae'r tîm cymorth wedi cael gwybod."

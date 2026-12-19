@@ -18,6 +18,9 @@ msgstr "མགྲོན་པོ་སྦེ་ བརྟག་ཞིབ་འ�
 msgid "Apps"
 msgstr "ཨེཔ་ཚུ།"
 
+msgid "Bottom Bar"
+msgstr "འོག་གི་ཕྲ་རིང་"
+
 msgid "Cancel"
 msgstr "ཆ་མེད་བཟོ།"
 
@@ -33,17 +36,11 @@ msgstr "ནང་འཛུལ་ཤོག་ལེབ་ ཁ་ཕྱེ་མ�
 msgid "Cannot reach the school. Connect to Wi-Fi from the top bar, then retry."
 msgstr "སློབ་གྲྭ་དང་ འབྲེལ་མ་ཚུགས། སྟེང་གི་ཕྲ་རིང་ལས་ Wi-Fi ལུ་ མཐུད་ཞིནམ་ལས་ ལོག་ཚོད་ལྟ་འབད།"
 
-msgid "IT maintenance sign-in"
-msgstr "IT རྒྱུན་སྐྱོང་ནང་བསྐྱོད།"
-
 msgid "Username"
 msgstr "ལག་ལེན་པའི་མིང་།"
 
 msgid "This account cannot sign in on this computer."
 msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས།"
-
-msgid "This account cannot sign in on this computer. Use your school email (%s)."
-msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས། ཁྱོད་ཀྱི་ སློབ་གྲྭའི་གློག་འཕྲིན་ (%s) ལག་ལེན་འཐབ།"
 
 msgid "This account cannot sign in on this computer. Its email address has not been verified."
 msgstr "རྩིས་ཐོ་འདི་གིས་ གློག་ཀླད་འདི་ལུ་ ནང་འཛུལ་འབད་མི་ཚུགས། དེའི་གློག་འཕྲིན་ཁ་བྱང་ བདེན་དཔྱད་མ་འབད་བས།"
@@ -87,9 +84,6 @@ msgstr "འཛུལ་སྒོའི་ ཊོ་ཀེན་ ལེན་པ�
 msgid "Invalid user name"
 msgstr "ལག་ལེན་པའི་མིང་ ནུས་མེད།"
 
-msgid "This computer has been locked by the school; please contact IT"
-msgstr "གློག་ཀླད་འདི་ སློབ་གྲྭ་གིས་ ལྡེ་མིག་བརྒྱབ་ཡོད། གནངམ་འབད་ IT ལུ་ འབྲེལ་བ་འཐབ།"
-
 msgid "Guest sign-in is not allowed on this computer"
 msgstr "གློག་ཀླད་འདི་ལུ་ མགྲོན་པོའི་ནང་འཛུལ་ འབད་ཆོག་ཐོབ་མེད།"
 
@@ -123,30 +117,6 @@ msgstr "མིང་ ཡང་ན་ སློབ་གྲྭའི་ གློ
 msgid "Keep typing to narrow down"
 msgstr "ཐོ་ཡིག་ ཆུང་སུ་བཟོ་ནིའི་དོན་ལུ་ ཡིག་དཔར་ མུ་མཐུད་དེ་ རྐྱབ།"
 
-msgid "Get help"
-msgstr "རོགས་རམ་ཞུ།"
-
-msgid "Get help from IT"
-msgstr "IT ལས་ རོགས་རམ་ཞུ།"
-
-msgid "Wi-Fi"
-msgstr "Wi-Fi"
-
-msgid "Can't sign in"
-msgstr "ནང་འཛུལ་འབད་མི་ཚུགས།"
-
-msgid "An app"
-msgstr "གློག་རིམ་ཅིག"
-
-msgid "Screen, keys or sound"
-msgstr "གསལ་གཞི་ ལྡེ་མིག་ ཡང་ན་ སྒྲ།"
-
-msgid "Battery"
-msgstr "གློག་རྫས།"
-
-msgid "Other"
-msgstr "གཞན།"
-
 msgid "What happened? Please don't include passwords or personal details."
 msgstr "ག་ཅི་བྱུང་ཡི? གནངམ་འབད་ གསང་ཡིག་དང་ རང་དོན་གྱི་ བརྡ་དོན་ མ་བཙུགས།"
 
@@ -162,14 +132,8 @@ msgstr "ཁ་བསྡམས།"
 msgid "Sending…"
 msgstr "གཏང་དོ…"
 
-msgid "Sent. Ticket #%s. IT has been told."
-msgstr "བཏང་ཡོད། ཤོག་འཛིན་ #%s། IT ལུ་ བརྡ་སྤྲོད་འབད་ཡོད།"
-
 msgid "Saved. It will be sent when this computer is online."
 msgstr "སྲུང་བཞག་འབད་ཡོད། གློག་ཀླད་འདི་ ཡོངས་འབྲེལ་ལུ་ མཐུད་པའི་སྐབས་ གཏང་འོང་།"
-
-msgid "Help requests are turned off at this school."
-msgstr "སློབ་གྲྭ་འདི་ནང་ རོགས་རམ་གྱི་ཞུ་བ་ ཁ་བསྡམས་ཡོད།"
 
 msgid "You've sent 3 requests this hour. Please try again later."
 msgstr "ཁྱོད་ཀྱིས་ ཆུ་ཚོད་འདི་ནང་ ཞུ་བ་ 3 བཏང་ཡོད། གནངམ་འབད་ ཤུལ་ལས་ ལོག་ཚོད་ལྟ་འབད།"
@@ -179,3 +143,54 @@ msgstr "གཏང་མ་ཚུགས། གནངམ་འབད་ སློ�
 
 msgid "IT is collecting diagnostic info from this computer."
 msgstr "IT གིས་ གློག་ཀླད་འདི་ལས་ བརྟག་དཔྱད་ཀྱི་ བརྡ་དོན་ བསྡུ་དོ།"
+
+msgid "Erase this computer?"
+msgstr "ཀོམ་པིའུ་ཊར་འདི་བསུབ་ནི་ཨིན་ན?"
+
+msgid "This deletes everything on this computer: all accounts, files and settings. It cannot be undone. Type ERASE to confirm."
+msgstr "འདི་གིས་ཀོམ་པིའུ་ཊར་འདི་ཐོག་གི་ཅ་ཆ་ཆ་མཉམ་བསུབ་འོང་: རྩིས་ཐོ་ཆ་མཉམ་དང་། ཡིག་སྣོད་ཆ་མཉམ། སྒྲིག་བཀོད་ཆ་མཉམ། འདི་ཕྱིར་ལོག་འབད་མི་ཚུགས། ངེས་གཏན་བཟོ་ནི་ལུ་ ERASE ཟེར་ཡིག་འབད།"
+
+msgid "Erase"
+msgstr "བསུབ།"
+
+msgid "Couldn't erase this computer."
+msgstr "ཀོམ་པིའུ་ཊར་འདི་བསུབ་མ་ཚུགས།"
+
+msgid "Switching to %s…"
+msgstr "%s ལུ་བསྒྱུར་དོ…"
+
+msgid "Couldn't switch to %s. Try again."
+msgstr "%s ལུ་བསྒྱུར་མ་ཚུགས། ཡང་བསྐྱར་འབད་གནང་།"
+
+msgid "This computer has not joined a school. Sign in with your school account to join it, or use Guest."
+msgstr "ཀོམ་པིའུ་ཊར་འདི་སློབ་གྲྭ་ཅིག་ལུ་ མ་ཞུགས་པས། ཞུགས་ནི་ལུ་ ཁྱོད་ཀྱི་སློབ་གྲྭའི་རྩིས་ཐོ་གིས་ ནང་འཛུལ་འབད། ཡང་ན་ མགྲོན་པོ་ལག་ལེན་འཐབ།"
+
+msgid "Remove %s…"
+msgstr "%s རྩ་བསྐྲད་འབད…"
+
+msgid "Remove %s from this computer?"
+msgstr "%s འདི་ ཀོམ་པིའུ་ཊར་འདི་ལས་ རྩ་བསྐྲད་འབད་ནི་ཨིན་ན?"
+
+msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgstr "འདི་གིས་ ཀོམ་པིའུ་ཊར་འདི་ནང་ %s གི་རྩིས་ཐོ་དང་ ཁོང་གི་ཡིག་སྣོད་ཆ་མཉམ་བསུབ་འོང་། འདི་ ལོག་སྤྱོད་མི་ཚུགས། ངེས་གཏན་བཟོ་ནི་ལུ་ REMOVE ཅེས་ཡིག་དཔར་རྐྱབ།"
+
+msgid "Remove"
+msgstr "རྩ་བསྐྲད་འབད།"
+
+msgid "Couldn't remove %s."
+msgstr "%s རྩ་བསྐྲད་འབད་མ་ཚུགས།"
+
+msgid "Feedback"
+msgstr "བསམ་འཆར།"
+
+msgid "Send feedback"
+msgstr "བསམ་འཆར་གཏང་།"
+
+msgid "Your email address, if you want an answer (optional)"
+msgstr "ལན་དགོ་པ་ཅིན་ ཁྱོད་ཀྱི་གློག་ཡིག་ཁ་བྱང་ (གདམ་ཁ་ཅན།)"
+
+msgid "This email address doesn't look right."
+msgstr "གློག་ཡིག་ཁ་བྱང་འདི་ ཚུལ་མ་ལེགས་པ་འདུག།"
+
+msgid "Sent. Ticket #%s. Support has been told."
+msgstr "བཏང་ཡོད། ཤོག་འཛིན་ #%s། རྒྱབ་སྐྱོར་ཚོགས་པ་ལུ་ བརྡ་སྤྲོད་འབད་ཡོད།"

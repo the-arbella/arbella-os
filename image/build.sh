@@ -17,6 +17,8 @@
 #   ARBELLA_OS_PACKAGE_CACHE  mkosi 的软件包缓存目录（CI 在两次运行之间保留它）；默认 mkosi 自己的 /var/cache/mkosi
 #   ARBELLA_OS_CORE         core 的位置；默认 ../core（仓库里），其次 ~/os-core（sync.sh 同步的位置）
 #   ARBELLA_OS_KIOSK_EXT_SRC  考试扩展的源码；默认 ../kiosk-extension（仓库里），其次 ~/os-kiosk-extension（sync.sh 同步的位置）
+#   ARBELLA_OS_PLATFORM_ORIGIN, _ISSUER, _CLIENT_ID, _SETTINGS_KEYS, _ESCROW_RECIPIENT: the platform descriptor (platform-descriptor.sh);
+#                           or ARBELLA_OS_PLATFORM_DESCRIPTOR_FILE, a lab file copied as it is. Exactly one; the build stops without one.
 set -euo pipefail
 
 usage() {
@@ -138,6 +140,8 @@ echo "build.sh: $version profile=${profile:-正式} broken=${broken:-无} snapsh
 extra=$here/build/extra
 rm -rf "$here/build"
 mkdir -p "$extra/usr/lib/arbella-os"
+# Platform descriptor (docs/protocol.md §2): from ARBELLA_OS_PLATFORM_* or ARBELLA_OS_PLATFORM_DESCRIPTOR_FILE; exits here if neither is set
+"$here/platform-descriptor.sh" "$extra/usr/lib/arbella-os/platform.toml"
 crates=()
 for c in agent installer; do
 	if [ -f "$core/$c/Cargo.toml" ]; then
@@ -278,9 +282,7 @@ if [ -n "$kext_id" ]; then
 fi
 
 # --- initrd 里要有的东西 --------------------------------------------------------
-# tpm-probe（0 = 可用、1 = 确认用不了、255 = 判断不了）缺了命令或 libtss2 只会判断不了，恢复出厂的确认缺了命令就不能恢复出厂
-# （lsblk、mount、umount 找并只读挂种子分区，tail 读 LoaderDevicePartUUID，cryptsetup 核对恢复密钥；Ruling 22）：
-# 构建时就拦下。查 mkosi 产出的 initrd.cpio.zst（就是 UKI 的 .initrd 段的第一段；段里后面还拼着别的 cpio，
+# 缺了命令或 libtss2 就起不来或解不开根分区：构建时就拦下。查 mkosi 产出的 initrd.cpio.zst（就是 UKI 的 .initrd 段的第一段；段里后面还拼着别的 cpio，
 # 中间有对齐补位，zstd 不能从头一口气解完）。mkosi 的默认 initrd 不是我们挑的包。
 sect=$(mktemp)
 mods=$(mktemp)
@@ -295,8 +297,6 @@ missing=()
 for f in usr/bin/systemd-analyze usr/bin/systemd-creds usr/bin/udevadm usr/bin/systemd-ask-password \
 	usr/lib/systemd/systemd-factory-reset usr/bin/systemctl usr/bin/seq usr/bin/tr usr/bin/sleep \
 	usr/sbin/cryptsetup usr/bin/lsblk usr/bin/mount usr/bin/umount usr/bin/tail usr/bin/mkdir \
-	usr/lib/arbella-os/tpm-probe usr/lib/arbella-os/factory-reset-confirm \
-	usr/lib/systemd/system/os-factory-reset-confirm.service \
 	usr/lib/arbella-os/luks-bootstrap-key usr/lib/arbella-os/luks-bootstrap-persist \
 	usr/lib/systemd/system/os-luks-bootstrap-key.service \
 	usr/lib/systemd/system/os-luks-bootstrap-persist.service \
@@ -304,11 +304,9 @@ for f in usr/bin/systemd-analyze usr/bin/systemd-creds usr/bin/udevadm usr/bin/s
 	usr/lib/systemd/system/systemd-repart.service.d/50-os-bootstrap-key.conf; do
 	grep -qx -- "$f" <<<"$initrd_list" || missing+=("$f")
 done
-# 根设备的等待排在恢复出厂的确认之后（Task 5 复审 I1）：名字里有 \x2d，按字面比
-for f in 'usr/lib/systemd/system/dev-disk-by\x2ddesignator-root.device.d/50-arbella-os.conf' \
-	'usr/lib/systemd/system/dev-disk-by\x2ddesignator-root\x2dluks.device.d/50-os-factory-reset.conf'; do
-	grep -qxF -- "$f" <<<"$initrd_list" || missing+=("$f")
-done
+# 根设备的等待放宽（50-arbella-os.conf）：名字里有 \x2d，按字面比
+f='usr/lib/systemd/system/dev-disk-by\x2ddesignator-root.device.d/50-arbella-os.conf'
+grep -qxF -- "$f" <<<"$initrd_list" || missing+=("$f")
 for l in libtss2-esys.so.0 libtss2-rc.so.0 libtss2-mu.so.0 libtss2-tcti-device.so.0; do
 	grep -qE "/${l//./\\.}\$" <<<"$initrd_list" || missing+=("$l")
 done

@@ -5,9 +5,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "A system update is ready. Restart the computer to finish installing it."
-msgstr "Kerfisuppfærsla er tilbúin. Endurræstu tölvuna til að ljúka uppsetningunni."
-
 msgid "System files need repair. This happens automatically the next time the computer restarts."
 msgstr "Gera þarf við kerfisskrár. Það gerist sjálfkrafa næst þegar tölvan er endurræst."
 
@@ -43,3 +40,24 @@ msgstr "Einhver er enn skráður inn á þessu tæki. Viðkomandi þarf fyrst a�
 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Þetta tæki gat ekki undirbúið setuna þína. Reyndu aftur eftir smástund, eða endurræstu tækið."
+
+msgid "This account does not belong to a school. Sign in with your school account."
+msgstr "Þessi reikningur tilheyrir ekki skóla. Skráðu þig inn með skólareikningnum þínum."
+
+msgid "Your school does not use this system yet. Ask your school's IT team."
+msgstr "Skólinn þinn notar þetta kerfi ekki enn. Spurðu tölvudeild skólans."
+
+msgid "Your school has not published settings for its computers yet. Ask your school's IT team."
+msgstr "Skólinn þinn hefur ekki enn birt stillingar fyrir tölvur sínar. Spurðu tölvudeild skólans."
+
+msgid "Your sign-in has expired. Please sign in again."
+msgstr "Innskráning þín er runnin út. Skráðu þig inn aftur."
+
+msgid "This computer could not reach your school. Check the network and try again."
+msgstr "Þessi tölva náði ekki sambandi við skólann þinn. Athugaðu netið og reyndu aftur."
+
+msgid "This computer could not join your school. Try again, or ask your school's IT team."
+msgstr "Þessi tölva gat ekki tengst skólanum þínum. Reyndu aftur eða spurðu tölvudeild skólans."
+
+msgid "This computer joined %s."
+msgstr "Þessi tölva gekk til liðs við %s."
