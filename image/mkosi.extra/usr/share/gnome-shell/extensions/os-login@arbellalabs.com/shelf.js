@@ -148,6 +148,11 @@ export class Shelf {
         this.refreshApps();
     }
 
+    // The button of the school line: where the focus goes back to after a dialog opened from its menu.
+    get schoolButton() {
+        return this._managed;
+    }
+
     // The school line and what its menu lists, or nothing on a free computer. An open menu closes: it is out of date.
     setSchools(menu) {
         if (this._menu && JSON.stringify(menu) !== JSON.stringify(this._schoolMenu))
