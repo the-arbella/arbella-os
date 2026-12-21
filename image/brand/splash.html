@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Arbella OS boot splash pieces for Plymouth (design 2026-11-04 visual identity §5.2), rendered by render.sh.
-     ?p=frame&i=<n>&of=<count>: one throbber frame, the compass ring, its cursor needle swinging and settling (160x160, transparent);
+     ?p=frame&i=<n>&of=<count>: one throbber frame, the ship standing still while its star twinkles once (160x160, transparent);
      ?p=entry: the password field (320x44); ?p=bullet: one typed character (12x12); ?p=lock: the prompt's lock (24x28). -->
 <html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block}</style></head><body>
 <script>
@@ -8,12 +8,11 @@ const q = new URLSearchParams(location.search), p = q.get('p');
 let svg = '';
 if (p === 'frame') {
   const t = Number(q.get('i')) / Number(q.get('of'));
-  // A nudged needle: it swings out about 40 degrees, back past its heading, and settles; it starts and ends still, so the loop has no jump
-  const ease = Math.min(t / 0.2, 1);
-  const turn = 88 * ease * ease * (3 - 2 * ease) * Math.sin(4 * Math.PI * t) * Math.exp(-3 * t) * (1 - t);
+  // A twinkle: the star swells and turns a little, then settles; it starts and ends at rest, so the loop has no jump
+  const k = Math.min(Math.max((t - 0.1) / 0.5, 0), 1), bump = Math.sin(Math.PI * k) ** 2;
   svg = `<svg width="160" height="160" viewBox="-20 -20 140 140" fill="#fff" fill-rule="evenodd">
-   <path d="M44.92 11.04L50 2L55.08 11.04A39.29 39.29 0 0 1 88.96 44.92L98 50L88.96 55.08A39.29 39.29 0 0 1 55.08 88.96L50 98L44.92 88.96A39.29 39.29 0 0 1 11.04 55.08L2 50L11.04 44.92A39.29 39.29 0 0 1 44.92 11.04ZM80.82 50A30.82 30.82 0 0 1 19.18 50A30.82 30.82 0 0 1 80.82 50Z"/>
-   <path d="M65.39 33.48A0.86 0.86 0 0 1 66.52 34.61L51.84 69.5A0.99 0.99 0 0 1 49.97 69.4L45.63 54.63A0.38 0.38 0 0 0 45.37 54.37L30.6 50.03A0.99 0.99 0 0 1 30.5 48.16Z" transform="rotate(${turn} 50 50)"/></svg>`;
+   <path d="M31.49 5.03C60.24 14.95 79.35 37.48 72.74 65.32C56.27 57.63 33.72 67.21 20.08 75.24C38.26 53.09 43.76 26.94 31.49 5.03ZM2 80.84C22.38 75.31 37.67 81.89 44.96 87.14C56.41 74.6 75.53 65.17 98 65.9L81.53 93.88C72.67 90.43 60.25 87.96 47.41 95.5L43.43 95.63C31.09 88.24 18.68 90.63 9.58 93.61Z"/>
+   <path d="M82.41 4.37C83.04 11.82 87.1 15.86 94.57 16.5C87.1 17.13 83.04 21.17 82.41 28.62C81.78 21.17 77.72 17.13 70.25 16.5C77.72 15.86 81.78 11.82 82.41 4.37Z" transform="rotate(${45 * bump} 82.41 16.5) translate(82.41 16.5) scale(${1 + 0.5 * bump}) translate(-82.41 -16.5)"/></svg>`;
 } else if (p === 'entry') {
   svg = `<svg width="320" height="44"><rect x=".5" y=".5" width="319" height="43" rx="12" fill="#ffffff" fill-opacity=".10" stroke="#ffbe82" stroke-opacity=".75"/></svg>`;
 } else if (p === 'bullet') {

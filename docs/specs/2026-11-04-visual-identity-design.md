@@ -54,11 +54,11 @@ logo 与开机画面简单、温暖、不说教，不改。
 “Wi-Fi” 按钮、右下角 “14:32 · English”、没有顶栏，桌面效果图里顶栏状态区的单色 M，都只是示意，不做、也不进截图对比（我的取舍：
 做了就要新增界面文字与翻译，违背第 2 节；顶栏里点不了的标志只是占位）。
 
-- **Logo**: a compass ring with a small point at each quarter; its needle is a cursor pointing up and right. White on a blue
-  tile (`#1E56A0`, corner radius 22 of 100), flat: no gradient, rim or glow. The geometry is in `image/brand/logo.svg`.
-  Symbolic version (quick settings, small icons): the same drawing in one colour, filled shapes only, with a heavier ring
-  (10.5 of 100) and cursor and blunter points so all of them stay clear at 16 px.
-  2026-12-21: this drawing replaced the letter logos (M, then A).
+- **Logo**: the Arbella mark, a ship whose hull is an open book under a guiding star; Arbella OS has no mark of its own,
+  because the OS is where people meet the brand every day. White on a navy tile (`#0D2240`, corner radius 22 of 100),
+  flat: no gradient, rim or glow. The geometry is in `image/brand/logo.svg`, copied from the Arbella brand master.
+  Symbolic version (login and lock screen corner, quick settings, small icons): the ship and star without the tile, in one
+  colour, filled shapes only. History: letter logos (M, then A), then a compass (2026-12-21), then this mark (2026-12-22).
 - **文字标志**：Plus Jakarta Sans（OFL），“Masters” 600、“OS” 500 半透明，字距 -0.025em；进库时转成路径，设备上不需要这个字体。
 - **配色**：夜空 `#070818` / `#13113A` / `#3A1C4F`，地平线 `#7A2B55` → `#C4475A` → `#F07A55`，光 `#FFB35C` / `#F25A6A`。
   强调色取 GNOME 的 `orange`（最接近的一档；实施时在 VM 上比色，若 `red` 更接近渐变中段则改用它，记在提交里）。
@@ -95,7 +95,7 @@ logo 与开机画面简单、温暖、不说教，不改。
 
 - 主题用 `two-step` 模块（Ubuntu 的 spinner 主题就是它）：支持 BGRT（固件厂商 logo 留在上方，像 Windows）、进度条、
   密码与问答提示、`display-message`。Ours: background `#090A16`, the
-  white compass ring in the middle, its cursor needle swinging and settling (no glow), and a thin warm progress bar below.
+  white ship in the middle, standing still while its star twinkles once per loop (no glow), and a thin warm progress bar below.
   是否保留 BGRT 厂商 logo：实施者在 Dell 与 VM 上各看一次，取更干净的那个，记在提交里。
 - 设为默认主题（`plymouth-set-default-theme` 或 `/usr/share/plymouth/plymouthd.defaults`，以 resolute 的做法为准），
   并进 initrd：`mkosi.initrd.conf` 加 `plymouth`、`plymouth-label` 等需要的包与主题文件，`build.sh` 检查 initrd 里有它。

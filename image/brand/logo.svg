@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
-  <!-- Arbella OS logo, tile version (design 2026-11-04 visual identity §3): a compass ring whose needle is a cursor. Flat: one
-       blue, one white. Master for every logo PNG: render.sh renders each size from this file. -->
+  <!-- Arbella OS logo, tile version: the Arbella mark, a ship whose hull is an open book under a guiding star (2026-12-22).
+       Flat: one navy, one white. Master for every logo PNG: render.sh renders each size from this file. -->
   <title>Arbella OS</title>
-  <rect width="100" height="100" rx="22" fill="#1E56A0"/>
-  <path fill="#FFFFFF" fill-rule="evenodd" d="M45.9 18.55L50 11.25L54.1 18.55A31.71 31.71 0 0 1 81.45 45.9L88.75 50L81.45 54.1A31.71 31.71 0 0 1 54.1 81.45L50 88.75L45.9 81.45A31.71 31.71 0 0 1 18.55 54.1L11.25 50L18.55 45.9A31.71 31.71 0 0 1 45.9 18.55Z
-    M74.88 50A24.88 24.88 0 0 1 25.12 50A24.88 24.88 0 0 1 74.88 50Z
-    M62.43 36.67A0.69 0.69 0 0 1 63.33 37.57L51.48 65.75A0.8 0.8 0 0 1 49.97 65.66L46.47 53.74A0.31 0.31 0 0 0 46.26 53.53L34.34 50.03A0.8 0.8 0 0 1 34.25 48.52Z"/>
+  <rect width="100" height="100" rx="22" fill="#0D2240"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M37.18 18.85C57.09 25.72 70.33 41.33 65.75 60.61C54.34 55.28 38.73 61.92 29.27 67.49C41.86 52.14 45.67 34.02 37.18 18.85Z
+    M16.75 71.36C30.87 67.53 41.46 72.09 46.51 75.72C54.44 67.04 67.69 60.51 83.25 61.02L71.84 80.4C65.7 78.01 57.1 76.3 48.21 81.52L45.45 81.61C36.9 76.49 28.31 78.14 22 80.21Z
+    M72.45 18.39C72.89 23.56 75.7 26.35 80.88 26.79C75.7 27.23 72.89 30.03 72.45 35.19C72.01 30.03 69.2 27.23 64.02 26.79C69.2 26.35 72.01 23.56 72.45 18.39Z"/>
 </svg>

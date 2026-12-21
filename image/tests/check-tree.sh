@@ -2376,7 +2376,7 @@ for root in (ex, brand):
                 at = open(f, "rb").read().find(b"<svg")
                 if not 0 <= at <= 256:
                     errs.append(f"{f}: <svg starts at byte {at}, past 256 (gdk-pixbuf cannot recognise it; put comments inside the element)")
-for master, out, colours in (("logo.svg", "scalable/apps/os-logo.svg", {"#1E56A0", "#FFFFFF"}),
+for master, out, colours in (("logo.svg", "scalable/apps/os-logo.svg", {"#0D2240", "#FFFFFF"}),
                              ("logo-symbolic.svg", "symbolic/apps/os-logo-symbolic.svg", {"#bebebe"})):
     svg = open(f"{brand}/{master}", "rb").read()
     if open(f"{icons}/{out}", "rb").read() != svg:
@@ -2518,7 +2518,7 @@ grep -qx 'plymouth.enable=0' "$rel/installer/installer.cmdline" || {
 [ "$r" = 0 ] && ok 52 "boot splash: arbella-os two-step theme in the image and the initrd (identical), default theme, quiet splash, installer keeps plymouth off"
 
 # 53. Login screen and lock screen look (design 2026-11-04 visual identity §5.4–5.5): the login background is the night picture,
-#     both extensions put the Arbella OS mark (class os-brand-corner) in the top bar, no Google-blue focus ring is left in
+#     both extensions put the Arbella OS mark (class os-brand-corner, the one-colour logo) in the top bar, no Google-blue focus ring is left in
 #     their styles, and the locked app's error page uses the brand colours.
 r=0
 gse=$ex/usr/share/gnome-shell/extensions
@@ -2536,6 +2536,11 @@ for e in os-login@arbellalabs.com os-managed@arbellalabs.com; do
 		bad 53 "$e does not add the Arbella OS mark (os-brand-corner)"
 		r=1
 	}
+	# The corner mark is the one-colour logo, which the dark top bar draws white; the navy tile vanishes against it
+	if grep -qF "icon_name: 'os-logo'," "$gse/$e/extension.js" "$gse/$e/brand.js" 2>/dev/null; then
+		bad 53 "$e: the corner mark must be os-logo-symbolic, not the os-logo tile"
+		r=1
+	fi
 	if grep -qiE '#8ab4f8|#0b57d0|#0842a0|#a8c7fa|138, 180, 248' "$gse/$e/stylesheet.css"; then
 		bad 53 "$e/stylesheet.css still has the old blue"
 		r=1

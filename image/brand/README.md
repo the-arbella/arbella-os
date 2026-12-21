@@ -20,8 +20,9 @@ bash image/brand/render.sh     # needs Chrome or Chromium; CHROME=<path> to choo
 
 `render.sh` fails when a wallpaper shows banding (`banding.py`). `image/tests/check-tree.sh` item 51 checks the outputs.
 
-The logo, for whoever changes it: a compass ring with a small point at each quarter, and its needle is a cursor pointing up
-and right. It is flat: blue `#1E56A0` and white, no gradient and no glow. The wallpaper is a picture of its own: the light
+The logo, for whoever changes it: the Arbella mark itself, a ship whose hull is an open book, with a guiding star; Arbella OS
+has no mark of its own (2026-12-22). It is flat: navy `#0D2240` and white, no gradient and no glow. The geometry is copied
+from the Arbella brand master and is never redrawn here; when the master changes, copy it again. The wallpaper is a picture of its own: the light
 rising between the hills, with rings spreading out from it. The look itself carries no religious symbol, so every school can
 use it.
 
