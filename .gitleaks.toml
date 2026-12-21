@@ -1,5 +1,6 @@
 # Reviewed false positives: public test vectors, PEM header strings in code and docs, measured hashes, Flathub's public key,
-# and one step name of the end-to-end script (a step:dependency pair that looks like key:value).
+# the age test identities of the agent's LUKS tests and the descriptor test's public keys (all-same-byte secrets, protocol vector
+# keys), and one step name of the end-to-end script (a step:dependency pair that looks like key:value).
 [extend]
 useDefault = true
 
@@ -8,6 +9,8 @@ paths = [
   '''core/bundle/testdata/escrow-v2-vectors\.json''',
   '''image/tests/fixtures/uki-v1-measured\.json''',
   '''image/mkosi\.extra/usr/share/arbella-os/flathub\.flatpakrepo''',
+  '''core/agent/src/luks/tests\.rs''',
+  '''image/tests/platform-descriptor-test\.sh''',
   '''gitleaks.*''',
 ]
 regexTarget = "line"

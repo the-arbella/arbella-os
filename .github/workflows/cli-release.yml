@@ -104,6 +104,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           TOOL: ${{ matrix.tool }}
+          ARBELLA_OS_SOURCE_COMMIT: ${{ needs.meta.outputs.sha }}
         run: $TOOL build --locked --release --target "$TARGET" -p cli
       - name: Package
         env:

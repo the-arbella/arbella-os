@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Arbella OS logo, symbolic (one colour, GTK recolours #bebebe): quick settings fallback and other 16 px places.
-     Same M and light as logo.svg, built from filled shapes only (no strokes) so symbolic recolouring is exact. -->
+     Same A and light as logo.svg, built from filled shapes only (no strokes) so symbolic recolouring is exact. The legs are
+     heavier (11) and the dot sits a little lower and smaller than in the tile, so at 16 px the dot stays one pixel clear. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 100 100">
   <g fill="#bebebe">
-    <rect x="12" y="16" width="12" height="70" rx="6"/>
-    <rect x="76" y="16" width="12" height="70" rx="6"/>
-    <rect x="-6" y="-6" width="43.24" height="12" rx="6" transform="translate(18 22) rotate(50.19)"/>
-    <rect x="-6" y="-6" width="43.24" height="12" rx="6" transform="translate(82 22) rotate(129.81)"/>
-    <circle cx="50" cy="61" r="11"/>
+    <rect x="-5.5" y="-5.5" width="72.74" height="11" rx="5.5" transform="translate(24 78) rotate(-65.1)"/>
+    <rect x="-5.5" y="-5.5" width="72.74" height="11" rx="5.5" transform="translate(76 78) rotate(-114.9)"/>
+    <circle cx="50" cy="64" r="6.8"/>
   </g>
 </svg>

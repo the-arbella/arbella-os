@@ -2667,7 +2667,7 @@ grep -qE '^commands=\(.* mkfs\.erofs( |\))' "$bh" || {
 [ "$r" = 0 ] && ok 56 "lab build host installs every package the CI runner adds for mkosi"
 
 # 57. Plymouth two-step defaults UseAnimation to !UseProgressBar (plugin.c, "for compat. with older themes"): a section that turns
-#     the progress bar on without UseAnimation=true hides the throbber, and the 20261104.6 splash showed only the bar, no M.
+#     the progress bar on without UseAnimation=true hides the throbber, and the 20261104.6 splash showed only the bar, no logo.
 #     Every theme copy states UseAnimation in each section that shows the splash on boot, shutdown and reboot.
 r=0
 for f in "$rel/brand/arbella-os.plymouth" "$rel/mkosi.extra/usr/share/plymouth/themes/arbella-os/arbella-os.plymouth" \
@@ -2675,12 +2675,12 @@ for f in "$rel/brand/arbella-os.plymouth" "$rel/mkosi.extra/usr/share/plymouth/t
 	for s in boot-up shutdown reboot; do
 		v=$(awk -v s="[$s]" '$0 == s {in_s = 1; next} /^\[/ {in_s = 0} in_s && /^UseAnimation=/ {sub(/^UseAnimation=/, ""); print}' "$f")
 		[ "$v" = true ] || {
-			bad 57 "${f#"$rel"/} [$s] lacks UseAnimation=true (two-step hides the M when the progress bar is on)"
+			bad 57 "${f#"$rel"/} [$s] lacks UseAnimation=true (two-step hides the A when the progress bar is on)"
 			r=1
 		}
 	done
 done
-[ "$r" = 0 ] && ok 57 "boot splash: the M animation is on in every boot, shutdown and reboot section"
+[ "$r" = 0 ] && ok 57 "boot splash: the A animation is on in every boot, shutdown and reboot section"
 
 # 58. GDM's screen shield calls LoginDialog.activate() (show() and key focus on the user list) whenever the greeter wakes from
 #     idle blanking (screenShield.js _ensureUnlockDialog, _showLockScreen). On 20261104.6 the first-run language screen then
@@ -3878,5 +3878,25 @@ grep -qF "bottomBar: _('Bottom Bar')," "$ld/strings.js" || {
 	r=1
 }
 [ "$r" = 0 ] && ok 94 "the shelf and the Feedback button are focus groups reached with Ctrl+Alt+Tab"
+
+# 95. Release builds name their source commit (2026-12-21): `arbella-os --version` and `agent --version` said "source unknown"
+# because only the labtest build (rule 84) set ARBELLA_OS_SOURCE_COMMIT. The command line release passes the commit it built
+# (cross needs it in its passthrough list) and image/build.sh passes the commit of its checkout to the agent build.
+r=0
+# shellcheck disable=SC2016 # the workflow's text, not an expansion
+grep -qF 'ARBELLA_OS_SOURCE_COMMIT: ${{ needs.meta.outputs.sha }}' "$w/cli-release.yml" || {
+	bad 95 "$w/cli-release.yml should build with ARBELLA_OS_SOURCE_COMMIT set to the commit it builds"
+	r=1
+}
+grep -qF 'passthrough = ["ARBELLA_OS_SOURCE_COMMIT"]' core/Cross.toml || {
+	bad 95 "core/Cross.toml should pass ARBELLA_OS_SOURCE_COMMIT into the cross build containers"
+	r=1
+}
+# shellcheck disable=SC2016 # build.sh's text, not an expansion
+grep -qF 'ARBELLA_OS_SOURCE_COMMIT=$(git -C "$here" rev-parse HEAD) cargo build' image/build.sh || {
+	bad 95 "image/build.sh should build the agent with ARBELLA_OS_SOURCE_COMMIT set to the checkout's commit"
+	r=1
+}
+[ "$r" = 0 ] && ok 95 "the command line release and the image build stamp their source commit"
 
 exit $fail

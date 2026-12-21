@@ -19,9 +19,9 @@ bash image/brand/render.sh     # needs Chrome or Chromium; CHROME=<path> to choo
 
 `render.sh` fails when a wallpaper shows banding (`banding.py`). `image/tests/check-tree.sh` item 51 checks the outputs.
 
-The meaning, for whoever changes these: Master is the Lord; the light where the strokes of the M meet, and the rings
-spreading from the light over the hills, are influence going out into the world. The look itself carries no religious
-symbol, so every school can use it.
+The meaning, for whoever changes these: Arbella was the ship that carried the "city upon a hill". The A is the hill; the
+light set in it is the city that cannot be hidden, shining out. The wallpaper says the same: the light rising between the
+hills, with rings spreading out from it. The look itself carries no religious symbol, so every school can use it.
 
 Plus Jakarta Sans is licensed under the SIL Open Font License 1.1 (`fonts/OFL.txt`).
 
@@ -37,6 +37,3 @@ the downloads (`ArbellaOS-installer_*`, `ArbellaOS-ventoy_*`, the `ArbellaOS` Ve
 `ImageId`, partition labels and update file names (`ArbellaOS_<v>`, `ArbellaOS-root`), `EFI/ArbellaOS/` on the ESP,
 `DesktopNames`, unit, directory and package names, the protocol, and key material (the MOK certificate CN
 "MastersOS Secure Boot 2026", key names).
-
-The logo, the boot splash and the wallpapers still show the M: Arbella OS 1.0 uses the wordmark alone until the owner
-gives a logo.

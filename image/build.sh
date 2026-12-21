@@ -151,7 +151,8 @@ for c in agent installer; do
 	fi
 done
 if [ ${#crates[@]} -gt 0 ]; then
-	(cd "$core" && cargo build --locked --release "${crates[@]}" --message-format=json-render-diagnostics) |
+	# The agent's --version names the commit this image is built from
+	(cd "$core" && ARBELLA_OS_SOURCE_COMMIT=$(git -C "$here" rev-parse HEAD) cargo build --locked --release "${crates[@]}" --message-format=json-render-diagnostics) |
 		jq -r 'select(.reason == "compiler-artifact" and .executable != null) | .executable' |
 		while IFS= read -r bin; do
 			install -m 0755 "$bin" "$extra/usr/lib/arbella-os/"

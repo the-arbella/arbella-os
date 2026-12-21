@@ -54,10 +54,13 @@ logo 与开机画面简单、温暖、不说教，不改。
 “Wi-Fi” 按钮、右下角 “14:32 · English”、没有顶栏，桌面效果图里顶栏状态区的单色 M，都只是示意，不做、也不进截图对比（我的取舍：
 做了就要新增界面文字与翻译，违背第 2 节；顶栏里点不了的标志只是占位）。
 
-- **Logo**：深色圆角图块（`#262B42`→`#11131F` 竖向渐变，顶部 1px 高光描边），白色 M 的两笔在中间断开，指向交汇点上一颗
-  暖色光点（中心 `#FFF1D6` → `#FFB35C` → `#F25A6A`，外围柔光）。几何（viewBox 100）：竖笔 x=23/77，y 30→74；
-  斜笔到 (41,51) 与 (59,51)；笔宽 10，圆头圆角；光点 (50,62) r=8.5，柔光 r=13；图块圆角 23。
-  单色版（顶栏、快捷设置、Plymouth 小图）：同样的 M 与实心点，`currentColor`，笔宽 12。
+- **Logo**: a dark rounded tile (`#262B42` to `#11131F`, vertical gradient, 1px highlight rim at the top) with a white A and a
+  warm light set in it where the crossbar would be (core `#FFF1D6` to `#FFB35C` to `#F25A6A`, soft glow around it). The A is the
+  hill, the light is the city that cannot be hidden (Arbella carried the "city upon a hill"). Geometry (viewBox 100): one
+  stroke `M24 78L50 22L76 78`, width 10, round caps and join, no crossbar; light at (50,60), core r=8, glow r=12.5; halo
+  centred at 60% height; tile corner radius 23. Symbolic version (quick settings, small icons): the same A and a solid dot as
+  filled shapes only (legs 11 wide, dot r=6.8 at (50,64) so it stays one pixel clear of the legs at 16 px), one colour.
+  2026-12-21: logo changed from M to A (Arbella).
 - **文字标志**：Plus Jakarta Sans（OFL），“Masters” 600、“OS” 500 半透明，字距 -0.025em；进库时转成路径，设备上不需要这个字体。
 - **配色**：夜空 `#070818` / `#13113A` / `#3A1C4F`，地平线 `#7A2B55` → `#C4475A` → `#F07A55`，光 `#FFB35C` / `#F25A6A`。
   强调色取 GNOME 的 `orange`（最接近的一档；实施时在 VM 上比色，若 `red` 更接近渐变中段则改用它，记在提交里）。
