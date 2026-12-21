@@ -6,6 +6,7 @@ Masters for the Arbella OS look (design `docs/specs/2026-11-04-visual-identity-d
 | Master | Renders to |
 |---|---|
 | `logo.svg` | `usr/share/icons/hicolor/<N>x<N>/apps/os-logo.png` (16 to 512) and `scalable/apps/os-logo.svg` |
+| `logo.svg` at 72 px | `usr/share/pixmaps/ubuntu-logo-text.svg` and `ubuntu-logo-text-dark.svg`: Ubuntu's Settings shows these on the About page, not os-release `LOGO` |
 | `logo-symbolic.svg` | `usr/share/icons/hicolor/symbolic/apps/os-logo-symbolic.svg` |
 | `wordmark.py` + `fonts/` | `usr/share/arbella-os/brand/wordmark-light.svg` (outlines; devices need no font) |
 | `wallpaper.html` | `usr/share/backgrounds/arbella-os/os-{day,night}.jpg` (3840x2400) |

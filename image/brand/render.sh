@@ -91,6 +91,11 @@ done
 mkdir -p "$icons/scalable/apps" "$icons/symbolic/apps"
 cp "$here/logo.svg" "$icons/scalable/apps/os-logo.svg"
 cp "$here/logo-symbolic.svg" "$icons/symbolic/apps/os-logo-symbolic.svg"
+# The About page of Ubuntu's Settings reads these two files of base-files, not os-release LOGO, and shows them at their own size
+mkdir -p "$ex/usr/share/pixmaps"
+for f in ubuntu-logo-text.svg ubuntu-logo-text-dark.svg; do
+	sed 's/width="512" height="512"/width="72" height="72"/' "$here/logo.svg" >"$ex/usr/share/pixmaps/$f"
+done
 
 # Boot splash (Plymouth two-step): throbber frames, the password field, bullet and lock. The same theme goes into the
 # initrd's tree, which is built from packages and does not see mkosi.extra (check-tree item 52 keeps the copies equal).

@@ -2384,6 +2384,13 @@ for master, out, colours in (("logo.svg", "scalable/apps/os-logo.svg", {"#1E56A0
     attrs = [(k, v) for e in ET.fromstring(svg).iter() for k, v in e.attrib.items()]
     if {v for k, v in attrs if k == "fill"} != colours or any(re.match("stroke|style|opacity|fill-opacity", k) for k, v in attrs):
         errs.append(f"image/brand/{master} is not flat shapes in {sorted(colours)}")
+# Ubuntu's Settings shows /usr/share/pixmaps/ubuntu-logo-text{,-dark}.svg on the About page, whatever os-release LOGO says, and at
+# the file's own size (#42): both names carry our logo, 72 px high as Ubuntu's are.
+want = open(f"{brand}/logo.svg", "rb").read().replace(b'width="512" height="512"', b'width="72" height="72"')
+for n in ("ubuntu-logo-text.svg", "ubuntu-logo-text-dark.svg"):
+    f = f"{ex}/usr/share/pixmaps/{n}"
+    if b'width="72" height="72"' not in want or not os.path.isfile(f) or open(f, "rb").read() != want:
+        errs.append(f"{f} is not image/brand/logo.svg at 72 px (run image/brand/render.sh)")
 props = f"{ex}/usr/share/gnome-background-properties/arbella-os.xml"
 try:
     w = ET.parse(props).getroot().find("wallpaper")
