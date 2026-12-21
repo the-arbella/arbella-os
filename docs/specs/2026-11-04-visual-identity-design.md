@@ -17,7 +17,7 @@ Ubuntu 转圈、Yaru 默认外观、登录页是一块深灰渐变、桌面没�
 **目标**
 
 - 一套 MastersOS 品牌：logo（彩色图块版、无底版、单色版）、文字标志、配色，源文件进库。
-- 开机：从 initrd 起就是品牌开机画面（黑底、发光的 M、细进度条），不再滚文字。
+- 开机：从 initrd 起就是品牌开机画面（黑底、logo、细进度条），不再滚文字。
 - 壁纸：4K 白天（默认）与夜间两张，随深浅色切换，也出现在 设置 → 外观 里。
 - 登录页与锁屏：用壁纸做背景，毛玻璃卡片，左下角 MastersOS 标志；结构与行为不变。
 - 桌面：底部整宽半透明 Dock、半透明顶栏、强调色与品牌一致、默认浅色；关于页显示 MastersOS logo。
@@ -54,13 +54,11 @@ logo 与开机画面简单、温暖、不说教，不改。
 “Wi-Fi” 按钮、右下角 “14:32 · English”、没有顶栏，桌面效果图里顶栏状态区的单色 M，都只是示意，不做、也不进截图对比（我的取舍：
 做了就要新增界面文字与翻译，违背第 2 节；顶栏里点不了的标志只是占位）。
 
-- **Logo**: a dark rounded tile (`#262B42` to `#11131F`, vertical gradient, 1px highlight rim at the top) with a white A and a
-  warm light set in it where the crossbar would be (core `#FFF1D6` to `#FFB35C` to `#F25A6A`, soft glow around it). The A is the
-  hill, the light is the city that cannot be hidden (Arbella carried the "city upon a hill"). Geometry (viewBox 100): one
-  stroke `M24 78L50 22L76 78`, width 10, round caps and join, no crossbar; light at (50,60), core r=8, glow r=12.5; halo
-  centred at 60% height; tile corner radius 23. Symbolic version (quick settings, small icons): the same A and a solid dot as
-  filled shapes only (legs 11 wide, dot r=6.8 at (50,64) so it stays one pixel clear of the legs at 16 px), one colour.
-  2026-12-21: logo changed from M to A (Arbella).
+- **Logo**: a compass ring with a small point at each quarter; its needle is a cursor pointing up and right. White on a blue
+  tile (`#1E56A0`, corner radius 22 of 100), flat: no gradient, rim or glow. The geometry is in `image/brand/logo.svg`.
+  Symbolic version (quick settings, small icons): the same drawing in one colour, filled shapes only, with a heavier ring
+  (10.5 of 100) and cursor and blunter points so all of them stay clear at 16 px.
+  2026-12-21: this drawing replaced the letter logos (M, then A).
 - **文字标志**：Plus Jakarta Sans（OFL），“Masters” 600、“OS” 500 半透明，字距 -0.025em；进库时转成路径，设备上不需要这个字体。
 - **配色**：夜空 `#070818` / `#13113A` / `#3A1C4F`，地平线 `#7A2B55` → `#C4475A` → `#F07A55`，光 `#FFB35C` / `#F25A6A`。
   强调色取 GNOME 的 `orange`（最接近的一档；实施时在 VM 上比色，若 `red` 更接近渐变中段则改用它，记在提交里）。
@@ -96,8 +94,9 @@ logo 与开机画面简单、温暖、不说教，不改。
 ### 5.2 开机画面（Plymouth）
 
 - 主题用 `two-step` 模块（Ubuntu 的 spinner 主题就是它）：支持 BGRT（固件厂商 logo 留在上方，像 Windows）、进度条、
-  密码与问答提示、`display-message`。我们的：黑底 `#090A16`，中间 M 标志带柔光（光点一呼一吸的几帧动画），底部一条
-  细进度条（暖色渐变）。是否保留 BGRT 厂商 logo：实施者在 Dell 与 VM 上各看一次，取更干净的那个，记在提交里。
+  密码与问答提示、`display-message`。Ours: background `#090A16`, the
+  white compass ring in the middle, its cursor needle swinging and settling (no glow), and a thin warm progress bar below.
+  是否保留 BGRT 厂商 logo：实施者在 Dell 与 VM 上各看一次，取更干净的那个，记在提交里。
 - 设为默认主题（`plymouth-set-default-theme` 或 `/usr/share/plymouth/plymouthd.defaults`，以 resolute 的做法为准），
   并进 initrd：`mkosi.initrd.conf` 加 `plymouth`、`plymouth-label` 等需要的包与主题文件，`build.sh` 检查 initrd 里有它。
 - 内核命令行加 `quiet splash`（主 UKI）；`lab` profile 继续 `console=ttyS0,115200`，串口照样有日志。

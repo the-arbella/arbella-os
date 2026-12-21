@@ -142,6 +142,9 @@ rm -rf "$here/build"
 mkdir -p "$extra/usr/lib/arbella-os"
 # Platform descriptor (docs/protocol.md §2): from ARBELLA_OS_PLATFORM_* or ARBELLA_OS_PLATFORM_DESCRIPTOR_FILE; exits here if neither is set
 "$here/platform-descriptor.sh" "$extra/usr/lib/arbella-os/platform.toml"
+# The commit this tree is: the builder's copy has no .git, so lab/sync.sh writes .build-commit (with -dirty when the
+# work tree had changes); CI builds from a checkout
+commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-parse HEAD)
 crates=()
 for c in agent installer; do
 	if [ -f "$core/$c/Cargo.toml" ]; then
@@ -151,8 +154,11 @@ for c in agent installer; do
 	fi
 done
 if [ ${#crates[@]} -gt 0 ]; then
-	# The agent's --version names the commit this image is built from
-	(cd "$core" && ARBELLA_OS_SOURCE_COMMIT=$(git -C "$here" rev-parse HEAD) cargo build --locked --release "${crates[@]}" --message-format=json-render-diagnostics) |
+	# The agent's --version names the commit this image is built from, when the tree is that commit: a -dirty lab
+	# build stays unstamped and says unknown (bundle/src/source.rs takes 40 hex digits or nothing)
+	stamp=()
+	if [[ $commit =~ ^[0-9a-f]{40}$ ]]; then stamp=(ARBELLA_OS_SOURCE_COMMIT="$commit"); fi
+	(cd "$core" && env "${stamp[@]}" cargo build --locked --release "${crates[@]}" --message-format=json-render-diagnostics) |
 		jq -r 'select(.reason == "compiler-artifact" and .executable != null) | .executable' |
 		while IFS= read -r bin; do
 			install -m 0755 "$bin" "$extra/usr/lib/arbella-os/"
@@ -562,7 +568,6 @@ grep -qxE "/?usr/s?bin/wpa_supplicant" <<<"$usr_list" || {
 echo "build.sh: wpa_supplicant is in the image (Wi-Fi)"
 
 # --- build-info.txt ------------------------------------------------------------
-commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)
 {
 	echo "version=$version"
 	echo "profile=${profile:-release}"

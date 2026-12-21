@@ -117,12 +117,14 @@ class FeedbackDialog extends ModalDialog.ModalDialog {
         this._form = new St.BoxLayout({style_class: 'os-feedback-form', orientation: Clutter.Orientation.VERTICAL});
         body.add_child(this._form);
 
+        // The prompt sits above the box, not in it: StEntry gives its hint actor one line, so a hint that wraps loses its end
+        // (the 1.0 dialog cut "personal details" off), and a longer language would lose more.
+        const prompt = new St.Label({text: _(COPY.placeholder), style_class: 'os-feedback-hint', x_expand: true});
+        prompt.clutter_text.line_wrap = true;
+        prompt.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this._form.add_child(prompt);
         this._entry = new St.Entry({style_class: 'os-feedback-text', can_focus: true, x_expand: true});
-        const hint = new St.Label({text: _(COPY.placeholder), style_class: 'os-feedback-hint'});
-        hint.clutter_text.line_wrap = true;
-        hint.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-        this._entry.hint_actor = hint;
-        this._entry.accessible_name = hint.text;
+        this._entry.accessible_name = prompt.text;
         const ct = this._entry.clutter_text;
         ct.set({single_line_mode: false, activatable: false, line_wrap: true, max_length: MAX_TEXT});
         ct.line_wrap_mode = Pango.WrapMode.WORD_CHAR;

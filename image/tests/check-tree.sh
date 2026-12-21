@@ -2313,8 +2313,9 @@ fi
 [ "$r" = 0 ] && ok 50 "language: polkit limited to the two actions, localed can write the keymap, every pack and locale in the image, catalogues present"
 
 # 51. Arbella OS brand assets (design 2026-11-04 visual identity §5.1): both wallpapers are 3840x2400, the logo exists at every size
-#     (each PNG's side equals its directory), the scalable and symbolic SVGs are XML, the background properties point at the day
-#     (light) and night (dark) wallpapers, every file:// path in the GNOME defaults exists in the tree, and the rendered assets
+#     (each PNG's side equals its directory), the scalable and symbolic SVGs are XML and equal their masters in image/brand, the
+#     logo is flat (two solid colours, the symbolic one a single colour, no gradient or stroke), the background properties point
+#     at the day (light) and night (dark) wallpapers, every file:// path in the GNOME defaults exists in the tree, and the rendered assets
 #     together stay under 15 MiB.
 r=0
 if ! why=$(python3 -I - "$ex" 2>&1 <<'BRAND'
@@ -2364,6 +2365,25 @@ for f in (f"{icons}/scalable/apps/os-logo.svg", f"{icons}/symbolic/apps/os-logo-
         total += os.path.getsize(f)
     except Exception as e:
         errs.append(f"{f}: {e}")
+# gdk-pixbuf (glycin) sniffs only the first 256 bytes for "<svg"; past that the file is "not a known format" and St draws an empty
+# icon (#38: the 1.0 login screen lost its logo to a long header comment). Every SVG in the tree opens its <svg> element in time.
+brand = os.path.join(os.path.dirname(ex), "brand")
+for root in (ex, brand):
+    for d, _, names in os.walk(root):
+        for n in names:
+            if n.endswith(".svg"):
+                f = os.path.join(d, n)
+                at = open(f, "rb").read().find(b"<svg")
+                if not 0 <= at <= 256:
+                    errs.append(f"{f}: <svg starts at byte {at}, past 256 (gdk-pixbuf cannot recognise it; put comments inside the element)")
+for master, out, colours in (("logo.svg", "scalable/apps/os-logo.svg", {"#1E56A0", "#FFFFFF"}),
+                             ("logo-symbolic.svg", "symbolic/apps/os-logo-symbolic.svg", {"#bebebe"})):
+    svg = open(f"{brand}/{master}", "rb").read()
+    if open(f"{icons}/{out}", "rb").read() != svg:
+        errs.append(f"{icons}/{out} differs from image/brand/{master} (run image/brand/render.sh)")
+    attrs = [(k, v) for e in ET.fromstring(svg).iter() for k, v in e.attrib.items()]
+    if {v for k, v in attrs if k == "fill"} != colours or any(re.match("stroke|style|opacity|fill-opacity", k) for k, v in attrs):
+        errs.append(f"image/brand/{master} is not flat shapes in {sorted(colours)}")
 props = f"{ex}/usr/share/gnome-background-properties/arbella-os.xml"
 try:
     w = ET.parse(props).getroot().find("wallpaper")
@@ -3881,7 +3901,8 @@ grep -qF "bottomBar: _('Bottom Bar')," "$ld/strings.js" || {
 
 # 95. Release builds name their source commit (2026-12-21): `arbella-os --version` and `agent --version` said "source unknown"
 # because only the labtest build (rule 84) set ARBELLA_OS_SOURCE_COMMIT. The command line release passes the commit it built
-# (cross needs it in its passthrough list) and image/build.sh passes the commit of its checkout to the agent build.
+# (cross needs it in its passthrough list) and image/build.sh passes the commit of its tree (.build-commit on a builder
+# without .git) to the agent build.
 r=0
 # shellcheck disable=SC2016 # the workflow's text, not an expansion
 grep -qF 'ARBELLA_OS_SOURCE_COMMIT: ${{ needs.meta.outputs.sha }}' "$w/cli-release.yml" || {
@@ -3892,11 +3913,13 @@ grep -qF 'passthrough = ["ARBELLA_OS_SOURCE_COMMIT"]' core/Cross.toml || {
 	bad 95 "core/Cross.toml should pass ARBELLA_OS_SOURCE_COMMIT into the cross build containers"
 	r=1
 }
-# shellcheck disable=SC2016 # build.sh's text, not an expansion
-grep -qF 'ARBELLA_OS_SOURCE_COMMIT=$(git -C "$here" rev-parse HEAD) cargo build' image/build.sh || {
-	bad 95 "image/build.sh should build the agent with ARBELLA_OS_SOURCE_COMMIT set to the checkout's commit"
-	r=1
-}
+# shellcheck disable=SC2016 # build.sh's text, not expansions
+for l in 'commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-parse HEAD)' 'stamp=(ARBELLA_OS_SOURCE_COMMIT="$commit")' 'env "${stamp[@]}" cargo build'; do
+	grep -qF -- "$l" image/build.sh || {
+		bad 95 "image/build.sh should build the agent with ARBELLA_OS_SOURCE_COMMIT set to the tree's commit (lacks: $l)"
+		r=1
+	}
+done
 [ "$r" = 0 ] && ok 95 "the command line release and the image build stamp their source commit"
 
 exit $fail

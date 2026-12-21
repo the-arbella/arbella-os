@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Arbella OS boot splash pieces for Plymouth (design 2026-11-04 visual identity §5.2), rendered by render.sh.
-     ?p=frame&i=<n>&of=<count>: one throbber frame, the A with its light breathing (160x160, transparent);
+     ?p=frame&i=<n>&of=<count>: one throbber frame, the compass ring, its cursor needle swinging and settling (160x160, transparent);
      ?p=entry: the password field (320x44); ?p=bullet: one typed character (12x12); ?p=lock: the prompt's lock (24x28). -->
 <html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block}</style></head><body>
 <script>
@@ -8,16 +8,12 @@ const q = new URLSearchParams(location.search), p = q.get('p');
 let svg = '';
 if (p === 'frame') {
   const t = Number(q.get('i')) / Number(q.get('of'));
-  const a = 0.5 - 0.5 * Math.cos(2 * Math.PI * t); // 0 → 1 → 0 over one cycle
-  const glowR = 17 + 9 * a, glowO = 0.35 + 0.65 * a, coreR = 8 + 1 * a;
-  svg = `<svg width="160" height="160" viewBox="0 0 100 100">
-   <defs>
-    <radialGradient id="core" cx="50%" cy="42%" r="60%"><stop offset="0" stop-color="#FFF1D6"/><stop offset=".45" stop-color="#FFB35C"/><stop offset="1" stop-color="#F25A6A"/></radialGradient>
-    <radialGradient id="glow"><stop offset=".3" stop-color="#FFB35C" stop-opacity=".55"/><stop offset="1" stop-color="#FFB35C" stop-opacity="0"/></radialGradient>
-   </defs>
-   <circle cx="50" cy="60" r="${glowR}" fill="url(#glow)" opacity="${glowO}"/>
-   <path d="M22 80L50 20L78 80" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-   <circle cx="50" cy="60" r="${coreR}" fill="url(#core)"/></svg>`;
+  // A nudged needle: it swings out about 40 degrees, back past its heading, and settles; it starts and ends still, so the loop has no jump
+  const ease = Math.min(t / 0.2, 1);
+  const turn = 88 * ease * ease * (3 - 2 * ease) * Math.sin(4 * Math.PI * t) * Math.exp(-3 * t) * (1 - t);
+  svg = `<svg width="160" height="160" viewBox="-20 -20 140 140" fill="#fff" fill-rule="evenodd">
+   <path d="M44.92 11.04L50 2L55.08 11.04A39.29 39.29 0 0 1 88.96 44.92L98 50L88.96 55.08A39.29 39.29 0 0 1 55.08 88.96L50 98L44.92 88.96A39.29 39.29 0 0 1 11.04 55.08L2 50L11.04 44.92A39.29 39.29 0 0 1 44.92 11.04ZM80.82 50A30.82 30.82 0 0 1 19.18 50A30.82 30.82 0 0 1 80.82 50Z"/>
+   <path d="M65.39 33.48A0.86 0.86 0 0 1 66.52 34.61L51.84 69.5A0.99 0.99 0 0 1 49.97 69.4L45.63 54.63A0.38 0.38 0 0 0 45.37 54.37L30.6 50.03A0.99 0.99 0 0 1 30.5 48.16Z" transform="rotate(${turn} 50 50)"/></svg>`;
 } else if (p === 'entry') {
   svg = `<svg width="320" height="44"><rect x=".5" y=".5" width="319" height="43" rx="12" fill="#ffffff" fill-opacity=".10" stroke="#ffbe82" stroke-opacity=".75"/></svg>`;
 } else if (p === 'bullet') {

@@ -19,9 +19,10 @@ bash image/brand/render.sh     # needs Chrome or Chromium; CHROME=<path> to choo
 
 `render.sh` fails when a wallpaper shows banding (`banding.py`). `image/tests/check-tree.sh` item 51 checks the outputs.
 
-The meaning, for whoever changes these: Arbella was the ship that carried the "city upon a hill". The A is the hill; the
-light set in it is the city that cannot be hidden, shining out. The wallpaper says the same: the light rising between the
-hills, with rings spreading out from it. The look itself carries no religious symbol, so every school can use it.
+The logo, for whoever changes it: a compass ring with a small point at each quarter, and its needle is a cursor pointing up
+and right. It is flat: blue `#1E56A0` and white, no gradient and no glow. The wallpaper is a picture of its own: the light
+rising between the hills, with rings spreading out from it. The look itself carries no religious symbol, so every school can
+use it.
 
 Plus Jakarta Sans is licensed under the SIL Open Font License 1.1 (`fonts/OFL.txt`).
 
