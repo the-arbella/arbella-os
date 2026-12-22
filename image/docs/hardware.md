@@ -31,7 +31,7 @@ mkosi installs no Recommends, so 20261029.1 showed the Wi-Fi switch but never fo
 
 ## 安装前的检查（安装器，spec §6.3）
 
-TPM 检查之后、选盘之前，带不带种子都一样。三档：**拒装**（盘不动）、**警告**（列出全部，按一次 `y` 才继续）、**通过**（不提示）。
+TPM 检查之后、选盘之前。三档：**拒装**（盘不动）、**警告**（列出全部，按一次 `y` 才继续）、**通过**（不提示）。
 
 | 检查 | 怎么看 | 结果 |
 |---|---|---|
@@ -63,7 +63,7 @@ TPM 检查之后、选盘之前，带不带种子都一样。三档：**拒装**
 4. **确认没有 BIOS 密码**：Admin、System、NVMe 都是 Not set；Admin Setup Lockout 与 Master Password Lockout 关着。有未知密码的退货。
    同时看 Security → Absolute：选项变灰改不了（被前任激活）的退货。
 5. **TPM Clear**：Security → TPM 2.0 Security → Clear；确认 TPM 2.0 打开、SHA-256。
-6. **装 Arbella OS**：从带本校种子的 U 盘启动，登记 MOK；安装前检查没有拒装，警告逐条记下。
+6. **装 Arbella OS**：从安装 U 盘启动，登记 MOK；安装前检查没有拒装，警告逐条记下。
 7. **核对**：装好的系统里 `mokutil --sb-state`、`mokutil --db`（2011 与 2023 都在）、`tpm2_getcap properties-variable`
    （`ownerAuthSet`、`lockoutAuthSet`、`inLockout` 都是 0）；面板上 `luks:*`、`system:secureboot`、`system:shim-ca` 全部成功。
 

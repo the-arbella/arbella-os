@@ -97,8 +97,9 @@ skill 在 `skills/os-admin/`（复制到 `~/.claude/skills/os-admin/`）：帮�
 
 ## 锁定应用
 
-设计：`docs/superpowers/specs/2026-10-26-mastersos-kiosk-apps-design.md`（计划 9）。镜像这一侧见 `image/README.md`「锁定应用」，
-考试扩展见 `kiosk-extension/README.md`。**还没在 VM 上验过**：验收清单是 `image/lab/kiosk-acceptance.md`（V1–V9 与设计 §9 的五个细节）。
+镜像这一侧见 `image/README.md`「锁定应用」，考试扩展见 `kiosk-extension/README.md`，VM 验收清单是 `image/lab/kiosk-acceptance.md`。
+**The acceptance list has not been completed on a VM**: only the rows with a result in it were checked (2026-10-27, with the
+older settings format).
 
 一个锁定应用是一个独立、临时、锁住的会话：没有 GNOME Shell，只有全屏的这一个应用（网页、PWA 或本地程序）；学生自己的东西
 （Cookie、输入、下载）在会话结束时全部清掉。考试平台自己管登录、试卷与监考；Arbella OS 只保证环境是锁住的，进出只写本机日志
@@ -106,48 +107,28 @@ skill 在 `skills/os-admin/`（复制到 `~/.claude/skills/os-admin/`）：帮�
 
 ### 写法
 
-写在配置里，`[config.apps.kiosk]` 下以 **id** 为键，一行一个应用（内联表），字段多的也可以写成完整的表，两种等价：
+Locked apps are computer settings: `[device_defaults.apps.kiosk.<id>]`, or the same table under a `[[device_group]]`. The
+keys and their meaning are in `docs/specs/2026-12-18-settings-and-binding-design.md` §5.3; `arbella-os check` checks a draft.
 
 ```toml
-[config.apps.kiosk]
-nwea  = { name = "NWEA MAP", url = "https://test.mapnwea.org/", allow = ["nwea.org", "mapnwea.org"], icon = "files/nwea.png" }
-forms = { name = "期中考试", url = "https://docs.google.com/forms/d/e/…/viewform", allow = ["docs.google.com", "accounts.google.com", "gstatic.com"], in_session = true }
-calc  = { name = "计算器", exec = "org.gnome.Calculator" }   # Flatpak id：不在本配置的 apps.flatpak 里时 lint 警告 kiosk_flatpak_missing
-
-[config.apps.kiosk.map-pwa]
-name = "NWEA MAP（PWA）"
+[device_defaults.apps.kiosk.nwea]
+name = "NWEA MAP"
 url = "https://test.mapnwea.org/"
 allow = ["nwea.org", "mapnwea.org"]
-pwa = true
+icon = "files/nwea.png"
 
-[config.apps.kiosk.map-pwa.chrome_policy]
-PrintingEnabled = true
+[device_defaults.apps.kiosk.calc]
+name = "Calculator"
+flatpak = "org.gnome.Calculator"
+show_on = ["login_screen", "desktop"]
 ```
 
-| 字段 | 缺省 | 说明 |
-|---|---|---|
-| id（键） | 必填 | `^[a-z][a-z0-9-]{0,23}$`。决定机器上的账号 `kiosk-<id>`、策略与日志；改 `name` 不改 id。一个配置最多 32 个 |
-| `name` | 必填 | 登录界面与 Dock 上的名字：最多 64 个字符，不能有冒号 `:`、逗号 `,` 与控制字符（它进账号的 GECOS） |
-| `icon` | 通用图标 | 包里的 `files/…` 或 `https://`，与网页应用相同 |
-| `url` / `exec` | 二选一 | `url`：https 的入口。`exec`：Flatpak id，或 `/usr/` 下不含 `..` 的绝对路径；不收 shell 命令、不收 Chrome 命令行参数 |
-| `pwa` | false | 只配 `url`：经 `WebAppInstallForceList` 装成 PWA，以 `--app=<url>` 打开 |
-| `allow` | `url` 的主机名 | 放行的主机（含子域）；不许 `*`、只有顶级域、带路径或端口。平台用的静态资源域名也要列（Google 表单的 `gstatic.com`），lint 不替你猜。大写与结尾的点会规范化，泰文域名写 punycode（`xn--…`） |
-| `user_agent` | 不改 | 只配网页 / PWA，≤ 512 字节。见下「`user_agent` 的立场」 |
-| `extensions` | 无 | 另外强制安装的扩展：`id`（32 个 a–p）、`update_url`（https）、`config`（扩展的托管配置） |
-| `chrome_policy` | 无 | 叠在默认锁之上；锁住的键（放行与阻止名单、开发者工具、下载、扩展安装、原生消息……）写了是 lint 错误 `kiosk_policy_locked`。**不继承**配置的 `chrome_policy` |
-| `login_screen` | true | 出现在登录界面的用户列表里 |
-| `in_session` | false | 出现在会话的 Dock 与应用列表里。写了 true 时 `login_screen` 不能是 false（lint 错误 `kiosk_in_session_only`，见下「入口」） |
-
-- **只有网页 / PWA 用得上 Chrome 的字段**：`exec` 应用写 `user_agent` 是 lint 错误；`extensions` 与 `chrome_policy` 对它没有作用，
-  管理网页保存时把它们去掉（换成「程序」类型、或保存一个没动过的程序应用时也一样）。
 - **默认锁里关掉、应用可以在 `chrome_policy` 里打开的**：打印（`PrintingEnabled`）、页面翻译（`TranslateEnabled`）、拼写检查
   （`SpellcheckEnabled`）、Google Lens（`LensOverlaySettings = 1`）、生成式 AI 功能（`GenAiDefaultSettings = 2`）与「发送反馈」
   （`UserFeedbackAllowed`）。英文阅读考试里右键一下就能把整篇翻成泰文，所以默认关；确实要用的应用自己写
   `chrome_policy = { TranslateEnabled = true }`。
 - **本地程序也有一份 Chrome 策略**：程序里的链接（帮助、「关于」、`xdg-open`）会在锁定会话里起 Chrome；它拿到的是同一套默认锁，
   什么网站都不放行、不装任何扩展——打开了也只是一页「被管理员阻止」。
-- 新键 `kiosk` 进 `features_used`：最近 30 天见过、还不认识它的机器会让发布被 `feature_unsupported` 挡下，先升级那些机器的系统。
-- 管理网页的配置页有「锁定应用」一块（`user_agent`、扩展与 Chrome 策略在「高级」里）；AI 助手也只能起草，不能发布。
 
 **NWEA 的前提**：学区没有为本校打开「所有学生必须用安全测试」。NWEA 的安全测试只支持 Windows 11、macOS、ChromeOS 与 iPadOS，
 打开了它的学区，任何 Linux 方案都进不去；没打开时 NWEA 允许普通浏览器测试，由锁定会话锁住。开考要监考在 NWEA 的控制台里确认，
@@ -155,16 +136,17 @@ PrintingEnabled = true
 
 ### 入口
 
-- **登录界面**（`login_screen = true`，缺省）：用户列表里以应用的名字与图标出现，点一下不问口令直接进入。
-- **桌面**（`in_session = true`）：Dock 与应用列表里有它；点了先确认「将结束当前会话，进入 <名字> 锁定模式」，确认后**当前会话结束**
-  （访客照常清空，SSO 与本机用户的文件照常保留），回到登录界面，**再在登录界面点一下那个应用**进去。一次性自动登录还没做（设计 §9.4，
-  等 VM 验收定），所以只在桌面显示（`login_screen = false`）的应用没人进得去：发布前检查报错 `kiosk_in_session_only`，管理网页也挡保存。
-  自动登录做好之后放宽这一条。
+- **Sign-in screen** (`show_on` has `login_screen`, the default): the app is listed with its name and icon; a click opens it
+  without a password.
+- **Desktop** (`desktop`, only together with `login_screen`): a launcher that, after a confirmation, ends the current session
+  and returns to the sign-in screen, where the app is opened with another click.
+- **App grid** (`apps`): the app opens as a window in the person's own session, not in a locked session
+  (`docs/specs/2026-12-14-signed-in-kiosk-window-design.md`).
 - **另一个会话还开着时不能进**：在桌面会话里用「切换用户」回到登录界面、再点锁定应用，会被拒绝并提示「请先回到那个会话注销」——
   否则锁定会话会开在还活着的桌面旁边，两边能来回切。座位上只要还有别的用户会话（活动或在后台），锁定应用就打不开；从桌面「进入」
   先结束了当前会话，不受影响。
 - 上一位的清理还没做完时点同一个应用：拒绝，提示「上一位还没有完全退出」，等几秒再点。
-- 机器被挂失锁定时锁定应用一样登不进去，正在跑的锁定会话被结束。应用从设置里删掉：先结束它的会话，再删账号与入口。
+- 应用从设置里删掉：先结束它的会话，再删账号与入口。
 
 ### 退出
 
@@ -177,9 +159,8 @@ PrintingEnabled = true
 
 ### `user_agent` 的立场
 
-`user_agent` 只用于**兼容**：有的网站看到 Linux 就拒绝，改一下 UA 就能用。它改不到 UA Client Hints（lint 对每个写了它的应用给一条提示
-`kiosk_user_agent`）。考试厂商要求的安全客户端不靠它：Arbella OS 是 ChromeOS 的替代，有需要时由考试扩展模拟 ChromeOS 或其他厂商支持的设备（NWEA 按 ChromeOS
-kiosk PWA），同时联系厂商取得长期支持（设计 `docs/superpowers/specs/2026-10-26-mastersos-kiosk-apps-design.md` §4.9、裁定 K9）。
+`user_agent` 只用于**兼容**：有的网站看到 Linux 就拒绝，改一下 UA 就能用。它改不到 UA Client Hints。考试厂商要求的安全客户端不靠它：Arbella OS 是 ChromeOS 的替代，有需要时由考试扩展模拟 ChromeOS 或其他厂商支持的设备（NWEA 按 ChromeOS
+kiosk PWA），同时联系厂商取得长期支持。
 
 ### 考试扩展的版本
 

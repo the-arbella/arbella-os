@@ -401,7 +401,12 @@ schools are untouched. If
 it was the selected school, the earliest joined school left is selected; if none is left, the computer is free. The
 platform is not told, as with the erase: it keeps the device record until an administrator removes it. Anyone can do
 this at the sign-in screen (§8.10). The erase (§6.6) stays the reset of the whole computer. A school's remote reset on
-a computer that holds other schools runs the same removal once nobody is signed in (orchestrator's call, 2026-12-19).
+a computer that holds other schools runs the same removal once nobody is signed in and no new person's card is
+open (orchestrator's call, 2026-12-19).
+
+authd's own record of those people (login name, display name, uid) stays until the erase (2026-12-22): deleting it
+would free the uid for the next person, who would then own any file the first one left outside the home folder. The
+record grants nothing; every sign-in still goes through the platform.
 
 ### 6.8 Wi-Fi as an aid
 

@@ -13,7 +13,7 @@
 //!
 //! `factory-reset` (orchestrator's call, 2026-12-19, design §6.6, §6.7): decided under the school lock. When other
 //! schools are joined it removes this school alone ([`crate::removal`]): it waits, unacked, while a person is signed
-//! in; then `running`, the removal, `done` (or `failed`), and the sync of this inbox ends. When this is the only
+//! in or a new person's card is open; then `running`, the removal, `done` (or `failed`), and the sync of this inbox ends. When this is the only
 //! school, the computer is erased:
 //! 1. [`reset::precheck`] (TPM usable); not met → `failed` with the reason.
 //! 2. Ack `running` and make sure the server recorded it: after `running` the server stops handing
@@ -246,7 +246,7 @@ async fn factory_reset(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
 }
 
 /// A remote reset from a school that is not the computer's only one ([`crate::removal`]). RemoveFirst happens at the
-/// sign-in screen (Join.tla `Screen`): while a person is signed in it waits, unacked.
+/// sign-in screen with no new person's card open (Join.tla `Screen`, `~newp`): until then it waits, unacked.
 async fn remove_school(cx: &InboxCtx<'_>, m: &InboxMessage, lock: school::Lock) -> Step {
     let seq = m.seq;
     let r = cx.runner.clone();
@@ -267,6 +267,14 @@ async fn remove_school(cx: &InboxCtx<'_>, m: &InboxMessage, lock: school::Lock) 
             }
         }
         Err(error) => return Step::Stopped { past: false, error },
+    }
+    if cx.root.join(crate::join::NEW_PERSON).exists() {
+        return Step::Stopped {
+            past: false,
+            error: anyhow!(
+                "inbox seq {seq}: the remote reset of this school waits until the new person's card is closed"
+            ),
+        };
     }
     match send(cx, seq, InboxResultState::Running, DETAIL_REMOVING).await {
         Ok(ResultAck::Recorded) => {}
@@ -1192,6 +1200,28 @@ mod tests {
         );
         let clock = now;
         let (out, saved) = run_as(&m, Arc::new(f), &s, &clock, 2, (SCHOOL_A, true)).await;
+        assert!(out.error.is_some());
+        assert!(!out.removed && !out.resetting);
+        assert_eq!(out.inbox_after, 2);
+        assert!(saved.is_empty());
+        assert!(acks(&s).is_empty());
+        assert_eq!(crate::school::load(m.state()).unwrap().joined().len(), 2);
+        assert!(m.root().join("home").join(ALICE).exists());
+    }
+
+    /// RemoveFirst needs `~newp` (Join.tla), as the sign-in screen's Remove does: while the card of a person new to the
+    /// computer is open, the removal waits in the same way.
+    #[tokio::test]
+    async fn a_remote_reset_waits_while_a_new_persons_card_is_open() {
+        let m = machine(true);
+        two_schools(&m);
+        let marker = m.root().join(crate::join::NEW_PERSON);
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(&marker, b"").unwrap();
+        let s = server(vec![reset_msg(3)], 204).await;
+        let r = spy(true, &s.events);
+        let clock = now;
+        let (out, saved) = run_as(&m, r, &s, &clock, 2, (SCHOOL_A, true)).await;
         assert!(out.error.is_some());
         assert!(!out.removed && !out.resetting);
         assert_eq!(out.inbox_after, 2);

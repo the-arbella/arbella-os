@@ -86,7 +86,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 
 ## 用户看到的流程
 
-1. 登录页的用户列表点头像，或输入完整邮箱（打名字时框下就给出 “名字@学校域名”，选中即填好地址）。broker 由登录页扩展代选：有 `@` 走学校，没有走本机账号。
+1. 登录页的用户列表点头像，或输入完整邮箱（打名字时框下就给出 “名字@学校域名”，选中即填好地址）。broker 由登录页扩展代选：名字带 `@` 走学校；本机账号不能登录。
 2. 绘制区域打开学校的登录页，邮箱已带上（`login_hint`），语言跟系统。验证方式由学校决定。
 3. 验证通过进桌面，第一次登录时自动建账号。
 
@@ -98,7 +98,7 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 桌面 Chrome：桌面上用同一个身份系统单点登录的网站一打开就是登录好的。对哪一家身份系统都一样，学校不用配任何东西。
 
 - 只交给刚用卡片登录的那个学校账号（`gdm-authd` 上名字带 `@`，邮箱等于卡片 URL 的 `login_hint`），并且只在两分钟内。
-  每开一次卡片先作废上一次留下的一切；取消、登录被拒、换人、解锁、访客、锁定应用、本机账号都拿不到。
+  每开一次卡片先作废上一次留下的一切；取消、登录被拒、换人、解锁、访客、锁定应用都拿不到。
 - 只交卡片策略放行的主机（issuer 以及往上到可注册域名为止的域 cookie，按公共后缀表，绝不收 `.ac.th`、`.co.th` 这类公共后缀）的 cookie。会话 cookie 改成**交接后 12 小时过期**，
   所以桌面上的学校登录最多维持一个上学日；持久 cookie 保留身份系统自己定的期限。学校想让桌面上的登录更短，在身份系统里缩短会话。
 - 桌面 Chrome 已经开着时这次不交（Chrome 占着 cookie 库）：学生在桌面上照常登录一次即可。第一次登录（还没有 Chrome 配置）也交。
@@ -113,7 +113,9 @@ The profile is always on: the broker only talks to an Arbella OS issuer, which n
 - **需要网页认证的网络**（酒店、机场）：登录页的 Chrome 打不开认证页，只能进 Guest 完成认证后再回来登录。
 - **被停用的账号**下一次登录时被身份系统拒绝。已经开着的会话不会被踢出。
 - **没有本机密码**：`passwd`、GNOME 设置都改不了学校账号的密码，改密码在学校的系统里做。
-- 别校的账号由 broker 在授权之前拒绝（补丁 0007），不留记录。只在 PAM 里被拒的人（锁定的机器上不是管理员的本校账号）仍会在 authd 的数据库里留下一条记录（S1）。
+- 别校的账号由 broker 在授权之前拒绝（补丁 0007），不留记录。
+- **authd keeps a record** (login name, display name, uid) of everyone who was granted a sign-in, also after their school is
+  removed from the computer (design `docs/specs/2026-12-18-settings-and-binding-design.md` §6.7). Only the erase clears it.
 
 ## 镜像里的东西
 

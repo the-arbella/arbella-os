@@ -14,9 +14,9 @@ Arbella OS 的系统镜像：Ubuntu 26.04（`resolute`）+ GNOME，mkosi v27.1 �
 - 其余分区在首次开机时由 initrd 里的 systemd-repart 按 `/usr/lib/repart.d/` 建：B 槽三个分区（安装器建的盘上 8–11 号是黄金副本，见「`/usr` 自动修复」；没有种子分区）、`ArbellaOS-root`（LUKS2 + TPM2，放 `/etc`、`/var`、`/home`，
   恢复出厂时重建）。数据分区不绑字面 PCR：首次开机只绑 UKI 里签名的 PCR 11 策略（`.pcrpkey`），恢复密钥托管之后
   agent 再加上只锁 PCR 7 的 pcrlock。TPM 2.0（带 SHA-256 PCR bank）是前提：没有可用 TPM 的机器安装器拒装（Ruling 17）。
-  恢复出厂由 IT 控制（Ruling 22）：主路径是面板远程发起（签名的设置包里这台的 `[[device]].reset`，每个请求只执行一次，
-  TPM 用不了时不执行）；本机只有登录界面的 Ctrl+Alt+Shift+R（输入 `ERASE` 确认；学校锁定的电脑不响应），
-  启动菜单里没有恢复出厂项。
+  Factory reset: from the platform, a `factory-reset` command in the computer's inbox (each runs once, never without a
+  usable TPM; with other schools on the computer it removes only the school that sent it); at the computer, only
+  Ctrl+Alt+Shift+R on the sign-in screen (type `ERASE`). The boot menu has no such entry.
   详见 `docs/keys.md`「恢复出厂」。
 - initrd 里出事就重启（`mkosi.initrd.conf/` 给 initrd 的 `emergency.service` 换成「10 秒后重启」，命令行带
   `systemd.crash_reboot=1`），带启动计数的版本因此能退回；`rd.emergency=reboot` 是 dracut 的参数，systemd 不认（Task 2 实测）。
@@ -124,8 +124,8 @@ agent 放文件只经 `agent/src/safefs.rs`：从 `/` 起逐级 `openat(O_DIRECT
 ## 锁定应用（计划 9 Task 8，设计 `docs/superpowers/specs/2026-10-26-mastersos-kiosk-apps-design.md` §4、§5）
 
 镜像这一侧；账号、策略与 `namespace.d` 由 agent 的 `kiosk` 步骤写，`kiosk run` 在 agent 里。
-写法、入口与退出见 `../README.md`「锁定应用」。**下面的一切还没在 VM 上验过**：验收清单 `lab/kiosk-acceptance.md`（前提里有 lab 的
-https 扩展地址与 lab 扩展钥匙的生成），结果进 `lab/results/<日期>-9/`。
+写法、入口与退出见 `../README.md`「锁定应用」。**The acceptance list `lab/kiosk-acceptance.md` has not been completed on a
+VM**: only the rows with a result in it were checked.
 
 - **会话**：`/usr/share/wayland-sessions/os-kiosk.desktop`（不带 `NoDisplay`——带了 gdm3 50 就不认 kiosk 账号记住的会话、改起 ubuntu；kiosk 账号的 AccountsService 记录指向它；GDM 按文件名设
   `XDG_SESSION_DESKTOP`，但要到会话启动时才设，pam-session 改读 AccountsService；会话里再由用户单元 `os-kiosk-guard.service`
@@ -165,15 +165,15 @@ https 扩展地址与 lab 扩展钥匙的生成），结果进 `lab/results/<日
 全在 `os-login@` 扩展里（`extension.js` 改 GDM、`area.js` 绘制区域、`card.js` 卡片、`setup.js` 语言屏、`shelf.js` 底栏与提示、`strings.js` 文字），只是界面，不碰 PAM 与密码。
 
 - **绘制区域**：语言屏、用户列表、邮箱输入、学校页面共用顶部栏与底栏之间居中的 76% x 80%（`area.js`）；底栏和提示（断网时带 Retry）在区域外。
-- **语言与键盘**：是系统设置，`localectl` 存。第一次到登录页时，`branding.json` 的 `locale_managed` 不为真且 `/etc/locale.conf` 没有 `LANG` 才问；受管机器要等 `status.json` 的 `settings` 为 `ok` 才判断，种子刚装好时不会抢先弹出。语言列表来自镜像的语言包，布局来自 `evdev.xml`，打不出拉丁字母的布局自动加 `us` 第二布局。之后从顶部键盘菜单的 Language 改，学校管语言时这一项不显示。
+- **语言与键盘**：是系统设置，`localectl` 存。第一次到登录页时，`branding.json` 的 `locale_managed` 不为真且 `/etc/locale.conf` 没有 `LANG` 才问；受管机器要等 `status.json` 的 `settings` 为 `ok` 才判断。语言列表来自镜像的语言包，布局来自 `evdev.xml`，打不出拉丁字母的布局自动加 `us` 第二布局。之后从顶部键盘菜单的 Language 改，学校管语言时这一项不显示。
 - **只结束登录页会话**：写完调 `session/auto` 的 Terminate，GDM 用新语言重新拉起。绝不重启 gdm 服务，否则后台桌面一起死。新的登录页用户名可能是 `gdm-greeter-2`，所以卡片浏览器是模板单元 `os-login-browser@<用户>.service`，polkit 规则只放行自己这一个实例。
 - **Ubuntu 默认挡着 keymap**：`mkosi.conf` 删掉 `org.freedesktop.locale1.read-only.conf` 和 localed 的 x11-keyboard drop-in，`/etc/X11` 在策略表里可写。系统键盘不会自动进学生桌面，`os-managed@` 的 `session.js` 登录时从 localed 写入 `input-sources`。
 - **自己的文字**走 gettext（`login-i18n/`），英文回退；Ubuntu 的文字由全部语言包提供，所有 UTF-8 locale（加上语言包在 `/var/lib/locales/supported.d` 里要的，如 `ca_ES.UTF-8@valencia`）都由 `mkosi.postinst.chroot` 并行编译一遍；不调 `locale-gen`、`/etc/locale.gen` 不留打开的行，否则 mkosi 自己的「Generating locales」会把全部 locale 再串行编一遍（20261105.15 两遍共约 8 分钟）。`login-browser` 按系统语言给 Chrome 传 `--lang`。
-- **学校账号锁屏**：账号在本机没有密码，系统锁屏没东西可比对。Super+L、闲置、合盖都走 `session.js` 的 `LockToGreeter`：黑幕盖住桌面，`Gdm.goto_login_session_sync` 到登录页，桌面留在后台。VT 切回锁定的桌面也回到这里。`unlock-dialog` 模式没有扩展名单，所以 `extension.js` 把自己留在名单里。走完卡片回到同一会话。没有离线解锁：断网时桌面等到联网后 Retry。本地 IT 账号保留系统锁屏。
+- **学校账号锁屏**：账号在本机没有密码，系统锁屏没东西可比对。Super+L、闲置、合盖都走 `session.js` 的 `LockToGreeter`：黑幕盖住桌面，`Gdm.goto_login_session_sync` 到登录页，桌面留在后台。VT 切回锁定的桌面也回到这里。`unlock-dialog` 模式没有扩展名单，所以 `extension.js` 把自己留在名单里。走完卡片回到同一会话。没有离线解锁：断网时桌面等到联网后 Retry。
 
 - **底栏**：Shut down、Browse as Guest、Add person、Apps。访客与 `kiosk-*` 不进用户列表，`Not listed?` 取消。Apps 读
   `/var/lib/os-public/kiosk/<id>/`（`launch.json` 的名字、`icon`，`accountsservice` 里 `SystemAccount=true` 的不列），没有应用就没有这个按钮；
-  点一项等于以 `kiosk-<id>` 登录；网页 / PWA 应用先问 NetworkManager，没有网络就留在登录页显示提示（带 Retry），否则学生会停在 Chrome 的错误页上，那里没有 Exit 按钮。Add person 里的「IT 本机账号」链接只换提示文字：名字不带 `@` 就走本机账号。
+  点一项等于以 `kiosk-<id>` 登录；网页 / PWA 应用先问 NetworkManager，没有网络就留在登录页显示提示（带 Retry），否则学生会停在 Chrome 的错误页上，那里没有 Exit 按钮。
 - **卡片**：`card.js` 把登录对话框隐藏、放开 modal grab，顶栏还能用；Chrome 窗口放进卡片、裁掉它自己的标题栏，多开的窗口一律关掉。Cancel 随时可用，
   键盘是 **Ctrl+Esc**（焦点在 Chrome 里，只有合成器级的抓键收得到；抓键会吞掉按键，单独的 Esc 要留给网页的下拉框与对话框，所以不用它），按钮上写着。
   3 分钟没有操作（键盘鼠标）自动取消。连不上身份系统时卡片里是本地提示与重试。
@@ -198,7 +198,7 @@ https 扩展地址与 lab 扩展钥匙的生成），结果进 `lab/results/<日
 
 agent 的 `branding` 步骤（快步骤，开机 GDM 之前也跑，但开机时不联网）把要显示的东西写进公开目录 `/var/lib/os-public/branding/`（0755，文件 0644，无秘密）：
 
-- `branding.json`：`school_name`（`[school] name`，没有就用种子的 `school_name`；两样都没有就什么都不写）、`logo`、`logo_icon`（两张图的绝对路径或 `null`）、`domains`。
+- `branding.json`：`school_name`（the selected school's `[school] name`; a free computer has no branding）、`logo`、`logo_icon`（两张图的绝对路径或 `null`）、`locale_managed`。
 - `logo.png`：登录界面的 Logo，管理台在浏览器里做好的 PNG，高 96 px、宽 ≤ 480（GDM 按 48 px 高显示，高分屏 96 px）。GDM 的 dconf 片段
   `/etc/dconf/db/gdm.d/80-os-branding` 只有 `[org/gnome/login-screen] logo=` 一个键，指向它；登录界面横幅只由 `90-os-lock`（锁定提示）写。
 - `logo-icon.png`：快捷菜单那一行的图标，40×40（按 20 px 显示）。用户会话里的 `os-managed@` 扩展读 `logo_icon`；`os-login@`
@@ -401,7 +401,7 @@ ssh mastersos@198.51.100.21 'cd ~/os-image && ./build.sh 20261012.1 --profile la
 
 - **(b) 已修**（4b Task 1）：lab 镜像有已知口令、sshd 与自动登录，原来与正式共用全部签名钥匙；现在 lab 用 `~/os-keys/lab/`，
   正式机器的 shim 不启动 lab 签的 systemd-boot，lab UKI 的 `.pcrpkey` 也不是正式的那把，TPM 不放行；`lab=yes` 的根只收 lab 构建。
-- **(a) 已修**（4b Task 4，§6.12 (a) 出货前必须解决）：原来数据盘的 PCR 签名覆盖了离开 initrd 之后的阶段，不带种子的正式
+- **(a) 已修**（4b Task 4，§6.12 (a) 出货前必须解决）：原来数据盘的 PCR 签名覆盖了离开 initrd 之后的阶段，正式
   镜像装在另一块盘上（当时的首次开机程序让装的人自己建管理员，现已去掉）进到用户态也能用 TPM 解开内置盘的数据分区。修法：数据盘只签
   `enter-initrd`，离开 initrd 之后 TPM 不放行；首次开机 / 恢复出厂用一把一次性临时钥匙，agent 在用户态（不靠 TPM）登记恢复
   密钥、换 TPM 槽、去掉临时钥匙槽；换签名阶段连 PCR 签名钥匙一起换新（旧钥匙退役，见上「退役的 PCR 公钥」）。
@@ -440,21 +440,6 @@ ssh mastersos@198.51.100.21 'cd ~/os-image && ./build.sh 20261012.1 --profile la
   （spec §6.2），没设时段的机器 6 小时内成功查过源就不联网。**要立刻查一次，在机器上以 root 跑 `/usr/lib/arbella-os/agent chrome`**——
   `systemctl start os-chrome.service` 同样带 `--scheduled`，会被限流（日志里有一行说明）。
   上游的 `systemd-sysupdate{,-reboot}.timer` 在镜像里删掉了。
-- **B 期（Defaults、IT 账号、`format = 2`）之后别把机器回滚到 B 期之前的镜像**：发布了 `format = 2` 的版本后，旧镜像的 agent 读不懂它，
-  不应用这份设置包（B 期之前的 agent 把它当未知字段拒收，B 期及以后的 agent 遇到更新的 `format` 提示升级系统）；服务端也会在
-  还有只支持 1 的机器时拦下 `format = 2` 的发布（`format_unsupported`）。
-  回滚不只来自手动：新版本第一次开机健康检查过不了，启动计数用完（三次）就**自动**退回上一版，上一版可能正是 B 期之前的镜像。
-  退回去的旧 agent 拒收 `format = 2` 的包、记下它的 sha256：B 期镜像还没应用过 `format = 2` 的包时，机器留在原来的设置上；
-  已经应用过的，旧 agent 手上没有能用的包，按种子的默认值运行，直到再升级。之后机器再升到 B 期镜像时**不用管**：拒收记录
-  带着记下它的 agent 构建，B 期 agent 不认旧构建记的拒收，会自己重新验这份包并应用（终审 I1）；同一个 agent 构建拒收的坏包仍不重试。
-- **The same holds for `format = 3` (user configs, design `docs/specs/2026-11-19-user-layer-design.md`)**: an OS older than the
-  user layer (its agent applies at most `format = 2`) refuses `format = 3` bundles, whether it is rolled back to by hand or by
-  the automatic boot-count fallback. As above: a Device that had not applied a `format = 3` bundle yet stays on its settings;
-  one that had has no usable bundle for the older agent and runs on the seed defaults until it runs a user-layer OS again.
-- Logo 改成两份 PNG（设计 §14.1）之前的 B 期 agent（9895f79）不认 `[school] logo_icon_sha256`，把带它的包当未知字段拒收；那一版镜像没有进 beta，
-  进 beta 的镜像要含这次改动。
-- 回滚到早于离线状态（2026-10-30）的镜像、且机器上还没有设置包时，登录界面可能留着一条过时的状态横幅（旧 agent 没有包时不跑
-  `lock` 步骤）：在机器上以 root `rm /etc/dconf/db/gdm.d/90-os-lock && dconf update`。有包的机器下一次应用就自己清掉。
 - 新版本的 UKI 带 `+3` 启动计数；`os-health.service`（只看显示管理器、`/usr` 的 verity、agent 二进制）过了，
   systemd-bless-boot 才标「好」；失败三次退回上一版。没有计数或没有可退回的版本时健康检查不触发重启。
 

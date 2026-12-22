@@ -16,7 +16,7 @@
 | `keys/kiosk-ext-public.pem`（扩展 id `lpjoknahjpfoibdmnlkggcgchgojpofk`） | 镜像里没有公钥本身：`build.sh` 由私钥算出 id，写进 `/usr/lib/arbella-os/kiosk-ext.json`（`{"id", "update_url"}`）与 `/etc/opt/chrome/native-messaging-hosts/com.arbellalabs.os.kiosk_exit.json` 的 `allowed_origins` | age 文件里的 `mastersos-release-keys/kiosk-ext.pem`（RSA 2048，PKCS#8 PEM，无口令）；签名时在 `/run/os-release-keys/kiosk-ext.pem`，`build.sh` 正式构建取它，没有就失败（计划 9 Task 10） | 签锁定应用的考试扩展（crx3，`kiosk-ext-pack.sh`）：扩展 id = sha256(公钥 DER) 前 16 字节映射成 a–p；锁定会话的 Chrome 策略按这个 id 强制安装扩展、只许它连 `kiosk-exit` | 不影响启动、数据分区与系统更新，但**正式构建停下**（`build.sh` 没有 `kiosk-ext.pem` 就失败），直到换一把新钥匙。新钥匙的扩展 id 不同：下一版镜像的 `kiosk-ext.json` 与宿主清单的 `allowed_origins` 跟着变（`build.sh` 每次由钥匙算），而还停在旧镜像的机器仍按旧 id 要扩展。锁定会话的 Chrome profile 在每次一新的 tmpfs 家目录里，**每次进入都从 `<更新源>/chrome/updates.xml` 重新下载扩展**——所以 `chrome/` 里只要换成新 id，旧镜像的机器下一次进锁定应用就装不上扩展（没有「退出」按钮）。`publish.sh <v> chrome` 因此拒绝发出与根里不同 id 的扩展。换钥匙要一次迁移（今天没有现成工具）：`updates.xml` 同时列旧、新两个 `<app>`（gupdate 格式允许多个）、旧 crx 留着，直到所有机器都装上新镜像，再撤掉旧的。丢了而没泄露：已发的 crx 照常服务，在迁移做完之前不改扩展。泄露了：别人能签出这个 id 的扩展，但强制安装只从 `kiosk-ext.json` 里的 https 地址取，要同时控制我们的更新源才有用——照上面迁移换钥匙 |
 | `keys/lab/`：`mok.der`、`tpm2-pcr-public-key.pem`、`import-pubring.pgp` | lab 镜像里同样三处（正式镜像里**没有**） | `~/os-keys/lab/`：`db.{key,crt}`（RSA 2048，CN `MastersOS lab Secure Boot`）、`pcr.{key,crt}`（RSA 2048，CN `MastersOS lab PCR`）、`gpg/`（ed25519，`MastersOS lab updates`，`A31CE845…9951916E`，2026-11-02 随 VM 120 销毁后重新生成） | lab 镜像的整套签名：上面三行在 lab 里的对应物（下「lab 的钥匙」） | 只影响 PVE 的试验机：重新生成、重装试验机。正式机器从来不信它们 |
 
-| `keys/google-chrome-keyring.gpg` | `/usr/share/arbella-os/google-chrome-keyring.gpg` | 不是我们的：Google 持有 | `agent chrome`（`os-chrome.timer`，有没有种子都跑）用 `gpgv` 验 Google apt 源的 `InRelease`（Task 9，见下「Chrome 的钥匙」） | 不涉及我们的私钥；Google 换了主钥而镜像没跟上时，agent 回报 `chrome` 失败、停在已装的版本 |
+| `keys/google-chrome-keyring.gpg` | `/usr/share/arbella-os/google-chrome-keyring.gpg` | 不是我们的：Google 持有 | `agent chrome`（`os-chrome.timer`, on every computer, joined or not）用 `gpgv` 验 Google apt 源的 `InRelease`（Task 9，见下「Chrome 的钥匙」） | 不涉及我们的私钥；Google 换了主钥而镜像没跟上时，agent 回报 `chrome` 失败、停在已装的版本 |
 | `mkosi.extra/usr/share/arbella-os/flathub.flatpakrepo`（里面的 `GPGKey=`） | `/usr/share/arbella-os/flathub.flatpakrepo` | 不是我们的：Flathub 持有 | agent 的 Flatpak 任务第一次装应用前 `flatpak remote-add --system --if-not-exists flathub` 用它加源（4b Task 16，见下「Flathub 的钥匙」） | 不涉及我们的私钥；**2027-06-14 到期**，见下 |
 
 上面四行（正式的 db、PCR、gpg 与考试扩展）的「丢了」指 S3 里的 age 文件没了，或口令两份都丢了（S3 开着版本控制与 10 年的对象锁，
@@ -151,7 +151,7 @@ PCR 签名、进到了用户态的 UKI——另一块装着 Arbella OS 的盘、
 - **(b) lab 镜像（已修，4b Task 1）**：lab 原来与正式共用全部签名钥匙（终审 I2）。现在 lab 用自己的一套钥匙
   （上「lab 的钥匙」）：正式机器的 shim 不启动 lab 签的 systemd-boot，Secure Boot 被关掉时 lab UKI 的 `.pcrpkey`
   也不是正式的那把，TPM 不放行。
-- **(a) 别的签名用户态（已修，4b Task 4）**：不带种子的**正式**镜像装在另一块盘上（或 U 盘启动），
+- **(a) 别的签名用户态（已修，4b Task 4）**：**正式**镜像装在另一块盘上（或 U 盘启动），
   当时的首次开机程序让装的人自己建 sudo 管理员（现已去掉）——一个给了 root、带我们 PCR 签名、进到用户态的启动。原来四个阶段
   都签，TPM 照样放行（缺口）。修法：数据盘的 PCR 签名只签 `enter-initrd`（上一段），离开 initrd 之后 TPM 不再
   放行；首次开机 / 恢复出厂时 initrd 里的 repart 用一把一次性的临时钥匙再加一个钥匙槽，agent 在用户态用它
@@ -185,7 +185,8 @@ PCR 签名、进到了用户态的 UKI——另一块装着 Arbella OS 的盘、
 
 ### agent 怎么做（Task 8：`agent` 的 `luks.rs`；矩阵第 4 行的结论）
 
-agent 的后台任务 `luks`（每小时一次，网络连上时也提前跑；只在受管的机器上，即有种子时）按 `cryptsetup luksDump` 与
+agent 的后台任务 `luks`（每小时一次，网络连上时也提前跑；on a computer that has not joined a school it enrolls and sends nothing and reports
+`luks:escrow` as waiting）按 `cryptsetup luksDump` 与
 `/var/lib/os-system/luks-state.json`、`escrow-pending.json` 的现状一步步推：
 
    **用户态一律不用 TPM 解锁**（数据盘的 TPM 签名只覆盖 `enter-initrd`）：每一条 `systemd-cryptenroll` 都
@@ -201,14 +202,10 @@ agent 的后台任务 `luks`（每小时一次，网络连上时也提前跑；�
    `escrow-pending.json`（0600），然后才托管。服务器连不上时下一轮拿同一把重试，不会再登记一把。
 2. 托管（`POST /api/device/v1/escrow`）。204 才记下 `escrowed_luks_uuid`、删待托管文件；403、429、连不上都回报 `luks:escrow` 失败
    （带状态码与服务端的说明），不往下走。第一份状态回报等这一步的第一轮跑完（最多 90 秒；拉取与应用不等）。
-   **托管只走 https**（终审 I4）：种子的 `server_url` 不是 `https://` 时，正式镜像的 agent 连第 1 步都不做、已有的待托管
-   密钥也不发，回报 `luks:escrow` 失败「托管被拒（本机）：…只经 https 发送…」，pcrlock 因此一直不绑。例外只有 lab 镜像
-   （签名 `/usr` 里构建时写下的 `/usr/lib/arbella-os/profile` 是 `lab`；读不到按正式镜像）。本机回环地址（`127.0.0.1`、`::1`、
-   `localhost`）在 4b 起也不再例外（Ruling 27）：测试在临时 root 里写 `usr/lib/arbella-os/profile = lab`。换领 `fetch_token`
-   （`POST /api/device/v1/fetch-token`，请求体里有托管凭据）走同样的规则、同样不跟随重定向。os-server 的 `public_url` 不是 https 时启动打一行警告（不拒绝：试验网就是 http）。
-   托管请求**不跟随重定向**（3xx 当被拒：307/308 会带着请求体重发到 Location）；agent 别的 HTTP 请求（拉包、心跳、回报、
-   设置包里的文件、Chrome 的源）跟随重定向，但一旦走过 https 就不许跳回 http。lab 的判断只看签名的 `/usr`，种子与 `/var`
-   都改不了它。
+   **Escrow goes over https only**: the platform's address is in the image's platform file (signed `/usr`), and the agent
+   refuses one that is not `https://`. Only a lab image (`/usr/lib/arbella-os/profile` says `lab`, written at build time)
+   also accepts `http://` to a loopback host. Calls to the platform, escrow included, do not follow redirects (307/308
+   would resend the body to the new address); downloads do, but never from https to http.
 3. 托管确认之后才补 pcrlock（下面第一条）。之后每一轮看策略服务有没有失败（下面第二条）。
 
 **这两件事都只在本轮 `bootctl status` 说 Secure Boot 开着时做**（Task 8 修复轮 1）：Secure Boot 关着时按当前的 PCR 7
@@ -322,7 +319,7 @@ PIN 放在加密的根分区上：能读它的人已经在一台解开了的机�
 
 ## TPM 2.0 是前提（4b Ruling 17）
 
-我们卖的翻新 Dell 都有 TPM 2.0。**没有可用 TPM 的机器安装器拒装**，带不带种子都一样；4a 的无 TPM 路径（initrd 里把根分区
+我们卖的翻新 Dell 都有 TPM 2.0。**没有可用 TPM 的机器安装器拒装**；4a 的无 TPM 路径（initrd 里把根分区
 建成空口令 LUKS 的单元、开机先试空口令、agent 在 TPM 后来能用时补绑）已经去掉，数据分区一定有 TPM2 槽。
 
 「可用」的判断在 `agent::tpm::probe`（安装器用它）；恢复出厂（远程与本机）在 `reset::tpm_usable` 里用同一套规则：TPM 用不了时不清数据。
@@ -352,24 +349,20 @@ VM 166；或被人手工改过）agent 只回报 `luks:tpm` 失败「数据分�
 
 ## 恢复出厂
 
-恢复出厂有两条路：面板远程发起，或本机登录界面的快捷键 Ctrl+Alt+Shift+R（见下面「Local (sign-in screen)」；锁定的电脑不响应）。
+恢复出厂有两条路：面板远程发起，或本机登录界面的快捷键 Ctrl+Alt+Shift+R（见下面「Local (sign-in screen)」）。
 两条路都在 TPM 用不了时不清数据——repart 会在删掉旧分区之后建不出新的，机器就开不了机了。
-恢复出厂删掉并重建加密的根分区（`/etc`、`/var`、`/home`、本机账号都没了，新的 LUKS UUID，TPM 槽绑签名 PCR 11）；
+恢复出厂删掉并重建加密的根分区（`/etc`、`/var`、`/home` 都没了，新的 LUKS UUID，TPM 槽绑签名 PCR 11）；
 没有种子分区：恢复出厂之后电脑是自由的，成员再登录一次就重新加入学校。
 
 ### Remote (from the server)
 
-**Not available yet.** In protocol phase 1 the device API's `GET inbox` is reserved: a protocol v1 server answers
-`404 not_available`, so it cannot queue or hand out a `factory-reset` command, and a machine cannot be reset remotely
-yet. Until the inbox is defined, use the boot menu (below) or reinstall from the USB stick. The agent side described
-here is in place for when it is.
-
 A remote factory reset is a `factory-reset` command in the machine's inbox (push spec §6.3): the server queues it, the agent
 fetches it over HTTPS with the device credential (MQTT only rings the doorbell) and runs it. It is not in the settings
-bundle: there is no `[[device]].reset`, no `reset-done` file and no `requested_at` any more, and neither the draft nor
-a publish nor the `arbella-os` command line has this operation. (This does not mean an AI cannot draft one:
-it could still write a Group script with `when = "apply"` (it runs as root) that calls `systemd-factory-reset request` itself.
-The gate is the same as for any script: a person looks at the diff and IT publishes with the school key, which an AI does not have.)
+settings: there is no `[[device]].reset`, no `reset-done` file and no `requested_at` any more, and neither the draft nor
+a publish nor the `arbella-os` command line has this operation.
+
+On a computer that holds other schools the command removes only the school that sent it; on a computer with that one school
+it is the erase below (`docs/specs/2026-12-18-settings-and-binding-design.md` §6.6, §6.7).
 
 Order, per message (`core/agent/src/inbox.rs`, `reset.rs`):
 

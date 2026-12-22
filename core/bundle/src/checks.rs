@@ -20,7 +20,7 @@ pub fn flatpak_id(id: &str) -> Result<(), String> {
     }
 }
 
-/// `admin_users` 与 `allowed_domains` 每项最多这么多字节。
+/// A domain name has at most this many bytes.
 pub const MAX_ENTRY_LEN: usize = 254;
 fn all_of(s: &str, f: impl Fn(u8) -> bool) -> bool {
     !s.is_empty() && s.bytes().all(f)

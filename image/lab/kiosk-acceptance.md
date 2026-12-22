@@ -1,6 +1,19 @@
 # 锁定应用的 VM 验收清单（计划 9 Task 10）
 
-**状态：清单已写，VM 还没跑。** 计划 9 的代码、镜像树与仪式脚本都在仓库里，但这一切还没在真的 GDM、gnome-kiosk 与 Chrome
+**Status: not completed.** Only the rows with a result were checked, on 2026-10-27 (VM 170).
+
+**This list is older than the current settings format** (`docs/specs/2026-12-18-settings-and-binding-design.md` §5.3) and has
+not been rewritten. Read its settings as follows before a run:
+
+| Here | Now |
+|---|---|
+| `[config.apps.kiosk]` | `[device_defaults.apps.kiosk.<id>]`, or the same under a `[[device_group]]` |
+| `exec` | `flatpak` (a Flatpak id) or `deb`; a path under `/usr` is no longer accepted |
+| `login_screen`, `in_session` | `show_on`, with `login_screen` and `desktop` |
+| `[[device]].locked` (V9.3) | gone, the row does not apply |
+| a local teacher account (P6) | gone, only school accounts and the guest sign in |
+
+计划 9 的代码、镜像树与仪式脚本都在仓库里，但这一切还没在真的 GDM、gnome-kiosk 与 Chrome
 里跑过（2026-10-26 的会话够不到家里的 PVE，见 `.superpowers/sdd/2026-10-26-mastersos-9-kiosk-apps/progress.md` 裁定 R4）。
 这份清单是设计 `docs/superpowers/specs/2026-10-26-mastersos-kiosk-apps-design.md` §8 的 V1–V9、各任务报告与台账里攒下的
 「要在 VM 上看」的每一项（去重之后），以及 §9 的五个待定细节。

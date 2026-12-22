@@ -1,7 +1,6 @@
 # Arbella OS 考试扩展
 
-锁定会话（`[group.apps.kiosk]` 的网页 / PWA 应用，设计 `docs/superpowers/specs/2026-10-26-mastersos-kiosk-apps-design.md`
-§4.5、§4.7、§4.9）里强制安装的 MV3 扩展。它做两件事：页面右边缘一个浮动的「Options」把手（菜单里「Exit」确认后结束锁定会话），以及左下角一个小圆形的「Feedback」按钮（给平台的支持发反馈单）；以及替应用的
+锁定会话（`apps.kiosk` 里带 `url` 的应用，见 `docs/specs/2026-12-18-settings-and-binding-design.md` §5.3）里强制安装的 MV3 扩展。它做两件事：页面右边缘一个浮动的「Options」把手（菜单里「Exit」确认后结束锁定会话），以及左下角一个小圆形的「Feedback」按钮（给平台的支持发反馈单）；以及替应用的
 **平台扩展**（`platform = "chromeos"` 与 `inject`，见下文，设计 `docs/specs/2026-11-06-kiosk-platform-inject-design.md`）把退出转给
 退出宿主。按应用写死的模拟环境（mock env）只剩 NWEA 的一个，已弃用。
 

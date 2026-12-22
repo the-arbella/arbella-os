@@ -4,7 +4,7 @@
 //!
 //! Never collected (Global Constraints): in the agent's state directory everything but `state.json`, above all
 //! `credential.json` (the device secret), `school.json`, `school.lock` and `packages/` (the school's content key and
-//! envelopes); the seed partition's files; `/etc/NetworkManager/system-connections/`, private keys and token files,
+//! envelopes); `/etc/NetworkManager/system-connections/`, private keys and token files,
 //! home folders. The
 //! collector reads only the files in [`READ_PATHS`] (plus the screenshot it is handed) and runs
 //! only the commands below; it never lists or copies a directory except `/sys/class/power_supply`.
