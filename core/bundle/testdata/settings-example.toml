@@ -56,7 +56,9 @@ flatpak = ["org.example.Paint"]
 [[user_group]]
 id = "teachers"
 name = "Teachers"
-match = { class_role = ["teacher", "assistant"] }
+# An assistant who does not have the teacher role goes in a group of their own, by sign-in name
+# (`match = { user = [...] }`): all conditions of one `match` must hold.
+match = { org_role = ["teacher"] }
 preset = "full"
 home = "keep"
 chrome_policy = { URLBlocklist = [] }

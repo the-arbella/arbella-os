@@ -83,6 +83,30 @@ fn example_fixture_parses_clean_with_its_files() {
     assert!(parse(t, &f).is_err());
 }
 
+/// What the Arbella platform states today: a real `org_role`, no classes and no organization
+/// nodes. The example's teacher group must still match a teacher.
+#[test]
+fn example_teacher_group_matches_by_org_role() {
+    let t = include_str!("../../testdata/settings-example.toml");
+    let s = parse(t, &files()).unwrap();
+    let with_role = |role| {
+        person(
+            "t@example.org",
+            Some(Facts {
+                org_role: Some(role),
+                org_nodes: vec![],
+                classes: vec![],
+                ..facts()
+            }),
+        )
+    };
+    let v = user_effective(&s, &with_role(OrgRole::Teacher), None);
+    assert_eq!(v.group.as_deref(), Some("teachers"));
+    assert_eq!(v.preset, Preset::Full);
+    let v = user_effective(&s, &with_role(OrgRole::Student), None);
+    assert_eq!(v.group, None);
+}
+
 // ---- header ----
 
 #[test]

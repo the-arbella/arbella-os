@@ -86,5 +86,15 @@ wins; no match means `[user_defaults]` alone. A group without `match` is an erro
 - `guest = true|false`.
 - `user`: sign-in names.
 - `device_group`: group ids of this computer.
-- `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts the platform gives at every sign-in. They never
-  match a guest, nor when facts are missing.
+- `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts from the sign-in service. A condition on a
+  fact works only if the service provides it; otherwise it never matches. They never match a guest, nor when facts are
+  missing.
+
+What the Arbella platform provides today:
+
+| Condition | Provided |
+|---|---|
+| `org_role` | Yes: `owner`, `teacher` or `student`. Use this to tell teachers from students. |
+| `sub` | Yes. |
+| `class_role`, `class`, `org_node` | No. A group that requires one of them matches nobody. |
+| `age_band` | Not usable yet: it does not tell members apart. Do not build a group on it. |

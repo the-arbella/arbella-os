@@ -174,7 +174,9 @@ flatpak = ["org.example.Paint"]
 [[user_group]]
 id = "teachers"
 name = "Teachers"
-match = { class_role = ["teacher", "assistant"] }
+# An assistant who does not have the teacher role goes in a group of their own, by sign-in name
+# (`match = { user = [...] }`): all conditions of one `match` must hold.
+match = { org_role = ["teacher"] }
 preset = "full"
 home = "keep"
 chrome_policy = { URLBlocklist = [] }
@@ -240,8 +242,9 @@ tried in file order; the first match wins; no match means `[user_defaults]` alon
 - `guest = true|false`.
 - `user`: sign-in names.
 - `device_group`: group ids of this computer.
-- `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts the platform gives at every sign-in, as
-  today (`docs/specs/2026-11-19-user-layer-design.md` §5). They never match a guest, nor when facts are missing.
+- `org_role`, `class_role`, `class`, `org_node`, `age_band`, `sub`: facts from the sign-in service
+  (`docs/specs/2026-11-19-user-layer-design.md` §5). They never match a guest, nor when facts are missing. Which of
+  them the Arbella platform provides is listed in [the settings reference](../../core/bundle/docs/settings.md#match).
 
 ### 5.4 What is removed and why
 
