@@ -3775,9 +3775,9 @@ fi
 r=0
 ld=$rel/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com
 if ! grep -qF "'/var/lib/os-public/schools.json'" "$ld/schools.js" || ! grep -qF "planSignIn" "$ld/extension.js" ||
-	! grep -qF "newPersonRequest" "$ld/extension.js" || ! grep -qF "RemoveDialog" "$ld/extension.js" ||
+	! grep -qF "new NewPersonMark(" "$ld/extension.js" || ! grep -qF "RemoveDialog" "$ld/extension.js" ||
 	! grep -qF "selectSchool" "$ld/shelf.js"; then
-	bad 90 "the login extension should read schools.json, plan the sign-in by the person's school (planSignIn), mark a new person's card (newPersonRequest), and offer the school menu and RemoveDialog"
+	bad 90 "the login extension should read schools.json, plan the sign-in by the person's school (planSignIn), mark a new person's card (NewPersonMark), and offer the school menu and RemoveDialog"
 	r=1
 fi
 if ! why=$(python3 -I - "$ld/schools-model.js" "$rel/login-i18n/os-login.pot" 2>&1 <<'SCHOOLSI18N'

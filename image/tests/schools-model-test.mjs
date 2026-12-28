@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {COPY, REMOVE_WORD, schoolsState, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
+const {COPY, NewPersonMark, REMOVE_WORD, schoolsState, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
     replyOk, schoolMenu, selectRequest, selectedSchool} = await import(process.env.ARBELLA_OS_SCHOOLS_MODEL_MJS);
 
 const A = '0193abcd-ef01-7000-8000-00000000a001';
@@ -114,4 +114,55 @@ test('no file is a free computer; a file that is not a school list shows nothing
     for (const text of ['', '{', 'null', '[]', '{}', JSON.stringify({selected: B, schools: one().schools}),
         JSON.stringify({selected: A, schools: []})])
         assert.deepEqual(schoolsState(text), {schools: null, free: false}, text);
+});
+
+// The agent as the mark sees it: each call is answered when the test says so, with what it says.
+function agent() {
+    const calls = [];
+    const ask = req => new Promise(answer => calls.push({open: req.open, answer}));
+    return {calls, ask, opens: () => calls.map(c => c.open)};
+}
+const turns = () => new Promise(done => setImmediate(done));
+
+test('a fresh sign-in screen clears the mark: one that crashed with the card open may have left it', async () => {
+    const a = agent();
+    const mark = new NewPersonMark(a.ask);
+    mark.set(false);
+    await turns();
+    assert.deepEqual(a.opens(), [false]);
+    a.calls[0].answer({ok: true});
+    await mark.settled();
+    mark.set(false);
+    await mark.settled();
+    assert.deepEqual(a.opens(), [false], 'a mark known to be gone is not cleared again');
+});
+
+test('a card opened while the clear is under way is marked after it, never cleared by it', async () => {
+    const a = agent();
+    const mark = new NewPersonMark(a.ask);
+    mark.set(false);
+    const opened = mark.set(true);
+    await turns();
+    assert.deepEqual(a.opens(), [false], 'the open waits for the answer to the clear');
+    a.calls[0].answer({ok: true});
+    await turns();
+    assert.deepEqual(a.opens(), [false, true]);
+    a.calls[1].answer({ok: true});
+    await opened;
+});
+
+test('a request the agent did not confirm is sent again at the next call', async () => {
+    for (const reply of [null, {ok: false, error: 'invalid'}]) {
+        const a = agent();
+        const mark = new NewPersonMark(a.ask);
+        mark.set(false);
+        await turns();
+        a.calls[0].answer(reply);
+        await mark.settled();
+        mark.set(false);
+        await turns();
+        assert.deepEqual(a.opens(), [false, false], JSON.stringify(reply));
+        a.calls[1].answer({ok: true});
+        await mark.settled();
+    }
 });

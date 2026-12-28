@@ -110,6 +110,32 @@ export function replyOk(reply) {
     return reply?.ok === true;
 }
 
+// The agent's mark of a new person's card (/run/arbella-os/new-person). It outlives this screen: gnome-shell may crash with
+// the card open, and while the mark stays the agent refuses to switch or remove a school. So a fresh screen does not know
+// it (null) and says so to the agent once, before any card. The requests go one after another, each on a connection of its
+// own, so that a late clear never takes the mark of a card opened after it. `ask` sends a request and never throws.
+export class NewPersonMark {
+    constructor(ask) {
+        this._ask = ask;
+        this._open = null;
+        this._last = Promise.resolve();
+    }
+
+    // Resolves once the agent has answered. A request it did not confirm leaves the mark unknown: the next call asks again.
+    set(open) {
+        this._last = this._last.then(async () => {
+            if (this._open !== open)
+                this._open = replyOk(await this._ask(newPersonRequest(open))) ? open : null;
+        });
+        return this._last;
+    }
+
+    // Every request made so far has its answer.
+    settled() {
+        return this._last;
+    }
+}
+
 // Exactly the word, case-sensitive, nothing around it.
 export function removeConfirmed(text) {
     return text === REMOVE_WORD;

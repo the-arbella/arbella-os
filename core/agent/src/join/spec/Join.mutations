@@ -161,6 +161,14 @@ only base one
 - NewInFile == FALSE
 + NewInFile == TRUE
 
+# the sign-in screen crashed with a new person's card open; the next one took the mark to be absent, so the agent refused
+# to select or remove a school until someone signed in or the computer restarted
+mutation ClearsAtStart before 2026-12-28: a fresh sign-in screen does not clear the mark a crashed one left
+detects MarkOnlyWithCard
+only base one
+- ClearsAtStart == TRUE
++ ClearsAtStart == FALSE
+
 mutation pcrlock is bound once a recovery key is enrolled, before the platform's 204 (design 6.5)
 detects EscrowBeforePcrlock
 only base one

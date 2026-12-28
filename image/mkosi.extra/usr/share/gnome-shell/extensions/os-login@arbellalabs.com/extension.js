@@ -47,7 +47,7 @@ import {firstRunStep, shouldAskLanguage} from './first-run.js';
 import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {matchPeople, preselect, refusalKind} from './people.js';
-import {COPY as SCHOOL_COPY, newPersonRequest, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
+import {COPY as SCHOOL_COPY, NewPersonMark, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
 import {RemoveDialog, SELECT_OP_S, ask, askOk, loadSchools} from './schools.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
 import {agentRefusal, bannerText, brokerText, fmt, strings, tr} from './strings.js';
@@ -150,7 +150,9 @@ export default class OsLoginExtension extends Extension {
         this._collectingId = 0;
         ({schools: this._schools, free: this._free} = loadSchools());
         this._switching = false;
-        this._newPerson = false;
+        // Now, not at the prompt's first reset: this screen may follow one that crashed with a new person's card open.
+        this._newPersonMark = new NewPersonMark(ask);
+        this._newPersonMark.set(false);
         this._freeNote = null;
         this._localeManaged = localeManaged(readBranding());
         this._card = new LoginCard(this._text);
@@ -260,6 +262,7 @@ export default class OsLoginExtension extends Extension {
             return false;
         this._switching = true;
         this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switching), school.name), null);
+        await this._newPersonMark.settled(); // the agent refuses while the mark is there
         const ok = await askOk(selectRequest(school.id), SELECT_OP_S);
         this._switching = false;
         if (ok)
@@ -269,21 +272,14 @@ export default class OsLoginExtension extends Extension {
         return ok;
     }
 
-    // The card of a person new to this computer opens without a school: the agent marks it from now on until the card ends.
-    async _setNewPerson(open) {
-        if (this._newPerson === open)
-            return;
-        this._newPerson = open;
-        await ask(newPersonRequest(open));
-    }
-
     // What has to be true before the sign-in of this name starts (design 6.10). False: do not start it.
     async _prepareSignIn(userName) {
         const plan = planSignIn(userName, this._isLocalPerson(userName), this._schools);
         if (plan.kind === 'select')
             return this._switchTo(plan.school);
+        // The card of a person new to this computer opens without a school: the agent marks it from now on until the card ends.
         if (plan.kind === 'new')
-            await this._setNewPerson(true);
+            await this._newPersonMark.set(true);
         return true;
     }
 
@@ -635,7 +631,7 @@ export default class OsLoginExtension extends Extension {
                 // step, where "Managed by" opens the IT sign-in: leave it on. Leaving that step turns it off (_beginVerification).
                 this._card?.close();
                 this._hideMatches();
-                this._setNewPerson(false);
+                this._newPersonMark.set(false);
                 this._shelf?.refreshApps();
             }),
         ];
@@ -1036,7 +1032,7 @@ export default class OsLoginExtension extends Extension {
         this._eraseDialog = null;
         this._removeDialog?.destroy();
         this._removeDialog = null;
-        this._setNewPerson(false);
+        this._newPersonMark.set(false);
         this._freeNote?.destroy();
         this._freeNote = null;
         if (this._eraseKeyId) {

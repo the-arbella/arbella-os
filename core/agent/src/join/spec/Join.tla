@@ -32,7 +32,8 @@
 (*    school::commit_join 250, both under school::lock 237), select_held   *)
 (*    295 (SignInHeld), sign_in_at 407 and end_new_person 431 (EndNew:     *)
 (*    pam-session removes /run/arbella-os/new-person);                     *)
-(*    support/host.rs new_person 333 (NewPerson, NewCancel: the marker);   *)
+(*    support/host.rs new_person 333 (NewPerson, NewCancel, ScreenStart:   *)
+(*    the marker) and new_person_open 328 (Select, RemoveFirst refuse);    *)
 (*    school_cmd.rs select 45 (Select: the selection and os-expected-org   *)
 (*    in one locked step) and remove 84, removal.rs remove_locally 18      *)
 (*    (RemoveFirst: school::remove 346, then RemoveSecond:                 *)
@@ -48,7 +49,12 @@
 (*    records recovery_used at 1317 (RecoveryStart, see O5), which makes   *)
 (*    the next round rotate the key; the escrow of the replacing key       *)
 (*    clears it (1067) and the old slot goes in the same step (WipeOld).   *)
-(* Source read at 570ece3.                                                *)
+(*  - The sign-in screen (image/mkosi.extra/usr/share/gnome-shell/         *)
+(*    extensions/os-login@arbellalabs.com/): schools-model.js              *)
+(*    NewPersonMark, one request to the agent at a time; extension.js      *)
+(*    enable (ScreenStart), _prepareSignIn (NewPerson), the prompt's reset *)
+(*    (NewCancel), _switchTo (Select waits for the clear).                 *)
+(* Source read at 3a73409, the screen's part as changed with this line.    *)
 (*                                                                         *)
 (* History found by this model: at 70cdcf6, protocol 4.1 (then rule 6, now *)
 (* rule 5) answered a retried join of a removed device_id, so a removed    *)
@@ -142,8 +148,9 @@
 (* Bounds: two schools; MaxVer versions per school, MaxKey key numbers     *)
 (* (removal needs a free number), MaxErase erases per computer, MaxDrop    *)
 (* local removals in all, MaxRot recovery starts in all, MaxFaults faults  *)
-(* in all (join timeout, lost escrow answer, crash). With two schools the  *)
-(* "earliest joined school left" of 6.7 is the only one left (first).     *)
+(* in all (join timeout, lost escrow answer, crash, crash of the sign-in   *)
+(* screen). With two schools the "earliest joined school left" of 6.7 is   *)
+(* the only one left (first).                                              *)
 (* Not modelled: token expiry, 429, GET settings' after (Fetch hands any   *)
 (* stored envelope), the 7-day stale notice and 6df7f93's staleness, the   *)
 (* checker, descriptor key rotation, push, status, feedback (6.11), the    *)
@@ -153,7 +160,16 @@
 (* remove_school run removal.rs remove_locally under RemoveFirst's         *)
 (* conditions, nobody signed in and ~newp, and the erase when it is the    *)
 (* only school; unit tests a_remote_reset_* in inbox.rs). No property here *)
-(* needs ~newp in RemoveFirst: without it the drop runs still pass.        *)
+(* needs ~newp in RemoveFirst: without it the drop runs still pass. A      *)
+(* request to the agent that gets no answer or a refusal is left out: the  *)
+(* screen asks again at its next reset. A new screen opens a card, selects *)
+(* or removes only once the join of the one before it has ended (Screen):  *)
+(* not modelled are a late pam-session that clears the mark of the next    *)
+(* screen's card, and a select or removal during such a join (the agent's  *)
+(* school lock and its re-read under the lock order those).                *)
+(* Measured on a lab computer, 2026-12-28 (gnome-shell killed with a card  *)
+(* open): the marker stayed after the new screen came up, and the agent    *)
+(* refused select until the marker was gone.                               *)
 (*                                                                         *)
 (* Liveness: weak fairness on the agent, PAM and the platform; strong      *)
 (* fairness on a member trying to sign in, on a person new to the         *)
@@ -208,7 +224,9 @@ VARIABLES
   jp,        \* jp[c]: the person signing in through the join
   session,   \* session[c]: the person of the open session, or None
   esc,       \* esc[c]: the escrow call: [st |-> "idle" | "sent" | "acked", s |-> the credential's school, k |-> key]
-  newp,      \* newp[c]: the card of a person new to this computer is open (volatile marker the broker reads)
+  newp,      \* newp[c]: the agent's volatile marker of a new person's card, which the broker reads
+  card,      \* card[c]: the sign-in screen has the card of a person new to this computer open
+  ready,     \* ready[c]: the agent has answered the first request of this sign-in screen, which clears the marker
   rpc,       \* rpc[c]: the school whose local removal is half done (record gone, file not yet), or None
   swept,     \* swept[c]: the agent's login step ran since the last boot
   \* the network
@@ -227,7 +245,9 @@ VARIABLES
   rots
 
 root == <<held, sel, first, keys, pkg, slots, acked, used, pcr, cred, eorg>>
-mem == <<mver, jpc, jp, session, esc, newp, rpc, swept>>
+\* The screen's own memory; the marker (newp) is the agent's and outlives the screen.
+scr == <<card, ready>>
+mem == <<mver, jpc, jp, session, esc, newp, scr, rpc, swept>>
 platform == <<pver, pkey, records, escrows, seen>>
 bounds == <<faults, drops, rots>>
 vars == <<root, reset, gen, mem, jreqs, jans, platform, leaked, bounds>>
@@ -239,6 +259,9 @@ RenewOnMismatch == TRUE
 \* Accepted 2026-12-19 (header): a new person's card is a volatile marker, never the persistent file. A mutation
 \* replaces this line with the plan's earlier reading.
 NewInFile == FALSE
+\* A fresh sign-in screen has the agent clear the marker: the screen before it may have crashed with a card open. A
+\* mutation replaces this line with the screen that took the marker to be absent.
+ClearsAtStart == TRUE
 \* Accepted 2026-12-19 (header): the schools whose credential an escrow may use: any joined school (the first, then
 \* the next after a 401). A mutation replaces this line with design 6.5's earlier text (only the first school).
 EscrowVia(c) == held[c]
@@ -298,7 +321,8 @@ TypeOK ==
   /\ jp \in [Computers -> People \cup {None}]
   /\ session \in [Computers -> People \cup {None}]
   /\ esc \in [Computers -> [st : {"idle", "sent", "acked"}, s : Schools \cup {None}, k : 0..(MaxRot + 1)]]
-  /\ newp \in [Computers -> BOOLEAN] /\ rpc \in [Computers -> Schools \cup {None}]
+  /\ newp \in [Computers -> BOOLEAN] /\ card \in [Computers -> BOOLEAN] /\ ready \in [Computers -> BOOLEAN]
+  /\ rpc \in [Computers -> Schools \cup {None}]
   /\ swept \in [Computers -> BOOLEAN]
   /\ \A q \in jreqs : q.c \in Computers /\ q.s \in Schools /\ q.p \in People /\ q.live \in BOOLEAN
   /\ pver \in [Schools -> 0..MaxVer] /\ pkey \in [Schools -> 1..MaxKey]
@@ -315,7 +339,8 @@ Init ==
   /\ mver = [c \in Computers |-> [s \in Schools |-> 0]]
   /\ jpc = [c \in Computers |-> "idle"] /\ jp = [c \in Computers |-> None]
   /\ session = [c \in Computers |-> None] /\ esc = [c \in Computers |-> Idle]
-  /\ newp = [c \in Computers |-> FALSE] /\ rpc = [c \in Computers |-> None] /\ swept = [c \in Computers |-> TRUE]
+  /\ newp = [c \in Computers |-> FALSE] /\ card = [c \in Computers |-> FALSE] /\ ready = [c \in Computers |-> TRUE]
+  /\ rpc = [c \in Computers |-> None] /\ swept = [c \in Computers |-> TRUE]
   /\ jreqs = {} /\ jans = [c \in Computers |-> {}]
   \* 7.1: enabling a school creates key 1; nothing is published yet.
   /\ pver = [s \in Schools |-> 0] /\ pkey = [s \in Schools |-> 1]
@@ -330,13 +355,13 @@ Screen(c) == session[c] = None /\ jpc[c] = "idle" /\ rpc[c] = None /\ ~reset[c]
 
 \* The end of a new person's sign-in, or its cancel: the screen is back to the selected school.
 EndNew(c) ==
-  /\ newp' = [newp EXCEPT ![c] = FALSE]
+  /\ newp' = [newp EXCEPT ![c] = FALSE] /\ card' = [card EXCEPT ![c] = FALSE]
   /\ eorg' = IF NewInFile /\ newp[c] THEN [eorg EXCEPT ![c] = sel[c]] ELSE eorg
 
 SignInGuest(c) ==
-  /\ Screen(c) /\ ~newp[c] /\ "guest" \in People
+  /\ Screen(c) /\ ~card[c] /\ "guest" \in People
   /\ session' = [session EXCEPT ![c] = "guest"]
-  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, esc, newp, rpc, swept, jreqs, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, esc, newp, scr, rpc, swept, jreqs, jans, platform, leaked, bounds>>
 
 \* 6.3.1 and 6.3.4: the broker admits the person; their school is held: it becomes the selected school and the session
 \* opens with its settings. joined_before rewrites os-expected-org for it (7045ca6).
@@ -345,9 +370,9 @@ SignInHeld(c, p) ==
   /\ session' = [session EXCEPT ![c] = p]
   /\ sel' = [sel EXCEPT ![c] = Org(p)]
   /\ eorg' = [eorg EXCEPT ![c] = Org(p)]
-  /\ newp' = [newp EXCEPT ![c] = FALSE]
-  /\ UNCHANGED <<held, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp, esc, rpc, swept,
-                 jreqs, jans, platform, leaked, bounds>>
+  /\ newp' = [newp EXCEPT ![c] = FALSE] /\ card' = [card EXCEPT ![c] = FALSE]
+  /\ UNCHANGED <<ready, held, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp, esc, rpc,
+                 swept, jreqs, jans, platform, leaked, bounds>>
 
 \* 6.3.1-2: the broker admits the person, their school is not held: pam-session sends the join with that school's
 \* credential (made before its first join call, 3.1) and the serial (O3).
@@ -355,27 +380,29 @@ SignInJoin(c, p) ==
   /\ Screen(c) /\ p \in Members /\ Admits(c, p) /\ Org(p) \notin held[c]
   /\ jpc' = [jpc EXCEPT ![c] = "sent"] /\ jp' = [jp EXCEPT ![c] = p]
   /\ jreqs' = jreqs \cup {[c |-> c, s |-> Org(p), cred |-> Cred(c, Org(p)), p |-> p, live |-> TRUE]}
-  /\ UNCHANGED <<root, reset, gen, mver, session, esc, newp, rpc, swept, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<root, reset, gen, mver, session, esc, newp, scr, rpc, swept, jans, platform, leaked, bounds>>
 
 \* 6.10: a person new to this computer types their email: the card asks no org scope, any school's member is
-\* admitted (a held org selects that school, a new one joins).
+\* admitted (a held org selects that school, a new one joins). The mark waits for the answer to the screen's first
+\* request (ready; schools-model.js NewPersonMark sends one request at a time).
 NewPerson(c) ==
-  /\ Screen(c) /\ held[c] # {} /\ ~newp[c]
-  /\ newp' = [newp EXCEPT ![c] = TRUE]
+  /\ Screen(c) /\ held[c] # {} /\ ready[c] /\ ~card[c]
+  /\ newp' = [newp EXCEPT ![c] = TRUE] /\ card' = [card EXCEPT ![c] = TRUE]
   /\ eorg' = IF NewInFile THEN [eorg EXCEPT ![c] = None] ELSE eorg
-  /\ UNCHANGED <<held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp, session, esc,
-                 rpc, swept, jreqs, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<ready, held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp,
+                 session, esc, rpc, swept, jreqs, jans, platform, leaked, bounds>>
 
 NewCancel(c) ==
-  /\ Screen(c) /\ newp[c]
+  /\ Screen(c) /\ card[c]
   /\ EndNew(c)
-  /\ UNCHANGED <<held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp, session, esc,
-                 rpc, swept, jreqs, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<ready, held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp,
+                 session, esc, rpc, swept, jreqs, jans, platform, leaked, bounds>>
 
 \* 6.2, 6.10: choosing a known person of another school, or the school menu, selects that school; its accepted package
-\* applies, no network; their card then asks org:<that school>.
+\* applies, no network; their card then asks org:<that school>. The screen waits for its clear (ready), the agent
+\* refuses while the marker is there (~newp).
 Select(c, s) ==
-  /\ Screen(c) /\ ~newp[c] /\ s \in held[c] /\ s # sel[c]
+  /\ Screen(c) /\ ready[c] /\ ~newp[c] /\ s \in held[c] /\ s # sel[c]
   /\ sel' = [sel EXCEPT ![c] = s]
   /\ eorg' = [eorg EXCEPT ![c] = s]
   /\ UNCHANGED <<held, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mem, jreqs, jans, platform, leaked,
@@ -417,19 +444,19 @@ JoinReceive(c) ==
      IN IF a.code = "ok" /\ Opens(c, a.school, Get(a.pkg), a.key, 0)
           THEN /\ CommitFirst(c, a)
                /\ jpc' = [jpc EXCEPT ![c] = "half"]
-               /\ UNCHANGED <<cred, jp, newp, jreqs, jans>>
+               /\ UNCHANGED <<cred, jp, newp, card, jreqs, jans>>
           ELSE IF a.code = "secret_mismatch" /\ RenewOnMismatch
           \* The new credential is registered nowhere, so the second join cannot meet rule 5 again.
           THEN /\ cred' = [cred EXCEPT ![c][s] = @ + 1]
                /\ jreqs' = jreqs \cup {[c |-> c, s |-> s, cred |-> <<c, s, cred[c][s] + 1>>, p |-> jp[c],
                                         live |-> TRUE]}
                /\ jans' = [jans EXCEPT ![c] = {}]
-               /\ UNCHANGED <<RecordVars, eorg, jpc, jp, newp>>
+               /\ UNCHANGED <<RecordVars, eorg, jpc, jp, newp, card>>
           ELSE /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
                /\ jans' = [jans EXCEPT ![c] = {}]
                /\ EndNew(c)
                /\ UNCHANGED <<RecordVars, cred, jreqs>>
-  /\ UNCHANGED <<slots, acked, used, pcr, reset, gen, session, esc, rpc, swept, platform, leaked, bounds>>
+  /\ UNCHANGED <<ready, slots, acked, used, pcr, reset, gen, session, esc, rpc, swept, platform, leaked, bounds>>
 
 \* The commit's second write, still under the school lock.
 JoinCommit(c) ==
@@ -437,8 +464,8 @@ JoinCommit(c) ==
   /\ CommitSecond(c, Get(jans[c]))
   /\ jpc' = [jpc EXCEPT ![c] = "joined"]
   /\ jans' = [jans EXCEPT ![c] = {}]
-  /\ UNCHANGED <<slots, acked, used, pcr, cred, reset, gen, jp, session, esc, newp, rpc, swept, jreqs, platform, leaked,
-                 bounds>>
+  /\ UNCHANGED <<slots, acked, used, pcr, cred, reset, gen, jp, session, esc, newp, scr, rpc, swept, jreqs, platform,
+                 leaked, bounds>>
 
 \* pam-session returns success: the session opens.
 SessionOpen(c) ==
@@ -446,8 +473,8 @@ SessionOpen(c) ==
   /\ session' = [session EXCEPT ![c] = jp[c]]
   /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
   /\ EndNew(c)
-  /\ UNCHANGED <<held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, esc, rpc, swept, jreqs,
-                 jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<ready, held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, esc, rpc, swept,
+                 jreqs, jans, platform, leaked, bounds>>
 
 \* The agent gives up waiting (a lost request or answer, a slow platform): the sign-in is refused. The request may
 \* still take effect. The timeout fires only at an await, never inside the commit (O3).
@@ -457,13 +484,13 @@ JoinTimeout(c) ==
   /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
   /\ jans' = [jans EXCEPT ![c] = {}] /\ jreqs' = Orphan(c)
   /\ EndNew(c)
-  /\ UNCHANGED <<held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, session, esc, rpc, swept,
-                 platform, leaked, drops, rots>>
+  /\ UNCHANGED <<ready, held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, session, esc,
+                 rpc, swept, platform, leaked, drops, rots>>
 
 SignOut(c) ==
   /\ session[c] # None
   /\ session' = [session EXCEPT ![c] = None]
-  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, esc, newp, rpc, swept, jreqs, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, esc, newp, scr, rpc, swept, jreqs, jans, platform, leaked, bounds>>
 
 (***************************************************************************)
 (* Removing one school on the computer (design 6.7): the school's          *)
@@ -489,15 +516,15 @@ RemoveFirst(c, s) ==
   /\ DropFirst(c, s)
   /\ rpc' = [rpc EXCEPT ![c] = s]
   /\ drops' = drops + 1
-  /\ UNCHANGED <<slots, acked, used, pcr, reset, gen, jpc, jp, session, esc, newp, swept, jreqs, jans, platform, leaked,
-                 faults, rots>>
+  /\ UNCHANGED <<slots, acked, used, pcr, reset, gen, jpc, jp, session, esc, newp, scr, swept, jreqs, jans, platform,
+                 leaked, faults, rots>>
 
 RemoveSecond(c) ==
   /\ rpc[c] # None
   /\ DropSecond(c, rpc[c])
   /\ rpc' = [rpc EXCEPT ![c] = None]
-  /\ UNCHANGED <<slots, acked, used, pcr, reset, gen, jpc, jp, session, esc, newp, swept, jreqs, jans, platform, leaked,
-                 bounds>>
+  /\ UNCHANGED <<slots, acked, used, pcr, reset, gen, jpc, jp, session, esc, newp, scr, swept, jreqs, jans, platform,
+                 leaked, bounds>>
 
 \* The agent's login step (login.rs run_free and apply), at boot (os-agent-local, O4) and in every round, under the
 \* school lock: the file names the selected school, none on a free computer.
@@ -506,7 +533,7 @@ LoginStep(c) ==
   /\ eorg' = [eorg EXCEPT ![c] = IF newp[c] /\ NewInFile THEN None ELSE sel[c]]
   /\ swept' = [swept EXCEPT ![c] = TRUE]
   /\ UNCHANGED <<held, sel, first, keys, pkg, slots, acked, used, pcr, cred, reset, gen, mver, jpc, jp, session, esc,
-                 newp, rpc, jreqs, jans, platform, leaked, bounds>>
+                 newp, scr, rpc, jreqs, jans, platform, leaked, bounds>>
 
 (***************************************************************************)
 (* Settings (6.4, 4.2, 4.3, 5.3), per joined school with its credential.  *)
@@ -522,8 +549,8 @@ Fetch(c, s, e) ==
              THEN /\ pkg' = [pkg EXCEPT ![c][s] = {e}]
                   /\ mver' = [mver EXCEPT ![c][s] = e.ver]
              ELSE UNCHANGED <<pkg, mver>>
-  /\ UNCHANGED <<held, sel, first, slots, acked, used, pcr, cred, eorg, reset, gen, jpc, jp, session, esc, newp, rpc,
-                 swept, jreqs, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<held, sel, first, slots, acked, used, pcr, cred, eorg, reset, gen, jpc, jp, session, esc, newp, scr,
+                 rpc, swept, jreqs, jans, platform, leaked, bounds>>
 
 (***************************************************************************)
 (* Recovery key (design 6.5, protocol 4.5): one root, one recovery key,   *)
@@ -543,7 +570,8 @@ Enrol(c) ==
 EscrowSend(c, s) ==
   /\ s \in EscrowVia(c) /\ Newest(c) > acked[c] /\ esc[c].st = "idle" /\ ~reset[c]
   /\ esc' = [esc EXCEPT ![c] = [st |-> "sent", s |-> s, k |-> Newest(c)]]
-  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, newp, rpc, swept, jreqs, jans, platform, leaked, bounds>>
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, newp, scr, rpc, swept, jreqs, jans, platform, leaked,
+                 bounds>>
 
 \* The platform stores the key durably for the computer, then answers 204; a removed or unknown credential gets 401
 \* (P3).
@@ -554,15 +582,15 @@ EscrowHandle(c) ==
             /\ esc' = [esc EXCEPT ![c].st = "acked"]
        ELSE /\ esc' = [esc EXCEPT ![c] = Idle]
             /\ UNCHANGED escrows
-  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, newp, rpc, swept, jreqs, jans, pver, pkey, records, seen,
-                 leaked, bounds>>
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, newp, scr, rpc, swept, jreqs, jans, pver, pkey, records,
+                 seen, leaked, bounds>>
 
 \* The agent records the 204 on the root (luks state) and drops the pending file.
 EscrowAck(c) ==
   /\ esc[c].st = "acked"
   /\ acked' = [acked EXCEPT ![c] = IF esc[c].k > @ THEN esc[c].k ELSE @]
   /\ esc' = [esc EXCEPT ![c] = Idle]
-  /\ UNCHANGED <<RootVarsButKeys, slots, used, reset, gen, mver, jpc, jp, session, newp, rpc, swept, jreqs, jans,
+  /\ UNCHANGED <<RootVarsButKeys, slots, used, reset, gen, mver, jpc, jp, session, newp, scr, rpc, swept, jreqs, jans,
                  platform, leaked, bounds>>
 
 \* The request or the 204 is lost; the agent retries.
@@ -570,7 +598,7 @@ EscrowLost(c) ==
   /\ esc[c].st # "idle" /\ faults < MaxFaults
   /\ faults' = faults + 1
   /\ esc' = [esc EXCEPT ![c] = Idle]
-  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, newp, rpc, swept, jreqs, jans, platform, leaked, drops,
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, newp, scr, rpc, swept, jreqs, jans, platform, leaked, drops,
                  rots>>
 
 \* pcrlock is bound only after the platform's 204 (O2).
@@ -607,7 +635,9 @@ Erase(c) ==
 BootMemory(c) ==
   /\ jpc' = [jpc EXCEPT ![c] = "idle"] /\ jp' = [jp EXCEPT ![c] = None]
   /\ session' = [session EXCEPT ![c] = None] /\ esc' = [esc EXCEPT ![c] = Idle]
-  /\ newp' = [newp EXCEPT ![c] = FALSE] /\ rpc' = [rpc EXCEPT ![c] = None] /\ swept' = [swept EXCEPT ![c] = FALSE]
+  \* The marker is under /run, so the first screen after a boot has nothing to clear: ready.
+  /\ newp' = [newp EXCEPT ![c] = FALSE] /\ card' = [card EXCEPT ![c] = FALSE] /\ ready' = [ready EXCEPT ![c] = TRUE]
+  /\ rpc' = [rpc EXCEPT ![c] = None] /\ swept' = [swept EXCEPT ![c] = FALSE]
   /\ jans' = [jans EXCEPT ![c] = {}] /\ jreqs' = Orphan(c)
 
 \* The agent restarts the computer; the boot sees the request and rebuilds the root, every school gone.
@@ -637,6 +667,22 @@ Crash(c) ==
   /\ mver' = [mver EXCEPT ![c] = RecordedVersion(c)]
   /\ BootMemory(c)
   /\ UNCHANGED <<root, reset, gen, platform, leaked, drops, rots>>
+
+\* gnome-shell dies on the sign-in screen, at any step of a join: its card goes, the agent's marker stays.
+ScreenCrash(c) ==
+  /\ session[c] = None /\ ~reset[c] /\ ready[c] /\ faults < MaxFaults
+  /\ faults' = faults + 1
+  /\ card' = [card EXCEPT ![c] = FALSE] /\ ready' = [ready EXCEPT ![c] = FALSE]
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, esc, newp, rpc, swept, jreqs, jans, platform, leaked, drops,
+                 rots>>
+
+\* The next screen starts and the agent answers its first request (extension.js enable).
+ScreenStart(c) ==
+  /\ ~ready[c]
+  /\ ready' = [ready EXCEPT ![c] = TRUE]
+  /\ newp' = [newp EXCEPT ![c] = @ /\ ~ClearsAtStart]
+  /\ UNCHANGED <<root, reset, gen, mver, jpc, jp, session, esc, card, rpc, swept, jreqs, jans, platform, leaked,
+                 bounds>>
 
 \* The TPM does not unlock at a start (a firmware update, a changed PCR 7): the person types the recovery key the
 \* platform's support read out. A boot: memory goes, the root stays.
@@ -681,7 +727,7 @@ Next ==
        \/ NewPerson(c) \/ NewCancel(c) \/ RemoveSecond(c) \/ LoginStep(c)
        \/ Enrol(c) \/ EscrowHandle(c) \/ EscrowAck(c) \/ EscrowLost(c) \/ Bind(c)
        \/ RecoveryStart(c) \/ Reenrol(c) \/ WipeOld(c)
-       \/ Erase(c) \/ Restart(c) \/ Crash(c) \/ LeakKeys(c)
+       \/ Erase(c) \/ Restart(c) \/ Crash(c) \/ ScreenCrash(c) \/ ScreenStart(c) \/ LeakKeys(c)
   \/ \E c \in Computers, p \in People : SignInHeld(c, p) \/ SignInJoin(c, p)
   \/ \E c \in Computers, s \in Schools : Select(c, s) \/ RemoveFirst(c, s) \/ EscrowSend(c, s)
   \/ \E c \in Computers, s \in Schools, e \in Env : Fetch(c, s, e)
@@ -693,6 +739,7 @@ Fair ==
   /\ \A c \in Computers :
        /\ WF_vars(JoinReceive(c)) /\ WF_vars(JoinCommit(c)) /\ WF_vars(SessionOpen(c)) /\ WF_vars(SignOut(c))
        /\ WF_vars(Restart(c)) /\ WF_vars(RemoveSecond(c)) /\ WF_vars(LoginStep(c))
+       /\ WF_vars(ScreenStart(c))
        /\ WF_vars(Enrol(c)) /\ WF_vars(EscrowHandle(c)) /\ WF_vars(EscrowAck(c)) /\ WF_vars(Bind(c))
        /\ WF_vars(Reenrol(c)) /\ WF_vars(WipeOld(c))
        /\ \A s \in Schools : SF_vars(EscrowSend(c, s))
@@ -761,14 +808,21 @@ NewlyRemoved == {x \in records : ~x.removed /\ \E y \in records' : y.cred = x.cr
 RemovalStaysInSchool == [][Cardinality({x.school : x \in NewlyRemoved}) <= 1]_vars
 
 \* (11) plan Task 10, join.rs: the broker never treats a joined computer as free outside a new person's card, also
-\* after a crash and before the agent's first login step (O4).
+\* after a crash and before the agent's first login step (O4). Left out: the moment a fresh screen's clear is under
+\* way and the marker of the screen before it is still there (Stale).
+Stale(c) == ~ready[c] /\ newp[c]
 ExpectedOrgNeverFree ==
-  \A c \in Computers : (Screen(c) /\ held[c] # {} /\ ~newp[c]) => BrokerOrg(c) # None
+  \A c \in Computers : (Screen(c) /\ held[c] # {} /\ ~card[c] /\ ~Stale(c)) => BrokerOrg(c) # None
 
 \* (12) plan Task 10: once the agent's login step ran since the boot, the broker's expected org at the screen is the
 \* selected school for a known person and none for a new one (none on a free computer).
 ExpectedOrgNamesSelected ==
-  \A c \in Computers : (Screen(c) /\ swept[c]) => BrokerOrg(c) = IF newp[c] THEN None ELSE sel[c]
+  \A c \in Computers : (Screen(c) /\ swept[c] /\ ~Stale(c)) => BrokerOrg(c) = IF card[c] THEN None ELSE sel[c]
+
+\* (12b) design 6.10, 6.7: a sign-in screen without a new person's card leaves no marker, also after the screen before
+\* it crashed with one open: the agent refuses to select or remove a school only while a card is really open.
+MarkOnlyWithCard ==
+  \A c \in Computers : (Screen(c) /\ ready[c] /\ ~card[c]) => ~newp[c]
 
 \* (13) design 6.3, 4 (2026-12-18): a member who keeps signing in eventually gets a session on any computer, free or
 \* joined to other schools, once their school has published.
@@ -788,6 +842,7 @@ EscrowsThenBinds ==
 \* States the properties depend on.
 MemberSession == \E c \in Computers : session[c] \in Members
 TwoSchoolsJoined == \E c \in Computers : held[c] = Schools /\ session[c] \in Members
+MarkOutlivesScreen == \E c \in Computers : Screen(c) /\ newp[c] /\ ~card[c]
 NewPersonJoins == \E c \in Computers : newp[c] /\ held[c] # {} /\ jpc[c] = "half"
 NoSettingsRefused == \E c \in Computers : \E a \in jans[c] : a.code = "no_settings"
 EraseMidJoin == \E c \in Computers : reset[c] /\ jpc[c] = "sent"

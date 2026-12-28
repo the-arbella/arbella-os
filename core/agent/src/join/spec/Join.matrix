@@ -6,11 +6,12 @@
 # guest (1.3 million distinct states). The action properties ([][A]_vars) are checked state by
 # state like invariants, so they run in this section.
 spec Join.tla
-check INVARIANTS TypeOK MemberHasSchoolSettings SessionInSelected SelectedIsJoined PackageOfItsSchool RemovedLearnsNoNewKey EscrowBeforePcrlock KeyAlwaysEscrowed ExpectedOrgNeverFree ExpectedOrgNamesSelected
+check INVARIANTS TypeOK MemberHasSchoolSettings SessionInSelected SelectedIsJoined PackageOfItsSchool RemovedLearnsNoNewKey EscrowBeforePcrlock KeyAlwaysEscrowed ExpectedOrgNeverFree ExpectedOrgNamesSelected MarkOnlyWithCard
 check PROPERTIES VersionNeverDecreases EraseWins SchoolKeepsItsOwn RemovalStaysInSchool
 reach MemberSession | base one
 reach TwoSchoolsJoined | base one
 reach NewPersonJoins | base one
+reach MarkOutlivesScreen | base one
 reach NoSettingsRefused | base one
 reach PcrlockBound | base one
 reach EscrowedThenFirstRemoved | base one
