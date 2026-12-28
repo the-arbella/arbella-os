@@ -1,74 +1,185 @@
 diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
-index 40b5a43..e87325c 100644
+index 40b5a43..7281f04 100644
 --- a/authd-oidc-brokers/internal/broker/broker.go
 +++ b/authd-oidc-brokers/internal/broker/broker.go
-@@ -1178,6 +1178,9 @@ func (b *Broker) generateUILayout(session *session, authModeID string) (map[stri
+@@ -1146,7 +1146,7 @@ func (b *Broker) SelectAuthenticationMode(sessionID, authModeID string) (uiLayou
+ 	}
+ 
+ 	// populate UI options based on selected authentication mode
+-	uiLayoutInfo, err = b.generateUILayout(&session, authModeID)
++	uiLayoutInfo, err = b.generateUILayout(&session, sessionID, authModeID)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -1161,7 +1161,7 @@ func (b *Broker) SelectAuthenticationMode(sessionID, authModeID string) (uiLayou
+ 	return uiLayoutInfo, nil
+ }
+ 
+-func (b *Broker) generateUILayout(session *session, authModeID string) (map[string]string, error) {
++func (b *Broker) generateUILayout(session *session, sessionID, authModeID string) (map[string]string, error) {
+ 	if !slices.Contains(session.authModes, authModeID) {
+ 		return nil, fmt.Errorf("selected authentication mode %q does not exist", authModeID)
+ 	}
+@@ -1174,7 +1174,7 @@ func (b *Broker) generateUILayout(session *session, authModeID string) (map[stri
+ 
+ 		// MastersOS: the login screen opens this URL in its browser card.
+ 		if authCodeEnabled() {
+-			flow, authURL, err := startAuthCodeFlow(session.oauth2Config, session.username, authCodeListen, authCodeRedirect, cardAuthOptions(session.lang)...)
++			flow, authURL, err := startAuthCodeFlow(session.oauth2Config, sessionID, session.username, authCodeListen, authCodeRedirect, cardAuthOptions(session.lang)...)
  			if err != nil {
  				return nil, fmt.Errorf("could not start the sign-in: %v", err)
  			}
-+			// MastersOS: an IsAuthenticated call still waiting on this session's previous page follows the new one, see
-+			// mastersos_authcode.go handOver.
-+			session.authCode.handOver(flow)
- 			session.authCode = flow
- 			uiLayout = map[string]string{
- 				"type":    "qrcode",
+@@ -2857,6 +2857,8 @@ func (b *Broker) EndSession(sessionID string) error {
+ 		himmelblau.FreeMFAFlowState(session.mfaFlowActive)
+ 	}
+ 
++	endAuthCodeFlow(sessionID) // MastersOS: nobody waits for the sign-in page any more
++
+ 	b.currentSessionsMu.Lock()
+ 	defer b.currentSessionsMu.Unlock()
+ 	delete(b.currentSessions, sessionID)
 diff --git a/authd-oidc-brokers/internal/broker/mastersos_authcode.go b/authd-oidc-brokers/internal/broker/mastersos_authcode.go
-index bdaaa5c..1ed7a13 100644
+index bdaaa5c..d64b64c 100644
 --- a/authd-oidc-brokers/internal/broker/mastersos_authcode.go
 +++ b/authd-oidc-brokers/internal/broker/mastersos_authcode.go
-@@ -45,6 +45,10 @@ type authCodeFlow struct {
+@@ -45,21 +45,44 @@ type authCodeFlow struct {
  	results  chan authCodeResult
  	server   *http.Server
  	listener net.Listener
 +
-+	// MastersOS (0005): closed when the same sign-in started a newer flow, which is then next. See handOver.
-+	replaced chan struct{}
-+	next     *authCodeFlow
++	// MastersOS (0005): the session the flow belongs to and the URL its page has. used (a redirect was accepted) and
++	// expires are guarded by authCodeMu. ended is closed when the flow stops being authCodeCurrent.
++	sessionID string
++	url       string
++	used      bool
++	expires   time.Time
++	timer     *time.Timer
++	ended     chan struct{}
  }
  
++// authCodeExchangeTimeout bounds the exchange of the code for a token, once the person has signed in.
++const authCodeExchangeTimeout = 30 * time.Second
++
++var errAuthCodeEnded = errors.New("the sign-in page expired or was replaced")
++
++// authCodeCurrent is the one flow that has the port; a flow is live exactly while it is authCodeCurrent. authCodeMu is
++// never held together with a broker's currentSessionsMu.
  var (
-@@ -72,6 +76,7 @@ func startAuthCodeFlow(cfg oauth2.Config, username, addr, redirect string, opts
+ 	authCodeMu      sync.Mutex
+ 	authCodeCurrent *authCodeFlow
+ )
+ 
+-// startAuthCodeFlow listens on addr and returns the flow and the URL to open. The port is fixed, so a flow still waiting
+-// (the person pressed Cancel, or asked for a new page) is closed first.
+-func startAuthCodeFlow(cfg oauth2.Config, username, addr, redirect string, opts ...oauth2.AuthCodeOption) (*authCodeFlow, string, error) {
++// startAuthCodeFlow listens on addr and returns the flow and the URL to open. A session whose page still waits for the
++// person gets that same page again, with its time started anew: authd 0.6.1's PAM module selects the mode twice whenever
++// GDM echoes its own selection back (canonical/authd#1121, fixed in authd 0.7.0) and the two answers can reach the login
++// screen in either order, so a second page would leave the card on one the listener refuses. Otherwise the port is
++// taken from the flow that has it: another session's, or one whose page has been used.
++func startAuthCodeFlow(cfg oauth2.Config, sessionID, username, addr, redirect string, opts ...oauth2.AuthCodeOption) (*authCodeFlow, string, error) {
+ 	authCodeMu.Lock()
+ 	defer authCodeMu.Unlock()
+-	if authCodeCurrent != nil {
+-		authCodeCurrent.close()
+-		authCodeCurrent = nil
++	if cur := authCodeCurrent; cur != nil {
++		if cur.sessionID == sessionID && !cur.used {
++			cur.expires = time.Now().Add(authCodeTimeout)
++			cur.timer.Reset(authCodeTimeout)
++			return cur, cur.url, nil
++		}
++		cur.endLocked()
+ 	}
+ 
+ 	nonce := make([]byte, 32)
+@@ -72,6 +95,10 @@ func startAuthCodeFlow(cfg oauth2.Config, username, addr, redirect string, opts
  		verifier: oauth2.GenerateVerifier(),
  		state:    hex.EncodeToString(nonce),
  		results:  make(chan authCodeResult, 1),
-+		replaced: make(chan struct{}),
++
++		sessionID: sessionID,
++		expires:   time.Now().Add(authCodeTimeout),
++		ended:     make(chan struct{}),
  	}
  
  	l, err := net.Listen("tcp", addr)
-@@ -117,25 +122,66 @@ func (f *authCodeFlow) close() {
+@@ -83,12 +110,13 @@ func startAuthCodeFlow(cfg oauth2.Config, username, addr, redirect string, opts
+ 	mux.HandleFunc("/callback", f.handleCallback)
+ 	f.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+ 	go func() { _ = f.server.Serve(l) }()
++	f.timer = time.AfterFunc(authCodeTimeout, f.expire)
+ 	authCodeCurrent = f
+ 
+-	url := cfg.AuthCodeURL(f.state, append(opts,
++	f.url = cfg.AuthCodeURL(f.state, append(opts,
+ 		oauth2.S256ChallengeOption(f.verifier),
+ 		oauth2.SetAuthURLParam("login_hint", username))...)
+-	return f, url, nil
++	return f, f.url, nil
+ }
+ 
+ func (f *authCodeFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
+@@ -103,10 +131,12 @@ func (f *authCodeFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
+ 	} else if res.code == "" {
+ 		res = authCodeResult{err: errors.New("the redirect carries no code")}
+ 	}
+-	select {
+-	case f.results <- res:
+-	default: // a repeated redirect: the first one counts
++	authCodeMu.Lock()
++	if !f.used { // a repeated redirect: the first one counts
++		f.used = true
++		f.results <- res
+ 	}
++	authCodeMu.Unlock()
+ 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+ 	_, _ = w.Write([]byte(authCodeDonePage))
+ }
+@@ -117,25 +147,74 @@ func (f *authCodeFlow) close() {
  	_ = f.listener.Close()
  }
  
 -// token waits for the redirect and exchanges the code.
-+// handOver passes the wait on f to next, the flow the same session started when it selected its auth mode again. An
-+// IsAuthenticated call works on the session as it was when the call began, so without this it keeps waiting on f, whose
-+// listener next has already closed, while the card's page redirects to next: the login hangs on the done page. authd
-+// 0.6.1's PAM module selects the mode twice whenever GDM echoes its own selection back (canonical/authd#1121, fixed in
-+// authd 0.7.0), and the greeter's IsAuthenticated can land between the two selections.
-+func (f *authCodeFlow) handOver(next *authCodeFlow) {
-+	if f == nil || next == nil || f == next {
++// endLocked closes f and wakes the call waiting on it, if f is still live. The caller holds authCodeMu.
++func (f *authCodeFlow) endLocked() {
++	if authCodeCurrent != f {
 +		return
 +	}
-+	authCodeMu.Lock()
-+	defer authCodeMu.Unlock()
-+	if f.next != nil {
-+		return
-+	}
-+	f.next = next
-+	close(f.replaced)
-+}
-+
-+// release closes f and forgets it as the current flow.
-+func (f *authCodeFlow) release() {
-+	authCodeMu.Lock()
-+	defer authCodeMu.Unlock()
++	authCodeCurrent = nil
++	f.timer.Stop()
 +	f.close()
-+	if authCodeCurrent == f {
-+		authCodeCurrent = nil
++	close(f.ended)
++}
++
++func (f *authCodeFlow) end() {
++	authCodeMu.Lock()
++	defer authCodeMu.Unlock()
++	f.endLocked()
++}
++
++// expire ends f when its time is over. The time is read again under the lock: the page may just have been given out anew.
++func (f *authCodeFlow) expire() {
++	authCodeMu.Lock()
++	defer authCodeMu.Unlock()
++	if time.Now().Before(f.expires) {
++		return
++	}
++	f.endLocked()
++}
++
++// endAuthCodeFlow ends the session's flow, if it has one.
++func endAuthCodeFlow(sessionID string) {
++	authCodeMu.Lock()
++	defer authCodeMu.Unlock()
++	if authCodeCurrent != nil && authCodeCurrent.sessionID == sessionID {
++		authCodeCurrent.endLocked()
 +	}
 +}
 +
-+// token waits for the redirect and exchanges the code, following the flows that replaced f in the same session.
++// token waits for the redirect and exchanges the code. It waits on the flow the session has now, which is a newer one
++// than f when the caller's copy of the session is older than the last selection. A cancelled wait leaves the flow and its
++// result alone: IsAuthenticated answers the cancel before this returns, so the page may already belong to the next call.
  func (f *authCodeFlow) token(ctx context.Context, opts ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
 -	defer func() {
 -		authCodeMu.Lock()
@@ -78,143 +189,106 @@ index bdaaa5c..1ed7a13 100644
 -			authCodeCurrent = nil
 -		}
 -	}()
- 	ctx, cancel := context.WithTimeout(ctx, authCodeTimeout)
- 	defer cancel()
--	select {
--	case <-ctx.Done():
--		return nil, ctx.Err()
+-	ctx, cancel := context.WithTimeout(ctx, authCodeTimeout)
+-	defer cancel()
++	authCodeMu.Lock()
++	if authCodeCurrent != nil && authCodeCurrent.sessionID == f.sessionID {
++		f = authCodeCurrent
++	}
++	authCodeMu.Unlock()
++
++	var res authCodeResult
+ 	select {
+ 	case <-ctx.Done():
+ 		return nil, ctx.Err()
 -	case res := <-f.results:
-+	cur := f
-+	exchange := func(res authCodeResult) (*oauth2.Token, error) {
-+		cur.release()
- 		if res.err != nil {
- 			return nil, res.err
+-		if res.err != nil {
+-			return nil, res.err
++	case res = <-f.results:
++	case <-f.ended:
++		// A redirect accepted before the end still counts.
++		select {
++		case res = <-f.results:
++		default:
++			return nil, errAuthCodeEnded
  		}
 -		return f.cfg.Exchange(ctx, res.code, append(opts, oauth2.VerifierOption(f.verifier))...)
-+		return cur.cfg.Exchange(ctx, res.code, append(opts, oauth2.VerifierOption(cur.verifier))...)
-+	}
-+	for {
-+		select {
-+		case <-ctx.Done():
-+			// A flow this call only followed belongs to the IsAuthenticated call of the newer selection.
-+			if cur == f {
-+				cur.release()
-+			}
-+			return nil, ctx.Err()
-+		case res := <-cur.results:
-+			return exchange(res)
-+		case <-cur.replaced:
-+			// A redirect that reached cur before it was replaced still counts.
-+			select {
-+			case res := <-cur.results:
-+				return exchange(res)
-+			default:
-+			}
-+			authCodeMu.Lock()
-+			cur = cur.next
-+			authCodeMu.Unlock()
-+		}
  	}
- }
-diff --git a/authd-oidc-brokers/internal/broker/mastersos_handover_test.go b/authd-oidc-brokers/internal/broker/mastersos_handover_test.go
-new file mode 100644
-index 0000000..acabea1
---- /dev/null
-+++ b/authd-oidc-brokers/internal/broker/mastersos_handover_test.go
-@@ -0,0 +1,87 @@
-+package broker
-+
-+// MastersOS carried patch (image/patches/authd-oidc/0005-follow-reselected-sign-in.patch).
-+
-+import (
-+	"context"
-+	"encoding/json"
-+	"net/http"
-+	"net/http/httptest"
-+	"net/url"
-+	"testing"
-+	"time"
-+
-+	"github.com/stretchr/testify/require"
-+)
-+
-+func handOverTestFlow(t *testing.T, tokenURL, addr string) (*authCodeFlow, string) {
-+	t.Helper()
-+	f, raw, err := startAuthCodeFlow(authCodeTestConfig(tokenURL), "a", addr, "http://"+addr+"/callback")
-+	require.NoError(t, err)
-+	u, err := url.Parse(raw)
-+	require.NoError(t, err)
-+	return f, u.Query().Get("state")
-+}
-+
-+func TestArbellaAuthCodeWaitFollowsHandOver(t *testing.T) {
-+	var verifier string
-+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-+		require.NoError(t, r.ParseForm())
-+		verifier = r.PostForm.Get("code_verifier")
-+		w.Header().Set("Content-Type", "application/json")
-+		require.NoError(t, json.NewEncoder(w).Encode(map[string]string{"access_token": "a", "token_type": "Bearer"}))
-+	}))
-+	defer idp.Close()
-+
-+	addr := "127.0.0.1:48129"
-+	first, _ := handOverTestFlow(t, idp.URL, addr)
-+	type result struct {
-+		err error
++	if err := ctx.Err(); err != nil {
++		f.results <- res // never blocks: a flow has one result, and this call has just taken it
++		return nil, err
 +	}
-+	done := make(chan result, 1)
-+	go func() {
-+		_, err := first.token(context.Background())
-+		done <- result{err}
-+	}()
-+	time.Sleep(50 * time.Millisecond)
-+
-+	second, state := handOverTestFlow(t, idp.URL, addr)
-+	first.handOver(second)
-+	res, err := http.Get("http://" + addr + "/callback?code=c&state=" + state)
-+	require.NoError(t, err)
-+	require.NoError(t, res.Body.Close())
-+	require.Equal(t, http.StatusOK, res.StatusCode)
-+
-+	select {
-+	case r := <-done:
-+		require.NoError(t, r.err)
-+	case <-time.After(5 * time.Second):
-+		t.Fatal("the wait on the replaced flow never saw the redirect to the new one")
++	f.end()
++	if res.err != nil {
++		return nil, res.err
 +	}
-+	require.Equal(t, second.verifier, verifier, "the code must be exchanged with the new flow's verifier")
-+}
-+
-+func TestArbellaAuthCodeCancelledFollowerKeepsNewFlow(t *testing.T) {
-+	addr := "127.0.0.1:48130"
-+	first, _ := handOverTestFlow(t, "http://127.0.0.1:1", addr)
-+	second, state := handOverTestFlow(t, "http://127.0.0.1:1", addr)
-+	defer second.close()
-+	first.handOver(second)
-+	first.handOver(second) // a second hand-over of the same flow is a no-op
-+
-+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
++	ctx, cancel := context.WithTimeout(ctx, authCodeExchangeTimeout)
 +	defer cancel()
-+	_, err := first.token(ctx)
-+	require.ErrorIs(t, err, context.DeadlineExceeded)
-+
-+	res, err := http.Get("http://" + addr + "/callback?code=c&state=" + state)
-+	require.NoError(t, err, "a cancelled wait that followed the new flow must not close it")
-+	require.NoError(t, res.Body.Close())
-+	require.Equal(t, http.StatusOK, res.StatusCode)
-+	require.Len(t, second.results, 1, "the redirect is kept for the new flow's own IsAuthenticated")
-+}
-+
-+func TestArbellaAuthCodeHandOverOfNothing(t *testing.T) {
-+	var none *authCodeFlow
-+	none.handOver(nil) // the first selection of a session has no previous flow
-+}
++	return f.cfg.Exchange(ctx, res.code, append(opts, oauth2.VerifierOption(f.verifier))...)
+ }
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_authcode_test.go b/authd-oidc-brokers/internal/broker/mastersos_authcode_test.go
+index 540c79d..18e7b64 100644
+--- a/authd-oidc-brokers/internal/broker/mastersos_authcode_test.go
++++ b/authd-oidc-brokers/internal/broker/mastersos_authcode_test.go
+@@ -30,7 +30,7 @@ func TestArbellaAuthCodeExchange(t *testing.T) {
+ 	}))
+ 	defer idp.Close()
+ 
+-	f, raw, err := startAuthCodeFlow(authCodeTestConfig(idp.URL), "a@school.org", "127.0.0.1:48124", "http://127.0.0.1:48124/callback")
++	f, raw, err := startAuthCodeFlow(authCodeTestConfig(idp.URL), "s", "a@school.org", "127.0.0.1:48124", "http://127.0.0.1:48124/callback")
+ 	require.NoError(t, err)
+ 	u, err := url.Parse(raw)
+ 	require.NoError(t, err)
+@@ -53,9 +53,9 @@ func TestArbellaAuthCodeExchange(t *testing.T) {
+ }
+ 
+ func TestArbellaAuthCodeRefusesWrongState(t *testing.T) {
+-	f, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", "127.0.0.1:48125", "http://127.0.0.1:48125/callback")
++	f, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "s", "a", "127.0.0.1:48125", "http://127.0.0.1:48125/callback")
+ 	require.NoError(t, err)
+-	defer f.close()
++	defer f.end()
+ 
+ 	res, err := http.Get("http://127.0.0.1:48125/callback?code=c&state=wrong")
+ 	require.NoError(t, err)
+@@ -65,7 +65,7 @@ func TestArbellaAuthCodeRefusesWrongState(t *testing.T) {
+ }
+ 
+ func TestArbellaAuthCodeProviderError(t *testing.T) {
+-	f, raw, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", "127.0.0.1:48126", "http://127.0.0.1:48126/callback")
++	f, raw, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "s", "a", "127.0.0.1:48126", "http://127.0.0.1:48126/callback")
+ 	require.NoError(t, err)
+ 	u, _ := url.Parse(raw)
+ 
+@@ -78,17 +78,18 @@ func TestArbellaAuthCodeProviderError(t *testing.T) {
+ 
+ func TestArbellaAuthCodeNewFlowReplacesWaitingOne(t *testing.T) {
+ 	a := "127.0.0.1:48127"
+-	first, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", a, "http://"+a+"/callback")
++	first, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "first", "a", a, "http://"+a+"/callback")
+ 	require.NoError(t, err)
+-	second, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", a, "http://"+a+"/callback")
++	second, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "second", "a", a, "http://"+a+"/callback")
+ 	require.NoError(t, err)
+-	defer second.close()
++	defer second.end()
+ 	require.NotEqual(t, first.state, second.state)
+ }
+ 
+ func TestArbellaAuthCodeCancel(t *testing.T) {
+-	f, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "a", "127.0.0.1:48128", "http://127.0.0.1:48128/callback")
++	f, _, err := startAuthCodeFlow(authCodeTestConfig("http://127.0.0.1:1"), "s", "a", "127.0.0.1:48128", "http://127.0.0.1:48128/callback")
+ 	require.NoError(t, err)
++	defer f.end() // a cancelled wait leaves the page to the next one
+ 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+ 	defer cancel()
+ 	_, err = f.token(ctx)
 diff --git a/authd-oidc-brokers/internal/broker/mastersos_reselect_test.go b/authd-oidc-brokers/internal/broker/mastersos_reselect_test.go
 new file mode 100644
-index 0000000..0c6f7f5
+index 0000000..458e282
 --- /dev/null
 +++ b/authd-oidc-brokers/internal/broker/mastersos_reselect_test.go
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,191 @@
 +package broker_test
 +
 +// MastersOS carried patch (image/patches/authd-oidc/0005-follow-reselected-sign-in.patch). authd 0.6.1's PAM module selects
@@ -222,6 +296,7 @@ index 0000000..0c6f7f5
 +// IsAuthenticated can arrive between the two selections. These tests set the process environment, so none is parallel.
 +
 +import (
++	"net"
 +	"net/http"
 +	"net/url"
 +	"testing"
@@ -319,4 +394,256 @@ index 0000000..0c6f7f5
 +	r = waitResult(t, second)
 +	require.NoError(t, r.err)
 +	require.Equal(t, broker.AuthGranted, r.access, "data: %s", r.data)
++}
++
++// cardSession returns a broker and a session of it that may select the card mode.
++func cardSession(t *testing.T) (*broker.Broker, string) {
++	t.Helper()
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	b := cardOnlyBrokerWith(t, map[string]testutils.EndpointHandler{"/token": cardOnlyTokenHandler()})
++	return b, newCardSession(t, b)
++}
++
++func newCardSession(t *testing.T, b *broker.Broker) string {
++	t.Helper()
++	sessionID, _ := newSessionForTests(t, b, "", "")
++	requireAuthModes(t, b, sessionID, authmodes.DeviceQr)
++	require.NoError(t, b.SetAvailableMode(sessionID, authmodes.DeviceQr))
++	t.Cleanup(func() { _ = b.EndSession(sessionID) })
++	return sessionID
++}
++
++// The two answers can reach the card in either order, so both must name the page the listener accepts.
++func TestArbellaReselectKeepsPage(t *testing.T) {
++	b, sessionID := cardSession(t)
++	require.Equal(t, selectCardMode(t, b, sessionID), selectCardMode(t, b, sessionID))
++}
++
++func TestArbellaSelectionsAtOnceGetOnePage(t *testing.T) {
++	b, sessionID := cardSession(t)
++	const n = 8
++	states := make(chan string, n)
++	for range n {
++		go func() {
++			layout, err := b.SelectAuthenticationMode(sessionID, authmodes.DeviceQr)
++			if err != nil {
++				states <- err.Error()
++				return
++			}
++			u, _ := url.Parse(layout["content"])
++			states <- u.Query().Get("state")
++		}()
++	}
++	first := <-states
++	require.Len(t, first, 64, "a state, not an error")
++	for range n - 1 {
++		require.Equal(t, first, <-states)
++	}
++}
++
++// "Start again" and GDM's own cancel: the answer to the cancelled call goes out before its wait has unwound, so the next
++// selection can come first. The page it hands out must stay open.
++func TestArbellaReselectAfterCancelSignsIn(t *testing.T) {
++	b, sessionID := cardSession(t)
++	state := selectCardMode(t, b, sessionID)
++	first := startIsAuthenticated(b, sessionID)
++	b.CancelIsAuthenticated(sessionID)
++	require.Equal(t, state, selectCardMode(t, b, sessionID))
++	require.Equal(t, broker.AuthCancelled, waitResult(t, first).access)
++
++	second := startIsAuthenticated(b, sessionID)
++	redirectToCard(t, state)
++	r := waitResult(t, second)
++	require.NoError(t, r.err)
++	require.Equal(t, broker.AuthGranted, r.access, "data: %s", r.data)
++}
++
++func TestArbellaEndSessionClosesPage(t *testing.T) {
++	b, sessionID := cardSession(t)
++	selectCardMode(t, b, sessionID)
++	require.NoError(t, b.EndSession(sessionID))
++	_, err := net.DialTimeout("tcp", "127.0.0.1:48123", time.Second)
++	require.Error(t, err, "nobody waits for the page any more")
++}
++
++func TestArbellaNextSessionGetsItsOwnPage(t *testing.T) {
++	b, first := cardSession(t)
++	old := selectCardMode(t, b, first)
++	second := newCardSession(t, b)
++	state := selectCardMode(t, b, second)
++	require.NotEqual(t, old, state)
++	require.NoError(t, b.EndSession(first))
++
++	done := startIsAuthenticated(b, second)
++	redirectToCard(t, state)
++	r := waitResult(t, done)
++	require.NoError(t, r.err)
++	require.Equal(t, broker.AuthGranted, r.access, "data: %s", r.data)
++}
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_samepage_test.go b/authd-oidc-brokers/internal/broker/mastersos_samepage_test.go
+new file mode 100644
+index 0000000..5f9aa27
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/mastersos_samepage_test.go
+@@ -0,0 +1,161 @@
++package broker
++
++// MastersOS carried patch (image/patches/authd-oidc/0005-follow-reselected-sign-in.patch): which selections get the
++// page that is already open, and what ends it.
++
++import (
++	"context"
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/require"
++	"golang.org/x/oauth2"
++)
++
++const samePageAddr = "127.0.0.1:48129"
++
++func samePageFlow(t *testing.T, sessionID, tokenURL string) *authCodeFlow {
++	t.Helper()
++	f, _, err := startAuthCodeFlow(authCodeTestConfig(tokenURL), sessionID, "a", samePageAddr, "http://"+samePageAddr+"/callback")
++	require.NoError(t, err)
++	t.Cleanup(f.end)
++	return f
++}
++
++func samePageRedirect(t *testing.T, f *authCodeFlow, query string) {
++	t.Helper()
++	res, err := http.Get("http://" + samePageAddr + "/callback?" + query + "&state=" + f.state)
++	require.NoError(t, err)
++	require.NoError(t, res.Body.Close())
++	require.Equal(t, http.StatusOK, res.StatusCode)
++}
++
++func samePageTokens(t *testing.T) string {
++	t.Helper()
++	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		w.Header().Set("Content-Type", "application/json")
++		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "a", "token_type": "Bearer"})
++	}))
++	t.Cleanup(idp.Close)
++	return idp.URL
++}
++
++type samePageResult struct {
++	tok *oauth2.Token
++	err error
++}
++
++func samePageWait(ctx context.Context, f *authCodeFlow) <-chan samePageResult {
++	done := make(chan samePageResult, 1)
++	go func() {
++		tok, err := f.token(ctx)
++		done <- samePageResult{tok, err}
++	}()
++	return done
++}
++
++func samePageRequire(t *testing.T, done <-chan samePageResult) samePageResult {
++	t.Helper()
++	select {
++	case r := <-done:
++		return r
++	case <-time.After(5 * time.Second):
++		t.Fatal("the wait must end")
++		return samePageResult{}
++	}
++}
++
++// requireNewPage requires that the next selection of the session opens a page of its own, which works.
++func requireNewPage(t *testing.T, old *authCodeFlow) {
++	t.Helper()
++	next := samePageFlow(t, old.sessionID, samePageTokens(t))
++	require.NotEqual(t, old.state, next.state)
++	require.NotEqual(t, old.verifier, next.verifier)
++	samePageRedirect(t, next, "code=c")
++	r := samePageRequire(t, samePageWait(context.Background(), next))
++	require.NoError(t, r.err)
++}
++
++func TestArbellaSamePageNotAfterRefusal(t *testing.T) {
++	f := samePageFlow(t, "s", "http://127.0.0.1:1")
++	samePageRedirect(t, f, "error=access_denied")
++	requireNewPage(t, f) // before any wait has seen the refusal
++}
++
++func TestArbellaSamePageNotAfterUse(t *testing.T) {
++	f := samePageFlow(t, "s", "http://127.0.0.1:1")
++	samePageRedirect(t, f, "code=c")
++	requireNewPage(t, f)
++}
++
++func TestArbellaSamePageNotAfterExpiry(t *testing.T) {
++	f := samePageFlow(t, "s", "http://127.0.0.1:1")
++	done := samePageWait(context.Background(), f)
++	authCodeMu.Lock()
++	f.expires = time.Now()
++	f.timer.Reset(0)
++	authCodeMu.Unlock()
++	require.ErrorIs(t, samePageRequire(t, done).err, errAuthCodeEnded)
++	requireNewPage(t, f)
++}
++
++// A page handed out again when its timer has just fired must not be closed by that timer.
++func TestArbellaSamePageHandedOutAgainOutlivesItsTimer(t *testing.T) {
++	f := samePageFlow(t, "s", samePageTokens(t))
++	authCodeMu.Lock()
++	f.expires = time.Now()
++	authCodeMu.Unlock()
++	require.Same(t, f, samePageFlow(t, "s", "http://127.0.0.1:1"))
++	f.expire()
++	samePageRedirect(t, f, "code=c")
++	require.NoError(t, samePageRequire(t, samePageWait(context.Background(), f)).err)
++}
++
++func TestArbellaSamePageNotForAnotherSession(t *testing.T) {
++	f := samePageFlow(t, "s", "http://127.0.0.1:1")
++	done := samePageWait(context.Background(), f)
++	time.Sleep(50 * time.Millisecond)
++	other := samePageFlow(t, "other", samePageTokens(t))
++	require.NotEqual(t, f.state, other.state)
++	require.NotEqual(t, f.verifier, other.verifier)
++	require.ErrorIs(t, samePageRequire(t, done).err, errAuthCodeEnded, "the replaced session's wait must not hang")
++
++	endAuthCodeFlow("s") // the first session ends late
++	samePageRedirect(t, other, "code=c")
++	require.NoError(t, samePageRequire(t, samePageWait(context.Background(), other)).err)
++}
++
++// The redirect and the cancel can both be there when the wait looks. Repeated, because select then picks at random.
++func TestArbellaSamePageCancelledWaitLeavesResult(t *testing.T) {
++	cancelled, cancel := context.WithCancel(context.Background())
++	cancel()
++	f := samePageFlow(t, "s", samePageTokens(t))
++	samePageRedirect(t, f, "code=c")
++	for range 50 {
++		require.ErrorIs(t, samePageRequire(t, samePageWait(cancelled, f)).err, context.Canceled)
++	}
++	require.NoError(t, samePageRequire(t, samePageWait(context.Background(), f)).err)
++}
++
++// The redirect and the end of the page can both be there too: the person did sign in.
++func TestArbellaSamePageResultBeforeEndCounts(t *testing.T) {
++	for range 20 {
++		f := samePageFlow(t, "s", samePageTokens(t))
++		samePageRedirect(t, f, "code=c")
++		f.end()
++		require.NoError(t, samePageRequire(t, samePageWait(context.Background(), f)).err)
++	}
++}
++
++// IsAuthenticated works on a copy of the session, which can hold a flow older than the last selection.
++func TestArbellaSamePageOldCopyWaitsOnNewPage(t *testing.T) {
++	old := samePageFlow(t, "s", "http://127.0.0.1:1")
++	old.end()
++	next := samePageFlow(t, "s", samePageTokens(t))
++	done := samePageWait(context.Background(), old)
++	samePageRedirect(t, next, "code=c")
++	require.NoError(t, samePageRequire(t, done).err)
 +}

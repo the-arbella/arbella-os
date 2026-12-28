@@ -1,0 +1,164 @@
+diff --git a/authd-oidc-brokers/internal/broker/arbella_refused_export_test.go b/authd-oidc-brokers/internal/broker/arbella_refused_export_test.go
+new file mode 100644
+index 0000000..f67831e
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_refused_export_test.go
+@@ -0,0 +1,11 @@
++package broker
++
++import "time"
++
++// ExpireCardPage lets the time of the open sign-in page run out.
++func ExpireCardPage() {
++	authCodeMu.Lock()
++	defer authCodeMu.Unlock()
++	authCodeCurrent.expires = time.Now()
++	authCodeCurrent.timer.Reset(0)
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_refused_test.go b/authd-oidc-brokers/internal/broker/arbella_refused_test.go
+new file mode 100644
+index 0000000..842f783
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_refused_test.go
+@@ -0,0 +1,98 @@
++package broker_test
++
++// Arbella carried patch (image/patches/authd-oidc/0010-closed-page-is-no-retry.patch): once the sign-in page's listener
++// is closed, a retry would leave the login screen on an address nobody serves (ERR_CONNECTION_REFUSED), so the sign-in
++// ends and the person starts again from their email. These tests set the process environment, so none is parallel.
++
++import (
++	"io"
++	"net/http"
++	"testing"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/testutils"
++	"github.com/stretchr/testify/require"
++)
++
++// cardCallback plays the browser at the loopback listener and returns the answer's status and page.
++func cardCallback(t *testing.T, query string) (int, string) {
++	t.Helper()
++	res, err := http.Get("http://127.0.0.1:48123/callback?" + query)
++	require.NoError(t, err)
++	defer res.Body.Close()
++	page, err := io.ReadAll(res.Body)
++	require.NoError(t, err)
++	return res.StatusCode, string(page)
++}
++
++func requireSignInEnded(t *testing.T, r isAuthenticatedResult) {
++	t.Helper()
++	require.NoError(t, r.err)
++	require.Equal(t, broker.AuthDenied, r.access, "data: %s", r.data)
++	require.JSONEq(t, `{"message":"Could not sign in. Please try again."}`, r.data)
++}
++
++func TestArbellaRefusedSignInEnds(t *testing.T) {
++	b, sessionID := cardSession(t)
++	state := selectCardMode(t, b, sessionID)
++	status, page := cardCallback(t, "error=access_denied&state="+state)
++	require.Equal(t, http.StatusOK, status)
++	require.NotContains(t, page, "Signed in")
++	requireSignInEnded(t, waitResult(t, startIsAuthenticated(b, sessionID)))
++}
++
++func TestArbellaRedirectWithoutCodeEndsSignIn(t *testing.T) {
++	b, sessionID := cardSession(t)
++	state := selectCardMode(t, b, sessionID)
++	_, page := cardCallback(t, "state="+state)
++	require.NotContains(t, page, "Signed in")
++	requireSignInEnded(t, waitResult(t, startIsAuthenticated(b, sessionID)))
++}
++
++func TestArbellaFailedTokenExchangeEndsSignIn(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	b := cardOnlyBrokerWith(t, map[string]testutils.EndpointHandler{
++		"/token": func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) },
++	})
++	sessionID := newCardSession(t, b)
++	cardCallback(t, "code=c&state="+selectCardMode(t, b, sessionID))
++	requireSignInEnded(t, waitResult(t, startIsAuthenticated(b, sessionID)))
++}
++
++func TestArbellaExpiredPageEndsSignIn(t *testing.T) {
++	b, sessionID := cardSession(t)
++	selectCardMode(t, b, sessionID)
++	done := startIsAuthenticated(b, sessionID)
++	broker.ExpireCardPage()
++	requireSignInEnded(t, waitResult(t, done))
++}
++
++// A made-up redirect does not end someone's sign-in: only the page's own state counts.
++func TestArbellaRefusalWithAnotherStateIsIgnored(t *testing.T) {
++	b, sessionID := cardSession(t)
++	state := selectCardMode(t, b, sessionID)
++	for _, query := range []string{"error=access_denied", "error=access_denied&state=", "error=access_denied&state=wrong"} {
++		status, _ := cardCallback(t, query)
++		require.Equal(t, http.StatusBadRequest, status, query)
++	}
++	_, page := cardCallback(t, "code=c&state="+state)
++	require.Contains(t, page, "Signed in")
++	r := waitResult(t, startIsAuthenticated(b, sessionID))
++	require.NoError(t, r.err)
++	require.Equal(t, broker.AuthGranted, r.access, "data: %s", r.data)
++}
++
++// The refused sign-in does not count against the person: the next one of the same broker works.
++func TestArbellaSignInAfterRefusalsWorks(t *testing.T) {
++	b, sessionID := cardSession(t)
++	for range 5 {
++		cardCallback(t, "error=access_denied&state="+selectCardMode(t, b, sessionID))
++		requireSignInEnded(t, waitResult(t, startIsAuthenticated(b, sessionID)))
++		require.NoError(t, b.EndSession(sessionID))
++		sessionID = newCardSession(t, b)
++	}
++	cardCallback(t, "code=c&state="+selectCardMode(t, b, sessionID))
++	r := waitResult(t, startIsAuthenticated(b, sessionID))
++	require.NoError(t, r.err)
++	require.Equal(t, broker.AuthGranted, r.access, "data: %s", r.data)
++}
+diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
+index ad72780..da84e6e 100644
+--- a/authd-oidc-brokers/internal/broker/broker.go
++++ b/authd-oidc-brokers/internal/broker/broker.go
+@@ -1447,7 +1447,8 @@ func (b *Broker) deviceAuth(ctx context.Context, session *session) (string, isAu
+ 		t, err := session.authCode.token(ctx, b.provider.AuthOptions()...)
+ 		if err != nil {
+ 			log.Errorf(context.Background(), "Error retrieving access token: %s", err)
+-			return AuthRetry, errorMessage{Message: "Could not sign in. Please try again."}
++			// Arbella (0010): the page's listener is closed by now, and a retry would keep the login screen on it.
++			return AuthDenied, errorMessage{Message: "Could not sign in. Please try again."}
+ 		}
+ 		return b.finishDeviceAuth(ctx, session, t)
+ 	}
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_authcode.go b/authd-oidc-brokers/internal/broker/mastersos_authcode.go
+index f8f7ed4..031b883 100644
+--- a/authd-oidc-brokers/internal/broker/mastersos_authcode.go
++++ b/authd-oidc-brokers/internal/broker/mastersos_authcode.go
+@@ -30,6 +30,10 @@ const (
+ const authCodeDonePage = `<!doctype html><meta charset="utf-8"><title>Signed in</title>
+ <body style="font:16px system-ui;text-align:center;padding-top:30vh">Signed in. Starting your session…</body>`
+ 
++// authCodeFailedPage is Arbella's (0010): the school's page sent the person back without a code.
++const authCodeFailedPage = `<!doctype html><meta charset="utf-8"><title>Not signed in</title>
++<body style="font:16px system-ui;text-align:center;padding-top:30vh">Could not sign in. Going back to the sign-in screen…</body>`
++
+ func authCodeEnabled() bool { return os.Getenv("MASTERSOS_AUTH_CODE") == "1" }
+ 
+ type authCodeResult struct {
+@@ -137,8 +141,12 @@ func (f *authCodeFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
+ 		f.results <- res
+ 	}
+ 	authCodeMu.Unlock()
++	page := authCodeDonePage
++	if res.err != nil {
++		page = authCodeFailedPage
++	}
+ 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+-	_, _ = w.Write([]byte(authCodeDonePage))
++	_, _ = w.Write([]byte(page))
+ }
+ 
+ // authCodeCloseGrace is how long a closed flow's server still lets a response go out (MastersOS, 0008).

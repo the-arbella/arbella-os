@@ -1,0 +1,33 @@
+# The sign-in page of the login screen's card (CardPage.tla): tlc-matrix.sh from the formal-verify skill.
+spec CardPage.tla
+check INVARIANTS TypeOK OnePage HandedOutStaysOpen AnswerKept EndFreesPort
+reach BothAnswersOut | echo
+reach SamePageTwice | echo
+reach CancelledTookAnswer | cancel
+reach OldCopyStored | refuse+echo
+reach GivenOutAgainAsTimerFired | expire+echo
+reach WaitReplaced | other
+run echo | Pages=2 Calls=1 Echoes=1 Cancels=0 Refusals=0 Expiries=0 Other=FALSE End=FALSE EchoCrosses=TRUE
+run cancel | Pages=3 Calls=2 Echoes=0 Cancels=1 Refusals=0 Expiries=0 Other=FALSE End=FALSE EchoCrosses=TRUE
+run three at once | Pages=2 Calls=1 Echoes=2 Cancels=0 Refusals=0 Expiries=0 Other=FALSE End=FALSE EchoCrosses=TRUE
+run twice+echo | Pages=4 Calls=3 Echoes=1 Cancels=2 Refusals=0 Expiries=0 Other=FALSE End=FALSE EchoCrosses=TRUE
+run refuse+echo | Pages=4 Calls=3 Echoes=1 Cancels=0 Refusals=2 Expiries=0 Other=FALSE End=FALSE EchoCrosses=TRUE
+run expire+echo | Pages=4 Calls=3 Echoes=1 Cancels=0 Refusals=0 Expiries=2 Other=FALSE End=FALSE EchoCrosses=TRUE
+run stop+expire | Pages=4 Calls=3 Echoes=0 Cancels=1 Refusals=0 Expiries=1 Other=FALSE End=FALSE EchoCrosses=TRUE
+run other | Pages=4 Calls=2 Echoes=0 Cancels=0 Refusals=0 Expiries=0 Other=TRUE End=FALSE EchoCrosses=TRUE
+run end+other | Pages=4 Calls=2 Echoes=0 Cancels=0 Refusals=0 Expiries=0 Other=TRUE End=TRUE EchoCrosses=TRUE
+run end+late | Pages=3 Calls=1 Echoes=1 Cancels=0 Refusals=0 Expiries=0 Other=FALSE End=TRUE EchoCrosses=TRUE
+
+spec CardPage.tla
+check PROPERTIES GetsFreshPage WaitReturns SignsIn
+run live echo | Pages=2 Calls=1 Echoes=1 Cancels=0 Refusals=0 Expiries=0 Other=FALSE End=FALSE EchoCrosses=FALSE
+
+spec CardPage.tla
+check PROPERTIES GetsFreshPage WaitReturns SignInEnds
+run live cancel | Pages=3 Calls=3 Echoes=1 Cancels=1 Refusals=0 Expiries=0 Other=FALSE End=FALSE EchoCrosses=FALSE
+run live refuse | Pages=3 Calls=2 Echoes=1 Cancels=0 Refusals=1 Expiries=0 Other=FALSE End=FALSE EchoCrosses=FALSE
+run live expire | Pages=3 Calls=3 Echoes=1 Cancels=0 Refusals=0 Expiries=1 Other=FALSE End=FALSE EchoCrosses=FALSE
+
+spec CardPage.tla
+check PROPERTIES GetsFreshPage WaitReturns
+run live other | Pages=4 Calls=2 Echoes=0 Cancels=0 Refusals=0 Expiries=0 Other=TRUE End=FALSE EchoCrosses=FALSE

@@ -1,0 +1,95 @@
+# Planted bugs for CardPage.tla (mutate.py from the formal-verify skill). The first is the code before patch 0005 gave a
+# session its open page again: the card could stay on a page the listener refuses ("unexpected state").
+mutation every selection opens a page of its own
+detects HandedOutStaysOpen
+only echo
+-   /\ IF cur # 0 /\ sess[cur] = "A" /\ ~used[cur]
++   /\ IF FALSE
+
+mutation the person cannot sign in when the answers cross: every selection opens a page of its own
+detects SignsIn
+only live echo
+-   /\ IF cur # 0 /\ sess[cur] = "A" /\ ~used[cur]
++   /\ IF FALSE
+
+mutation the open page is looked up before the lock that opens a new one
+detects HandedOutStaysOpen
+only echo
+-   /\ IF cur # 0 /\ sess[cur] = "A" /\ ~used[cur]
++   /\ IF cur # 0 /\ sess[cur] = "A" /\ ~used[cur] /\ (p = 0 \/ sst[0] # "started")
+
+mutation a page that has been used is given out again
+detects GetsFreshPage
+only live cancel
+-   /\ IF cur # 0 /\ sess[cur] = "A" /\ ~used[cur]
++   /\ IF cur # 0 /\ sess[cur] = "A"
+
+mutation another session's page is given out
+detects GetsFreshPage
+only live other
+-   /\ IF cur # 0 /\ sess[cur] = "A" /\ ~used[cur]
++   /\ IF cur # 0 /\ ~used[cur]
+
+mutation a cancelled wait closes the page when it unwinds, after the page was given out again
+detects HandedOutStaysOpen
+only cancel
+- CtxDone(w) == /\ canc[w] /\ Step(w, "wait", "gone")
+-               /\ UNCHANGED <<page, sessn, sels, k, copy, tgt, got, canc, win, env>>
++ CtxDone(w) == /\ canc[w] /\ Step(w, "wait", "gone")
++               /\ IF cur = tgt[w] THEN CloseCur("self") /\ cur' = 0 ELSE UNCHANGED <<why, cur>>
++               /\ UNCHANGED <<n, sess, used, buf, due, fired, sessn, sels, k, copy, tgt, got, canc, win, env>>
+
+mutation a cancelled wait keeps the answer it took
+detects AnswerKept
+only cancel
+-               /\ buf' = [buf EXCEPT ![tgt[w]] = got[w]]
+-               /\ UNCHANGED <<cur, n, sess, used, why, due, fired, sessn, sels, k, copy, tgt, got, canc, win, env>>
++               /\ UNCHANGED <<page, sessn, sels, k, copy, tgt, got, canc, win, env>>
+
+mutation the timer does not read the time again under the lock
+detects HandedOutStaysOpen
+only expire
+-            /\ IF cur = f /\ due[f]
++            /\ IF cur = f
+
+mutation giving the page out again does not start its time anew
+detects reach:GivenOutAgainAsTimerFired
+-           /\ due' = [due EXCEPT ![cur] = FALSE]
+-           /\ UNCHANGED <<cur, n, sess, used, buf, why, fired>>
++           /\ UNCHANGED page
+
+mutation the end of a page does not wake the wait on it
+detects WaitReturns
+only live other
+- Ended(w) == /\ Step(w, "wait", "fail") /\ why[tgt[w]] # "none" /\ buf[tgt[w]] = "none"
++ Ended(w) == /\ Step(w, "wait", "fail") /\ why[tgt[w]] = "expired" /\ buf[tgt[w]] = "none"
+
+mutation the end of a page's time does not wake the wait on it
+detects SignInEnds
+only live expire
+- Ended(w) == /\ Step(w, "wait", "fail") /\ why[tgt[w]] # "none" /\ buf[tgt[w]] = "none"
++ Ended(w) == /\ Step(w, "wait", "fail") /\ why[tgt[w]] = "taken" /\ buf[tgt[w]] = "none"
+
+mutation the late end of a session closes the next session's page
+detects HandedOutStaysOpen
+only end+other
+-            /\ IF cur # 0 /\ sess[cur] = "A" THEN CloseCur("session") /\ cur' = 0 ELSE UNCHANGED <<why, cur>>
++            /\ IF cur # 0 THEN CloseCur("session") /\ cur' = 0 ELSE UNCHANGED <<why, cur>>
+
+mutation the end of a session leaves its page open
+detects EndFreesPort
+only end+
+-            /\ IF cur # 0 /\ sess[cur] = "A" THEN CloseCur("session") /\ cur' = 0 ELSE UNCHANGED <<why, cur>>
++            /\ UNCHANGED <<why, cur>>
+
+mutation a page that ended is not forgotten
+detects OnePage
+only refuse
+-              /\ IF cur = tgt[w] THEN CloseCur("done") /\ cur' = 0 ELSE UNCHANGED <<why, cur>>
++              /\ IF cur = tgt[w] THEN CloseCur("done") /\ UNCHANGED cur ELSE UNCHANGED <<why, cur>>
+
+mutation a redirect stores an answer no wait knows
+detects TypeOK
+only refuse
+-           /\ Redirect("error") /\ UNCHANGED <<cancels, expiries, other>>
++           /\ Redirect("denied") /\ UNCHANGED <<cancels, expiries, other>>

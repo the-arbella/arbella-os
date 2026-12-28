@@ -1,8 +1,8 @@
 diff --git a/authd-oidc-brokers/internal/broker/mastersos_authcode.go b/authd-oidc-brokers/internal/broker/mastersos_authcode.go
-index 1ed7a13..68b0682 100644
+index d64b64c..f8f7ed4 100644
 --- a/authd-oidc-brokers/internal/broker/mastersos_authcode.go
 +++ b/authd-oidc-brokers/internal/broker/mastersos_authcode.go
-@@ -116,10 +116,23 @@ func (f *authCodeFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
+@@ -141,10 +141,23 @@ func (f *authCodeFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
  	_, _ = w.Write([]byte(authCodeDonePage))
  }
  
@@ -27,10 +27,10 @@ index 1ed7a13..68b0682 100644
 +	}()
  }
  
- // handOver passes the wait on f to next, the flow the same session started when it selected its auth mode again. An
+ // endLocked closes f and wakes the call waiting on it, if f is still live. The caller holds authCodeMu.
 diff --git a/authd-oidc-brokers/internal/broker/mastersos_closegrace_test.go b/authd-oidc-brokers/internal/broker/mastersos_closegrace_test.go
 new file mode 100644
-index 0000000..12197a0
+index 0000000..a5e195c
 --- /dev/null
 +++ b/authd-oidc-brokers/internal/broker/mastersos_closegrace_test.go
 @@ -0,0 +1,58 @@
@@ -93,7 +93,7 @@ index 0000000..12197a0
 +	require.Equal(t, authCodeDonePage, r.body)
 +}
 diff --git a/authd-oidc-brokers/internal/broker/mastersos_reauth_test.go b/authd-oidc-brokers/internal/broker/mastersos_reauth_test.go
-index f7cd8c7..484b8a8 100644
+index fe9939b..abf6856 100644
 --- a/authd-oidc-brokers/internal/broker/mastersos_reauth_test.go
 +++ b/authd-oidc-brokers/internal/broker/mastersos_reauth_test.go
 @@ -8,7 +8,6 @@ import (
