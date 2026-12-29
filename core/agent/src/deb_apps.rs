@@ -24,7 +24,7 @@ pub const SECURITY_URL: &str = "http://security.ubuntu.com/ubuntu";
 
 pub mod apt;
 pub mod assemble;
-mod build;
+pub(crate) mod build;
 mod inputs;
 pub mod round;
 pub mod status;

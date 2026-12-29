@@ -240,6 +240,11 @@ MokManager 的列表里**照样有 `MOS-GOLDEN`**（排在 `ARBELLAOS` 后面）
 `Choose ARBELLAOS (not MOS-GOLDEN)`；帮助台的步骤也要写成「选 `ARBELLAOS`」，不要写成「选唯一的一项」。黄金 ESP 按类型 UUID 找、用户态与 initrd 经 Linux 读，不经固件；旧机器不变。
 `tests/check-tree.sh` 第 36、37 条核对分区定义与两份 `golden-lib` 逐字节相同。
 
+The data partition holds `/etc`, `/var` and `/home`. At every start, before the login screen, the agent makes sure 1 GiB of
+it can be used only by root (ext4 reserved blocks, `core/agent/src/disk_reserve.rs`), so that sign-in and settings go on
+working when someone's files fill the disk. The user `gdm` cannot use it, so GDM starts even when its own start step cannot
+write (`gdm.service.d/40-os-generate-config.conf`).
+
 ### 单元与脚本
 
 | 单元 | 在哪 | 做什么 |

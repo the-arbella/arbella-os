@@ -413,6 +413,10 @@ if ! grep -qxF 'SplitMode=none' "$jd" 2>/dev/null; then
 	bad 12 "$jd 应设 SplitMode=none（不然每位访客都读得到上一位访客的 user-1999.journal）"
 	r=1
 fi
+if ! grep -qxF 'SystemMaxUse=512M' "$jd" 2>/dev/null; then
+	bad 12 "$jd should set SystemMaxUse=512M (the default is 10% of the disk)"
+	r=1
+fi
 pr=$rel/mkosi.extra/usr/share/polkit-1/rules.d/49-os-guest.rules
 for a in org.freedesktop.login1.set-self-linger org.freedesktop.login1.set-user-linger \
 	org.freedesktop.accounts.change-own-user-data org.freedesktop.accounts.change-own-password; do
@@ -3312,7 +3316,18 @@ if ! grep -qxF '[Service]' "$gx" 2>/dev/null ||
 	bad 74 "$gx should run ExecStartPre=-/usr/bin/systemd-tmpfiles --create --boot --prefix=/tmp/.X11-unix --prefix=/tmp/.ICE-unix"
 	r=1
 fi
-[ "$r" = 0 ] && ok 74 "systemd-tmpfiles-setup waits for /tmp; GDM resets /tmp/.X11-unix to root:root 1777 before the greeter"
+# GDM's own start step writes as the user gdm, who has no space on a disk that someone's files filled. The empty line resets the
+# list, so the file must sort before our other drop-ins.
+gg=$ex/usr/lib/systemd/system/gdm.service.d/40-os-generate-config.conf
+if [ "$(grep -v '^#' "$gg" 2>/dev/null)" != "$(printf '%s\n' '[Service]' 'ExecStartPre=' 'ExecStartPre=-/usr/share/gdm/generate-config')" ]; then
+	bad 74 "$gg should reset ExecStartPre and run -/usr/share/gdm/generate-config (a full disk must not keep the login screen away)"
+	r=1
+fi
+if [ "$(cd "${gg%/*}" && grep -l '^ExecStartPre=' -- *.conf | LC_ALL=C sort | head -n 1)" != "${gg##*/}" ]; then
+	bad 74 "${gg##*/} should sort first among the gdm.service drop-ins with an ExecStartPre (it resets the list)"
+	r=1
+fi
+[ "$r" = 0 ] && ok 74 "systemd-tmpfiles-setup waits for /tmp; GDM resets /tmp/.X11-unix to root:root 1777 before the greeter and starts on a full disk"
 
 # 76. On a learning-mode device the session environment comes from the system only (locked-session hardening, 2026-11-10): the
 #     user manager ignores the user's environment.d and Flatpak's per-user exports (both masked in /usr/local, reading the agent's

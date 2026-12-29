@@ -71,6 +71,7 @@ fn finds_chrome_stable_entry() {
             version: "155.0.8059.39-1".into(),
             filename: DEB_PATH.trim_start_matches('/').into(),
             sha256: "c58aa0f2cd66179c9f050e062c882d27aa9b9f8c2b7c73fee3498560b5ed0b38".into(),
+            disk_bytes: 143552428 + 451100 * 1024,
         }
     );
     assert_eq!(
@@ -1013,6 +1014,41 @@ async fn gpgv_that_cannot_run_refuses() {
     assert!(!r.ok, "{r:?}");
     assert_eq!(lab.paths_requested().await, vec!["/dists/stable/InRelease"]);
     lab.old_untouched();
+}
+
+#[tokio::test]
+async fn too_little_space_stops_before_the_download() {
+    // Root could write on into the space kept for the system (crate::disk_reserve); the update leaves it alone
+    let need = 143552428 + 451100 * 1024;
+    for (free, starts) in [(need - 1, false), (need, true)] {
+        let mut lab = Lab::new(b"deb", b"deb", true).await;
+        lab.fake
+            .respond("dpkg --compare-versions", Output::fail(1, ""));
+        lab.installed("154.0.1-1");
+        lab.job = lab.job.with_free_space(Arc::new(move |_| Ok(free)));
+        let r = lab.run().await;
+        let asked = lab.paths_requested().await.iter().any(|p| p == DEB_PATH);
+        assert_eq!(asked, starts, "{free}: {r:?}");
+        if !starts {
+            assert!(!r.ok, "{r:?}");
+            let detail = r.detail.as_deref().unwrap();
+            assert!(detail.contains("not enough free disk space"), "{detail}");
+            lab.old_untouched();
+        }
+    }
+}
+
+#[test]
+fn an_entry_without_a_size_is_an_error() {
+    for key in ["Size: 143552428\n", "Installed-Size: 451100\n"] {
+        assert!(PACKAGES.contains(key), "{key}");
+        assert!(
+            find_package(&PACKAGES.replace(key, ""), STABLE).is_err(),
+            "{key}"
+        );
+        let odd = PACKAGES.replace(key, &format!("{}: many\n", key.split(':').next().unwrap()));
+        assert!(find_package(&odd, STABLE).is_err(), "{key}");
+    }
 }
 
 #[tokio::test]

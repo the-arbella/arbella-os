@@ -166,6 +166,19 @@ fn thresholds() {
     assert!(enough(u64::MAX, u64::MAX));
 }
 
+#[test]
+fn the_system_reserve_does_not_make_a_cleanup_start_earlier() {
+    // 100 GiB, 15.5 GiB free of which 1 GiB is the system's (crate::disk_reserve): above the 15 GiB line, as without it
+    let mut s = rustix::fs::statvfs("/").unwrap();
+    s.f_frsize = 4096;
+    s.f_blocks = 100 * GIB / 4096;
+    s.f_bfree = (15 * GIB + GIB / 2) / 4096;
+    s.f_bavail = s.f_bfree - GIB / 4096;
+    let (free, total) = free_and_total(&s);
+    assert_eq!((free, total), (15 * GIB + GIB / 2, 100 * GIB));
+    assert!(!needs_cleanup(free, total));
+}
+
 // ---------------------------------------------------------------------------
 // 一轮清理（假的文件系统）
 // ---------------------------------------------------------------------------

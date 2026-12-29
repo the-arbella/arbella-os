@@ -10,11 +10,12 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, ensure, Context, Result};
 use bundle::settings::{device_effective, DeviceIdent, DeviceView, FileEntry, Settings};
 use bundle::{Descriptor, ItemResult};
 use sha2::{Digest, Sha256};
 
+use crate::deb_apps::build::statvfs_free;
 use crate::safefs;
 use crate::state::State;
 
@@ -178,6 +179,7 @@ async fn download(
     parent: &Path,
     name: &str,
     want: &str,
+    free: &(dyn Fn(&Path) -> Result<u64> + Sync),
 ) -> Result<()> {
     let mut resp = http
         .get(url)
@@ -189,6 +191,14 @@ async fn download(
         .map_err(reqwest::Error::without_url)
         .context("download refused by the server")?;
     let dir = safefs::open_dir(root, parent, true)?;
+    // Root could write on into the space kept for the system (crate::disk_reserve). The length is asked first, so that a file
+    // that is too large is not downloaded again at every apply; without one the bytes are counted
+    let mut left = free(root)?;
+    let fits = |bytes: u64, left: u64| {
+        ensure!(bytes <= left, "not enough free disk space for the download");
+        Ok(())
+    };
+    fits(resp.content_length().unwrap_or(0), left)?;
     // 出错返回时 TmpFile 被丢弃，临时文件随之删掉。
     let mut tmp = safefs::TmpFile::create(&dir, name, 0o644)?;
     let mut h = Sha256::new();
@@ -198,6 +208,8 @@ async fn download(
         .map_err(reqwest::Error::without_url)
         .context("download interrupted")?
     {
+        fits(chunk.len() as u64, left)?;
+        left -= chunk.len() as u64;
         h.update(&chunk);
         tmp.write_all(&chunk)?;
     }
@@ -235,6 +247,18 @@ pub async fn place(
     root: &Path,
     state: &mut State,
     http: &reqwest::Client,
+) -> Vec<ItemResult> {
+    place_with(files, bundle_dir, root, state, http, &statvfs_free).await
+}
+
+/// [`place`] with another view of the free space (tests).
+async fn place_with(
+    files: &[FileEntry],
+    bundle_dir: &Path,
+    root: &Path,
+    state: &mut State,
+    http: &reqwest::Client,
+    free: &(dyn Fn(&Path) -> Result<u64> + Sync),
 ) -> Vec<ItemResult> {
     let mut results = Vec::new();
     let mut managed = BTreeMap::new();
@@ -283,7 +307,7 @@ pub async fn place(
                 Err(e) if is_not_found(&e) => {}
                 Err(e) => return Err(e),
             }
-            download(http, url, root, &parent, &name, sha256).await
+            download(http, url, root, &parent, &name, sha256, free).await
         }
         .await;
         if r.is_ok() {
@@ -542,6 +566,38 @@ mod tests {
         assert!(outside.path().join("victim").exists());
         assert!(fs::symlink_metadata(root.path().join("etc/y")).is_ok());
         assert_eq!(st.managed_paths.len(), 2, "删不掉的仍留在记录里");
+    }
+
+    /// Root could write on into the space kept for the system (crate::disk_reserve).
+    #[tokio::test]
+    async fn a_download_stays_within_the_space_people_have() {
+        let srv = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"12345678".to_vec()))
+            .mount(&srv)
+            .await;
+        let bundle = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let url = format!("{}/big.bin", srv.uri());
+        let g = config(&[], &[(&url, &sha256_hex(b"12345678"), "/opt/big.bin")]);
+        for (space, ok) in [(7, false), (8, true)] {
+            let r = place_with(
+                &g,
+                bundle.path(),
+                root.path(),
+                &mut State::default(),
+                &reqwest::Client::new(),
+                &move |_| Ok(space),
+            )
+            .await;
+            assert_eq!(r[0].ok, ok, "{space}: {r:?}");
+            if !ok {
+                let detail = r[0].detail.as_deref().unwrap();
+                assert!(detail.contains("not enough free disk space"), "{detail}");
+                let left: Vec<_> = fs::read_dir(root.path().join("opt")).unwrap().collect();
+                assert!(left.is_empty(), "{left:?}");
+            }
+        }
     }
 
     #[tokio::test]

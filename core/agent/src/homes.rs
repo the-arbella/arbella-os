@@ -273,15 +273,21 @@ impl RealHomeFs {
     }
 }
 
+/// Free and total bytes. The space reserved for the system ([`crate::disk_reserve`]) counts as free here: it must not make
+/// a cleanup start earlier and cost someone their home.
+fn free_and_total(s: &rustix::fs::StatVfs) -> (u64, u64) {
+    (
+        s.f_bfree.saturating_mul(s.f_frsize),
+        s.f_blocks.saturating_mul(s.f_frsize),
+    )
+}
+
 impl HomeFs for RealHomeFs {
     fn space(&self) -> Result<(u64, u64)> {
         let s = rustix::fs::statvfs(&self.dir)
             .map_err(std::io::Error::from)
             .context("statvfs /home")?;
-        Ok((
-            s.f_bavail.saturating_mul(s.f_frsize),
-            s.f_blocks.saturating_mul(s.f_frsize),
-        ))
+        Ok(free_and_total(&s))
     }
 
     fn homes(&self) -> Result<Vec<(String, u32)>> {

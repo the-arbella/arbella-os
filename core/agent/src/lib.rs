@@ -10,6 +10,7 @@ pub mod config;
 pub mod credential;
 pub mod deb_apps;
 pub mod diag;
+pub mod disk_reserve;
 pub mod erase;
 pub mod fetch;
 pub mod homes;

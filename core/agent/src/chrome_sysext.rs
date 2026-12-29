@@ -47,6 +47,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::apply::hex;
+use crate::deb_apps::build::{statvfs_free, FreeSpace};
 use crate::jobs::{Job, JobCtx};
 use crate::runner::{last_lines, run_ok, Cmd, Output, Runner};
 use crate::safefs;
@@ -96,6 +97,8 @@ pub struct DebEntry {
     pub version: String,
     pub filename: String,
     pub sha256: String,
+    /// What a new version takes on the disk: the .deb (`Size`) and its unpacked tree (`Installed-Size`), in bytes.
+    pub disk_bytes: u64,
 }
 
 fn is_sha256_hex(s: &str) -> bool {
@@ -187,10 +190,20 @@ pub fn find_package(packages: &str, name: &str) -> Result<DebEntry> {
             );
             field(key).ok_or_else(|| anyhow!("the {name} entry in Packages has no {key}"))
         };
+        let number = |key: &str| {
+            let v = get(key)?;
+            v.parse::<u64>()
+                .ok()
+                .filter(|_| v.bytes().all(|b| b.is_ascii_digit()))
+                .ok_or_else(|| anyhow!("the {name} entry in Packages has a malformed {key}"))
+        };
         let e = DebEntry {
             version: get("Version")?,
             filename: get("Filename")?,
             sha256: get("SHA256")?.to_ascii_lowercase(),
+            // Installed-Size is in KiB (Debian policy §5.6.20)
+            disk_bytes: number("Size")?
+                .saturating_add(number("Installed-Size")?.saturating_mul(1024)),
         };
         ensure!(
             valid_version(&e.version),
@@ -381,6 +394,7 @@ pub struct ChromeJob {
     /// The staging directory ([`sysext::STAGED_DIR`]): where the tree that waits for the next start is built and kept.
     staged: PathBuf,
     max_deb: u64,
+    free_space: FreeSpace,
     /// 取索引失败时，每次重试前等这么久（次数 = 长度）。
     retry: Vec<Duration>,
     /// 这次开机的 id（记进 result.json，[`ChromeStatus`] 据此判断结果是不是这次开机的）。
@@ -449,6 +463,7 @@ impl ChromeJob {
             ext,
             staged,
             max_deb: MAX_DEB_BYTES,
+            free_space: Arc::new(statvfs_free),
             retry: vec![Duration::from_secs(5), Duration::from_secs(20)],
             boot_id: current_boot_id,
             now: local_now,
@@ -459,6 +474,12 @@ impl ChromeJob {
     /// 由定时器触发（`agent chrome --scheduled`）。
     pub fn scheduled(mut self, yes: bool) -> Self {
         self.scheduled = yes;
+        self
+    }
+
+    /// Tests: another view of the free space.
+    pub fn with_free_space(mut self, f: FreeSpace) -> Self {
+        self.free_space = f;
         self
     }
 
@@ -732,6 +753,17 @@ impl ChromeJob {
         }
 
         // 4. 下载、核对、解开、装好
+        // Root can write into the space reserved for the system (crate::disk_reserve): an update must leave it alone
+        for d in [&self.work, &self.staged] {
+            let have = (self.free_space)(d)?;
+            ensure!(
+                have >= entry.disk_bytes,
+                "not enough free disk space for Chrome {}: {} MiB free, {} MiB needed",
+                entry.version,
+                have / (1024 * 1024),
+                entry.disk_bytes.div_ceil(1024 * 1024)
+            );
+        }
         self.download_deb(&work, &entry).await?;
         let built = self.build_new(&staged, ext_name, &entry).await;
         let _ = safefs::remove_at(&work, DEB_FILE);

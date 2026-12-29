@@ -282,6 +282,11 @@ for u in "$mu" "$lu" ubuntu-appindicators@ubuntu.com; do
 done
 jq -e --arg u "$lu" '.parentMode == "gdm" and .allowExtensions == true and (.enabledExtensions | index($u))' /usr/share/gnome-shell/modes/os-gdm.json >/dev/null
 grep -qxF 'ExecStart=/usr/bin/gnome-shell --mode=os-gdm' '/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/50-os-mode.conf'
+# gdm.service.d/40-os-generate-config.conf replaces GDM's ExecStartPre list: a GDM with another list must be looked at first
+[ "$(grep '^ExecStartPre=' /usr/lib/systemd/system/gdm.service)" = 'ExecStartPre=/usr/share/gdm/generate-config' ] || {
+	echo "postinst: gdm.service has another ExecStartPre list than 40-os-generate-config.conf replaces" >&2
+	exit 1
+}
 # The desktop's shell: gnome-session 50 starts it as org.gnome.Shell@user.service and ignores GNOME_SHELL_SESSION_MODE, so only
 # our drop-in sets the mode. A GNOME that names another instance or unit would leave the drop-in unused: fail the build then.
 grep -qxF 'Requires=org.gnome.Shell@user.service' /usr/lib/systemd/user/gnome-session@gnome.target.d/gnome.session.conf || {

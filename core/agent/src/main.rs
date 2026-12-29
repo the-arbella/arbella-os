@@ -310,6 +310,19 @@ async fn agent_main() -> anyhow::Result<()> {
     match cli.cmd {
         Cmd::Once => agent::once(cfg, applier).await,
         Cmd::ApplyLocal => {
+            // First of all: what follows writes, and someone's files may have filled the disk
+            match tokio::task::spawn_blocking(|| {
+                agent::disk_reserve::ensure(std::path::Path::new("/"), &RealRunner)
+            })
+            .await
+            {
+                Ok(Ok(true)) => {
+                    log::info!("disk: space on the root partition reserved for the system")
+                }
+                Ok(Ok(false)) => {}
+                Ok(Err(e)) => log::warn!("disk: reserving space for the system failed: {e:#}"),
+                Err(e) => log::warn!("disk: reserving space for the system: {e}"),
+            }
             // 先按盘上的模式挂好浏览器模式的桩，再等网络、拉包（复审 T13 发现 4：后面失败或超时，GDM 之前照样挂着）
             let p = paths.clone();
             match tokio::task::spawn_blocking(move || {
