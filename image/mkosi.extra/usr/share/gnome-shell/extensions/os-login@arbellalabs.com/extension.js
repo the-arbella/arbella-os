@@ -46,7 +46,7 @@ import {focusable} from './focus.js';
 import {firstRunStep, shouldAskLanguage} from './first-run.js';
 import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
-import {matchPeople, preselect, refusalKind} from './people.js';
+import {agentMessage, matchPeople, preselect, refusalKind} from './people.js';
 import {COPY as SCHOOL_COPY, NewPersonMark, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
 import {RemoveDialog, SELECT_OP_S, ask, askOk, loadSchools} from './schools.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
@@ -139,6 +139,7 @@ export default class OsLoginExtension extends Extension {
         this._shelf = null;
         this._restore = [];
         this._dialogIds = [];
+        this._progress = false;
         this._pending = null;
         this._language = null;
         this._firstRun = false;
@@ -274,7 +275,7 @@ export default class OsLoginExtension extends Extension {
 
     // What has to be true before the sign-in of this name starts (design 6.10). False: do not start it.
     async _prepareSignIn(userName) {
-        const plan = planSignIn(userName, this._isLocalPerson(userName), this._schools);
+        const plan = planSignIn(userName, this._isLocalPerson(userName), this._schools, this._free);
         if (plan.kind === 'select')
             return this._switchTo(plan.school);
         // The card of a person new to this computer opens without a school: the agent marks it from now on until the card ends.
@@ -429,11 +430,11 @@ export default class OsLoginExtension extends Extension {
                 return original.call(this, response);
             });
 
-        // pam-check speaks through pam_exec, which reaches the shell as an info message. Those are dropped for gdm-authd (not
-        // a foreground service), and all that is left is a generic "Sorry, that didn't work".
+        // pam-check and pam-session speak through pam_exec, which reaches the shell as an info message. Those are dropped for
+        // gdm-authd (not a foreground service), and all that is left is a generic "Sorry, that didn't work".
         this._patch(GdmUtil.ShellUserVerifier.prototype, '_onInfo', original =>
             function (client, service, info) {
-                if (!ext._noteRefusal(info))
+                if (!ext._noteProgress(info) && !ext._noteRefusal(info))
                     return original.call(this, client, service, info);
             });
 
@@ -460,6 +461,7 @@ export default class OsLoginExtension extends Extension {
         this._patch(LoginDialog.LoginDialog.prototype, '_askForUsernameAndBeginVerification', original =>
             function () {
                 const result = original.call(this);
+                ext._clearProgress();
                 this._authPrompt.setQuestion(ext._text.email);
                 ext._takeUsernameStep(this);
                 return result;
@@ -490,7 +492,10 @@ export default class OsLoginExtension extends Extension {
     _noteRefusal(message) {
         let text;
         const kind = refusalKind(message);
-        if (kind === 'not-allowed') {
+        const agent = agentMessage(message);
+        if (agent?.kind === 'refusal') {
+            text = agent.text;
+        } else if (kind === 'not-allowed') {
             text = this._text.notAllowed;
         } else if (kind === 'unverified') {
             text = this._text.notVerified;
@@ -503,6 +508,23 @@ export default class OsLoginExtension extends Extension {
         }
         this._afterReset({text, toEmail: true, retryAs: null});
         return true;
+    }
+
+    // The sign-in waits for the computer (the settings of a school it just joined): say so, and leave the sign-in alone. True
+    // when it was such a message.
+    _noteProgress(message) {
+        const agent = agentMessage(message);
+        if (agent?.kind !== 'progress')
+            return false;
+        this._progress = true;
+        this._shelf?.showNotice(agent.text, null);
+        return true;
+    }
+
+    // The sign-in that waited is over without a session: Escape, or a refusal (whose own notice comes after this).
+    _clearProgress() {
+        if (this._progress)
+            this._clearNotice();
     }
 
     // Any other final refusal from the broker: its own text (translated when it is one of the known ones), after the reset.
@@ -530,6 +552,7 @@ export default class OsLoginExtension extends Extension {
     _showPending() {
         const notice = this._pending;
         this._pending = null;
+        this._progress = false;
         if (!notice || !this._dialog)
             return;
         this._card.close();
@@ -541,6 +564,7 @@ export default class OsLoginExtension extends Extension {
     }
 
     _clearNotice() {
+        this._progress = false;
         this._shelf?.hideNotice();
     }
 

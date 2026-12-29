@@ -61,3 +61,16 @@ const REFUSALS = [
 export function refusalKind(message) {
     return REFUSALS.find(([, re]) => re.test(message ?? ''))?.[0] ?? null;
 }
+
+// What the agent's pam-session and pam-check say here starts with an invisible mark (core/agent/src/system/login.rs
+// REFUSAL_MARK and PROGRESS_MARK): the text itself is already in the computer's language, so it cannot be told by its words.
+//   {kind: 'refusal', text}   the sign-in ended, and why;
+//   {kind: 'progress', text}  the sign-in goes on by itself once the computer is ready;
+//   null                      the agent did not say it.
+const MARKS = {'\u2063': 'refusal', '\u2064': 'progress'};
+
+export function agentMessage(message) {
+    const kind = MARKS[message?.[0]];
+    const text = message?.slice(1).trim();
+    return kind && text ? {kind, text} : null;
+}

@@ -41,6 +41,12 @@ msgstr "Ktoś nadal jest zalogowany na tym urządzeniu. Musi się najpierw wylog
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "To urządzenie nie mogło przygotować twojej sesji. Spróbuj ponownie za chwilę albo uruchom urządzenie ponownie."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ten komputer nie jest jeszcze gotowy. Spróbuj ponownie za kilka minut. Jeśli to nie pomoże, uruchom komputer ponownie."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Przygotowywanie tego komputera. Może to potrwać do minuty."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "To konto nie należy do żadnej szkoły. Zaloguj się kontem swojej szkoły."
 

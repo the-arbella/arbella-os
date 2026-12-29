@@ -41,6 +41,12 @@ msgstr "Kimsə hələ də bu cihazda daxil olub. O, əvvəlcə çıxış etməli
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Bu cihaz sessiyanızı hazırlaya bilmədi. Bir azdan yenidən cəhd edin və ya cihazı yenidən başladın."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Bu kompüter hələ hazır deyil. Bir neçə dəqiqədən sonra yenidən cəhd edin. Bu kömək etməsə, kompüteri yenidən başladın."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Bu kompüter hazırlanır. Bu, bir dəqiqəyə qədər çəkə bilər."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Bu hesab məktəbə aid deyil. Məktəb hesabınızla daxil olun."
 

@@ -41,6 +41,12 @@ msgstr "Mae rhywun yn dal i fod wedi mewngofnodi ar y ddyfais hon. Mae angen idd
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Methodd y ddyfais hon â pharatoi eich sesiwn. Rhowch gynnig arall arni mewn munud, neu ailgychwynnwch y ddyfais."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Nid yw'r cyfrifiadur hwn yn barod eto. Rhowch gynnig arall arni mewn ychydig funudau. Os nad yw hynny'n helpu, ailgychwynnwch y cyfrifiadur."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Wrthi'n paratoi'r cyfrifiadur hwn. Gall hyn gymryd hyd at funud."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Nid yw'r cyfrif hwn yn perthyn i ysgol. Mewngofnodwch gyda chyfrif eich ysgol."
 

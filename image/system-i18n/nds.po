@@ -41,6 +41,12 @@ msgstr "Dor is noch een op dit Reedschap anmellt. De mutt sik eerst afmellen, od
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Dit Reedschap kunn dien Törn nich klaarmaken. Versöök dat glieks noch maal, oder start dat Reedschap nieg."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Disse Reekner is noch nich klaar. Versöök dat in en poor Minuten noch maal. Wenn dat nich helpt, start den Reekner nieg."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Disse Reekner warrt klaarmaakt. Dat kann bet to een Minuut duern."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Disse Konto höört to keen School. Mell di mit dien School-Konto an."
 

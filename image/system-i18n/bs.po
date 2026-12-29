@@ -41,6 +41,12 @@ msgstr "Neko je još uvijek prijavljen na ovom uređaju. Mora se prvo odjaviti i
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ovaj uređaj nije mogao pripremiti vašu sesiju. Pokušajte ponovo za trenutak ili ponovo pokrenite uređaj."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ovaj računar još nije spreman. Pokušajte ponovo za nekoliko minuta. Ako to ne pomogne, ponovo pokrenite računar."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Priprema računara u toku. Ovo može potrajati do jedne minute."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Ovaj račun ne pripada školi. Prijavite se školskim računom."
 

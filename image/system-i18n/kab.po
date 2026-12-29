@@ -41,6 +41,12 @@ msgstr "Yella win i yettwasekren yakan ɣef yibenk-a. Yessefk ad d-yeffeɣ uqbel
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ibenk-a ur yezmir ara ad iheggi tiɣimit-ik. Ɛreḍ tikkelt nniḍen ticki, neɣ ales asenker n yibenk."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Aselkim-a mazal ur yewjid ara. Ɛreḍ tikkelt-nniḍen ticki kra n tesdatin. Ma yella ur yenfiɛ ara waya, ales asenker n uselkim."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Aheggi n uselkim-a. Ayagi yezmer ad yeṭṭef ar yiwet n tesdat."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Amiḍan-agi ur yettwali ara i uɣerbaz. Kcem s umiḍan n uɣerbaz-ik."
 

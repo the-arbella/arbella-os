@@ -53,6 +53,14 @@ msgstr ""
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr ""
 
+#. agent pam-session: on the sign-in screen, the sign-in is refused: the computer could not apply the school's settings in time
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr ""
+
+#. agent pam-session: on the sign-in screen while the computer applies the school's settings; the sign-in goes on by itself
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr ""
+
 #. Shown on the sign-in screen when a school sign-in on a computer that has not joined a school is refused: the account is not a school account.
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr ""

@@ -51,11 +51,24 @@ test('a person of another school than the selected one selects that school first
     assert.deepEqual(planSignIn('ann@north.example', true, s), {kind: 'plain'});
 });
 
-test('a local person of no known school, guest and locked apps just sign in', () => {
+test('guest, locked apps and local accounts just sign in', () => {
+    for (const s of [readSchools(two()), null]) {
+        for (const name of ['guest', 'kiosk-nwea', 'itadmin'])
+            assert.deepEqual(planSignIn(name, true, s), {kind: 'plain'}, name);
+    }
+});
+
+test('a person of this computer whose school was removed joins again like a new person', () => {
+    assert.deepEqual(planSignIn('zed@north.example', true, readSchools(two())), {kind: 'new'});
+    assert.deepEqual(planSignIn('bob@south.example', true, null, true), {kind: 'new'}, 'a free computer');
+    assert.deepEqual(planSignIn('bob@south.example', true, null, false), {kind: 'plain'}, 'schools.json is unreadable: nobody is known to be new');
+});
+
+test('the agent writes the people in lower case', () => {
     const s = readSchools(two());
-    for (const name of ['guest', 'kiosk-nwea', 'zed@north.example'])
-        assert.deepEqual(planSignIn(name, true, s), {kind: 'plain'}, name);
-    assert.deepEqual(planSignIn('bob@south.example', true, null), {kind: 'plain'});
+    assert.deepEqual(planSignIn('Bob@South.example', true, s), {kind: 'select', school: s.schools[1]});
+    assert.deepEqual(planSignIn('Ann@north.example', true, s), {kind: 'plain'});
+    assert.equal(personSchoolName(s, 'Bob@South.example'), 'South School');
 });
 
 test('an address that is not a person of this computer is a new person', () => {

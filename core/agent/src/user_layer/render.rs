@@ -45,7 +45,7 @@ use anyhow::{bail, Context, Result};
 use bundle::settings::{
     user_views, HomeMode, Preset, School, Settings, UserGroup, UserSettings, UserView,
 };
-use bundle::ItemResult;
+use bundle::{Descriptor, ItemResult};
 use serde::{Deserialize, Serialize};
 
 use super::switch::{self, switch_to};
@@ -187,12 +187,118 @@ pub fn read_index(var_dir: &Path) -> Option<Index> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// Whether the index on disk is the one of the school `school`. A missing or unreadable one is of no school.
+pub fn index_is_of(paths: &SysPaths, school: &str) -> bool {
+    read_index(&paths.var_dir).is_some_and(|i| i.settings.school.id == school)
+}
+
 pub fn step() -> Step {
     Step {
         name: "user-layer",
         fast: true,
         run,
-        free: None,
+        free: Some(run_free),
+    }
+}
+
+/// The free computer's user layer: none. Whatever the last school left goes ([`clear`]), in every free round, so that a
+/// round cut short by a power failure, or a computer that kept the files before this step had a free side, is put
+/// right by the next one. The homes and what other steps wrote are not this step's.
+///
+/// The school lock comes first and the marker's lock second. A school joined since this round started is left alone (its
+/// own round comes next); so is a session still open, and the failed item brings the next round soon.
+fn run_free(_: &Descriptor, env: &mut Env) -> Vec<ItemResult> {
+    let paths = env.paths;
+    let root = paths.root.as_path();
+    let problem = |what: &str, e: anyhow::Error| vec![failed(ITEM, format!("{what}: {e:#}"))];
+    let school = match crate::school::lock(&paths.state_dir, crate::school::LOCK_TIMEOUT) {
+        Ok(l) => l,
+        Err(e) => return problem("the school lock", e),
+    };
+    match crate::school::load(school.state_dir()) {
+        Ok(s) if s.selected().is_some() => return Vec::new(),
+        Ok(_) => {}
+        Err(e) => return problem("reading the schools", e),
+    }
+    let _marker = match switch::lock_active(root, switch::LOCK_WAIT) {
+        Ok(l) => l,
+        Err(e) => return problem("the session marker's lock", e),
+    };
+    if switch::marker_present(root) {
+        return vec![failed(
+            ITEM,
+            "someone is still signed in; the removed school's files go when they have signed out"
+                .into(),
+        )];
+    }
+    let errs = clear(paths, env.runner);
+    vec![if errs.is_empty() {
+        ok(ITEM)
+    } else {
+        failed(ITEM, errs.join("; "))
+    }]
+}
+
+/// Removes everything this layer wrote. Each part is tried whatever happened to the others, and the index goes last
+/// but always: while it is there, sign-in takes the computer for a school's ([`super::user_layer_on`]). It is emptied
+/// first, so that a clear cut short leaves no index that names views with missing files.
+fn clear(paths: &SysPaths, runner: &dyn Runner) -> Vec<String> {
+    let root = paths.root.as_path();
+    let mut errs = Vec::new();
+    let mut part = |what: &str, r: Result<()>| {
+        if let Err(e) = r {
+            errs.push(format!("removing the last school's {what}: {e:#}"));
+        }
+    };
+    let below = |dir: &str| existing(safefs::open_dir(root, Path::new(dir), false));
+    let drop = |dir: Result<Option<OwnedFd>>, name: &str| match dir? {
+        Some(d) => safefs::remove_at(&d, name),
+        None => Ok(()),
+    };
+    let drop_tree = |dir: Result<Option<OwnedFd>>, name: &str| match dir? {
+        Some(d) => safefs::remove_tree_at(&d, name),
+        None => Ok(()),
+    };
+    part("claim on the views", disown_index(paths));
+    part("blocked programs", exec_block::clear(paths, runner));
+    part(
+        "Chrome policy",
+        drop(below(chrome_policy::POLICY_DIR), chrome_policy::POLICY_FILE),
+    );
+    part(
+        "Chrome policy copies",
+        drop_tree(below(POLICIES_DIR), STAGING_SUB),
+    );
+    // The profile first: one that names a missing database makes every dconf client warn
+    part("dconf profile", drop(below(PROFILE_DIR), PROFILE_FILE));
+    part("dconf database", drop(below(DCONF_DB_DIR), SESSION_DB));
+    let public = || open_existing_abs(&paths.public_dir);
+    part("session link", public().and_then(remove_session_link));
+    part(
+        "session mode",
+        drop(public(), exec_block::SESSION_MODE_FILE),
+    );
+    part("session files", drop_tree(public(), STATE_SUB));
+    match open_existing_abs(&paths.var_dir.join(STATE_SUB)) {
+        Ok(Some(state)) => remove_each(&state, &|n| n != INDEX_FILE, |n, e| part(n, Err(e))),
+        Ok(None) => {}
+        Err(e) => part("views", Err(e)),
+    }
+    part("index", remove_index(paths));
+    part(
+        "views",
+        drop_tree(open_existing_abs(&paths.var_dir), STATE_SUB),
+    );
+    errs
+}
+
+fn remove_session_link(public: Option<OwnedFd>) -> Result<()> {
+    let Some(public) = public else {
+        return Ok(());
+    };
+    match rustix::fs::unlinkat(&public, SESSION_LINK, rustix::fs::AtFlags::empty()) {
+        Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(()),
+        Err(e) => Err(std::io::Error::from(e).into()),
     }
 }
 
@@ -217,6 +323,18 @@ fn render_all(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     // Tightening first (R17): the legacy file is the one the exec-block's boot sync reads.
     if let Err(e) = exec_block::write_session_mode(paths, true) {
         errs.push(format!("session mode: {e:#}"));
+    }
+    // Schools share the names of the config dirs: an index left by another one would name dirs that hold this one's
+    // files from the first write on, so it goes first (an unreadable one names nobody's). Under the marker's lock: a
+    // sign-in checks the index and switches in the files it names while it holds that lock.
+    if !index_is_of(paths, &ctx.settings.school.id) {
+        let removed = switch::lock_active(&paths.root, switch::LOCK_WAIT)
+            .context("the session marker's lock")
+            .and_then(|_lock| remove_index(paths));
+        if let Err(e) = removed {
+            errs.push(format!("the old index cannot be removed: {e:#}"));
+            return vec![failed(ITEM, errs.join("; "))];
+        }
     }
     let device_group = ctx.device.group.as_deref();
     let views = user_views(ctx.settings, device_group);
@@ -280,7 +398,7 @@ fn render_all(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     out
 }
 
-fn neutral_rendered() -> Rendered {
+pub(super) fn neutral_rendered() -> Rendered {
     let n = neutral();
     Rendered {
         dir: NEUTRAL_DIR.into(),
@@ -359,7 +477,9 @@ fn follow_session(
         };
     }
     let named = a.dir.clone();
-    let Some(r) = configs.get(&a.user_config) else {
+    // The guest let in without an index ([`switch::on_open`]) has no view to lose
+    let neutral = (a.user_config == NEUTRAL_DIR).then(neutral_rendered);
+    let Some(r) = neutral.as_ref().or_else(|| configs.get(&a.user_config)) else {
         let item = removed(paths, runner, a);
         // `removed` rewrote the marker's dir; the dir it named before stays this round too (unreadable now: nothing is
         // removed or closed)
@@ -865,8 +985,30 @@ fn write_index(paths: &SysPaths, index: &Index) -> Result<()> {
     Ok(())
 }
 
+/// Leaves an index, if there is one, that is of no school ([`index_is_of`]).
+fn disown_index(paths: &SysPaths) -> Result<()> {
+    match open_existing_abs(&paths.var_dir.join(STATE_SUB))? {
+        Some(dir) if super::index_present(paths) => {
+            safefs::write_at(&dir, INDEX_FILE, b"", 0o600).map(|_| ())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn remove_index(paths: &SysPaths) -> Result<()> {
+    match open_existing_abs(&paths.var_dir.join(STATE_SUB))? {
+        Some(dir) => safefs::remove_at(&dir, INDEX_FILE),
+        None => Ok(()),
+    }
+}
+
 fn open_existing_abs(path: &Path) -> Result<Option<OwnedFd>> {
-    match safefs::open_abs_dir(path, false) {
+    existing(safefs::open_abs_dir(path, false))
+}
+
+/// An opened directory; `None` when it is missing.
+fn existing(opened: Result<OwnedFd>) -> Result<Option<OwnedFd>> {
+    match opened {
         Ok(d) => Ok(Some(d)),
         Err(e) if is_not_found(&e) => Ok(None),
         Err(e) => Err(e),

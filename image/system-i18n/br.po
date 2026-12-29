@@ -41,6 +41,12 @@ msgstr "Unan bennak a zo c'hoazh kevreet war an trevnad-mañ. Rankout a ra digev
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "N'eo ket deuet an trevnad-mañ a-benn da brientiñ hoc'h estez. Klaskit en-dro a-benn ur pennadig, pe adloc'hit an trevnad."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "N'eo ket prest an urzhiataer-mañ c'hoazh. Klaskit en-dro a-benn un nebeud munutennoù. Ma ne sikour ket se, adloc'hit an urzhiataer."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "O prientiñ an urzhiataer-mañ. Gallout a ra padout betek ur vunutenn."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "N'eo ket ar gont-mañ eus ur skol. Kevreit gant ho kont skol."
 

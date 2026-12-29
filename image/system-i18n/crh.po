@@ -41,6 +41,12 @@ msgstr "Birisi hâlâ bu cihazda oturım açıq. Evel çıqmalı, yaki cihaznı 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Bu cihaz oturımıñıznı azırlap olamadı. Bir azdan soñ kene tecribe etiñiz ya da cihaznı yañıdan başlatıñız."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Bu kompyuter daa azır degil. Bir qaç daqqadan soñ kene tecribe etiñiz. Bu yardım etmese, kompyuterni yañıdan başlatıñız."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Bu kompyuter azırlana. Bu bir daqqağace süre bilir."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Bu hesap mektepke ait degil. Mektep hesabıñız ile kiriñiz."
 

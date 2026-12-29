@@ -877,6 +877,12 @@ fn boot_kicks_cleanup_for_every_kiosk_account() {
     present(&r, "kiosk-calc", 1901, "Calc");
     run_step(&r, root.path(), &mut sys, &g, Phase::Full);
     assert_eq!(count(&r.calls(), "systemctl start"), 0, "{:?}", r.calls());
+    // The quick round of a new school while the computer is up: someone may be in a locked session, which a cleanup ends
+    let r = FakeRunner::new();
+    present(&r, "kiosk-a", 1900, "A");
+    present(&r, "kiosk-calc", 1901, "Calc");
+    run_step(&r, root.path(), &mut sys, &g, Phase::Quick);
+    assert_eq!(count(&r.calls(), "systemctl start"), 0, "{:?}", r.calls());
     // 开机：每个账号一次
     let r = FakeRunner::new();
     present(&r, "kiosk-a", 1900, "A");

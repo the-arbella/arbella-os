@@ -41,6 +41,12 @@ msgstr "کەسێک هێشتا لەسەر ئەم ئامێرە چووەتە ژوو
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ئەم ئامێرە نەیتوانی دانیشتنەکەت ئامادە بکات. تۆزێکی تر دووبارە هەوڵ بدەرەوە، یان ئامێرەکە دووبارە پێبکەرەوە."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "ئەم کۆمپیوتەرە هێشتا ئامادە نییە. چەند خولەکێکی تر دووبارە هەوڵ بدەرەوە. ئەگەر ئەوە یارمەتی نەدا، کۆمپیوتەرەکە دووبارە پێبکەرەوە."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "ئەم کۆمپیوتەرە ئامادە دەکرێت. لەوانەیە تا خولەکێک بخایەنێت."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "ئەم هەژمارە سەر بە قوتابخانەیەک نییە. بە هەژماری قوتابخانەکەت بچۆ ژوورەوە."
 

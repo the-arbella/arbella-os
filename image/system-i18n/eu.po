@@ -41,6 +41,12 @@ msgstr "Norbait oraindik saioa hasita dago gailu honetan. Lehenik saioa itxi beh
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Gailu honek ezin izan du zure saioa prestatu. Saiatu berriro une batean, edo berrabiarazi gailua."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ordenagailu hau ez dago prest oraindik. Saiatu berriro minutu batzuk barru. Horrek laguntzen ez badu, berrabiarazi ordenagailua."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Ordenagailu hau prestatzen. Minutu bat arte iraun dezake."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Kontu hau ez dagokio ikastetxe bati. Hasi saioa zure ikastetxeko kontuarekin."
 

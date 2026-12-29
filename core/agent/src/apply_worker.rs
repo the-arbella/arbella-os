@@ -527,6 +527,8 @@ mod tests {
             ..AgentConfig::default()
         };
         crate::testutil::write_descriptor(&d.path().join("root"));
+        // The school's user layer is on disk: a round is one pass over the steps.
+        crate::user_layer::render::tests::seed_index(&paths, &crate::testutil::Fixture::new(""));
         let applier = Arc::new(SystemApplier::with_steps(paths, runner.clone(), steps));
         let h = spawn(applier, cfg, reqwest::Client::new(), quiet);
         (h, runner, d)

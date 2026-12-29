@@ -41,6 +41,12 @@ msgstr "هنوز کسی در این دستگاه وارد شده است. او ب
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "این دستگاه نتوانست نشست شما را آماده کند. کمی بعد دوباره تلاش کنید، یا دستگاه را راه‌اندازی مجدد کنید."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "این رایانه هنوز آماده نیست. چند دقیقه دیگر دوباره تلاش کنید. اگر کمکی نکرد، رایانه را راه‌اندازی مجدد کنید."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "در حال آماده‌سازی این رایانه. این کار ممکن است تا یک دقیقه طول بکشد."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "این حساب متعلق به مدرسه‌ای نیست. با حساب مدرسه‌تان وارد شوید."
 

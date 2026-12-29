@@ -41,6 +41,12 @@ msgstr "Umntu usangene kweli sixhobo. Kufuneka aphume kuqala, okanye uqale kwakh
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Esi sixhobo asikwazanga kulungisa iseshoni yakho. Zama kwakhona emva kwexeshana, okanye uqale kwakhona isixhobo."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Le khompyuter ayikakulungi. Zama kwakhona kwimizuzu embalwa. Ukuba oko akuncedi, qala kwakhona ikhompyuter."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Kulungiswa le khompyuter. Oku kungathatha ukuya kuthi ga kumzuzu omnye."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Le akhawunti ayiyo yesikolo. Ngena ngeakhawunti yesikolo sakho."
 

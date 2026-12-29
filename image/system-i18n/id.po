@@ -41,6 +41,12 @@ msgstr "Seseorang masih masuk di perangkat ini. Orang tersebut harus keluar terl
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Perangkat ini tidak dapat menyiapkan sesi Anda. Coba lagi sebentar lagi, atau mulai ulang perangkat."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Komputer ini belum siap. Coba lagi beberapa menit lagi. Jika itu tidak membantu, mulai ulang komputer."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Menyiapkan komputer ini. Ini dapat memakan waktu hingga satu menit."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Akun ini bukan milik sekolah. Masuk dengan akun sekolah Anda."
 

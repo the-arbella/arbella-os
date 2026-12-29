@@ -360,4 +360,6 @@ Reported in `status` (§4.4) and pinned by vectors:
   serial (the first unaffected), fetch, removal with key rotation, and escrow, and prints one JSON report. The stand-in platform (`core/standin`) passes it in this
   repository's tests; the real platform passes it before any computer uses it.
 - **Model**: `core/agent/src/join/spec/Join.tla` models the computer and the platform as this text states it.
+  `core/agent/src/user_layer/spec/ApplyGate.tla` goes on where a join is stored: a session opens only with the selected
+  school's settings in force.
 - **Lab**: the design's §11 runs.

@@ -41,6 +41,12 @@ msgstr "Tha cuideigin fhathast clàraichte a-steach air an uidheam seo. Feumaidh
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Cha b' urrainn dhan uidheam seo an seisean agad ullachadh. Feuch ris a-rithist an ceann tiotan, no ath-thòisich an t-uidheam."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Chan eil an coimpiutair seo deiseil fhathast. Feuch ris a-rithist an ceann beagan mhionaidean. Mura cuidich sin, ath-thòisich an coimpiutair."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Ag ullachadh a' choimpiutair seo. Dh'fhaoidte gun toir seo suas ri mionaid."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Chan eil an cunntas seo aig sgoil sam bith. Clàraich a-steach le cunntas na sgoile agad."
 

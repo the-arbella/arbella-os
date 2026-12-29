@@ -41,6 +41,12 @@ msgstr "কোনোবাই এতিয়াও এই ডিভাইচত
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "এই ডিভাইচটোৱে আপোনাৰ ছেশ্বন সাজু কৰিব নোৱাৰিলে। অলপ পিছত পুনৰ চেষ্টা কৰক, নাইবা ডিভাইচটো পুনৰাৰম্ভ কৰক।"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "এই কমপিউটাৰটো এতিয়াও সাজু হোৱা নাই। কেইমিনিটমান পিছত পুনৰ চেষ্টা কৰক। তাতো কাম নহ'লে কমপিউটাৰটো পুনৰাৰম্ভ কৰক।"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "এই কমপিউটাৰটো সাজু কৰি থকা হৈছে। ইয়াত এক মিনিটলৈকে সময় লাগিব পাৰে।"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "এই একাউণ্ট কোনো বিদ্যালয়ৰ নহয়। আপোনাৰ বিদ্যালয়ৰ একাউণ্টেৰে ছাইন ইন কৰক।"
 

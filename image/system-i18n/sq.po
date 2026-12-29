@@ -41,6 +41,12 @@ msgstr "Dikush është ende i identifikuar në këtë pajisje. Ai duhet të dal�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Kjo pajisje nuk mundi ta përgatiste seancën tuaj. Provoni përsëri pas pak, ose rinisni pajisjen."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ky kompjuter nuk është ende gati. Provoni përsëri pas disa minutash. Nëse kjo nuk ndihmon, rinisni kompjuterin."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Po përgatitet ky kompjuter. Kjo mund të zgjasë deri në një minutë."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Kjo llogari nuk i përket një shkolle. Hyni me llogarinë e shkollës suaj."
 

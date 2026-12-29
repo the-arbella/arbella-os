@@ -1,0 +1,15 @@
+# Matrix for tlc-matrix.sh (formal-verify). Two schools, one seat.
+spec ApplyGate.tla
+check INVARIANTS TypeOK SessionOfSelected MemberHasRules MemberOwnSchool IndexNamesItsFiles CancelledOpensNothing FreeIsClean GuestGetsIn NobodyInVain
+reach JoinedAndOpen | base
+reach GuestNeutral | broken
+reach WaitsOnOldIndex | base
+reach HalfCleared | base
+run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE
+run broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=TRUE
+
+spec ApplyGate.tla
+check PROPERTIES SignInEnds OpensWhatItChecked
+# Without a change from outside; the sign-ins themselves join and switch schools.
+run live | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=0 MaxCrash=1 Broken=FALSE
+run live broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=0 MaxCrash=0 Broken=TRUE

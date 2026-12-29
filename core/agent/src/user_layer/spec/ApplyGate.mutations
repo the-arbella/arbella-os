@@ -1,0 +1,118 @@
+# Mutations for mutate.py (formal-verify): the bugs of #52 replayed, and what the checks against them could lose.
+
+mutation #52 as reported: a sign-in does not wait for the new school's settings
+detects NobodyInVain
+only base
+-   /\ InForce(pol)
+-   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, refused>>
++   /\ (sel # No \/ InForce(pol))
++   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, refused>>
+
+mutation the wait does not ask whose index it is
+detects NobodyInVain
+only base
+-   IF sel # No THEN p # No /\ idx = sel
++   IF sel # No THEN p # No
+
+mutation the wait does not ask for a school's login policy
+detects MemberHasRules
+only base
+-   IF sel # No THEN p # No /\ idx = sel
++   IF sel # No THEN idx = sel
+
+mutation a school account opens when its school was removed while it waited
+detects MemberHasRules
+only base
+- ChecksFree == TRUE                                \* a school account never opens where no school is selected,
++ ChecksFree == FALSE
+
+mutation a sign-in cancelled during the wait goes on
+detects CancelledOpensNothing
+only base
+-   /\ InForce(pol)
+-   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, refused>>
++   /\ InForce(pol)
++   /\ IF FALSE THEN sgn' = IdleSign /\ UNCHANGED <<ses, refused>>
+
+mutation a join does not ask for a round
+detects SignInEnds
+only live
+-   /\ due' = (due \/ sel # sgn.s)
++   /\ due' = due
+
+mutation the guest is refused without the selected school's index
+detects GuestGetsIn
+only broken
+-      ELSE IF sgn.who = "guest"
+-           THEN /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
++      ELSE IF FALSE
++           THEN /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
+
+mutation the last school's index stays while the next one's files are rendered
+detects IndexNamesItsFiles
+only base
+- DropsFirst == TRUE                      \* render_all removes another school's index before it renders,
++ DropsFirst == FALSE
+
+mutation the round removes the index without the marker's lock
+detects OpensWhatItChecked
+only live
+- DropLocks == TRUE                       \* and not while a sign-in switches in the files that index names
++ DropLocks == FALSE
+
+mutation a clear removes files before it disowns the index
+detects IndexNamesItsFiles
+only base
+-                 /\ idx' = IF idx = No THEN No ELSE "nobody"     \* disown_index: before any file goes
++                 /\ idx' = idx
+
+mutation a computer without a school keeps the last one's files (before 80f19b9)
+detects FreeIsClean
+only base
+-   /\ Goto(IF rnd.s = No THEN "clear1" ELSE "drop")
++   /\ rnd' = IF rnd.s = No THEN IdleRound ELSE [rnd EXCEPT !.pc = "drop"]
+
+mutation a clear does not look for an open session
+detects SessionOfSelected
+only base
+- LooksForSessions == TRUE                          \* run_free leaves an open session alone
++ LooksForSessions == FALSE
+
+mutation a clear put off for an open session is not tried again
+detects SessionOfSelected
+only base
+-            THEN rnd' = IdleRound /\ due' = TRUE /\ UNCHANGED <<holes, idx, lock>>
++            THEN rnd' = IdleRound /\ UNCHANGED <<due, holes, idx, lock>>
+
+mutation an emptied index is written as a file of unknown kind
+detects TypeOK
+only base
+-                 /\ idx' = IF idx = No THEN No ELSE "nobody"     \* disown_index: before any file goes
++                 /\ idx' = "empty"
+
+mutation the look does not ask whose school is selected, nor does the open
+detects MemberOwnSchool
+only base
+- ChecksOwn == TRUE                                 \* nor where another school than its own is: asked at the look
+- ChecksAgain == TRUE                               \* and under the marker's lock
++ ChecksOwn == FALSE
++ ChecksAgain == FALSE
+
+mutation the school is asked at the look only, not under the marker's lock
+detects MemberOwnSchool
+only base
+- ChecksAgain == TRUE                               \* and under the marker's lock
++ ChecksAgain == FALSE
+
+mutation a sign-in that ended at the marker's lock goes on
+detects CancelledOpensNothing
+only base
+-   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<lock, refused>>
+-      ELSE IF IndexSchool # No
++   /\ IF IndexSchool # No
+
+mutation a guest whose view is broken is refused
+detects GuestGetsIn
+only base
+-              /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
++              /\ Refuse /\ UNCHANGED lock

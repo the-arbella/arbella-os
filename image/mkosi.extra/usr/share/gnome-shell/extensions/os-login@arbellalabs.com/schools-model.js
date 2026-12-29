@@ -65,9 +65,9 @@ export function selectedSchool(schools) {
     return schools?.schools.find(s => s.id === schools.selected) ?? null;
 }
 
-// The school a person of this computer signed in with last, or null.
+// The school a person of this computer signed in with last, or null. The agent writes the names in lower case.
 function schoolOf(schools, userName) {
-    const id = schools?.people[userName];
+    const id = schools?.people[userName.toLowerCase()];
     return schools?.schools.find(s => s.id === id) ?? null;
 }
 
@@ -78,14 +78,20 @@ export function personSchoolName(schools, userName) {
 
 // What to do before the sign-in of `answer` (the name chosen or typed) starts:
 //   select: a person of this computer whose school is not the selected one: select it first;
-//   new:    an address that is not a person of this computer: the card opens without naming a school;
+//   new:    an address that is not a person of this computer, or one whose school was removed from it (the account stays,
+//           the school does not): the card opens without naming a school;
 //   plain:  anything else (a person of the selected school, Guest, a locked app, a local account).
-export function planSignIn(answer, isLocalPerson, schools) {
-    if (isLocalPerson) {
-        const school = schoolOf(schools, answer);
-        return school && school.id !== schools.selected ? {kind: 'select', school} : {kind: 'plain'};
-    }
-    return answer.includes('@') ? {kind: 'new'} : {kind: 'plain'};
+// `free`: schoolsState's; without schools and not free, schools.json is unreadable and a person of this computer is not
+// taken for a new one.
+export function planSignIn(answer, isLocalPerson, schools, free) {
+    if (!answer.includes('@'))
+        return {kind: 'plain'};
+    if (!isLocalPerson)
+        return {kind: 'new'};
+    const school = schoolOf(schools, answer);
+    if (school)
+        return school.id !== schools.selected ? {kind: 'select', school} : {kind: 'plain'};
+    return schools || free ? {kind: 'new'} : {kind: 'plain'};
 }
 
 // The shelf's school line and its menu: null on a free computer. With several schools the line is "<school> ▾" and the

@@ -41,6 +41,12 @@ msgstr "ဤစက်ထဲတွင် တစ်စုံတစ်ဦး ဆက�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ဤစက်သည် သင်၏ ဆက်ရှင်ကို ပြင်ဆင်၍ မရပါ။ ခဏနေမှ ထပ်စမ်းကြည့်ပါ သို့မဟုတ် စက်ကို ပြန်စတင်ပါ။"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "ဤကွန်ပျူတာ အသင့်မဖြစ်သေးပါ။ မိနစ်အနည်းငယ်ကြာမှ ထပ်စမ်းကြည့်ပါ။ အဆင်မပြေသေးပါက ကွန်ပျူတာကို ပြန်စတင်ပါ။"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "ဤကွန်ပျူတာကို ပြင်ဆင်နေပါသည်။ တစ်မိနစ်အထိ ကြာနိုင်ပါသည်။"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "ဤအကောင့်သည် ကျောင်းတစ်ခုနှင့် မသက်ဆိုင်ပါ။ သင့်ကျောင်းအကောင့်ဖြင့် ဝင်ရောက်ပါ။"
 

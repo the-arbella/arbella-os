@@ -41,6 +41,12 @@ msgstr "Algú encara té la sessió iniciada en aquest dispositiu. Ha de tancar 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Aquest dispositiu no ha pogut preparar la vostra sessió. Torneu-ho a provar d'aquí a un moment o reinicieu el dispositiu."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Aquest ordinador encara no està preparat. Torneu-ho a provar d'aquí a uns minuts. Si això no ajuda, reinicieu l'ordinador."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "S'està preparant aquest ordinador. Això pot trigar fins a un minut."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Aquest compte no pertany a cap escola. Inicieu la sessió amb el compte de la vostra escola."
 

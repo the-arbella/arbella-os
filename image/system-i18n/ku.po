@@ -41,6 +41,12 @@ msgstr "Kesek hê jî di vê cîhazê de têketî ye. Pêdivî ye ku pêşî der
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Vê cîhazê nikarîbû danişîna te amade bike. Piştî kêliyekê dîsa biceribîne, an jî cîhazê ji nû ve bide destpêkirin."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ev komputer hê ne amade ye. Piştî çend deqeyan dîsa biceribînin. Heke ev bi kêr neyê, komputerê ji nû ve bidin destpêkirin."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Ev komputer tê amadekirin. Ev dikare heta deqeyekê dirêj bike."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Ev hesab ne yê dibistanekê ye. Bi hesabê dibistana xwe têkevin."
 

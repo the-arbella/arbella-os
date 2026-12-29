@@ -41,6 +41,12 @@ msgstr "ఎవరో ఇంకా ఈ పరికరంలో సైన్ ఇ�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ఈ పరికరం మీ సెషన్‌ను సిద్ధం చేయలేకపోయింది. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి, లేదా పరికరాన్ని రీస్టార్ట్ చేయండి."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "ఈ కంప్యూటర్ ఇంకా సిద్ధంగా లేదు. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి. దానివల్ల ఫలితం లేకపోతే, కంప్యూటర్‌ను రీస్టార్ట్ చేయండి."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "ఈ కంప్యూటర్‌ను సిద్ధం చేస్తోంది. దీనికి ఒక నిమిషం వరకు పట్టవచ్చు."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "ఈ ఖాతా ఏ పాఠశాలకు చెందినది కాదు. మీ పాఠశాల ఖాతాతో సైన్ ఇన్ చేయండి."
 

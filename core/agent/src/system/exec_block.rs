@@ -467,47 +467,21 @@ pub fn apply_lifted(paths: &SysPaths, runner: &dyn Runner, lifted: &Caps) -> Res
     ensured
 }
 
-/// Whether [`LIFTED_FILE`] records any lifted capability (missing, unreadable or not understood: none).
-pub fn lifts_recorded(paths: &SysPaths) -> bool {
-    !read_lifted_file(paths).is_empty()
-}
-
-/// Forgets every lift of the user layer (its format 3 state goes under format 1/2) and converges to the mode word on
-/// disk, under the lock: a blocked word mounts every stub and an open one (a format 1/2 `full` Group) lifts everything;
-/// a mode file that is not understood or cannot be read blocks everything; no state changes no mount. [`LIFTED_FILE`] is
-/// removed only once the mounts are right (never when the mode file cannot be read): until then [`lifts_recorded`] stays
-/// true, so the caller retries.
-pub fn drop_lifts(paths: &SysPaths, runner: &dyn Runner) -> Result<()> {
+/// The computer has no school: no mode and no lift on disk, as before its first school, then every target is the
+/// image's own again. The mode goes first: a later [`sync`] (a sysext refresh, the next boot) finds no state and blocks
+/// nothing, however far this got. All three are tried.
+pub fn clear(paths: &SysPaths, runner: &dyn Runner) -> Result<()> {
     let _lock = lock(&paths.root)?;
-    let target = match read_mode_word(paths) {
-        Ok(None) => None,
-        Ok(Some(Some(ModeWord::Open))) => Some(all_caps()),
-        Ok(Some(Some(ModeWord::Blocked)) | Some(None)) => Some(Caps::new()),
-        Err(e) => {
-            // Cannot tell the mode: everything blocked, the lifts stay recorded (retried) and the failure returned
-            let blocked = ensure_set(&paths.root, runner, &Caps::new(), true);
-            let e = e.context(format!("reading {MODE_FILE}; blocked everything"));
-            return match blocked {
-                Ok(()) => Err(e),
-                Err(b) => Err(e.context(format!("{b:#}"))),
-            };
-        }
+    let mode = match crate::safefs::open_abs_dir(&paths.var_dir, false) {
+        Ok(d) => crate::safefs::remove_at(&d, MODE_FILE),
+        Err(e) if crate::apply::is_not_found(&e) => Ok(()),
+        Err(e) => Err(e),
     };
-    if let Some(lifted) = target {
-        ensure_set(&paths.root, runner, &lifted, true)?;
-    }
-    clear_lifted_file(paths)
-}
-
-/// [`MODE_FILE`] alone: `None` without state, `Some(None)` when not understood.
-#[allow(clippy::option_option)]
-fn read_mode_word(paths: &SysPaths) -> Result<Option<Option<ModeWord>>> {
-    let dir = match crate::safefs::open_abs_dir(&paths.var_dir, false) {
-        Ok(d) => d,
-        Err(e) if crate::apply::is_not_found(&e) => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    Ok(crate::safefs::read_at(&dir, MODE_FILE)?.map(|b| parse_mode(&b)))
+    let lifted = clear_lifted_file(paths);
+    let opened = ensure(&paths.root, runner, false);
+    mode.with_context(|| format!("remove {MODE_FILE}"))?;
+    lifted?;
+    opened
 }
 
 /// `exec-block`（sysext 合并、刷新之后；GDM 之前；`apply-local` 一开始）：持锁之后才读盘上的模式（应用正持锁改模式时

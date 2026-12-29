@@ -41,6 +41,12 @@ msgstr "Бұл құрылғыға әлі біреу кірген. Ол алды�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Бұл құрылғы сеансыңызды дайындай алмады. Біраздан кейін қайталап көріңіз немесе құрылғыны қайта қосыңыз."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Бұл компьютер әлі дайын емес. Бірнеше минуттан кейін қайталап көріңіз. Егер бұл көмектеспесе, компьютерді қайта қосыңыз."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Бұл компьютер дайындалуда. Бұл бір минутқа дейін созылуы мүмкін."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Бұл тіркелгі мектепке тиесілі емес. Мектеп тіркелгісімен кіріңіз."
 

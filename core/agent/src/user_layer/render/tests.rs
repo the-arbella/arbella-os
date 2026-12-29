@@ -57,6 +57,24 @@ fn example_without_teacher() -> Fixture {
     Fixture::new(&EXAMPLE.replace("id = \"teacher\"", "id = \"staff\""))
 }
 
+/// `fx` as the settings of another school (the views, and so the config dirs, have the same names).
+pub(crate) fn of_other_school(fx: Fixture) -> Fixture {
+    let mut s = fx.settings;
+    s.school.id = "00000000-0000-4000-8000-00000000000b".into();
+    Fixture::from_settings(s)
+}
+
+/// Leaves the index of a finished `user-layer` step for the settings of `fx`, without any view.
+pub(crate) fn seed_index(paths: &SysPaths, fx: &Fixture) {
+    let index = Index {
+        settings: stripped(&fx.settings),
+        device_group: None,
+        views: BTreeMap::new(),
+        neutral: neutral_rendered(),
+    };
+    write_index(paths, &index).unwrap();
+}
+
 /// The view keys and their directory names.
 pub(crate) fn teacher_dir() -> String {
     config_dir_name("g:teacher")
@@ -531,6 +549,75 @@ fn index_is_root_only() {
     assert_eq!(mode(public(root.path())), 0o711);
 }
 
+/// Whether the index was on disk at each `dconf compile`.
+struct IndexAtCompile {
+    inner: CompileRunner,
+    index: PathBuf,
+    seen: std::sync::Mutex<Vec<bool>>,
+}
+
+impl crate::runner::Runner for IndexAtCompile {
+    fn run(&self, cmd: &crate::runner::Cmd) -> anyhow::Result<crate::runner::Output> {
+        if cmd.program == "dconf" && cmd.args.first().is_some_and(|a| a == "compile") {
+            self.seen.lock().unwrap().push(self.index.exists());
+        }
+        self.inner.run(cmd)
+    }
+}
+
+/// Renders the example over whatever index is on disk; whether the index was there at each `dconf compile`.
+fn index_during_render(root: &Path) -> Vec<bool> {
+    let r = IndexAtCompile {
+        inner: CompileRunner::default(),
+        index: var(root).join(INDEX_FILE),
+        seen: Default::default(),
+    };
+    let out = run_step_with(step(), root, &example(), &r, &mut SysState::default());
+    ok_item(&out, ITEM);
+    let seen = r.seen.into_inner().unwrap();
+    assert!(!seen.is_empty());
+    seen
+}
+
+/// Schools share the names of the config dirs: an index left by another school would name dirs that already hold this
+/// one's files, so it goes before the first of them is written.
+#[test]
+fn another_schools_index_goes_before_the_render() {
+    let root = root();
+    render(root.path(), &of_other_school(example()));
+    assert!(index_during_render(root.path()).iter().all(|there| !there));
+    let now = read_index(&paths(root.path()).var_dir).unwrap();
+    assert_eq!(now.settings.school.id, example().settings.school.id);
+}
+
+#[test]
+fn an_unreadable_index_goes_before_the_render() {
+    let root = root();
+    render(root.path(), &example());
+    fs::write(var(root.path()).join(INDEX_FILE), "{garbage").unwrap();
+    assert!(index_during_render(root.path()).iter().all(|there| !there));
+}
+
+/// A reapply of the same school keeps the index: people sign in while it runs.
+#[test]
+fn the_same_schools_index_stays_during_the_render() {
+    let root = root();
+    render(root.path(), &example());
+    assert!(index_during_render(root.path()).iter().all(|there| *there));
+}
+
+/// An index that cannot be removed: nothing is written into the dirs it may name, and the step says so.
+#[test]
+fn an_index_that_cannot_be_removed_stops_the_render() {
+    let root = root();
+    fs::create_dir_all(var(root.path()).join(INDEX_FILE).join("x")).unwrap();
+    let (out, r) = render(root.path(), &example());
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!((out[0].item.as_str(), out[0].ok), (ITEM, false));
+    assert!(r.calls().is_empty(), "{:?}", r.calls());
+    assert!(!public(root.path()).exists());
+}
+
 fn mode(p: PathBuf) -> u32 {
     fs::metadata(&p)
         .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
@@ -852,6 +939,23 @@ fn sign_in(root: &Path, r: &LiveRunner, id: &str, caps: &Caps) -> crate::user_la
     switch::write_active(root, &a).unwrap();
     exec_block::apply_lifted(&p, r, caps).unwrap();
     a
+}
+
+/// A guest let in without an index is in the neutral config ([`switch`]): the round that renders the school's views
+/// leaves them there, reports nothing wrong and lifts nothing.
+#[test]
+fn a_guest_in_the_neutral_config_stays_there() {
+    let root = root();
+    let r = live(root.path());
+    render_live(root.path(), &example(), &r);
+    let mut a = sign_in(root.path(), &r, NEUTRAL_DIR, &Caps::new());
+    a.dir = NEUTRAL_DIR.into();
+    a.held = true;
+    switch::write_active(root.path(), &a).unwrap();
+    let out = render_live(root.path(), &example(), &r);
+    assert_eq!(active_item(&out), None, "{out:?}");
+    assert_eq!(crate::user_layer::read_active(root.path()), Some(a));
+    assert!(terminal_blocked(root.path()));
 }
 
 /// A signed-in person keeps their user config through a reapply: its re-rendered files are switched in at once, and a
@@ -1536,4 +1640,209 @@ fn removed_config_with_unreadable_marker_after_reports_it() {
         Some("the signed-in session's marker is missing or cannot be read after the switch to neutral; kept every config this round")
     );
     assert_eq!(stale_left(root.path(), &old), [true; 3]);
+}
+
+// ---------------------------------------------------------------------------
+// A computer without a school: what the last one left goes (#52)
+// ---------------------------------------------------------------------------
+
+/// Runs the step's free side.
+fn free(root: &Path, r: &dyn crate::runner::Runner) -> Vec<ItemResult> {
+    let p = paths(root);
+    let mut env = Env {
+        paths: &p,
+        runner: r,
+        sys: &mut SysState::default(),
+    };
+    (step().free.expect("the step has a free side"))(&crate::testutil::descriptor(), &mut env)
+}
+
+/// Every file and link below `root` with its content or target, except `run/` (gone at the next boot) and the schools'
+/// lock file, which the first round that takes the lock makes.
+fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        for e in fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let rel = p.strip_prefix(root).unwrap().to_path_buf();
+            let kind = fs::symlink_metadata(&p).unwrap().file_type();
+            if kind.is_symlink() {
+                let to = fs::read_link(&p).unwrap();
+                out.insert(rel, to.to_string_lossy().into_owned().into_bytes());
+            } else if kind.is_file() {
+                if !rel.ends_with("school.lock") {
+                    out.insert(rel, fs::read(&p).unwrap());
+                }
+            } else if rel != Path::new("run") {
+                walk(root, &p, out);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(root, root, &mut out);
+    out
+}
+
+/// A computer whose school was just removed: its last round rendered, nobody signed in. With what the free side leaves
+/// on a computer that never had a school.
+fn after_a_removal() -> (tempfile::TempDir, BTreeMap<PathBuf, Vec<u8>>) {
+    let never = root();
+    let out = free(never.path(), &live(never.path()));
+    assert_eq!(out, vec![ok(ITEM)]);
+    let left = root();
+    render_live(left.path(), &example(), &live(left.path()));
+    assert!(terminal_blocked(left.path()));
+    assert!(session_link(left.path()).is_some());
+    (left, tree(never.path()))
+}
+
+/// Without a school the computer is what it was before its first one: no view, no Chrome policy, no dconf profile, no
+/// blocked program, also after a restart (nothing is left for the boot's `exec-block` to block again).
+#[test]
+fn a_free_computer_keeps_nothing_of_its_last_school() {
+    let (root, never) = after_a_removal();
+    let r = live(root.path());
+    assert_eq!(free(root.path(), &r), vec![ok(ITEM)]);
+    assert_eq!(tree(root.path()), never);
+    assert!(!terminal_blocked(root.path()));
+    assert!(!crate::user_layer::user_layer_on(
+        root.path(),
+        &paths(root.path()),
+        None
+    ));
+    // every later free round finds nothing to do
+    let r = live(root.path());
+    assert_eq!(free(root.path(), &r), vec![ok(ITEM)]);
+    assert!(r.0.calls().is_empty(), "{:?}", r.0.calls());
+    assert_eq!(tree(root.path()), never);
+}
+
+/// The power went while the last school's files were being removed: the next free round finishes, wherever it stopped.
+#[test]
+fn an_interrupted_clear_is_finished_by_the_next_round() {
+    for gone in [
+        "var/lib/os-system/exec-block-mode",
+        "etc/dconf/profile/user",
+        "etc/dconf/db/os-session",
+        "etc/opt/chrome/policies/managed/arbella-os.json",
+        "var/lib/os-public/session",
+        "var/lib/os-public/session-mode",
+        "var/lib/os-system/user-layer/index.json",
+    ] {
+        let (root, never) = after_a_removal();
+        fs::remove_file(root.path().join(gone)).unwrap();
+        assert_eq!(
+            free(root.path(), &live(root.path())),
+            vec![ok(ITEM)],
+            "{gone}"
+        );
+        assert_eq!(tree(root.path()), never, "{gone}");
+        assert!(!terminal_blocked(root.path()), "{gone}");
+    }
+}
+
+/// The index as every command of a round finds it on disk.
+struct IndexSeen<'a>(LiveRunner, &'a Path, std::sync::Mutex<Vec<bool>>);
+
+impl crate::runner::Runner for IndexSeen<'_> {
+    fn run(&self, cmd: &crate::runner::Cmd) -> anyhow::Result<crate::runner::Output> {
+        let p = paths(self.1);
+        let seen = index_is_of(&p, crate::testutil::SCHOOL_ID);
+        self.2.lock().unwrap().push(seen);
+        assert!(crate::user_layer::index_present(&p));
+        self.0.run(cmd)
+    }
+}
+
+/// From the first file it removes, a clear leaves no index that names the school's views: were the power to go and the
+/// same school be joined again, sign-in would take views with missing files for ready (ApplyGate.tla, GuestGetsIn). An
+/// index stays, though, so that sign-in does not take the computer for a clean one either.
+#[test]
+fn a_clear_disowns_the_views_before_it_removes_any() {
+    let (root, never) = after_a_removal();
+    let r = IndexSeen(live(root.path()), root.path(), Default::default());
+    assert_eq!(free(root.path(), &r), vec![ok(ITEM)]);
+    let seen = r.2.into_inner().unwrap();
+    assert!(!seen.is_empty() && !seen.contains(&true), "{seen:?}");
+    assert_eq!(tree(root.path()), never);
+}
+
+/// Someone of the removed school is still signed in: nothing is taken from under them, and the failed item brings the
+/// next round soon.
+#[test]
+fn a_session_still_open_keeps_its_files_until_it_is_over() {
+    let (root, never) = after_a_removal();
+    let r = live(root.path());
+    sign_in(root.path(), &r, "defaults", &Caps::new());
+    let before = tree(root.path());
+    let out = free(root.path(), &r);
+    assert_eq!(
+        (out.len(), out[0].item.as_str(), out[0].ok),
+        (1, ITEM, false)
+    );
+    assert_eq!(tree(root.path()), before);
+    fs::remove_file(root.path().join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
+    assert_eq!(free(root.path(), &r), vec![ok(ITEM)]);
+    // the sign-in's uid file went with the views
+    assert_eq!(tree(root.path()), never);
+}
+
+/// A join (or a selection) got in before this free round: its school's files are not this round's to remove.
+#[test]
+fn a_school_joined_meanwhile_is_left_alone() {
+    let (root, _) = after_a_removal();
+    let p = paths(root.path());
+    crate::school::test_join(&p.state_dir, root.path(), crate::testutil::SCHOOL_ID, "a@b");
+    let before = tree(root.path());
+    assert!(free(root.path(), &live(root.path())).iter().all(|i| i.ok));
+    assert_eq!(tree(root.path()), before);
+}
+
+/// Whether the computer has a school cannot be told: nothing is removed, and the step says so.
+#[test]
+fn unreadable_schools_remove_nothing() {
+    let (root, _) = after_a_removal();
+    let state = paths(root.path()).state_dir;
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join(crate::school::SCHOOLS_FILE), "{garbage").unwrap();
+    let before = tree(root.path());
+    let out = free(root.path(), &live(root.path()));
+    assert_eq!((out.len(), out[0].ok), (1, false), "{out:?}");
+    assert!(read_index(&paths(root.path()).var_dir).is_some());
+    assert_eq!(tree(root.path()), before);
+}
+
+/// One file that cannot be removed is reported and does not keep the rest, nor the index: with it, sign-in would stay
+/// closed to a guest on a computer that has no school.
+#[test]
+fn a_file_that_stays_does_not_keep_the_index() {
+    let (root, _) = after_a_removal();
+    let policy = root
+        .path()
+        .join(POLICIES_DIR)
+        .join("managed/arbella-os.json");
+    fs::remove_file(&policy).unwrap();
+    fs::create_dir_all(policy.join("x")).unwrap();
+    let out = free(root.path(), &live(root.path()));
+    assert_eq!((out.len(), out[0].ok), (1, false), "{out:?}");
+    assert!(!var(root.path()).exists());
+    assert!(!public(root.path()).exists());
+    assert_eq!(session_link(root.path()), None);
+    assert!(!terminal_blocked(root.path()));
+}
+
+/// A sign-in checks the index and switches its files in under the marker's lock: until it is done, a round for another
+/// school neither removes that index nor writes into the dirs it names (ApplyGate.tla, OpensWhatItChecked).
+#[test]
+fn a_round_for_another_school_waits_for_the_sign_in_under_way() {
+    let root = root();
+    render(root.path(), &example());
+    let views = root.path().join("var/lib/os-system").join(STATE_SUB);
+    let before = tree(&views);
+    let held = switch::lock_active(root.path(), std::time::Duration::ZERO).unwrap();
+    let (out, _) = render(root.path(), &of_other_school(example()));
+    assert!(out.iter().any(|i| !i.ok), "{out:?}");
+    assert_eq!(tree(&views), before);
+    drop(held);
+    let (out, _) = render(root.path(), &of_other_school(example()));
+    assert!(out.iter().all(|i| i.ok), "{out:?}");
 }

@@ -41,6 +41,12 @@ msgstr "Iu ankoraŭ estas ensalutinta en ĉi tiu aparato. Tiu devas unue elsalut
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ĉi tiu aparato ne povis pretigi vian seancon. Reprovu post momento, aŭ restartigu la aparaton."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ĉi tiu komputilo ankoraŭ ne pretas. Reprovu post kelkaj minutoj. Se tio ne helpas, restartigu la komputilon."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Pretigado de ĉi tiu komputilo. Tio povas daŭri ĝis unu minuto."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Ĉi tiu konto ne apartenas al lernejo. Salutu per la konto de via lernejo."
 

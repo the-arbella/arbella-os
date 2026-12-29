@@ -41,6 +41,12 @@ msgstr "Valaki még be van jelentkezve ezen az eszközön. Először ki kell jel
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ez az eszköz nem tudta előkészíteni a munkamenetét. Próbálja újra egy kis idő múlva, vagy indítsa újra az eszközt."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ez a számítógép még nem áll készen. Próbálja újra néhány perc múlva. Ha ez nem segít, indítsa újra a számítógépet."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "A számítógép előkészítése folyamatban. Ez akár egy percig is eltarthat."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Ez a fiók nem tartozik iskolához. Jelentkezzen be az iskolai fiókjával."
 

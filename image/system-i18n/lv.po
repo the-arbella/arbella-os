@@ -41,6 +41,12 @@ msgstr "Kāds joprojām ir pieteicies šajā ierīcē. Viņam vispirms jāiziet 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Šī ierīce nevarēja sagatavot jūsu sesiju. Mēģiniet vēlreiz pēc brīža vai restartējiet ierīci."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Šis dators vēl nav gatavs. Mēģiniet vēlreiz pēc dažām minūtēm. Ja tas nepalīdz, restartējiet datoru."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Notiek šī datora sagatavošana. Tas var aizņemt līdz pat minūtei."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Šis konts nepieder skolai. Pierakstieties ar savas skolas kontu."
 

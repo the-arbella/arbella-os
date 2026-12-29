@@ -41,6 +41,12 @@ msgstr "V tomto zariadení je stále niekto prihlásený. Musí sa najprv odhlá
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Toto zariadenie nedokázalo pripraviť vašu reláciu. Skúste to znova o chvíľu, alebo zariadenie reštartujte."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Tento počítač ešte nie je pripravený. Skúste to znova o niekoľko minút. Ak to nepomôže, počítač reštartujte."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Počítač sa pripravuje. Môže to trvať až minútu."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Tento účet nepatrí žiadnej škole. Prihláste sa školským účtom."
 

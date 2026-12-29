@@ -41,6 +41,12 @@ msgstr "कोई अभी भी इस डिवाइस पर साइन
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "यह डिवाइस आपका सत्र तैयार नहीं कर सका। थोड़ी देर बाद फिर से कोशिश करें, या डिवाइस को रीस्टार्ट करें।"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "यह कंप्यूटर अभी तैयार नहीं है। कुछ मिनट बाद फिर से कोशिश करें। अगर इससे मदद न मिले, तो कंप्यूटर को रीस्टार्ट करें।"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "यह कंप्यूटर तैयार किया जा रहा है। इसमें एक मिनट तक लग सकता है।"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "यह खाता किसी स्कूल का नहीं है। अपने स्कूल के खाते से साइन इन करें।"
 

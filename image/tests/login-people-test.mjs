@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 // login-people-test.sh copies people.js to a .mjs first: node before 22 reads a bare .js as CommonJS.
-const {HIDDEN, LIMIT, matchPeople, preselect, refusalKind} = await import(process.env.ARBELLA_OS_PEOPLE_MJS);
+const {HIDDEN, LIMIT, agentMessage, matchPeople, preselect, refusalKind} = await import(process.env.ARBELLA_OS_PEOPLE_MJS);
 
 const person = (userName, realName, loginTime = 0) => ({userName, realName, loginTime});
 const names = r => r.shown.map(p => p.userName);
@@ -121,4 +121,24 @@ test('a local account named exactly as typed wins over a more recent school acco
 test('a user name with regex characters is compared as text', () => {
     const people = [person('bxb', 'X', 9), person('b.bby', 'Y', 8), person('b.b', 'Z', 1)];
     assert.deepEqual(names(matchPeople(people, 'b.b')), ['b.b', 'b.bby']);
+});
+
+// The marks pam-session and pam-check put before their text (login.rs), as the character itself.
+function agentMark(name) {
+    const src = readFileSync('core/agent/src/system/login.rs', 'utf8');
+    const m = src.match(new RegExp(`pub const ${name}: char = '\\\\u\\{([0-9a-f]+)\\}'`));
+    assert.ok(m, `${name} not found in login.rs`);
+    return String.fromCodePoint(parseInt(m[1], 16));
+}
+
+test('what the agent says at the sign-in is known by its mark, in any language', () => {
+    const refusal = agentMark('REFUSAL_MARK'), progress = agentMark('PROGRESS_MARK');
+    assert.notEqual(refusal, progress);
+    for (const text of ['This computer is not ready yet.', '这台电脑尚未准备就绪。', 'เครื่องนี้ยังไม่พร้อม']) {
+        assert.deepEqual(agentMessage(`${refusal}${text}`), {kind: 'refusal', text});
+        assert.deepEqual(agentMessage(`${progress}${text}`), {kind: 'progress', text});
+        assert.equal(agentMessage(text), null, 'no mark: somebody else said it');
+    }
+    for (const nothing of ['', null, undefined, refusal, progress])
+        assert.equal(agentMessage(nothing), null);
 });

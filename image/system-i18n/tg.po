@@ -41,6 +41,12 @@ msgstr "Касе ҳанӯз дар ин дастгоҳ ворид шудааст
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Ин дастгоҳ ҷаласаи шуморо омода карда натавонист. Пас аз лаҳзае дубора кӯшиш кунед ё дастгоҳро аз нав оғоз кунед."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Ин компютер ҳанӯз омода нест. Пас аз чанд дақиқа дубора кӯшиш кунед. Агар ин кумак накунад, компютерро аз нав оғоз кунед."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Ин компютер омода шуда истодааст. Ин метавонад то як дақиқа вақт гирад."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Ин ҳисоб ба мактаб тааллуқ надорад. Бо ҳисоби мактаби худ ворид шавед."
 

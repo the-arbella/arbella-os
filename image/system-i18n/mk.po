@@ -41,6 +41,12 @@ msgstr "Некој сè уште е најавен на овој уред. Пр�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Овој уред не можеше да ја подготви вашата сесија. Обидете се повторно за момент или рестартирајте го уредот."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Овој компјутер сè уште не е подготвен. Обидете се повторно за неколку минути. Ако тоа не помогне, рестартирајте го компјутерот."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Компјутерот се подготвува. Ова може да потрае до една минута."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Оваа сметка не припаѓа на училиште. Најавете се со сметката на вашето училиште."
 

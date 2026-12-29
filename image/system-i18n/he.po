@@ -41,6 +41,12 @@ msgstr "מישהו עדיין מחובר למכשיר הזה. עליו להתנ�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "המכשיר הזה לא הצליח להכין את ההפעלה שלך. יש לנסות שוב בעוד רגע, או להפעיל מחדש את המכשיר."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "המחשב הזה עדיין לא מוכן. נסו שוב בעוד כמה דקות. אם זה לא עוזר, הפעילו מחדש את המחשב."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "המחשב הזה בהכנה. זה עשוי להימשך עד דקה."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "החשבון הזה אינו שייך לבית ספר. היכנסו עם החשבון של בית הספר שלכם."
 

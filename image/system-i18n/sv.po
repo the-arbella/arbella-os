@@ -41,6 +41,12 @@ msgstr "Någon är fortfarande inloggad på den här enheten. Personen måste lo
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Den här enheten kunde inte göra din session redo. Försök igen om en stund, eller starta om enheten."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Den här datorn är inte redo än. Försök igen om några minuter. Om det inte hjälper, starta om datorn."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Den här datorn förbereds. Det kan ta upp till en minut."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Det här kontot tillhör ingen skola. Logga in med ditt skolkonto."
 

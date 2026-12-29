@@ -41,6 +41,12 @@ msgstr "Keegi on sellesse seadmesse endiselt sisse logitud. Ta peab enne välja 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "See seade ei suutnud teie seanssi ette valmistada. Proovige mõne hetke pärast uuesti või taaskäivitage seade."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "See arvuti pole veel valmis. Proovige mõne minuti pärast uuesti. Kui sellest pole abi, taaskäivitage arvuti."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Arvuti ettevalmistamine. See võib võtta kuni minuti."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "See konto ei kuulu koolile. Logige sisse oma kooli kontoga."
 

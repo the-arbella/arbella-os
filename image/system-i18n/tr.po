@@ -41,6 +41,12 @@ msgstr "Bu cihazda hâlâ oturum açmış biri var. Önce oturumu kapatması ger
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Bu cihaz oturumunuzu hazırlayamadı. Birazdan yeniden deneyin ya da cihazı yeniden başlatın."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Bu bilgisayar henüz hazır değil. Birkaç dakika sonra yeniden deneyin. Bu işe yaramazsa bilgisayarı yeniden başlatın."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Bu bilgisayar hazırlanıyor. Bu işlem bir dakika kadar sürebilir."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Bu hesap bir okula ait değil. Okul hesabınızla oturum açın."
 

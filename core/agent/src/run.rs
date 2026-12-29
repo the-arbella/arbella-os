@@ -658,6 +658,17 @@ impl Agent {
     /// another process (pam-session, the support host), which wakes this one. True when the selected school, its
     /// version or the joined schools changed.
     fn take_schools(&mut self) -> bool {
+        // A removal takes its people's home folders after it saved the index: this may be the wake after a look that saw
+        // the index already, or the first look of an agent that was not running
+        let known = self.state.login_script_hashes.len();
+        login_queue::forget_lost_homes(
+            &mut self.state.login_script_hashes,
+            &self.cfg.root,
+            self.login.runner.as_ref(),
+        );
+        if self.state.login_script_hashes.len() != known {
+            self.save();
+        }
         let schools = match school::load(&self.cfg.state_dir) {
             Ok(s) => s,
             Err(e) => {
@@ -1127,6 +1138,10 @@ impl Agent {
             crate::homes::drain_and_record(&self.login.queue, &self.login.last_login, Utc::now());
         // The user layer after every wake-up, also a logout's (its queue is empty): lift, or revert to neutral
         self.session_kick.notify_one();
+        if uids.is_empty() {
+            // The join's notice waits for the person: `pam-session` wakes the agent once before their session is queued
+            return;
+        }
         if let Some(name) = self.login.joined.take() {
             let locale = crate::i18n::system_language(None, &self.cfg.root);
             for &uid in &uids {
@@ -1135,9 +1150,6 @@ impl Agent {
                     login_queue::notify_joined(uid, &name, loc.as_ref(), r.as_ref())
                 });
             }
-        }
-        if uids.is_empty() {
-            return;
         }
         log::info!(
             "{} sessions logged in; running login scripts after the fetch",
@@ -2293,6 +2305,8 @@ mod tests {
         agent.login.runner = r.clone();
         pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
         let school = pc.joins(USER).await;
+        // the sign-in wakes the agent for the school's settings before its session is queued: the notice is kept
+        agent.woken();
         login_queue::enqueue_at(&pc.root(), 1001, r.as_ref()).unwrap();
         agent.woken();
         let want = format!("This computer joined {}.", school.school_name);
@@ -2314,6 +2328,63 @@ mod tests {
         agent.woken();
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(seen(&r), 1, "{:?}", r.calls());
+    }
+
+    /// A removed school's person comes back to an empty home folder: the scripts that ran in the old one run again. Who
+    /// kept their home folder, and an account nobody can name now, keep what they have run.
+    #[tokio::test]
+    async fn a_removed_persons_login_scripts_run_again() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-SCRIPTS").await;
+        let paths = sys_paths(&cfg_of(&pc));
+        for who in [USER, BOB] {
+            std::fs::create_dir_all(pc.root().join("home").join(who)).unwrap();
+        }
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        let r = Arc::new(crate::runner::FakeRunner::new());
+        // An answer is used once: enough of them for every look
+        for _ in 0..8 {
+            for (uid, who) in [(1001, USER), (1002, BOB)] {
+                let line = format!("{who}:x:{uid}:{uid}::/home/{who}:/bin/bash\n");
+                r.respond(
+                    &format!("getent passwd {uid}"),
+                    crate::runner::Output::ok(&line),
+                );
+            }
+            r.respond("getent passwd 1003", crate::runner::Output::fail(2, ""));
+        }
+        agent.login.runner = r.clone();
+        for uid in [1001, 1002, 1003] {
+            agent
+                .state
+                .login_script_hashes
+                .insert(format!("{uid}:scripts/a.sh"), "h".into());
+        }
+        let key_a = school::school_key(SCHOOL_A);
+        assert!(crate::school_cmd::remove(&paths, &key_a, r.as_ref()).unwrap());
+        agent.woken();
+        let left: Vec<&String> = agent.state.login_script_hashes.keys().collect();
+        assert_eq!(left, ["1002:scripts/a.sh", "1003:scripts/a.sh"]);
+
+        // A wake between the two halves of a removal (the index is saved, the homes are still there), and then the
+        // removal's own, which finds the index as it was
+        let sch_b = school::load(&cfg_of(&pc).state_dir)
+            .unwrap()
+            .selected()
+            .unwrap()
+            .school_id
+            .clone();
+        {
+            let lock =
+                school::lock(&cfg_of(&pc).state_dir, std::time::Duration::from_secs(1)).unwrap();
+            school::remove(&lock, &pc.root(), &sch_b).unwrap();
+        }
+        agent.woken();
+        assert_eq!(agent.state.login_script_hashes.len(), 2);
+        std::fs::remove_dir_all(pc.root().join("home").join(BOB)).unwrap();
+        agent.woken();
+        let left: Vec<&String> = agent.state.login_script_hashes.keys().collect();
+        assert_eq!(left, ["1003:scripts/a.sh"]);
     }
 
     /// A join delivers the package, so it counts as a successful fetch: a computer that joined and never fetched

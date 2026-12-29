@@ -41,6 +41,12 @@ msgstr "這台裝置上還有人沒有登出。他們需要先登出，或者重
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "這台裝置無法準備好你的工作階段。請稍後再試，或者重新啟動裝置。"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "這台電腦尚未準備就緒。請幾分鐘後再試。如果仍然無法解決，請重新啟動電腦。"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "正在準備這台電腦。這最多可能需要一分鐘。"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "此帳號不屬於任何學校。請使用您的學校帳號登入。"
 

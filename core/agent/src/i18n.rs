@@ -35,7 +35,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LOCALE_CONF: u64 = 64 * 1024;
 
 /// Every msgid the agent shows. `image/tests/check-tree.sh` (rule 73) requires each in `os-system.pot`.
-pub const AGENT_MSGIDS: [&str; 14] = [
+pub const AGENT_MSGIDS: [&str; 16] = [
     crate::login_queue::MSG_JOINED,
     crate::kiosk_session::POLICY_NOT_ISOLATED,
     crate::kiosk_session::ENTER_FAILED,
@@ -44,6 +44,8 @@ pub const AGENT_MSGIDS: [&str; 14] = [
     crate::upload::drain::NOTICE,
     crate::system::login::DENY_SESSION_BUSY,
     crate::system::login::DENY_SESSION_UNAVAILABLE,
+    crate::system::login::DENY_SESSION_NOT_READY,
+    crate::system::login::SESSION_PROGRESS,
     crate::join::JOIN_NO_SCHOOL,
     crate::join::JOIN_SCHOOL_NOT_ENABLED,
     crate::join::JOIN_NO_SETTINGS,

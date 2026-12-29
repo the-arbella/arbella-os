@@ -22,6 +22,9 @@ use crate::state::State;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Boot,
+    /// The fast steps, ahead of a full round, when the user layer on disk is not the school's: someone may be waiting
+    /// to sign in. Downloads nothing, as at boot; the computer has been up, so nothing is cleaned up after a power cut.
+    Quick,
     Full,
 }
 

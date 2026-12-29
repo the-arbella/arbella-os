@@ -41,6 +41,12 @@ msgstr "Er is nog iemand aangemeld op dit apparaat. Die persoon moet zich eerst 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Dit apparaat kon je sessie niet gereedmaken. Probeer het zo meteen opnieuw, of start het apparaat opnieuw op."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Deze computer is nog niet gereed. Probeer het over een paar minuten opnieuw. Als dat niet helpt, start dan de computer opnieuw op."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Deze computer wordt gereedgemaakt. Dit kan tot een minuut duren."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Dit account hoort niet bij een school. Meld je aan met je schoolaccount."
 

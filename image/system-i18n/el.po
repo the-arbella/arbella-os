@@ -41,6 +41,12 @@ msgstr "Κάποιος είναι ακόμη συνδεδεμένος σε αυ�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Αυτή η συσκευή δεν μπόρεσε να προετοιμάσει τη συνεδρία σας. Δοκιμάστε ξανά σε λίγο ή επανεκκινήστε τη συσκευή."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Αυτός ο υπολογιστής δεν είναι ακόμη έτοιμος. Δοκιμάστε ξανά σε λίγα λεπτά. Αν αυτό δεν βοηθήσει, επανεκκινήστε τον υπολογιστή."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Ο υπολογιστής προετοιμάζεται. Αυτό μπορεί να διαρκέσει έως ένα λεπτό."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Αυτός ο λογαριασμός δεν ανήκει σε σχολείο. Συνδεθείτε με τον λογαριασμό του σχολείου σας."
 

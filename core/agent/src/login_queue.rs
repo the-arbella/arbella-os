@@ -76,6 +76,7 @@ const SIGNAL_TIMEOUT: Duration = Duration::from_secs(1);
 /// 等 `user@<uid>.service` active 最多这么久、每隔这么久看一次。
 const USER_WAIT: Duration = Duration::from_secs(30);
 const USER_POLL: Duration = Duration::from_secs(1);
+const HOME_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const SYSTEMCTL_TIMEOUT: Duration = Duration::from_secs(10);
 /// `systemd-run` 本身比脚本的超时多给这么久（单元由 systemd 按 RuntimeMaxSec 终止，这只是兜底）。
 const RUN_SLACK: Duration = Duration::from_secs(60);
@@ -599,6 +600,32 @@ pub fn merge_hashes(all: &mut BTreeMap<String, String>, b: &Batch) {
 pub fn prune_hashes(all: &mut BTreeMap<String, String>, scripts: &[Script]) {
     let paths: BTreeSet<&str> = scripts.iter().map(|s| s.path.as_str()).collect();
     all.retain(|k, _| k.split_once(':').is_some_and(|(_, p)| paths.contains(p)));
+}
+
+/// Forgets what was run by the people whose home folder is gone (a removed school's): they start again in an empty one.
+/// An account that cannot be looked up keeps its hashes.
+pub fn forget_lost_homes(all: &mut BTreeMap<String, String>, root: &Path, runner: &dyn Runner) {
+    let uids: BTreeSet<String> = all
+        .keys()
+        .filter_map(|k| k.split_once(':').map(|(uid, _)| uid.to_string()))
+        .collect();
+    let lost: BTreeSet<String> = uids
+        .into_iter()
+        .filter(|uid| {
+            let cmd = Cmd::new("getent", &["passwd", uid]).timeout(HOME_LOOKUP_TIMEOUT);
+            let line = match runner.run(&cmd) {
+                Ok(o) if o.code == 0 => o.stdout,
+                _ => return false,
+            };
+            let home = line.lines().next().and_then(|l| l.split(':').nth(5));
+            home.and_then(|h| h.strip_prefix('/')).is_some_and(|h| {
+                root.join(h)
+                    .symlink_metadata()
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            })
+        })
+        .collect();
+    all.retain(|k, _| !k.split_once(':').is_some_and(|(uid, _)| lost.contains(uid)));
 }
 
 /// Keeps only the results of scripts that are still among `scripts`.

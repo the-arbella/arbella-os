@@ -2,7 +2,8 @@
 //!
 //! - 每一步返回自己的结果；失败只是一条失败的结果，其余步骤照跑。不靠 `catch_unwind`
 //!   （`panic = "abort"`）：步骤自己不得 panic，进程因 bug 退出由 `Restart=on-failure` 拉起。
-//! - `Phase::Boot`（`apply-local`，在 GDM 之前）只跑 `fast` 的步骤。
+//! - `Phase::Boot` (`apply-local`, before GDM) and `Phase::Quick` (a school whose user layer is not on disk yet, ahead
+//!   of its full round) run only the `fast` steps.
 //! - 每一步之前看 `superseded`：应用任务收到了更新的请求就停下，由应用任务从第一步重来
 //!   （Ruling 17）。`quiet` (the exam quiet started) stops it the same way.
 //! - 步骤之间共享的持久状态是 [`SysState`]，每次应用读写各一次；后台任务的状态各存各的文件。
@@ -39,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use crate::apply::{Applier, ApplyContext, Phase};
 use crate::runner::Runner;
 use crate::safefs;
+use crate::user_layer::render;
 
 /// `SystemApplier` 会写入的每个目录。4b 各任务往这里追加。
 pub const WRITE_ROOTS: &[&str] = &[
@@ -306,7 +308,7 @@ impl SystemApplier {
         };
         let before = sys.clone();
         for step in &self.steps {
-            if phase == Phase::Boot && !step.fast {
+            if phase != Phase::Full && !step.fast {
                 continue;
             }
             if stop() {
@@ -340,6 +342,27 @@ impl SystemApplier {
 
 impl Applier for SystemApplier {
     fn apply(&self, ctx: &ApplyContext) -> Vec<ItemResult> {
+        // The user layer on disk is not this school's (just joined): the fast steps first, so that a sign-in does not
+        // wait for downloads and printers. The full round below does them again and reports.
+        if ctx.phase == Phase::Full && !render::index_is_of(&self.paths, &ctx.settings.school.id) {
+            self.run_phase(&ApplyContext {
+                phase: Phase::Quick,
+                ..*ctx
+            });
+        }
+        self.run_phase(ctx)
+    }
+
+    fn apply_free(&self, descriptor: &Descriptor, phase: Phase) -> Vec<ItemResult> {
+        self.run_steps(phase, &|| false, |step, env| {
+            step.free.map(|f| f(descriptor, env))
+        })
+    }
+}
+
+impl SystemApplier {
+    /// The steps of `ctx.phase`, once.
+    fn run_phase(&self, ctx: &ApplyContext) -> Vec<ItemResult> {
         // Checked between steps only. Known limit: a step already running when the quiet starts (printers, desktop
         // downloads, kiosk) checks only `superseded` inside and finishes.
         self.run_steps(
@@ -347,12 +370,6 @@ impl Applier for SystemApplier {
             &|| ctx.superseded.load(Ordering::SeqCst) || ctx.quiet.load(Ordering::SeqCst),
             |step, env| Some((step.run)(ctx, env)),
         )
-    }
-
-    fn apply_free(&self, descriptor: &Descriptor, phase: Phase) -> Vec<ItemResult> {
-        self.run_steps(phase, &|| false, |step, env| {
-            step.free.map(|f| f(descriptor, env))
-        })
     }
 }
 
@@ -376,6 +393,7 @@ pub(crate) fn ok(item: &str) -> ItemResult {
 pub(crate) mod tests {
     use super::*;
     use crate::runner::{Cmd, FakeRunner};
+    use crate::user_layer::render::tests::{of_other_school, seed_index};
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
@@ -455,6 +473,7 @@ pub(crate) mod tests {
             ],
         );
         let fx = crate::testutil::Fixture::new("");
+        seed_index(&paths(root.path()), &fx);
         let out = with_ctx(&fx, Phase::Boot, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["fast"]);
         assert_eq!(out, vec![ok("system:fast")]);
@@ -474,6 +493,7 @@ pub(crate) mod tests {
             ],
         );
         let fx = crate::testutil::Fixture::new("");
+        seed_index(&paths(root.path()), &fx);
         let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["failing", "slow"]);
         assert_eq!(
@@ -493,9 +513,101 @@ pub(crate) mod tests {
             ],
         );
         let fx = crate::testutil::Fixture::new("");
+        seed_index(&paths(root.path()), &fx);
         let out = with_ctx(&fx, Phase::Full, |c| a.apply(c));
         assert_eq!(r.calls(), vec!["first"], "第二步不该跑");
         assert_eq!(out, vec![ok("system:first")]);
+    }
+
+    fn slow_phase(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
+        call(env, &format!("slow {:?}", ctx.phase));
+        vec![ok("system:slow")]
+    }
+
+    fn fast_phase(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
+        call(env, &format!("fast {:?}", ctx.phase));
+        vec![ok(&format!("system:fast {:?}", ctx.phase))]
+    }
+
+    /// The calls and results of one apply of `fx` in `phase`, the slow step first.
+    fn phases_of(
+        root: &Path,
+        fx: &crate::testutil::Fixture,
+        phase: Phase,
+    ) -> (Vec<String>, Vec<ItemResult>) {
+        let (a, r) = applier(
+            root,
+            vec![
+                step("slow", false, slow_phase),
+                step("fast", true, fast_phase),
+            ],
+        );
+        let out = with_ctx(fx, phase, |c| a.apply(c));
+        (r.calls(), out)
+    }
+
+    /// A school whose user layer is not on disk yet: the fast steps run ahead of the round, so that a sign-in does not
+    /// wait for downloads and printers. The report is the full round's alone.
+    #[test]
+    fn a_new_schools_fast_steps_run_ahead_of_the_full_round() {
+        let fx = crate::testutil::Fixture::new("");
+        let quick_then_full = (
+            vec![
+                "fast Quick".to_string(),
+                "slow Full".into(),
+                "fast Full".into(),
+            ],
+            vec![ok("system:slow"), ok("system:fast Full")],
+        );
+        // no index: a first join, or a join after a removal
+        let root = tmp_root();
+        assert_eq!(phases_of(root.path(), &fx, Phase::Full), quick_then_full);
+        // the index of another school
+        seed_index(
+            &paths(root.path()),
+            &of_other_school(crate::testutil::Fixture::new("")),
+        );
+        assert_eq!(phases_of(root.path(), &fx, Phase::Full), quick_then_full);
+        // its own: one round
+        seed_index(&paths(root.path()), &fx);
+        assert_eq!(
+            phases_of(root.path(), &fx, Phase::Full).0,
+            vec!["slow Full", "fast Full"]
+        );
+    }
+
+    /// At boot the fast steps run once, whatever is on disk.
+    #[test]
+    fn the_boot_round_is_not_doubled() {
+        let root = tmp_root();
+        let fx = crate::testutil::Fixture::new("");
+        assert_eq!(
+            phases_of(root.path(), &fx, Phase::Boot).0,
+            vec!["fast Boot"]
+        );
+    }
+
+    #[test]
+    fn a_newer_request_during_the_quick_round_skips_the_full_one() {
+        let root = tmp_root();
+        let (a, r) = applier(
+            root.path(),
+            vec![
+                step("slow", false, slow_step),
+                step("first", true, superseding_step),
+            ],
+        );
+        let fx = crate::testutil::Fixture::new("");
+        with_ctx(&fx, Phase::Full, |c| a.apply(c));
+        assert_eq!(r.calls(), vec!["first"]);
+    }
+
+    /// The sign-in policy says "joined" before the index does: a sign-in waits on both.
+    #[test]
+    fn login_comes_before_the_user_layer() {
+        let names: Vec<_> = steps().iter().map(|s| s.name).collect();
+        let at = |n: &str| names.iter().position(|x| *x == n).unwrap();
+        assert!(at("login") < at("user-layer"), "{names:?}");
     }
 
     #[test]

@@ -41,6 +41,12 @@ msgstr "Una persona encara tien la sesión iniciada en este dispositivo. Ha de z
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Iste dispositivo no ha puesto preparar a tuya sesión. Torna a intentar-lo en un momento, u reinicia o dispositivo."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Este ordenador encara no ye presto. Torna a intentar-lo en bells menutos. Si isto no aduya, reinicia l'ordenador."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Se ye preparando este ordenador. Isto puet tardar dica un menuto."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Esta cuenta no pertenece a una escuela. Inicia sesión con a tuya cuenta escolar."
 

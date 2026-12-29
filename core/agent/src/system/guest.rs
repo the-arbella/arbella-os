@@ -37,7 +37,8 @@ use super::login::{self, LoginPolicy, GUEST_SERVICES};
 use super::{failed, ok, Env, Step};
 use crate::apply::ApplyContext;
 use crate::runner::{run_ok, Cmd, RealRunner, Runner};
-use crate::user_layer::switch::OpenOutcome;
+use crate::user_layer::ready::{self, Ready};
+use crate::user_layer::switch::{self, OpenOutcome};
 
 pub const GUEST_USER: &str = login::GUEST_USER;
 pub const GUEST_UID: u32 = 1999;
@@ -509,6 +510,11 @@ pub fn pam_session_main() -> ExitCode {
     }
     // The join's outcome and every other line go to the journal (pam_exec does not log the child's stderr)
     crate::syslog::install();
+    let entered = std::time::SystemTime::now();
+    // PAM's worker can end before this process does (GDM restarted): what it would still open is nobody's. Esc does not
+    // end it here: the sign-in page ignores a cancel once the person is verified (GNOME Shell 50, authPrompt.js cancel)
+    let parent = rustix::process::getppid();
+    let wanted = || rustix::process::getppid() == parent;
     let user = env_str("PAM_USER");
     // 与 pam-check 读同一份策略（锁定应用的名单）；读不到时名单为空，kiosk 账号往拒绝的方向落
     let policy = login::installed_policy();
@@ -543,24 +549,55 @@ pub fn pam_session_main() -> ExitCode {
     // M2: user layer state on disk counts even when the policy cannot be read (fail closed)
     let layer_on = crate::user_layer::user_layer_on(root, &paths, policy.as_ref());
     let action = close_under_layer(action, &pam_type, &user, policy.as_ref(), layer_on);
-    let layer = |phase: LayerPhase| {
+    // For a session that does not wait for the settings: a locked exam app's, and every close
+    let now = Ready {
+        policy: policy.clone(),
+        layer_on,
+        lock_wait: switch::LOCK_WAIT,
+    };
+    let layer = |phase: LayerPhase, r: &Ready| {
         let mut out = std::io::stdout().lock();
         user_layer_decision(
             phase,
-            layer_on,
-            root,
+            r.layer_on,
             &paths,
-            policy.as_ref(),
+            r.policy.as_ref(),
+            switch::OpenTimes {
+                entered,
+                lock_wait: r.lock_wait,
+                wanted: &wanted,
+            },
             &RealRunner,
             &mut out,
         )
+    };
+    // A person's session waits until the settings of the computer's school are in force; `Err`: it does not open
+    let before_open = |user: &str, uid: Option<u32>| {
+        let world = ready::World {
+            paths: &paths,
+            runner: &RealRunner,
+            policy: &login::installed_policy,
+            wanted: &wanted,
+            clock: &std::time::Instant::now,
+            sleep: &std::thread::sleep,
+        };
+        let outcome = ready::before_open(&world, user, uid, &mut std::io::stdout().lock());
+        match outcome {
+            ready::Outcome::Open(r) => Ok(r),
+            ready::Outcome::Refused(why) => Err(deny(&login::session_refusal(
+                &RealRunner,
+                root,
+                why.msgid(),
+            ))),
+            ready::Outcome::Cancelled => Err(cancelled(user)),
+        }
     };
     match action {
         SessionAction::Ignore => ExitCode::SUCCESS,
         SessionAction::DenyEphemeral(msg) => deny(msg),
         SessionAction::Close(user) => {
             let uid = login::lookup_uid_checked(&user);
-            exit_of(&layer(LayerPhase::Close { user: &user, uid }))
+            exit_of(&layer(LayerPhase::Close { user: &user, uid }, &now))
         }
         SessionAction::Enqueue(user) => {
             // A school account on a free computer joins the school before its session opens; any refusal denies it.
@@ -568,8 +605,13 @@ pub fn pam_session_main() -> ExitCode {
                 return deny(&login::session_refusal(&RealRunner, root, msgid));
             }
             let uid = login::lookup_uid_checked(&user);
+            // Read again after the join: the policy from before it is not this school's
+            let ready = match before_open(&user, uid) {
+                Ok(r) => r,
+                Err(code) => return code,
+            };
             // Format 3: the session gets its user config before it starts; nothing of it may open without one.
-            let tidy = match layer(LayerPhase::Open { user: &user, uid }) {
+            let tidy = match layer(LayerPhase::Open { user: &user, uid }, &ready) {
                 LayerDecision::Proceed { tidy } => tidy,
                 d => return exit_of(&d),
             };
@@ -587,10 +629,21 @@ pub fn pam_session_main() -> ExitCode {
         SessionAction::EphemeralOpen(acct) => {
             // A kiosk session never starts while a user config may still be switched in (until the agent's revert)
             if acct.user != GUEST_USER {
-                if let d @ LayerDecision::Deny = layer(LayerPhase::KioskOpen { user: &acct.user }) {
+                if let d @ LayerDecision::Deny =
+                    layer(LayerPhase::KioskOpen { user: &acct.user }, &now)
+                {
                     return exit_of(&d);
                 }
             }
+            // The guest waits before `session_open`: a refusal after it would cost the next guest a cleanup
+            let ready = if acct.user == GUEST_USER {
+                match before_open(GUEST_USER, Some(GUEST_UID)) {
+                    Ok(r) => r,
+                    Err(code) => return code,
+                }
+            } else {
+                now
+            };
             let runner = RealRunner;
             let procs = SystemdProcs {
                 runner: &runner,
@@ -609,8 +662,11 @@ pub fn pam_session_main() -> ExitCode {
                     // 访客也是一次登录：叫醒 agent 拉取、跑 login 脚本（访客每次会话都跑）、发过期提示。不挡登录。
                     // 锁定应用的会话不进队列：分组的 login 脚本与过期提示不该出现在锁定会话里
                     if acct.user == GUEST_USER {
+                        if !wanted() {
+                            return cancelled(GUEST_USER);
+                        }
                         // Format 3: the guest's session gets its user config too (rules with `kind = guest`)
-                        if let d @ LayerDecision::Deny = layer(LayerPhase::GuestOpen) {
+                        if let d @ LayerDecision::Deny = layer(LayerPhase::GuestOpen, &ready) {
                             return exit_of(&d);
                         }
                         let _ = crate::login_queue::enqueue(GUEST_UID);
@@ -628,6 +684,12 @@ pub fn pam_session_main() -> ExitCode {
             }
         }
     }
+}
+
+/// The sign-in ended while it waited ([`ready::World::wanted`]): nobody reads a message any more.
+fn cancelled(user: &str) -> ExitCode {
+    eprintln!("agent pam-session: {user}: the sign-in was cancelled; nothing opened");
+    ExitCode::FAILURE
 }
 
 /// Which `pam-session` step [`user_layer_decision`] decides.
@@ -698,13 +760,14 @@ fn close_under_layer(
 pub(crate) fn user_layer_decision(
     phase: LayerPhase,
     layer_on: bool,
-    root: &Path,
     paths: &crate::system::SysPaths,
     policy: Option<&LoginPolicy>,
+    times: switch::OpenTimes<'_>,
     runner: &dyn Runner,
     out: &mut dyn Write,
 ) -> LayerDecision {
-    use crate::user_layer::switch::{self, Refusal};
+    use switch::Refusal;
+    let root = paths.root.as_path();
     let refuse = |why: Refusal, out: &mut dyn Write| {
         let _ = writeln!(out, "{}", login::session_refusal(runner, root, why.msgid()));
         let _ = out.flush();
@@ -717,12 +780,16 @@ pub(crate) fn user_layer_decision(
             );
             return refuse(Refusal::from_marker(root, Some(uid)), out);
         };
-        match switch::on_open(root, paths, p, user, uid) {
+        match switch::on_open(paths, p, user, uid, times) {
             OpenOutcome::NotUserLayer => LayerDecision::Proceed { tidy: None },
             OpenOutcome::Switched { home, .. } => LayerDecision::Proceed {
                 tidy: Some(home == HomeMode::Tidy),
             },
             OpenOutcome::Refused(why) => refuse(why, out),
+            OpenOutcome::Cancelled => {
+                eprintln!("agent pam-session: {user}: the sign-in was cancelled; nothing opened");
+                LayerDecision::Deny
+            }
         }
     };
     match phase {
@@ -1903,16 +1970,25 @@ mod tests {
         r: &FakeRunner,
     ) -> (LayerDecision, String) {
         let mut out = Vec::new();
-        let d = user_layer_decision(phase, layer_on, &p.root, p, policy, r, &mut out);
+        let times = switch::OpenTimes {
+            entered: std::time::SystemTime::now(),
+            lock_wait: switch::LOCK_WAIT,
+            wanted: &|| true,
+        };
+        let d = user_layer_decision(phase, layer_on, p, policy, times, r, &mut out);
         (d, String::from_utf8(out).unwrap())
     }
 
     fn busy() -> String {
-        format!("{}\n", login::DENY_SESSION_BUSY)
+        format!("{}{}\n", login::REFUSAL_MARK, login::DENY_SESSION_BUSY)
     }
 
     fn unavailable() -> String {
-        format!("{}\n", login::DENY_SESSION_UNAVAILABLE)
+        format!(
+            "{}{}\n",
+            login::REFUSAL_MARK,
+            login::DENY_SESSION_UNAVAILABLE
+        )
     }
 
     fn other_marker(p: &crate::system::SysPaths, state: crate::user_layer::ActiveState) {
@@ -1961,7 +2037,8 @@ mod tests {
         assert!(r.calls().is_empty());
     }
 
-    /// Every refusal of pam-session that is not another person's marker gets the unavailable message, never the busy one.
+    /// Every refusal of pam-session that is not another person's marker gets the unavailable message (without the rules,
+    /// the not-ready one), never the busy one.
     #[test]
     fn user_layer_refusals_without_another_person_are_unavailable() {
         use crate::user_layer::{
@@ -1995,7 +2072,13 @@ mod tests {
         // the rules are missing
         fs::remove_file(p.var_dir.join("user-layer/index.json")).unwrap();
         let (d, out) = decide(open, true, &p, Some(&pol), &r);
-        assert_eq!((d.exit_status(), out), (Some(1), unavailable()));
+        assert_eq!(
+            (d.exit_status(), out),
+            (
+                Some(1),
+                format!("{}{}\n", login::REFUSAL_MARK, login::DENY_SESSION_NOT_READY)
+            )
+        );
         // neither the chosen config nor the fallback can be switched in
         let (_root, p, index) = tests::rendered();
         for c in index.views.values() {

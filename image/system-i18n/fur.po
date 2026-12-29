@@ -41,6 +41,12 @@ msgstr "Cualchidun al è ancjemò cu la session vierte su chest dispositîf. Al 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Chest dispositîf nol è rivât a prontâ la tô session. Torne a provâ ca di un moment, o torne a inviâ il dispositîf."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Chest computer nol è ancjemò pront. Tornait a provâ ca di cualchi minût. Se chest nol zove, tornait a inviâ il computer."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Daûr a prontâ chest computer. Al pues coventâ fin a un minût."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Chest account nol aparten a nissune scuele. Jentre cul account de vuestre scuele."
 

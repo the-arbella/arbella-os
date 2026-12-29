@@ -41,6 +41,12 @@ msgstr "このデバイスにはまだ誰かがサインインしています。
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "このデバイスでセッションを準備できませんでした。しばらくしてからもう一度お試しいただくか、デバイスを再起動してください。"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "このコンピューターはまだ準備ができていません。数分後にもう一度お試しください。それでも解決しない場合は、コンピューターを再起動してください。"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "このコンピューターを準備しています。最大で1分ほどかかることがあります。"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "このアカウントは学校のものではありません。学校のアカウントでサインインしてください。"
 

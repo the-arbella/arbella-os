@@ -140,10 +140,11 @@ pub fn os_pending_version(root: &std::path::Path, os_version: Option<&str>) -> O
 
 /// The user config id of the open signed-in session (`Status::user_group`), from the
 /// user layer's marker under `root`. None without a marker, with an unreadable one, or while the
-/// session is closing. It is only the config id, never facts or names (user layer design §4.10).
+/// session is closing, or for a guest in the neutral config (it is none of the school's). It is only the config id, never facts or names (user layer design §4.10).
 pub fn active_user_config(root: &std::path::Path) -> Option<String> {
     crate::user_layer::read_active(root)
         .filter(|a| a.state == crate::user_layer::ActiveState::Open)
+        .filter(|a| a.user_config != crate::user_layer::NEUTRAL_DIR)
         .map(|a| a.user_config)
 }
 
@@ -295,6 +296,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(active_user_config(d.path()).as_deref(), Some("grade-7"));
+        // A guest in the neutral config has none of the school's configs.
+        let mut neutral = marker(crate::user_layer::ActiveState::Open);
+        neutral.user_config = crate::user_layer::NEUTRAL_DIR.into();
+        crate::user_layer::switch::write_active(d.path(), &neutral).unwrap();
+        assert_eq!(active_user_config(d.path()), None);
         // A closing session no longer has a config to report.
         crate::user_layer::switch::write_active(
             d.path(),

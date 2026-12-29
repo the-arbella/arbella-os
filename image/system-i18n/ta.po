@@ -41,6 +41,12 @@ msgstr "யாரோ ஒருவர் இன்னும் இந்தச்
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "இந்தச் சாதனத்தால் உங்கள் அமர்வைத் தயார் செய்ய முடியவில்லை. சிறிது நேரத்தில் மீண்டும் முயலவும், அல்லது சாதனத்தை மறுதொடக்கம் செய்யவும்."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "இந்தக் கணினி இன்னும் தயாராகவில்லை. சில நிமிடங்களில் மீண்டும் முயலவும். அது உதவவில்லை என்றால், கணினியை மறுதொடக்கம் செய்யவும்."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "இந்தக் கணினி தயார் செய்யப்படுகிறது. இதற்கு ஒரு நிமிடம் வரை ஆகலாம்."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "இந்தக் கணக்கு எந்தப் பள்ளிக்கும் சொந்தமானதல்ல. உங்கள் பள்ளிக் கணக்கில் உள்நுழையவும்."
 

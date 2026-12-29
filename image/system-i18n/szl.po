@@ -41,6 +41,12 @@ msgstr "Kajsik je jeszcze zalogowany na tym gerŏcie. Musi sie nojprzōd wylogow
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Tyn gerŏt niy poradziōł rychtnōńć twojij sesyje. Sprōbuj jeszcze roz za chwila abo uruchōm gerŏt jeszcze roz."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Tyn kōmputer jeszcze niy ma fertich. Sprōbujcie jeszcze roz za pŏrã minut. Jeźli to niy pōmoże, uruchōmcie kōmputer jeszcze roz."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Rychtowanie tego kōmputra. To może potrwać do minuty."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "To kōnto niy należy do żodnyj szkoły. Zalogujcie sie kōntym swojij szkoły."
 

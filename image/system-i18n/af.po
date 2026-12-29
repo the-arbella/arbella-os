@@ -41,6 +41,12 @@ msgstr "Iemand is nog op hierdie toestel aangemeld. Hulle moet eers afteken, of 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Hierdie toestel kon nie jou sessie gereed kry nie. Probeer weer oor 'n oomblik, of herbegin die toestel."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Hierdie rekenaar is nog nie gereed nie. Probeer weer oor 'n paar minute. As dit nie help nie, herbegin die rekenaar."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Maak tans hierdie rekenaar gereed. Dit kan tot 'n minuut neem."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Hierdie rekening behoort nie aan 'n skool nie. Meld aan met jou skoolrekening."
 

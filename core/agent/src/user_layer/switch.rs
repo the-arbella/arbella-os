@@ -36,9 +36,9 @@ use anyhow::{bail, Context, Result};
 use bundle::settings::{user_effective, HomeMode, Person};
 
 use super::facts::{take_facts, FactsOutcome};
+use super::ready::index_in_force;
 use super::render::{
-    self, read_index, Rendered, CHROME_FILE, POLICIES_DIR, SESSION_DB, SESSION_LINK, STAGING_SUB,
-    STATE_SUB,
+    self, Rendered, CHROME_FILE, POLICIES_DIR, SESSION_DB, SESSION_LINK, STAGING_SUB, STATE_SUB,
 };
 use super::{
     active_marker, is_config_dir, view_key, Active, ActiveState, ACTIVE_FILE, NEUTRAL_DIR, RUN_DIR,
@@ -100,6 +100,18 @@ pub fn switch_to(
     switch_dconf(root, var, d).context("dconf database")?;
     switch_session_link(public, d, uid).context("session directory")?;
     Ok(())
+}
+
+/// Whether [`switch_to`] finds what it needs of the config `d`.
+pub fn can_switch_to(paths: &SysPaths, d: &str) -> bool {
+    paths
+        .var_dir
+        .join(STATE_SUB)
+        .join(d)
+        .join(CHROME_FILE)
+        .is_file()
+        && render::compiled_db(&paths.root, &paths.var_dir, d).is_file()
+        && paths.public_dir.join(STATE_SUB).join(d).is_dir()
 }
 
 fn switch_chrome(root: &Path, var: &Path, d: &str) -> Result<()> {
@@ -253,6 +265,8 @@ pub enum OpenOutcome {
     Switched { user_config: String, home: HomeMode },
     /// The login must be refused, for the reason given.
     Refused(Refusal),
+    /// The sign-in ended while it waited for [`LOCK_FILE`]: nothing was read or touched.
+    Cancelled,
 }
 
 /// Why [`on_open`] refused a login; each has its own message for the person.
@@ -264,6 +278,8 @@ pub enum Refusal {
     /// person's session is still being closed, the lock stays busy, the index is missing, the view cannot be switched in,
     /// the marker cannot be written): [`login::DENY_SESSION_UNAVAILABLE`].
     Unavailable,
+    /// The school's settings are not in force on this computer: [`login::DENY_SESSION_NOT_READY`].
+    NotReady,
 }
 
 impl Refusal {
@@ -272,6 +288,7 @@ impl Refusal {
         match self {
             Refusal::Busy => login::DENY_SESSION_BUSY,
             Refusal::Unavailable => login::DENY_SESSION_UNAVAILABLE,
+            Refusal::NotReady => login::DENY_SESSION_NOT_READY,
         }
     }
 
@@ -285,54 +302,71 @@ impl Refusal {
     }
 }
 
+const NO_INDEX: &str = "there is no index of this person's school, or it is not the selected one";
+
+/// When a sign-in began and how long it may still wait.
+#[derive(Clone, Copy)]
+pub struct OpenTimes<'a> {
+    /// When `pam-session` started: the issuer facts age against it, whatever the join and the wait for the school's
+    /// settings took since.
+    pub entered: SystemTime,
+    /// How long to wait for [`LOCK_FILE`].
+    pub lock_wait: Duration,
+    /// Whether the sign-in is still going on; asked once the lock is taken.
+    pub wanted: &'a dyn Fn() -> bool,
+}
+
 /// `pam-session`'s open_session of a human account (`user`, uid `uid`): picks the person's view and switches to it,
 /// then writes the [`Active`] marker. Reads only the index and (for a school account) the facts file; never the
-/// bundle. Facts that are missing, an error or stale only disable the groups with fact conditions (design §5). A view
-/// that cannot be switched in refuses the login after a best-effort switch to neutral. Reasons go to stderr (the
+/// bundle. Facts that are missing, an error or stale only disable the groups with fact conditions (design §5).
+/// Without an index of the selected school ([`index_in_force`]) the guest gets the neutral config and anyone else is
+/// refused. A view that cannot be switched in gives the guest the neutral config too, and refuses anyone else after a
+/// best-effort switch to neutral. Reasons go to stderr (the
 /// journal) in full; the marker (and through it the status report) gets only the view key, never the login name or
 /// fact values (design §4.10). A second open of the same person switches the marker's view in again.
 pub fn on_open(
-    root: &Path,
     paths: &SysPaths,
     policy: &LoginPolicy,
     user: &str,
     uid: u32,
+    times: OpenTimes<'_>,
 ) -> OpenOutcome {
-    on_open_at(root, paths, policy, user, uid, SystemTime::now())
+    on_open_at(paths, policy, user, uid, times, &SystemTime::now)
 }
 
 pub(crate) fn on_open_at(
-    root: &Path,
     paths: &SysPaths,
     policy: &LoginPolicy,
     user: &str,
     uid: u32,
-    now: SystemTime,
+    times: OpenTimes<'_>,
+    clock: &dyn Fn() -> SystemTime,
 ) -> OpenOutcome {
+    let root = paths.root.as_path();
     if !policy.user_layer {
         return OpenOutcome::NotUserLayer;
     }
-    // `root` holds the marker and the facts (`/` in PAM), `paths` the switched files (their root is the same `/`); tests
-    // give both the same temporary root.
-    debug_assert_eq!(root, paths.root.as_path());
     let log = |msg: &str| eprintln!("agent pam-session: {user}: user layer: {msg}");
     // One open at a time, from the marker check through the marker write; a busy lock refuses (fail closed).
-    let _lock = match lock_active(root, LOCK_WAIT) {
+    let _lock = match lock_active(root, times.lock_wait) {
         Ok(l) => l,
         Err(e) => {
             log(&format!("{e:#}; denied"));
             return OpenOutcome::Refused(Refusal::Unavailable);
         }
     };
+    if !(times.wanted)() {
+        return OpenOutcome::Cancelled;
+    }
+    // After the lock: the watch's grace counts from here, however long the sign-in took to get here
+    let opened_at = clock()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     let switch =
         |r: &Rendered| switch_to(&paths.root, &paths.public_dir, &paths.var_dir, r, Some(uid));
-    let refuse = |why: String| {
+    let neutral = render::neutral_rendered();
+    let refuse_as = |refusal: Refusal, why: String| {
         log(&format!("{why}; denied"));
-        let neutral = Rendered {
-            dir: NEUTRAL_DIR.into(),
-            caps: Caps::new(),
-            home: HomeMode::Tidy,
-        };
         if let Err(e) = switch_to(
             &paths.root,
             &paths.public_dir,
@@ -342,8 +376,9 @@ pub(crate) fn on_open_at(
         ) {
             log(&format!("switching back to neutral: {e:#}"));
         }
-        OpenOutcome::Refused(Refusal::Unavailable)
+        OpenOutcome::Refused(refusal)
     };
+    let refuse = |why: String| refuse_as(Refusal::Unavailable, why);
     // Backstop of pam-check's one-session rule: another person's session, or any session being closed, is not touched.
     match active_marker(root) {
         Ok(None) => {}
@@ -351,9 +386,12 @@ pub(crate) fn on_open_at(
             // A second session of the same person keeps the first one's config: nothing is resolved again. Its files are
             // switched in again, though: a revert that was only half done (neutral switched in, the marker left) must
             // not leave the session on other files than the marker and the report name.
-            let index = read_index(&paths.var_dir);
+            let index = index_in_force(paths, policy, user);
+            if index.is_none() && a.dir != NEUTRAL_DIR {
+                return refuse_as(Refusal::NotReady, NO_INDEX.into());
+            }
             let target = if a.dir == NEUTRAL_DIR {
-                index.as_ref().map(|i| (i.neutral.clone(), None))
+                Some((neutral.clone(), None))
             } else {
                 index
                     .as_ref()
@@ -375,14 +413,18 @@ pub(crate) fn on_open_at(
             }
             // The grace of the agent's watch starts again (R9): this login is not in logind yet either, and the first
             // session may be gone already.
-            a.opened_at = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            a.opened_at = opened_at;
             a.seen = false;
             if let Err(e) = write_active(root, &a) {
                 log(&format!("restarting the session's grace failed: {e:#}"));
             }
             let home = index
                 .and_then(|i| i.views.get(&a.user_config).map(|r| r.home))
-                .unwrap_or(HomeMode::Keep);
+                .unwrap_or(if a.user_config == NEUTRAL_DIR {
+                    neutral.home
+                } else {
+                    HomeMode::Keep
+                });
             return OpenOutcome::Switched {
                 user_config: a.user_config,
                 home,
@@ -406,15 +448,45 @@ pub(crate) fn on_open_at(
             return OpenOutcome::Refused(Refusal::Unavailable);
         }
     }
-    let Some(index) = read_index(&paths.var_dir) else {
-        return refuse("the index of the views is missing or unreadable".into());
-    };
     let kind = login::classify(user, Some(policy));
+    // The guest keeps the computer usable while a school's settings cannot be applied: everything blocked, and held
+    // that way until the next sign-in
+    let guest_in_neutral = |why: String| {
+        log(&format!("{why}; the neutral config"));
+        if let Err(e) = switch(&neutral) {
+            return refuse(format!("switching to neutral failed: {e:#}"));
+        }
+        let active = Active {
+            uid,
+            user: user.to_string(),
+            user_config: NEUTRAL_DIR.into(),
+            dir: neutral.dir.clone(),
+            caps: Caps::new(),
+            state: ActiveState::Open,
+            opened_at,
+            seen: false,
+            held: true,
+        };
+        if let Err(e) = write_active(root, &active) {
+            return refuse(format!("writing the session marker failed: {e:#}"));
+        }
+        OpenOutcome::Switched {
+            user_config: active.user_config,
+            home: neutral.home,
+        }
+    };
+    let Some(index) = index_in_force(paths, policy, user) else {
+        return if kind == UserClass::Guest {
+            guest_in_neutral(NO_INDEX.into())
+        } else {
+            refuse_as(Refusal::NotReady, NO_INDEX.into())
+        };
+    };
     // Facts come with a school account's sign-in; a guest has none
     let facts = if kind == UserClass::Guest {
         None
     } else {
-        match take_facts(root, user, now) {
+        match take_facts(root, user, times.entered) {
             FactsOutcome::Facts(f) => Some(f),
             FactsOutcome::Missing => {
                 log("the issuer handed over no facts");
@@ -437,11 +509,18 @@ pub(crate) fn on_open_at(
             .group
             .as_deref(),
     );
+    let broken = |why: String| {
+        if kind == UserClass::Guest {
+            guest_in_neutral(why)
+        } else {
+            refuse(why)
+        }
+    };
     let Some(r) = index.views.get(&chosen) else {
-        return refuse(format!("the view {chosen:?} was not rendered"));
+        return broken(format!("the view {chosen:?} was not rendered"));
     };
     if let Err(e) = switch(r) {
-        return refuse(format!("switching to the view {chosen:?} failed: {e:#}"));
+        return broken(format!("switching to the view {chosen:?} failed: {e:#}"));
     }
     let active = Active {
         uid,
@@ -450,7 +529,7 @@ pub(crate) fn on_open_at(
         dir: r.dir.clone(),
         caps: r.caps.clone(),
         state: ActiveState::Open,
-        opened_at: now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+        opened_at,
         seen: false,
         held: false,
     };

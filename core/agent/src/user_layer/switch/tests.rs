@@ -13,6 +13,8 @@ use std::time::Duration;
 
 const ADMIN: &str = "it@school.ac.th";
 const STUDENT: &str = "s1@school.ac.th";
+const TEACHER: &str = "t9@school.ac.th";
+const OTHER_SCHOOL: &str = "00000000-0000-4000-8000-00000000000b";
 const LOCAL_UID: u32 = 1500;
 
 /// The groups added to [`render::tests::EXAMPLE`] here: classroom teachers by the facts, and the guest.
@@ -43,6 +45,10 @@ pub(crate) fn rendered() -> (tempfile::TempDir, SysPaths, Index) {
     let root = tmp_root();
     crate::system::exec_block::tests::put_image(root.path());
     let p = render_with(root.path(), &fixture());
+    crate::school::test_join(&p.state_dir, root.path(), crate::testutil::SCHOOL_ID, ADMIN);
+    for person in [STUDENT, TEACHER] {
+        select(&p, crate::testutil::SCHOOL_ID, Some(person));
+    }
     let index = read_index(&p.var_dir).unwrap();
     for d in index
         .views
@@ -56,6 +62,12 @@ pub(crate) fn rendered() -> (tempfile::TempDir, SysPaths, Index) {
     }
     switch_to(&p.root, &p.public_dir, &p.var_dir, &index.neutral, None).unwrap();
     (root, p, index)
+}
+
+/// Selects a joined school, as the sign-in of `person` or, without one, from the menu.
+pub(crate) fn select(p: &SysPaths, school: &str, person: Option<&str>) {
+    let lock = crate::school::lock(&p.state_dir, Duration::from_secs(1)).unwrap();
+    assert!(crate::school::select(&lock, &p.root, school, person).unwrap());
 }
 
 /// Runs the `user-layer` step with the settings of `fx`.
@@ -184,7 +196,20 @@ fn teacher_facts(user: &str) -> String {
 }
 
 fn open(p: &SysPaths, pol: &LoginPolicy, user: &str, uid: u32) -> OpenOutcome {
-    on_open(&p.root, p, pol, user, uid)
+    on_open(p, pol, user, uid, times(SystemTime::now()))
+}
+
+fn times(entered: SystemTime) -> OpenTimes<'static> {
+    OpenTimes {
+        entered,
+        lock_wait: LOCK_WAIT,
+        wanted: &|| true,
+    }
+}
+
+/// An open at the time `at`.
+fn open_at(p: &SysPaths, user: &str, uid: u32, at: SystemTime) -> OpenOutcome {
+    on_open_at(p, &policy(), user, uid, times(at), &|| at)
 }
 
 fn switched(user_config: &str, out: &OpenOutcome) {
@@ -450,10 +475,131 @@ fn a_missing_index_refuses() {
     fs::remove_file(p.var_dir.join(STATE_SUB).join(render::INDEX_FILE)).unwrap();
     assert_eq!(
         open(&p, &policy(), STUDENT, 20000),
-        OpenOutcome::Refused(Refusal::Unavailable)
+        OpenOutcome::Refused(Refusal::NotReady)
     );
     assert!(read_active(&p.root).is_none());
     assert_eq!(link(&p).as_deref(), Some("user-layer/neutral"));
+}
+
+/// The index kept from the last school, and then a new school joined: nobody gets a view of the last one, not even with
+/// a session of theirs already open.
+#[test]
+fn another_schools_index_is_no_index() {
+    let (root, p, _) = rendered();
+    switched("defaults", &open(&p, &policy(), STUDENT, 20000));
+    crate::school::test_join(
+        &p.state_dir,
+        root.path(),
+        "00000000-0000-4000-8000-00000000000b",
+        "a@b.example",
+    );
+    assert_eq!(
+        open(&p, &policy(), STUDENT, 20000),
+        OpenOutcome::Refused(Refusal::NotReady)
+    );
+    fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
+    for (user, uid) in [(STUDENT, 20000), ("itadmin", LOCAL_UID)] {
+        assert_eq!(
+            open(&p, &policy(), user, uid),
+            OpenOutcome::Refused(Refusal::NotReady)
+        );
+        assert!(read_active(&p.root).is_none());
+    }
+    assert_switched_to(&p, NEUTRAL_DIR);
+}
+
+/// The selected school's views are not those of a member of another school, whatever was selected or removed between
+/// their join and this moment. Someone without a school of their own takes the computer as it is.
+#[test]
+fn a_school_account_gets_no_other_schools_view() {
+    let (root, p, _) = rendered();
+    crate::school::test_join(&p.state_dir, root.path(), OTHER_SCHOOL, STUDENT);
+    select(&p, crate::testutil::SCHOOL_ID, None);
+    assert_eq!(
+        open(&p, &policy(), STUDENT, 20000),
+        OpenOutcome::Refused(Refusal::NotReady)
+    );
+    assert!(read_active(&p.root).is_none());
+    assert_switched_to(&p, NEUTRAL_DIR);
+    switched("defaults", &open(&p, &policy(), "itadmin", LOCAL_UID));
+}
+
+/// The sign-in ends while it waits for the lock: it finds out before it switches anything in, and leaves no marker that
+/// would keep the next person out.
+#[test]
+fn a_sign_in_cancelled_at_the_lock_opens_nothing() {
+    let (_root, p, _) = rendered();
+    // still wanted until the lock is taken, cancelled by then
+    let t = OpenTimes {
+        wanted: &|| lock_active(&p.root, Duration::ZERO).is_ok(),
+        ..times(SystemTime::now())
+    };
+    for (user, uid) in [(STUDENT, 20000), ("guest", 1999)] {
+        assert_eq!(on_open(&p, &policy(), user, uid, t), OpenOutcome::Cancelled);
+        assert!(read_active(&p.root).is_none());
+        assert_switched_to(&p, NEUTRAL_DIR);
+    }
+}
+
+/// The guest's own view cannot be switched in, in every round: the neutral config, so that the computer stays usable.
+#[test]
+fn a_guest_whose_view_is_broken_gets_neutral() {
+    let (_root, p, _) = rendered();
+    fs::remove_file(chrome_of(&p, &dir_of("g:guests"))).unwrap();
+    switched(NEUTRAL_DIR, &open(&p, &policy(), "guest", 1999));
+    assert_switched_to(&p, NEUTRAL_DIR);
+    let a = read_active(&p.root).unwrap();
+    assert_eq!((a.uid, a.dir.as_str(), a.held), (1999, NEUTRAL_DIR, true));
+    assert!(a.caps.is_empty());
+    // neutral broken as well: refused
+    fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
+    fs::remove_file(chrome_of(&p, NEUTRAL_DIR)).unwrap();
+    assert_eq!(
+        open(&p, &policy(), "guest", 1999),
+        OpenOutcome::Refused(Refusal::Unavailable)
+    );
+    assert!(read_active(&p.root).is_none());
+}
+
+/// A guest without an index of the selected school: the neutral config, everything blocked and held that way for the
+/// whole session, twice as well.
+#[test]
+fn a_guest_without_an_index_gets_neutral() {
+    let (_root, p, _) = rendered();
+    fs::remove_file(p.var_dir.join(STATE_SUB).join(render::INDEX_FILE)).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            open(&p, &policy(), "guest", 1999),
+            OpenOutcome::Switched {
+                user_config: NEUTRAL_DIR.into(),
+                home: HomeMode::Tidy,
+            }
+        );
+        assert_switched_to(&p, NEUTRAL_DIR);
+        let a = read_active(&p.root).unwrap();
+        assert_eq!((a.uid, a.dir.as_str(), a.held), (1999, NEUTRAL_DIR, true));
+        assert!(a.caps.is_empty());
+        assert_eq!(a.state, ActiveState::Open);
+    }
+}
+
+/// The facts were handed over when the sign-in began: a join and a wait longer than their age limit do not lose them.
+#[test]
+fn facts_age_from_the_start_of_the_sign_in() {
+    let (_root, p, _) = rendered();
+    let user = TEACHER;
+    facts_file(&p, user, &teacher_facts(user));
+    let entered = SystemTime::now();
+    let opened = entered + crate::user_layer::FACTS_MAX_AGE * 2;
+    switched(
+        "g:classroom",
+        &on_open_at(&p, &policy(), user, 20000, times(entered), &|| opened),
+    );
+    // the grace of the agent's watch starts when the session opens, not when the sign-in began
+    assert_eq!(
+        read_active(&p.root).unwrap().opened_at,
+        opened.duration_since(UNIX_EPOCH).unwrap().as_secs()
+    );
 }
 
 #[test]
@@ -578,7 +724,7 @@ fn the_guest_gets_the_guest_group() {
 fn opened_at_is_the_login_time() {
     let (_root, p, _) = rendered();
     let at = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-    on_open_at(&p.root, &p, &policy(), STUDENT, 20000, at);
+    open_at(&p, STUDENT, 20000, at);
     assert_eq!(read_active(&p.root).unwrap().opened_at, 1_800_000_000);
 }
 
@@ -589,15 +735,12 @@ fn opened_at_is_the_login_time() {
 fn same_person_again_restarts_the_grace() {
     let (_root, p, _) = rendered();
     let t0 = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-    on_open_at(&p.root, &p, &policy(), STUDENT, 20000, t0);
+    open_at(&p, STUDENT, 20000, t0);
     let mut first = read_active(&p.root).unwrap();
     first.seen = true;
     write_active(&p.root, &first).unwrap();
     let later = t0 + Duration::from_secs(600);
-    switched(
-        &first.user_config,
-        &on_open_at(&p.root, &p, &policy(), STUDENT, 20000, later),
-    );
+    switched(&first.user_config, &open_at(&p, STUDENT, 20000, later));
     let again = read_active(&p.root).unwrap();
     assert_eq!(again.opened_at, 1_800_000_600);
     assert!(!again.seen);

@@ -196,6 +196,15 @@ pub const DENY_SESSION_BUSY: &str = "Someone is still signed in on this device. 
 pub const DENY_SESSION_UNAVAILABLE: &str =
     "This device could not get your session ready. Try again in a moment, or restart the device.";
 
+/// The settings of the computer's school are not in force yet, or cannot be applied ([`crate::user_layer::ready`]).
+pub const DENY_SESSION_NOT_READY: &str = "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer.";
+/// Before each text pam-session and pam-check print in the computer's language, for the sign-in screen's extension
+/// (`people.js` `agentMessage`), which cannot know it by its words: a refusal, or [`SESSION_PROGRESS`]. Both are invisible.
+pub const REFUSAL_MARK: char = '\u{2063}';
+pub const PROGRESS_MARK: char = '\u{2064}';
+/// Shown while a sign-in waits for the school's settings; not a refusal.
+pub const SESSION_PROGRESS: &str = "Getting this computer ready. This can take up to a minute.";
+
 /// `guest` is the guest; a name with `@` is a school account (as `common-password`'s `pam_succeed_if user !~ *@*`); a
 /// name with [`KIOSK_PREFIX`] in `policy`'s `kiosk_users` is a locked exam app (without a policy it is not); anything
 /// else is local. Names compare exactly: Linux user names are case sensitive, `Guest` and `Kiosk-x` are other accounts.
@@ -922,8 +931,8 @@ fn marker_of(found: &Result<Option<crate::user_layer::Active>>) -> Marker<'_> {
     }
 }
 
-/// A user layer refusal ([`DENY_SESSION_BUSY`] or [`DENY_SESSION_UNAVAILABLE`], both msgids of `os-system`) in
-/// the system language.
+/// A refusal of pam-session or pam-check (a msgid of `os-system`: a user layer's, or a join's) in the system language,
+/// after [`REFUSAL_MARK`].
 ///
 /// The language is the system's (`<root>/etc/locale.conf`; the root process's own `LANG` is not the user's). English
 /// when it cannot be translated. Runs `gettext` (bounded by [`REFUSAL_GETTEXT_TIMEOUT`]) for any locale except C, POSIX
@@ -933,8 +942,18 @@ pub(crate) fn session_refusal(
     root: &Path,
     msgid: &str,
 ) -> String {
+    marked(REFUSAL_MARK, runner, root, msgid)
+}
+
+/// [`SESSION_PROGRESS`], as [`session_refusal`] but after [`PROGRESS_MARK`].
+pub(crate) fn session_progress(runner: &dyn crate::runner::Runner, root: &Path) -> String {
+    marked(PROGRESS_MARK, runner, root, SESSION_PROGRESS)
+}
+
+fn marked(mark: char, runner: &dyn crate::runner::Runner, root: &Path, msgid: &str) -> String {
     let locale = crate::i18n::system_language(None, root);
-    crate::i18n::text_within(runner, locale.as_ref(), msgid, REFUSAL_GETTEXT_TIMEOUT)
+    let text = crate::i18n::text_within(runner, locale.as_ref(), msgid, REFUSAL_GETTEXT_TIMEOUT);
+    format!("{mark}{text}")
 }
 
 /// Denies: the reason goes to stdout (pam_exec's `stdout` hands it to GDM), exit 1. A failed write still denies.
@@ -1326,22 +1345,32 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let r = FakeRunner::new();
         for msg in [DENY_SESSION_BUSY, DENY_SESSION_UNAVAILABLE] {
-            assert_eq!(session_refusal(&r, root.path(), msg), msg);
+            let said = session_refusal(&r, root.path(), msg);
+            assert_eq!(said, format!("{REFUSAL_MARK}{msg}"));
         }
+        assert_eq!(
+            session_progress(&r, root.path()),
+            format!("{PROGRESS_MARK}{SESSION_PROGRESS}")
+        );
         assert!(r.calls().is_empty());
         fs::create_dir_all(root.path().join("etc")).unwrap();
         fs::write(root.path().join("etc/locale.conf"), "LANG=th_TH.UTF-8\n").unwrap();
         r.respond("/usr/bin/env", Output::ok("translated"));
         assert_eq!(
             session_refusal(&r, root.path(), DENY_SESSION_BUSY),
-            "translated"
+            format!("{REFUSAL_MARK}translated")
         );
         assert!(r.calls()[0].contains("LANGUAGE=th_TH"));
     }
 
     #[test]
     fn session_refusals_are_agent_msgids() {
-        for msg in [DENY_SESSION_BUSY, DENY_SESSION_UNAVAILABLE] {
+        for msg in [
+            DENY_SESSION_BUSY,
+            DENY_SESSION_UNAVAILABLE,
+            DENY_SESSION_NOT_READY,
+            SESSION_PROGRESS,
+        ] {
             assert!(crate::i18n::AGENT_MSGIDS.contains(&msg), "{msg}");
         }
         assert_ne!(DENY_SESSION_BUSY, DENY_SESSION_UNAVAILABLE);

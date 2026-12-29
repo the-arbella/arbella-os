@@ -41,6 +41,12 @@ msgstr "Nokon er framleis logga inn på denne eininga. Dei må logge ut først, 
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Denne eininga klarte ikkje å gjere økta di klar. Prøv igjen om litt, eller start eininga på nytt."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Denne datamaskinen er ikkje klar enno. Prøv igjen om nokre minutt. Dersom det ikkje hjelper, start datamaskinen på nytt."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Denne datamaskinen blir gjord klar. Dette kan ta opptil eitt minutt."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Denne kontoen høyrer ikkje til ein skule. Logg inn med skulekontoen din."
 

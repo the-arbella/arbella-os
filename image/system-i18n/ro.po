@@ -41,6 +41,12 @@ msgstr "Cineva este încă autentificat pe acest dispozitiv. Trebuie să se deco
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Acest dispozitiv nu a putut pregăti sesiunea dumneavoastră. Încercați din nou peste un moment sau reporniți dispozitivul."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Acest calculator nu este încă pregătit. Încercați din nou peste câteva minute. Dacă nu ajută, reporniți calculatorul."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Se pregătește acest calculator. Poate dura până la un minut."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Acest cont nu aparține unei școli. Conectați-vă cu contul școlii dumneavoastră."
 

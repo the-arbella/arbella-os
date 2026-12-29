@@ -41,6 +41,12 @@ msgstr "አንድ ሰው አሁንም በዚህ መሣሪያ ገብቷል። መ
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ይህ መሣሪያ ክፍለ-ጊዜዎን ማዘጋጀት አልቻለም። ትንሽ ቆይተው እንደገና ይሞክሩ፣ ወይም መሣሪያውን እንደገና ያስጀምሩ።"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "ይህ ኮምፒውተር ገና ዝግጁ አይደለም። ከጥቂት ደቂቃዎች በኋላ እንደገና ይሞክሩ። ያ ካልረዳ ኮምፒውተሩን እንደገና ያስጀምሩ።"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "ይህን ኮምፒውተር በማዘጋጀት ላይ። ይህ እስከ አንድ ደቂቃ ሊወስድ ይችላል።"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "ይህ መለያ የትምህርት ቤት አይደለም። በትምህርት ቤትዎ መለያ ይግቡ።"
 

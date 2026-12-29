@@ -41,6 +41,12 @@ msgstr "མི་ཅིག་གིས་ད་ལྟོ་ཡང་འཕྲུ
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "འཕྲུལ་ཆས་འདི་གིས་ཁྱོད་ཀྱི་ལཱ་ཡུན་གྲ་སྒྲིག་འབད་མ་ཚུགས། ཡུད་ཙམ་ཅིག་ཤུལ་ལས་ལོག་འབད་རྩོལ་བསྐྱེད་ ཡང་ན་འཕྲུལ་ཆས་ལོག་འགོ་བཙུགས་གནང་།"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "གློག་ཀླད་འདི་ ད་ཚུན་ཚོད་གྲ་སྒྲིག་མིན་འདུག། སྐར་མ་ཁ་ཅིག་གི་ཤུལ་ལས་ ལོག་འབད་རྩོལ་བསྐྱེད། དེ་གིས་མ་ཕན་པ་ཅིན་ གློག་ཀླད་ལོག་འགོ་བཙུགས་གནང་།"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "གློག་ཀླད་འདི་ གྲ་སྒྲིག་འབད་དོ། འདི་ལུ་ སྐར་མ་གཅིག་ཚུན་འགོར་སྲིད།"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "རྩིས་ཐོ་འདི་ སློབ་གྲྭ་ཅིག་གི་མ་ཡིན། ཁྱེད་ཀྱི་སློབ་གྲྭའི་རྩིས་ཐོ་གིས་ནང་བསྒྱོད་འབད།"
 

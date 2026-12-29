@@ -41,6 +41,12 @@ msgstr "Joku on yhä kirjautuneena tälle laitteelle. Hänen on ensin kirjaudutt
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Tämä laite ei saanut istuntoasi valmiiksi. Yritä hetken kuluttua uudelleen, tai käynnistä laite uudelleen."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Tämä tietokone ei ole vielä valmis. Yritä uudelleen muutaman minuutin kuluttua. Jos se ei auta, käynnistä tietokone uudelleen."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Tätä tietokonetta valmistellaan. Tämä voi kestää jopa minuutin."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Tämä tili ei kuulu koululle. Kirjaudu sisään koulusi tilillä."
 

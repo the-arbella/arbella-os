@@ -41,6 +41,12 @@ msgstr "Daquién entá tien la sesión aniciada nesti preséu. Tien de zarrar la
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Esti preséu nun pudo preparar la to sesión. Volvi tentalo nun momentu o reanicia'l preséu."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Esti ordenador nun ta preparáu entá. Volvi tentalo nunos minutos. Si eso nun sirve, reanicia l'ordenador."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Tresnando esti ordenador. Esto pue llevar hasta un minutu."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Esta cuenta nun pertenez a una escuela. Anicia sesión cola cuenta de la to escuela."
 

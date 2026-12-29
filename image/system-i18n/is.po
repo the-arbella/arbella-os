@@ -41,6 +41,12 @@ msgstr "Einhver er enn skráður inn á þessu tæki. Viðkomandi þarf fyrst a�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Þetta tæki gat ekki undirbúið setuna þína. Reyndu aftur eftir smástund, eða endurræstu tækið."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Þessi tölva er ekki tilbúin enn. Reyndu aftur eftir nokkrar mínútur. Ef það hjálpar ekki skaltu endurræsa tölvuna."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Verið er að undirbúa tölvuna. Þetta getur tekið allt að mínútu."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Þessi reikningur tilheyrir ekki skóla. Skráðu þig inn með skólareikningnum þínum."
 

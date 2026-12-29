@@ -41,6 +41,12 @@ msgstr "لا يزال شخص ما مسجلاً الدخول على هذا الج
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "تعذّر على هذا الجهاز تجهيز جلستك. حاول مرة أخرى بعد قليل، أو أعد تشغيل الجهاز."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "هذا الحاسوب ليس جاهزًا بعد. حاول مرة أخرى بعد بضع دقائق. إذا لم يُجدِ ذلك نفعًا، فأعد تشغيل الحاسوب."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "جارٍ تجهيز هذا الحاسوب. قد يستغرق ذلك مدة تصل إلى دقيقة."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "هذا الحساب لا ينتمي إلى مدرسة. سجّل الدخول بحساب مدرستك."
 

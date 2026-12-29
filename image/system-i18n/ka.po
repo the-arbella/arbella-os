@@ -41,6 +41,12 @@ msgstr "ამ მოწყობილობაზე ვინმე ჯერ
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ამ მოწყობილობამ ვერ მოამზადა თქვენი სესია. ცოტა ხანში ისევ სცადეთ, ან გადატვირთეთ მოწყობილობა."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "ეს კომპიუტერი ჯერ მზად არ არის. ხელახლა სცადეთ რამდენიმე წუთში. თუ ეს არ დაგეხმარათ, გადატვირთეთ კომპიუტერი."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "მიმდინარეობს ამ კომპიუტერის მომზადება. ამას შესაძლოა ერთ წუთამდე დასჭირდეს."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "ეს ანგარიში სკოლას არ ეკუთვნის. შედით თქვენი სკოლის ანგარიშით."
 

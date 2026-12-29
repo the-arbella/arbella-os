@@ -8,6 +8,7 @@
 
 pub mod caps;
 pub mod facts;
+pub mod ready;
 pub mod render;
 pub mod session;
 pub mod switch;
@@ -143,6 +144,11 @@ pub(crate) fn user_layer_on(
     if policy.is_some_and(|p| p.user_layer) || switch::marker_present(root) {
         return true;
     }
+    index_present(paths)
+}
+
+/// Whether an index is on disk, of whatever school (true when that cannot be told).
+pub(crate) fn index_present(paths: &crate::system::SysPaths) -> bool {
     let index = paths
         .var_dir
         .join(render::STATE_SUB)

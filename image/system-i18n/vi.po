@@ -41,6 +41,12 @@ msgstr "Vẫn còn người đang đăng nhập trên thiết bị này. Họ c�
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Thiết bị này không thể chuẩn bị phiên của bạn. Hãy thử lại sau giây lát, hoặc khởi động lại thiết bị."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Máy tính này chưa sẵn sàng. Hãy thử lại sau vài phút. Nếu vẫn không được, hãy khởi động lại máy tính."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Đang chuẩn bị máy tính này. Việc này có thể mất tới một phút."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Tài khoản này không thuộc về trường nào. Hãy đăng nhập bằng tài khoản trường của bạn."
 

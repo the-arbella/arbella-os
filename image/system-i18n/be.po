@@ -41,6 +41,12 @@ msgstr "Хтосьці ўсё яшчэ ўвайшоў у гэтую прылад
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "Гэтая прылада не змагла падрыхтаваць ваш сеанс. Паспрабуйце яшчэ раз крыху пазней або перазапусціце прыладу."
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "Гэты камп'ютар яшчэ не гатовы. Паспрабуйце яшчэ раз праз некалькі хвілін. Калі гэта не дапаможа, перазапусціце камп'ютар."
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "Ідзе падрыхтоўка камп'ютара. Гэта можа заняць да хвіліны."
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "Гэты ўліковы запіс не належыць школе. Увайдзіце са школьным уліковым запісам."
 

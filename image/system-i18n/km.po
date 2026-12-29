@@ -41,6 +41,12 @@ msgstr "មានអ្នកណាម្នាក់នៅតែចូលគណ
 msgid "This device could not get your session ready. Try again in a moment, or restart the device."
 msgstr "ឧបករណ៍នេះមិនអាចរៀបចំសម័យរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀតបន្តិចទៀត ឬចាប់ផ្តើមឧបករណ៍ឡើងវិញ។"
 
+msgid "This computer is not ready yet. Try again in a few minutes. If that does not help, restart the computer."
+msgstr "កុំព្យូទ័រនេះមិនទាន់រួចរាល់នៅឡើយទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលពីរបីនាទី។ ប្រសិនបើវាមិនជួយទេ សូមចាប់ផ្តើមកុំព្យូទ័រឡើងវិញ។"
+
+msgid "Getting this computer ready. This can take up to a minute."
+msgstr "កំពុងរៀបចំកុំព្យូទ័រនេះ។ វាអាចចំណាយពេលរហូតដល់មួយនាទី។"
+
 msgid "This account does not belong to a school. Sign in with your school account."
 msgstr "គណនីនេះមិនមែនជារបស់សាលាទេ។ សូមចូលដោយប្រើគណនីសាលារបស់អ្នក។"
 
