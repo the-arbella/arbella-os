@@ -865,7 +865,7 @@ pub fn session_open(env: &EphemeralEnv) -> Result<()> {
 }
 
 /// 拒绝时（slice 已不在）拉起清理：不等它（PAM 里不能等），失败也不管。
-fn kick_cleanup(env: &EphemeralEnv) {
+pub fn kick_cleanup(env: &EphemeralEnv) {
     let unit = env.acct.cleanup_unit();
     let _ = env.runner.run(
         &Cmd::new("systemctl", &["start", "--no-block", unit.as_str()]).timeout(PAM_CMD_TIMEOUT),

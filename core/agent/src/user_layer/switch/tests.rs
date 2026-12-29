@@ -498,7 +498,7 @@ fn another_schools_index_is_no_index() {
         OpenOutcome::Refused(Refusal::NotReady)
     );
     fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
-    for (user, uid) in [(STUDENT, 20000), ("itadmin", LOCAL_UID)] {
+    for (user, uid) in [(STUDENT, 20000), ("itadmin", LOCAL_UID), ("guest", 1999)] {
         assert_eq!(
             open(&p, &policy(), user, uid),
             OpenOutcome::Refused(Refusal::NotReady)
@@ -541,46 +541,31 @@ fn a_sign_in_cancelled_at_the_lock_opens_nothing() {
     }
 }
 
-/// The guest's own view cannot be switched in, in every round: the neutral config, so that the computer stays usable.
+/// The guest's own view cannot be switched in: refused. The neutral config is not the school's guest view: it holds none
+/// of its web filter.
 #[test]
-fn a_guest_whose_view_is_broken_gets_neutral() {
+fn a_guest_whose_view_is_broken_is_refused() {
     let (_root, p, _) = rendered();
     fs::remove_file(chrome_of(&p, &dir_of("g:guests"))).unwrap();
-    switched(NEUTRAL_DIR, &open(&p, &policy(), "guest", 1999));
-    assert_switched_to(&p, NEUTRAL_DIR);
-    let a = read_active(&p.root).unwrap();
-    assert_eq!((a.uid, a.dir.as_str(), a.held), (1999, NEUTRAL_DIR, true));
-    assert!(a.caps.is_empty());
-    // neutral broken as well: refused
-    fs::remove_file(p.root.join(RUN_DIR).join(ACTIVE_FILE)).unwrap();
-    fs::remove_file(chrome_of(&p, NEUTRAL_DIR)).unwrap();
     assert_eq!(
         open(&p, &policy(), "guest", 1999),
         OpenOutcome::Refused(Refusal::Unavailable)
     );
     assert!(read_active(&p.root).is_none());
+    assert_switched_to(&p, NEUTRAL_DIR);
 }
 
-/// A guest without an index of the selected school: the neutral config, everything blocked and held that way for the
-/// whole session, twice as well.
+/// No index of the selected school: the guest is refused like everyone else.
 #[test]
-fn a_guest_without_an_index_gets_neutral() {
+fn a_guest_without_an_index_is_refused() {
     let (_root, p, _) = rendered();
     fs::remove_file(p.var_dir.join(STATE_SUB).join(render::INDEX_FILE)).unwrap();
-    for _ in 0..2 {
-        assert_eq!(
-            open(&p, &policy(), "guest", 1999),
-            OpenOutcome::Switched {
-                user_config: NEUTRAL_DIR.into(),
-                home: HomeMode::Tidy,
-            }
-        );
-        assert_switched_to(&p, NEUTRAL_DIR);
-        let a = read_active(&p.root).unwrap();
-        assert_eq!((a.uid, a.dir.as_str(), a.held), (1999, NEUTRAL_DIR, true));
-        assert!(a.caps.is_empty());
-        assert_eq!(a.state, ActiveState::Open);
-    }
+    assert_eq!(
+        open(&p, &policy(), "guest", 1999),
+        OpenOutcome::Refused(Refusal::NotReady)
+    );
+    assert!(read_active(&p.root).is_none());
+    assert_switched_to(&p, NEUTRAL_DIR);
 }
 
 /// The facts were handed over when the sign-in began: a join and a wait longer than their age limit do not lose them.
@@ -915,7 +900,7 @@ fn same_person_again_switches_the_markers_config_in_again() {
     let held = Active {
         user_config: "g:gone".into(),
         dir: NEUTRAL_DIR.into(),
-        caps: Caps::new(),
+        caps: crate::user_layer::Caps::new(),
         held: true,
         ..first.clone()
     };

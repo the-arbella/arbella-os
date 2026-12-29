@@ -941,23 +941,6 @@ fn sign_in(root: &Path, r: &LiveRunner, id: &str, caps: &Caps) -> crate::user_la
     a
 }
 
-/// A guest let in without an index is in the neutral config ([`switch`]): the round that renders the school's views
-/// leaves them there, reports nothing wrong and lifts nothing.
-#[test]
-fn a_guest_in_the_neutral_config_stays_there() {
-    let root = root();
-    let r = live(root.path());
-    render_live(root.path(), &example(), &r);
-    let mut a = sign_in(root.path(), &r, NEUTRAL_DIR, &Caps::new());
-    a.dir = NEUTRAL_DIR.into();
-    a.held = true;
-    switch::write_active(root.path(), &a).unwrap();
-    let out = render_live(root.path(), &example(), &r);
-    assert_eq!(active_item(&out), None, "{out:?}");
-    assert_eq!(crate::user_layer::read_active(root.path()), Some(a));
-    assert!(terminal_blocked(root.path()));
-}
-
 /// A signed-in person keeps their user config through a reapply: its re-rendered files are switched in at once, and a
 /// capability it gained is lifted by the agent's after-login step (never by the switch itself).
 #[test]
@@ -1754,7 +1737,7 @@ impl crate::runner::Runner for IndexSeen<'_> {
 }
 
 /// From the first file it removes, a clear leaves no index that names the school's views: were the power to go and the
-/// same school be joined again, sign-in would take views with missing files for ready (ApplyGate.tla, GuestGetsIn). An
+/// same school be joined again, sign-in would take views with missing files for ready (ApplyGate.tla, IndexNamesItsFiles). An
 /// index stays, though, so that sign-in does not take the computer for a clean one either.
 #[test]
 fn a_clear_disowns_the_views_before_it_removes_any() {

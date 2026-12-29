@@ -8,7 +8,8 @@
 (*                                                                         *)
 (* Transcribes (core/agent/src/):                                          *)
 (*  - user_layer/ready.rs in_force, before_open, opens_anyway (Look,       *)
-(*    GiveUp), opens_under, index_in_force (Check); user_layer/mod.rs user_layer_on (LayerOn);                  *)
+(*    GiveUp), opens_under, index_in_force (Check); user_layer/mod.rs      *)
+(*    user_layer_on (LayerOn);                                             *)
 (*  - system/guest.rs pam_session_main (SignIn, Join, Look, Plain) and     *)
 (*    user_layer_decision;                                                 *)
 (*  - user_layer/switch.rs on_open_at (Check, Switch: both under the       *)
@@ -25,18 +26,25 @@
 (*  - A2 a rename or an unlink is one step and survives a crash in order.  *)
 (*  - A3 /run (the marker) is empty after a crash; the agent applies at    *)
 (*    every boot.                                                          *)
-(*  - A4 the neutral files are there whenever the policy is a school's     *)
-(*    (can_switch_to is tested in ready/tests.rs, not modelled).           *)
+(*  - A4 the list of schools and the login policy can be read. The code    *)
+(*    refuses the guest when the list cannot (ready/tests.rs), and that is *)
+(*    not modelled.                                                        *)
 (*  - A5 the round of a failed item comes back (last_had_failures).        *)
 (*  - A6 a sign-in ends early only when PAM's worker does (Cancel). Esc    *)
 (*    does not end it here: seen on GNOME Shell 50.1, 2026-12-29.          *)
-(*  - A7 any view of a person but the guest's can be switched in.          *)
+(*  - A7 only the guest's view may fail to switch in, in any round: the    *)
+(*    guest is refused then, as the code refuses anybody.                  *)
 (* Left out: which view of a school a person gets, capabilities, kiosk     *)
 (* accounts, a sign-in while another person's session is open (refused as  *)
-(* busy), the 45 s as a number (GiveUp may come at any look that is not in *)
-(* force). Known limit, in the code too: right after a direct switch from  *)
-(* one school to another, a look may still see the first one's policy      *)
-(* (policy.json names no school).                                          *)
+(* busy), a second session of the same person, the 45 s as a number        *)
+(* (GiveUp may come at any look that is not in force).                     *)
+(* Known, a task of its own: a view that disappears while its session is   *)
+(* open leaves that session in the neutral config, which blocks programs   *)
+(* but has no web filter (Follow's second branch). GuestHasSchoolRules is  *)
+(* about the moment of opening and does not cover it. Known limit, in the  *)
+(* code too: right after a direct switch from one school to another, a     *)
+(* look may still see the first one's policy (policy.json names no         *)
+(* school).                                                                *)
 (***************************************************************************)
 EXTENDS Naturals
 
@@ -60,7 +68,7 @@ VARIABLES
   sgn,            \* pam-session: [pc, who, s (the member's school), p (the policy it read), t (its target), live]
   ses,            \* the session: [on, who, cfg, ghost (opened for nobody), wrong (a member's, of another school)]
   lock,           \* the marker's lock: "free", "sign", "round"
-  refused,        \* the last sign-in, if it was refused: [who, pol (the policy installed then)]
+  refused,        \* the last sign-in, if it was refused: [who, why (switch.rs Refusal: "notready", "unavailable")]
   left            \* what is left of the bounds: [signin, change, crash]
 
 vars == <<sel, pol, idx, files, holes, due, rnd, sgn, ses, lock, refused, left>>
@@ -68,7 +76,7 @@ vars == <<sel, pol, idx, files, holes, due, rnd, sgn, ses, lock, refused, left>>
 None == [on |-> FALSE, who |-> "member", cfg |-> "plain", ghost |-> FALSE, wrong |-> FALSE]
 IdleSign == [pc |-> "idle", who |-> "guest", s |-> No, p |-> No, t |-> No, live |-> FALSE]
 IdleRound == [pc |-> "idle", s |-> No]
-Nobody == [who |-> "none", pol |-> No]
+Nobody == [who |-> "none", why |-> "none"]
 
 RoundPcs == {"idle", "policy", "drop", "render1", "render2", "index", "follow", "clear1", "clear2"}
 SignPcs == {"idle", "join", "look", "check", "switch"}
@@ -82,10 +90,10 @@ TypeOK ==
   /\ due \in BOOLEAN /\ holes \in BOOLEAN
   /\ rnd \in [pc: RoundPcs, s: Schools \cup {No}]
   /\ sgn \in [pc: SignPcs, who: {"member", "guest", "local"}, s: Schools \cup {No}, p: Schools \cup {No},
-              t: Schools \cup {No, "neutral"}, live: BOOLEAN]
+              t: Schools \cup {No}, live: BOOLEAN]
   /\ ses \in [on: BOOLEAN, who: {"member", "guest", "local"}, cfg: Configs, ghost: BOOLEAN, wrong: BOOLEAN]
   /\ lock \in {"free", "sign", "round"}
-  /\ refused \in [who: {"none", "member", "guest", "local"}, pol: Schools \cup {No}]
+  /\ refused \in [who: {"none", "member", "guest", "local"}, why: {"none", "notready", "unavailable"}]
 
 Init ==
   /\ \/ sel = No /\ pol = No /\ idx = No /\ files = No
@@ -211,7 +219,7 @@ ChecksAgain == TRUE                               \* and under the marker's lock
 (* opens_under: the selected school is the member's own; the others take the computer as it is *)
 OpensUnder(asks) == sgn.who # "member" \/ sel = sgn.s \/ ~asks
 
-Refuse == refused' = [who |-> sgn.who, pol |-> pol] /\ sgn' = IdleSign
+Refuse(why) == refused' = [who |-> sgn.who, why |-> why] /\ sgn' = IdleSign
 
 OpenPlain ==
   /\ ses' = [on |-> TRUE, who |-> sgn.who, cfg |-> "plain", ghost |-> ~sgn.live, wrong |-> FALSE]
@@ -223,23 +231,25 @@ Look ==
   /\ InForce(pol)
   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, refused>>
      ELSE IF sel = No
-          THEN IF sgn.who = "member" /\ ChecksFree THEN Refuse /\ UNCHANGED ses
+          THEN IF sgn.who = "member" /\ ChecksFree THEN Refuse("notready") /\ UNCHANGED ses
                ELSE OpenPlain /\ UNCHANGED refused
-          ELSE IF ~OpensUnder(ChecksOwn) THEN Refuse /\ UNCHANGED ses
+          ELSE IF ~OpensUnder(ChecksOwn) THEN Refuse("notready") /\ UNCHANGED ses
           ELSE IF pol = No THEN OpenPlain /\ UNCHANGED refused       \* on_open_at: NotUserLayer
           ELSE sgn' = [sgn EXCEPT !.pc = "check", !.p = pol] /\ UNCHANGED <<ses, refused>>
   /\ UNCHANGED <<holes, sel, pol, idx, files, due, rnd, lock, left>>
 
-(* The limit passed: only with a round that never succeeds, so that SignInEnds says that nobody needs the limit else. *)
+FreeForGuest == sel = No                          \* a school that never applied has a web filter the guest would miss
+
+(* The limit passed: only with a round that never succeeds, so that SignInEnds says that nobody needs the limit else.
+   With no school selected and no user layer the settings are in force (InForce), so the guest never opens here: the
+   code's way in is for a login policy that cannot be read (A4). *)
 GiveUp ==
   /\ sgn.pc = "look" /\ Broken
   /\ ~InForce(pol)
   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, refused>>
-     ELSE IF sgn.who = "member" THEN Refuse /\ UNCHANGED ses
-     ELSE IF ~LayerOn(pol) THEN OpenPlain /\ UNCHANGED refused
-     ELSE IF sgn.who = "guest" /\ pol # No
-          THEN sgn' = [sgn EXCEPT !.pc = "check", !.p = pol] /\ UNCHANGED <<ses, refused>>
-     ELSE Refuse /\ UNCHANGED ses
+     ELSE IF sgn.who = "member" THEN Refuse("notready") /\ UNCHANGED ses
+     ELSE IF ~LayerOn(pol) /\ (sgn.who = "guest" => FreeForGuest) THEN OpenPlain /\ UNCHANGED refused
+     ELSE Refuse("notready") /\ UNCHANGED ses
   /\ UNCHANGED <<holes, sel, pol, idx, files, due, rnd, lock, left>>
 
 (* PAM's worker ends: pam-session sees it at its next look, or once it has the marker's lock. *)
@@ -250,25 +260,23 @@ Cancel ==
 
 IndexSchool == IF sel # No /\ idx = sel /\ OpensUnder(ChecksAgain) THEN idx ELSE No     \* index_in_force
 
-(* on_open_at up to the target, the marker's lock taken. The guest's view may be broken in every round. *)
+(* on_open_at up to the target, the marker's lock taken. Without an index in force everybody is refused. The guest's
+   view may be broken in every round: a refusal too. *)
 Check ==
   /\ sgn.pc = "check" /\ sgn.p # No /\ lock = "free"
-  /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<lock, refused>>
+  /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, lock, refused>>
      ELSE IF IndexSchool # No
-     THEN \/ /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = IndexSchool] /\ lock' = "sign" /\ UNCHANGED refused
-          \/ /\ sgn.who = "guest"
-             /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
-     ELSE IF sgn.who = "guest"
-          THEN /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
-          ELSE Refuse /\ UNCHANGED lock
-  /\ UNCHANGED <<holes, sel, pol, idx, files, due, rnd, ses, left>>
+     THEN \/ sgn' = [sgn EXCEPT !.pc = "switch", !.t = IndexSchool] /\ lock' = "sign" /\ UNCHANGED <<ses, refused>>
+          \/ sgn.who = "guest" /\ Refuse("unavailable") /\ UNCHANGED <<ses, lock>>
+     ELSE Refuse("notready") /\ UNCHANGED <<ses, lock>>
+  /\ UNCHANGED <<holes, sel, pol, idx, files, due, rnd, left>>
 
 (* The files are switched in as they are now, and the marker is written. *)
 Switch ==
   /\ sgn.pc = "switch"
   /\ ses' = [on |-> TRUE, who |-> sgn.who, ghost |-> ~sgn.live,
              wrong |-> sgn.who = "member" /\ files # sgn.s,
-             cfg |-> IF sgn.t = "neutral" THEN "neutral" ELSE files]
+             cfg |-> files]
   /\ sgn' = IdleSign /\ lock' = "free"
   /\ UNCHANGED <<holes, sel, pol, idx, files, due, rnd, refused, left>>
 
@@ -322,7 +330,7 @@ MemberHasRules == ses.on /\ ses.who = "member" => ses.cfg # "plain"
 IndexNamesItsFiles == idx \in Schools => files = idx /\ ~holes
 
 (* The sign-in switches in what it checked, unless the school was changed from outside in that moment. *)
-OpensWhatItChecked == [][Switch /\ sgn.t # "neutral" => files = sgn.t]_vars
+OpensWhatItChecked == [][Switch => files = sgn.t]_vars
 
 (* A member's session opens with their own school's settings, whatever is selected or removed meanwhile. *)
 MemberOwnSchool == ~ses.wrong
@@ -333,21 +341,30 @@ CancelledOpensNothing == ~ses.ghost
 (* A computer without a school keeps nothing of the last one. *)
 FreeIsClean == Settled /\ sel = No => idx = No /\ files = No /\ pol = No
 
-(* The guest is turned away only when the wait runs out on a computer whose login policy is not a school's and that
-   still has files of the last one. With a school's policy the guest always gets in, at worst in the neutral config. *)
-GuestGetsIn == refused.who = "guest" => refused.pol = No
+(* With a school selected, a guest's session opens only with that school's settings; without rules only where no school
+   is selected. Of the moment of opening: the school may change afterwards. A change from outside between Check and
+   Switch is the one exception, so the school is asked at Check, under the marker's lock, and Switch opens that one. *)
+PassesCheck == sgn.pc # "switch" /\ sgn'.pc = "switch"
+Opens == ~ses.on /\ ses'.on
+GuestHasSchoolRules == [][
+  /\ sgn.who = "guest" /\ PassesCheck => sel # No /\ sgn'.t = sel
+  /\ Opens /\ ses'.who = "guest" => IF sgn.pc = "switch" THEN ses'.cfg = sgn.t
+                                    ELSE sel = No /\ ses'.cfg = "plain"]_vars
 
 (* Nobody is told to try again when a round that works is on its way: whoever joins waits for it (#52). Of the first
-   sign-in only, and while nobody else changes the school: later ones may meet the round of the school before. *)
+   sign-in only, and while nobody else changes the school: later ones may meet the round of the school before. A view
+   that cannot be switched in is another refusal ("unavailable"): waiting for the round does not mend it. *)
 NobodyInVain ==
-  ~Broken /\ left.change = MaxChange /\ left.signin = MaxSignIn - 1 => refused.who = "none"
+  ~Broken /\ left.change = MaxChange /\ left.signin = MaxSignIn - 1 => refused.why # "notready"
 
 (* Every sign-in ends; without a broken round nobody needs the limit for it. *)
 SignInEnds == (sgn.pc # "idle") ~> (sgn.pc = "idle")
 
 (* Reachability *)
 JoinedAndOpen == ses.on /\ ses.who = "member" /\ ses.cfg \in Schools /\ ses.cfg = sel
-GuestNeutral == ses.on /\ ses.who = "guest" /\ ses.cfg = "neutral"
+GuestAndOpen == ses.on /\ ses.who = "guest" /\ ses.cfg \in Schools /\ ses.cfg = sel
+GuestNotReady == refused.who = "guest" /\ refused.why = "notready" /\ sel # No
+GuestViewBroken == refused.who = "guest" /\ refused.why = "unavailable"
 WaitsOnOldIndex == sgn.pc = "look" /\ sel # No /\ idx \notin {No, sel}
 HalfCleared == holes /\ rnd.pc # "clear2"
 =============================================================================

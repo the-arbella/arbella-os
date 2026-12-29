@@ -635,7 +635,7 @@ pub fn pam_session_main() -> ExitCode {
                     return exit_of(&d);
                 }
             }
-            // The guest waits before `session_open`: a refusal after it would cost the next guest a cleanup
+            // The guest waits before `session_open`: a refusal after it costs a cleanup ([`open_taken`])
             let ready = if acct.user == GUEST_USER {
                 match before_open(GUEST_USER, Some(GUEST_UID)) {
                     Ok(r) => r,
@@ -662,11 +662,15 @@ pub fn pam_session_main() -> ExitCode {
                     // 访客也是一次登录：叫醒 agent 拉取、跑 login 脚本（访客每次会话都跑）、发过期提示。不挡登录。
                     // 锁定应用的会话不进队列：分组的 login 脚本与过期提示不该出现在锁定会话里
                     if acct.user == GUEST_USER {
-                        if !wanted() {
-                            return cancelled(GUEST_USER);
-                        }
                         // Format 3: the guest's session gets its user config too (rules with `kind = guest`)
-                        if let d @ LayerDecision::Deny = layer(LayerPhase::GuestOpen, &ready) {
+                        let open = || {
+                            if !wanted() {
+                                cancelled(GUEST_USER);
+                                return LayerDecision::Deny;
+                            }
+                            layer(LayerPhase::GuestOpen, &ready)
+                        };
+                        if let d @ LayerDecision::Deny = open_taken(&env, open) {
                             return exit_of(&d);
                         }
                         let _ = crate::login_queue::enqueue(GUEST_UID);
@@ -684,6 +688,17 @@ pub fn pam_session_main() -> ExitCode {
             }
         }
     }
+}
+
+/// The last step before the session of an ephemeral account whose home [`session_open`] took. Refused, the session never
+/// starts, so its end does not start the cleanup either: it is started here, or the next guest would be told for a minute
+/// that a session is still closing.
+fn open_taken(env: &EphemeralEnv, open: impl FnOnce() -> LayerDecision) -> LayerDecision {
+    let d = open();
+    if d == LayerDecision::Deny {
+        ephemeral::kick_cleanup(env);
+    }
+    d
 }
 
 /// The sign-in ended while it waited ([`ready::World::wanted`]): nobody reads a message any more.
@@ -755,7 +770,7 @@ fn close_under_layer(
 
 /// The user layer's part of `pam-session` (format 3, or its state on disk: `layer_on`). Refusals print their message to
 /// `out` in the system language: [`login::DENY_SESSION_BUSY`] only when a marker of another uid is in the way,
-/// [`login::DENY_SESSION_UNAVAILABLE`] for every other refusal ([`switch::Refusal`]). Synchronous, no commands except
+/// else the message of the refusal ([`switch::Refusal`]). Synchronous, no commands except
 /// gettext and waking the agent on close; never panics.
 pub(crate) fn user_layer_decision(
     phase: LayerPhase,
@@ -1830,6 +1845,27 @@ mod tests {
         assert!(format!("{e:#}").contains("guest-ready"), "{e:#}");
         // 刚打开的会话可能还没进 slice：这时被拒的第二个会话不拉起清理
         assert!(!r.calls().contains(&KICK.to_string()), "{:?}", r.calls());
+    }
+
+    /// A guest refused after the home was taken (a view that cannot be switched in): nothing else would clean up.
+    #[test]
+    fn a_guest_refused_after_the_home_was_taken_starts_the_cleanup() {
+        let root = sysroot();
+        for (d, kicks) in [
+            (LayerDecision::Deny, 1),
+            (LayerDecision::Proceed { tidy: None }, 0),
+        ] {
+            let r = Arc::new(FakeRunner::new());
+            let fm = answers(&r, me(), &[]);
+            let procs = FakeProcs::new(&r, &[], false);
+            let env = genv(&r, &procs, root.path(), me(), &fm);
+            assert_eq!(open_taken(&env, || d.clone()), d);
+            assert_eq!(
+                r.calls().iter().filter(|c| *c == KICK).count(),
+                kicks,
+                "{d:?}"
+            );
+        }
     }
 
     #[test]

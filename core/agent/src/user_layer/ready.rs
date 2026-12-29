@@ -2,9 +2,8 @@
 //!
 //! A join (or the choice of another school) stores the school's settings and returns; the agent applies them after it.
 //! Until then the login policy and the user layer's index are the last school's, or missing. A person's session opens
-//! only once both are the selected school's: [`before_open`] wakes the agent and waits, at most [`WAIT`]. An apply that
-//! never succeeds does not close the computer: the guest goes on in the neutral config (everything blocked), and
-//! everyone else is told to try again.
+//! only once both are the selected school's: [`before_open`] wakes the agent and waits, at most [`WAIT`]. After that a
+//! person is told to try again, the guest too: without the school's settings a session has none of its web filter.
 
 #![cfg_attr(
     not(test),
@@ -15,8 +14,7 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use super::render::{self, Index};
-use super::switch::{self, Refusal, LOCK_WAIT};
-use super::NEUTRAL_DIR;
+use super::switch::{Refusal, LOCK_WAIT};
 use crate::login_queue;
 use crate::runner::Runner;
 use crate::school::{self, Schools};
@@ -130,7 +128,7 @@ pub fn before_open(w: &World, user: &str, uid: Option<u32>, out: &mut dyn Write)
             // Its school may have gone while it waited: that does not come back, so it is told at once
             school::load(&w.paths.state_dir).is_ok_and(|s| opens_under(&s, policy.as_ref(), user))
         } else {
-            opens_anyway(w.paths, user, policy.as_ref(), layer_on)
+            !layer_on && opens_anyway(w.paths, user, policy.as_ref())
         };
         if !opens {
             eprintln!(
@@ -147,22 +145,17 @@ pub fn before_open(w: &World, user: &str, uid: Option<u32>, out: &mut dyn Write)
     }
 }
 
-/// Who gets in although the settings never came into force. A school account never does: its session would not have its
-/// school's rules. Without a user layer the others do, as on a free computer. With one only the guest does, in the
-/// neutral config; asked before the guest's home is taken, since a refusal after that costs a cleanup.
-fn opens_anyway(
-    paths: &SysPaths,
-    user: &str,
-    policy: Option<&LoginPolicy>,
-    layer_on: bool,
-) -> bool {
+/// Who gets in although the settings never came into force, on a computer without a user layer. A school account never
+/// does: its session would not have its school's rules. The guest does only where no school is selected, as on a free
+/// computer: a school that was just joined and never applied has a web filter the guest would miss, and schools that
+/// cannot be read may be one.
+fn opens_anyway(paths: &SysPaths, user: &str, policy: Option<&LoginPolicy>) -> bool {
     match login::classify(user, policy) {
         UserClass::Sso => false,
-        _ if !layer_on => true,
         UserClass::Guest => {
-            policy.is_some_and(|p| p.user_layer) && switch::can_switch_to(paths, NEUTRAL_DIR)
+            school::load(&paths.state_dir).is_ok_and(|schools| schools.selected().is_none())
         }
-        UserClass::Local | UserClass::Kiosk => false,
+        UserClass::Local | UserClass::Kiosk => true,
     }
 }
 

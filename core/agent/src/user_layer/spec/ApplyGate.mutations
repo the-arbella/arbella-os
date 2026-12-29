@@ -40,14 +40,6 @@ only live
 -   /\ due' = (due \/ sel # sgn.s)
 +   /\ due' = due
 
-mutation the guest is refused without the selected school's index
-detects GuestGetsIn
-only broken
--      ELSE IF sgn.who = "guest"
--           THEN /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
-+      ELSE IF FALSE
-+           THEN /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
-
 mutation the last school's index stays while the next one's files are rendered
 detects IndexNamesItsFiles
 only base
@@ -107,12 +99,27 @@ only base
 mutation a sign-in that ended at the marker's lock goes on
 detects CancelledOpensNothing
 only base
--   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<lock, refused>>
+-   /\ IF ~sgn.live THEN sgn' = IdleSign /\ UNCHANGED <<ses, lock, refused>>
 -      ELSE IF IndexSchool # No
 +   /\ IF IndexSchool # No
 
-mutation a guest whose view is broken is refused
-detects GuestGetsIn
+mutation without an index in force the guest falls back to the neutral config
+detects GuestHasSchoolRules
 only base
--              /\ sgn' = [sgn EXCEPT !.pc = "switch", !.t = "neutral"] /\ lock' = "sign" /\ UNCHANGED refused
-+              /\ Refuse /\ UNCHANGED lock
+-      ELSE Refuse("notready") /\ UNCHANGED <<ses, lock>>
++      ELSE IF sgn.who = "guest"
++           THEN ses' = [None EXCEPT !.on = TRUE, !.who = "guest", !.cfg = "neutral"] /\ sgn' = IdleSign /\ UNCHANGED <<lock, refused>>
++           ELSE Refuse("notready") /\ UNCHANGED <<ses, lock>>
+
+mutation with a view that cannot be switched in the guest falls back to the neutral config
+detects GuestHasSchoolRules
+only base
+-           \/ sgn.who = "guest" /\ Refuse("unavailable") /\ UNCHANGED <<ses, lock>>
++           \/ /\ sgn.who = "guest"
++              /\ ses' = [None EXCEPT !.on = TRUE, !.who = "guest", !.cfg = "neutral"] /\ sgn' = IdleSign /\ UNCHANGED <<lock, refused>>
+
+mutation the guest gets in after a first join whose settings never applied
+detects GuestHasSchoolRules
+only broken
+- FreeForGuest == sel = No                          \* a school that never applied has a web filter the guest would miss
++ FreeForGuest == TRUE

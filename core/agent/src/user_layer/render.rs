@@ -477,9 +477,7 @@ fn follow_session(
         };
     }
     let named = a.dir.clone();
-    // The guest let in without an index ([`switch::on_open`]) has no view to lose
-    let neutral = (a.user_config == NEUTRAL_DIR).then(neutral_rendered);
-    let Some(r) = neutral.as_ref().or_else(|| configs.get(&a.user_config)) else {
+    let Some(r) = configs.get(&a.user_config) else {
         let item = removed(paths, runner, a);
         // `removed` rewrote the marker's dir; the dir it named before stays this round too (unreadable now: nothing is
         // removed or closed)

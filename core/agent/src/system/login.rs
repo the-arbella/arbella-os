@@ -191,8 +191,8 @@ pub const DENY_KIOSK_UNKNOWN: &str =
 /// time (user layer design §4.7). Only for a marker of another uid; never names the other person.
 pub const DENY_SESSION_BUSY: &str = "Someone is still signed in on this device. They need to sign out first, or restart the device.";
 /// The user layer could not get the session ready, with no other person's session in the way: the marker cannot be read,
-/// the same person's previous session is still being closed, the marker's lock stays busy, the rules are missing or
-/// unreadable, or neither the chosen config nor the fallback can be switched in (user layer design §4.7, §4.9).
+/// the same person's previous session is still being closed, the marker's lock stays busy, or the chosen
+/// config cannot be switched in (user layer design §4.7, §4.9).
 pub const DENY_SESSION_UNAVAILABLE: &str =
     "This device could not get your session ready. Try again in a moment, or restart the device.";
 

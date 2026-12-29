@@ -1,6 +1,6 @@
 use super::super::render::{INDEX_FILE, STATE_SUB};
 use super::super::switch::{tests as switch_tests, write_active, LOCK_WAIT};
-use super::super::{config_dir_name, Active, ActiveState, Caps, NEUTRAL_DIR};
+use super::super::{config_dir_name, Active, ActiveState, Caps};
 use super::*;
 use crate::runner::FakeRunner;
 use crate::system::login::{self, free_policy};
@@ -171,47 +171,62 @@ fn a_school_account_never_opens_without_its_schools_settings() {
     }
 }
 
-/// ... and the guest gets in: it is how the computer stays usable. In the neutral config when a school's policy is in
-/// force, as on a free computer when none is.
+/// ... and neither does the guest: the neutral config blocks the programs but holds none of the school's web filter.
 #[test]
-fn a_guest_gets_in_when_the_apply_never_succeeds() {
+fn a_guest_never_opens_without_the_schools_settings() {
     let (_root, p, _) = switch_tests::rendered();
     fs::remove_file(index(&p)).unwrap();
-    let t = with(&p, "guest", 1999, &|_| joined());
-    assert!(opened(&t).layer_on);
-    assert_eq!(t.slept, WAIT);
-    // the time is used up: the marker's lock still gets its usual wait
-    assert_eq!(opened(&t).lock_wait, LOCK_WAIT);
-    let t = with(&p, "guest", 1999, &|_| Some(free_policy()));
-    assert!(!opened(&t).layer_on);
+    for policy in [joined(), None] {
+        let t = with(&p, "guest", 1999, &|_| policy.clone());
+        assert_eq!(refused(&t), Refusal::NotReady, "{policy:?}");
+        assert_eq!(t.slept, WAIT);
+        assert_eq!(t.said, progress());
+    }
 }
 
-/// Refused before the guest's home is taken: without the neutral files, or without a policy to go by.
+/// The computer's first school was just joined and its settings never came into force: nothing of a user layer is on
+/// disk, as on a free computer, but a school is selected.
 #[test]
-fn a_guest_is_refused_when_not_even_neutral_can_be_switched_in() {
-    // an unreadable policy with the last school's files still there
-    let (_root, p, _) = switch_tests::rendered();
-    let t = with(&p, "guest", 1999, &|_| None);
+fn a_guest_does_not_open_after_a_first_join_that_never_applied() {
+    let root = crate::system::tests::tmp_root();
+    let p = crate::system::tests::paths(root.path());
+    crate::school::test_join(&p.state_dir, root.path(), OTHER_SCHOOL, "a@b.example");
+    let t = with(&p, "guest", 1999, &|_| Some(free_policy()));
     assert_eq!(refused(&t), Refusal::NotReady);
-    for gone in [
-        p.var_dir
-            .join(STATE_SUB)
-            .join(NEUTRAL_DIR)
-            .join("chrome.json"),
-        super::super::render::compiled_db(&p.root, &p.var_dir, NEUTRAL_DIR),
-        p.public_dir.join(STATE_SUB).join(NEUTRAL_DIR),
-    ] {
-        let (_root2, q, _) = switch_tests::rendered();
-        let gone = q.root.join(gone.strip_prefix(&p.root).unwrap());
-        fs::remove_file(index(&q)).unwrap();
-        if gone.is_dir() {
-            fs::remove_dir_all(&gone).unwrap();
-        } else {
-            fs::remove_file(&gone).unwrap();
-        }
-        let t = with(&q, "guest", 1999, &|_| joined());
-        assert_eq!(refused(&t), Refusal::NotReady, "{}", gone.display());
-    }
+    assert_eq!(t.slept, WAIT);
+}
+
+/// Whether the computer has a school cannot be told: the guest is refused as if it had one.
+#[test]
+fn a_guest_does_not_open_when_the_schools_cannot_be_read() {
+    let root = crate::system::tests::tmp_root();
+    let p = crate::system::tests::paths(root.path());
+    crate::school::test_join(&p.state_dir, root.path(), OTHER_SCHOOL, "a@b.example");
+    fs::write(p.state_dir.join("schools.json"), b"{oops").unwrap();
+    assert!(school::load(&p.state_dir).is_err());
+    let t = with(&p, "guest", 1999, &|_| Some(free_policy()));
+    assert_eq!(refused(&t), Refusal::NotReady);
+}
+
+/// The last school was removed and the round that takes its login policy away does not get through: the computer still
+/// has a school's rules, and not all of them can be had. Refused until that round succeeds.
+#[test]
+fn a_guest_does_not_open_under_a_removed_schools_policy() {
+    let root = crate::system::tests::tmp_root();
+    let p = crate::system::tests::paths(root.path());
+    let t = with(&p, "guest", 1999, &|_| joined());
+    assert_eq!(refused(&t), Refusal::NotReady);
+    assert_eq!(t.slept, WAIT);
+}
+
+/// A computer without a school whose login policy cannot be read: there are no rules to miss, the guest gets in.
+#[test]
+fn a_guest_opens_where_there_is_no_school() {
+    let root = crate::system::tests::tmp_root();
+    let p = crate::system::tests::paths(root.path());
+    let t = with(&p, "guest", 1999, &|_| None);
+    assert!(!opened(&t).layer_on);
+    assert_eq!(t.slept, WAIT);
 }
 
 /// A local account has no school of its own: refused while a school's rules should hold and do not, let in when none do.
@@ -223,6 +238,8 @@ fn a_local_account_after_the_limit() {
     assert_eq!(refused(&t), Refusal::NotReady);
     let t = with(&p, "itadmin", 1500, &|_| Some(free_policy()));
     assert!(!opened(&t).layer_on);
+    // the time is used up: the marker's lock still gets its usual wait
+    assert_eq!(opened(&t).lock_wait, LOCK_WAIT);
 }
 
 /// Another person is still signed in: waiting would not help, and the sentence says who is in the way.

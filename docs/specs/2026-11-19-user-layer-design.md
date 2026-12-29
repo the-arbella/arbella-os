@@ -204,8 +204,8 @@ resolves to on this Device, keeping "the card opens no site this Device's guest 
    is still being closed, the session cannot be switched in, see 9) says "This device could not get your
    session ready. Try again in a moment, or restart the device." (through i18n).
 8. **Crash / power loss**: boot always starts neutral; `/run` is tmpfs.
-9. **Failure**: if the chosen config cannot be switched in, the session gets `fallback`; if that fails
-   too, the login is refused. Reported.
+9. **Failure**: if the chosen config cannot be switched in, the login is refused, the guest's too: neutral
+   blocks the programs but holds none of the school's web filter. Reported.
 10. **Status report** gains `user_config` of the current session (no facts, no names).
 
 ## 5. Issuer interface (what the Device expects)
