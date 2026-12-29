@@ -19,6 +19,9 @@
 //!    none for neutral). The target directory is opened (0755) before, and the previous one, unless neutral, is closed
 //!    again (0700) after.
 //!
+//! A session that loses its view while it is open gets moves 2 and 3 to neutral only ([`switch_keeping_chrome`]):
+//! neutral's Chrome policy has none of the school's web filter, so the session keeps the one it has.
+//!
 //! No command is spawned, nothing is rendered and the bundle is not read: this runs inside PAM (root, synchronous, within
 //! `pam-session`'s 5 s budget) and must never panic.
 
@@ -96,9 +99,23 @@ pub fn switch_to(
         bail!("{d:?} is not a config directory name");
     }
     switch_chrome(root, var, d).context("Chrome policy")?;
+    switch_keeping_chrome(root, public, var, d, uid)
+}
+
+/// [`switch_to`] without its first move: the dconf database and the session directory of the config directory `d`, the
+/// managed Chrome policy left as it is. For a session that is still open on neutral, which has no web filter.
+pub fn switch_keeping_chrome(
+    root: &Path,
+    public: &Path,
+    var: &Path,
+    d: &str,
+    uid: Option<u32>,
+) -> Result<()> {
+    if !is_config_dir(d) {
+        bail!("{d:?} is not a config directory name");
+    }
     switch_dconf(root, var, d).context("dconf database")?;
-    switch_session_link(public, d, uid).context("session directory")?;
-    Ok(())
+    switch_session_link(public, d, uid).context("session directory")
 }
 
 fn switch_chrome(root: &Path, var: &Path, d: &str) -> Result<()> {
@@ -307,10 +324,14 @@ pub struct OpenTimes<'a> {
 /// then writes the [`Active`] marker. Reads only the index and (for a school account) the facts file; never the
 /// bundle. Facts that are missing, an error or stale only disable the groups with fact conditions (design §5).
 /// Without an index of the selected school ([`index_in_force`]), or with a view that cannot be switched in, everybody is
-/// refused after a best-effort switch to neutral, the guest too: neutral blocks the programs but has none of the
-/// school's web filter. Reasons go to stderr (the journal) in full; the marker (and through it the status report) gets
-/// only the view key, never the login name or fact values (design §4.10). A second open of the same person switches the
-/// marker's view in again.
+/// refused, the guest too: neutral blocks the programs but has none of the school's web filter. Without an open session
+/// a refusal switches back to neutral (best effort). Reasons go to stderr (the journal) in full; the marker (and through
+/// it the status report) gets only the view key, never the login name or fact values (design §4.10).
+///
+/// A second open of the same person switches the marker's view in again; refused, it leaves the first session's files
+/// alone. When that session lost its view ([`Active::held`]) the person's view is picked anew, for both sessions;
+/// refused, the files the marker names (neutral's, or the view's when it came back) are switched in again, except for
+/// the Chrome policy.
 pub fn on_open(
     paths: &SysPaths,
     policy: &LoginPolicy,
@@ -349,52 +370,34 @@ pub(crate) fn on_open_at(
     let opened_at = clock()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let neutral = render::neutral_rendered();
-    let refuse_as = |refusal: Refusal, why: String| {
-        log(&format!("{why}; denied"));
-        if let Err(e) = switch_to(
-            &paths.root,
-            &paths.public_dir,
-            &paths.var_dir,
-            &neutral,
-            None,
-        ) {
-            log(&format!("switching back to neutral: {e:#}"));
-        }
-        OpenOutcome::Refused(refusal)
-    };
-    let refuse = |why: String| refuse_as(Refusal::Unavailable, why);
     // Backstop of pam-check's one-session rule: another person's session, or any session being closed, is not touched.
-    match active_marker(root) {
-        Ok(None) => {}
+    let held = match active_marker(root) {
+        Ok(None) => None,
+        Ok(Some(a)) if a.uid == uid && a.state == ActiveState::Open && a.held => Some(a),
         Ok(Some(mut a)) if a.uid == uid && a.state == ActiveState::Open => {
             // A second session of the same person keeps the first one's config: nothing is resolved again. Its files are
             // switched in again, though: a revert that was only half done (neutral switched in, the marker left) must
             // not leave the session on other files than the marker and the report name.
+            // Refused, the first session is still open: its files stay, neutral would take its web filter.
             let Some(index) = index_in_force(paths, policy, user) else {
-                return refuse_as(Refusal::NotReady, NO_INDEX.into());
+                log(&format!("{NO_INDEX}; denied"));
+                return OpenOutcome::Refused(Refusal::NotReady);
             };
-            // Neutral: the session lost its view while it was open
-            let target = if a.dir == NEUTRAL_DIR {
-                Some((neutral.clone(), None))
-            } else {
-                index
-                    .views
-                    .get(&a.user_config)
-                    .filter(|r| r.dir == a.dir)
-                    .map(|r| (r.clone(), Some(uid)))
-            };
-            let Some((r, owner)) = target else {
-                return refuse(format!(
-                    "the session's view {:?} was not rendered",
+            let view = index.views.get(&a.user_config).filter(|r| r.dir == a.dir);
+            let Some(r) = view else {
+                log(&format!(
+                    "the session's view {:?} was not rendered; denied",
                     a.user_config
                 ));
+                return OpenOutcome::Refused(Refusal::Unavailable);
             };
-            if let Err(e) = switch_to(&paths.root, &paths.public_dir, &paths.var_dir, &r, owner) {
-                return refuse(format!(
-                    "switching to the session's view {:?} again failed: {e:#}",
+            if let Err(e) = switch_to(&paths.root, &paths.public_dir, &paths.var_dir, r, Some(uid))
+            {
+                log(&format!(
+                    "switching to the session's view {:?} again failed: {e:#}; denied",
                     a.user_config
                 ));
+                return OpenOutcome::Refused(Refusal::Unavailable);
             }
             // The grace of the agent's watch starts again (R9): this login is not in logind yet either, and the first
             // session may be gone already.
@@ -403,13 +406,9 @@ pub(crate) fn on_open_at(
             if let Err(e) = write_active(root, &a) {
                 log(&format!("restarting the session's grace failed: {e:#}"));
             }
-            let home = index
-                .views
-                .get(&a.user_config)
-                .map_or(HomeMode::Keep, |r| r.home);
             return OpenOutcome::Switched {
                 user_config: a.user_config,
-                home,
+                home: r.home,
             };
         }
         Ok(Some(a)) if a.uid != uid => {
@@ -429,7 +428,20 @@ pub(crate) fn on_open_at(
             ));
             return OpenOutcome::Refused(Refusal::Unavailable);
         }
-    }
+    };
+    let refuse_as = |refusal: Refusal, why: String| {
+        log(&format!("{why}; denied"));
+        let (root, public, var) = (&paths.root, &paths.public_dir, &paths.var_dir);
+        let back = match &held {
+            Some(a) => switch_keeping_chrome(root, public, var, &a.dir, Some(uid)),
+            None => switch_to(root, public, var, &render::neutral_rendered(), None),
+        };
+        if let Err(e) = back {
+            log(&format!("switching back: {e:#}"));
+        }
+        OpenOutcome::Refused(refusal)
+    };
+    let refuse = |why: String| refuse_as(Refusal::Unavailable, why);
     let kind = login::classify(user, Some(policy));
     let Some(index) = index_in_force(paths, policy, user) else {
         return refuse_as(Refusal::NotReady, NO_INDEX.into());

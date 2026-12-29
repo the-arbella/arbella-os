@@ -123,3 +123,9 @@ detects GuestHasSchoolRules
 only broken
 - FreeForGuest == sel = No                          \* a school that never applied has a web filter the guest would miss
 + FreeForGuest == TRUE
+
+mutation a session whose view is gone goes to the neutral config whole (#54)
+detects SessionKeepsRules
+only base
+-      \/ HasRules(ses) /\ ses' = [ses EXCEPT !.lost = TRUE]
++      \/ HasRules(ses) /\ ses' = [ses EXCEPT !.lost = TRUE, !.cfg = "neutral"]

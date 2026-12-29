@@ -91,8 +91,8 @@ pub struct Active {
     #[serde(default)]
     pub seen: bool,
     /// The session's capabilities are held until the next login: its view was removed mid-session, so it was switched
-    /// to neutral with nothing lifted. While set, a reapply only ever narrows `caps` and nothing lifts them; a new
-    /// login writes a fresh marker without it.
+    /// to neutral with nothing lifted, except for the Chrome policy, which stays the one it had. While set, a reapply
+    /// only ever narrows `caps` and nothing lifts them; a new login writes a fresh marker without it.
     #[serde(default)]
     pub held: bool,
 }

@@ -1032,18 +1032,29 @@ fn reapply_tightens_removed_capability_now() {
         .contains("disable-command-line"));
 }
 
-/// A signed-in person whose view was removed gets neutral with everything blocked, held until their next sign-in: a
-/// later reapply never lifts anything for it, nor does the agent's after-login step.
+/// A signed-in person whose view was removed gets neutral's session files with everything blocked, held until their next
+/// sign-in: a later reapply never lifts anything for it, nor does the agent's after-login step. The Chrome policy stays
+/// the one the session had, also once the view's own files are gone: neutral has none of the school's web filter.
 #[test]
 fn removed_view_goes_neutral_blocked() {
     let root = root();
     let r = live(root.path());
-    render_live(root.path(), &example(), &r);
-    let gone = config_dir_name("g:gone");
-    fs::create_dir_all(public(root.path()).join(&gone)).unwrap();
-    let before = sign_in(root.path(), &r, "g:gone", &caps(&[Capability::Terminal]));
+    // a block list of the teacher's own, so that its policy is neither neutral's nor the defaults'
+    let with_teacher =
+        EXAMPLE.replacen("URLBlocklist = []", "URLBlocklist = [\"games.example\"]", 1);
+    let (without_teacher, _) = with_teacher.split_once("[[user_group]]").unwrap();
+    render_live(root.path(), &Fixture::new(&with_teacher), &r);
+    let gone = teacher_dir();
+    let chrome_of = |d: &str| read(var(root.path()).join(d).join(CHROME_FILE));
+    let filter = chrome_of(&gone);
+    assert!(filter.contains("games.example"), "{filter}");
+    assert_ne!(filter, chrome_of(NEUTRAL_DIR));
+    assert_ne!(filter, chrome_of(&defaults_dir()));
+    let teacher_caps = teacher_caps(root.path());
+    let before = sign_in(root.path(), &r, "g:teacher", &teacher_caps);
+    assert_eq!(managed_policy(root.path()), filter);
     assert!(!terminal_blocked(root.path()));
-    let m = example_defaults_files();
+    let m = Fixture::new(without_teacher);
     let out = render_live(root.path(), &m, &r);
     ok_item(&out, ITEM);
     let item = active_item(&out).unwrap();
@@ -1068,17 +1079,20 @@ fn removed_view_goes_neutral_blocked() {
     );
     assert_eq!(session_uid(root.path()), None);
     assert_eq!(
-        managed_policy(root.path()),
-        read(var(root.path()).join(NEUTRAL_DIR).join(CHROME_FILE))
+        read(db(root.path()).join(SESSION_DB)),
+        read(var(root.path()).join(NEUTRAL_DIR).join(DCONF_DB_FILE))
     );
+    assert_eq!(managed_policy(root.path()), filter);
     // the next reapply: the marker still names the removed view; it stays held and blocked until the next sign-in
     let out = render_live(root.path(), &m, &r);
     let item = active_item(&out).unwrap();
     assert_eq!(item.detail.as_deref(), Some(REMOVED_CONFIG));
     assert_eq!(read_active(root.path()).unwrap(), held);
     assert_eq!(lifted(root.path()), Caps::new());
-    // the removed view's dir goes now that no session uses it
+    // the removed view's dirs go now that no session uses them; its web filter stays with the session
     assert!(!public(root.path()).join(&gone).exists());
+    assert!(!var(root.path()).join(&gone).exists());
+    assert_eq!(managed_policy(root.path()), filter);
     // the agent's after-login step lifts nothing for a held session
     session::after_login(&paths(root.path()), &r).unwrap();
     assert_eq!(lifted(root.path()), Caps::new());

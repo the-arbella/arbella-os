@@ -181,7 +181,9 @@ resolves to on this Device, keeping "the card opens no site this Device's guest 
 2. **Apply time**: for every user config reachable on the Device the agent pre-renders its session state
    (Chrome policy file, dconf DB and locks, xdg override dir, login-script set) plus a compact rules
    file, all root-only. The 6 h reapply, the sysext hook and the boot apply render from "the active
-   session's user config, or neutral", never from the device config alone.
+   session's user config, or neutral", never from the device config alone. A session whose user config is
+   gone gets neutral with nothing lifted until the next sign-in, but keeps the Chrome policy it had: neutral
+   has no web filter.
 3. **Login**: `pam-session` (root, before `pam_systemd`, 5 s budget) evaluates the rules from the
    pre-rendered rules file and the facts (§5), then switches to the chosen config's pre-rendered files by
    atomic rename/symlink. It never parses the bundle and never runs `dconf update`. Everything that can
@@ -205,7 +207,8 @@ resolves to on this Device, keeping "the card opens no site this Device's guest 
    session ready. Try again in a moment, or restart the device." (through i18n).
 8. **Crash / power loss**: boot always starts neutral; `/run` is tmpfs.
 9. **Failure**: if the chosen config cannot be switched in, the login is refused, the guest's too: neutral
-   blocks the programs but holds none of the school's web filter. Reported.
+   blocks the programs but holds none of the school's web filter. A refused sign-in never takes the web
+   filter from a session of the same person that is still open. Reported.
 10. **Status report** gains `user_config` of the current session (no facts, no names).
 
 ## 5. Issuer interface (what the Device expects)

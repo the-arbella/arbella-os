@@ -38,13 +38,17 @@
 (* accounts, a sign-in while another person's session is open (refused as  *)
 (* busy), a second session of the same person, the 45 s as a number        *)
 (* (GiveUp may come at any look that is not in force).                     *)
-(* Known, a task of its own: a view that disappears while its session is   *)
-(* open leaves that session in the neutral config, which blocks programs   *)
-(* but has no web filter (Follow's second branch). GuestHasSchoolRules is  *)
-(* about the moment of opening and does not cover it. Known limit, in the  *)
-(* code too: right after a direct switch from one school to another, a     *)
-(* look may still see the first one's policy (policy.json names no         *)
-(* school).                                                                *)
+(* A view that disappears while its session is open: the session gets      *)
+(* neutral's files and nothing lifted, but keeps the Chrome policy it had, *)
+(* since neutral has no web filter (Follow's second branch; ses.lost; cfg  *)
+(* is whose Chrome policy the session has). It may so be the one of the    *)
+(* school before. lost is not the marker's `held`: a next round that finds *)
+(* the view again clears lost, while held stays until the next sign-in.    *)
+(* A sign-in of the same person during such a session is not modelled:     *)
+(* switch/tests.rs only.                                                   *)
+(* Known limit, in the code too: right after a direct switch from one      *)
+(* school to another, a look may still see the first one's policy          *)
+(* (policy.json names no school).                                          *)
 (***************************************************************************)
 EXTENDS Naturals
 
@@ -66,14 +70,15 @@ VARIABLES
   due,            \* an apply is asked for
   rnd,            \* the agent's round: [pc, s]
   sgn,            \* pam-session: [pc, who, s (the member's school), p (the policy it read), t (its target), live]
-  ses,            \* the session: [on, who, cfg, ghost (opened for nobody), wrong (a member's, of another school)]
+  ses,            \* the session: [on, who, cfg, ghost (opened for nobody), wrong (a member's, of another school),
+                  \* lost (its view is gone, the Chrome policy kept)]
   lock,           \* the marker's lock: "free", "sign", "round"
   refused,        \* the last sign-in, if it was refused: [who, why (switch.rs Refusal: "notready", "unavailable")]
   left            \* what is left of the bounds: [signin, change, crash]
 
 vars == <<sel, pol, idx, files, holes, due, rnd, sgn, ses, lock, refused, left>>
 
-None == [on |-> FALSE, who |-> "member", cfg |-> "plain", ghost |-> FALSE, wrong |-> FALSE]
+None == [on |-> FALSE, who |-> "member", cfg |-> "plain", ghost |-> FALSE, wrong |-> FALSE, lost |-> FALSE]
 IdleSign == [pc |-> "idle", who |-> "guest", s |-> No, p |-> No, t |-> No, live |-> FALSE]
 IdleRound == [pc |-> "idle", s |-> No]
 Nobody == [who |-> "none", why |-> "none"]
@@ -91,7 +96,8 @@ TypeOK ==
   /\ rnd \in [pc: RoundPcs, s: Schools \cup {No}]
   /\ sgn \in [pc: SignPcs, who: {"member", "guest", "local"}, s: Schools \cup {No}, p: Schools \cup {No},
               t: Schools \cup {No}, live: BOOLEAN]
-  /\ ses \in [on: BOOLEAN, who: {"member", "guest", "local"}, cfg: Configs, ghost: BOOLEAN, wrong: BOOLEAN]
+  /\ ses \in [on: BOOLEAN, who: {"member", "guest", "local"}, cfg: Configs, ghost: BOOLEAN, wrong: BOOLEAN,
+              lost: BOOLEAN]
   /\ lock \in {"free", "sign", "round"}
   /\ refused \in [who: {"none", "member", "guest", "local"}, why: {"none", "notready", "unavailable"}]
 
@@ -151,11 +157,13 @@ WriteIndex ==
   /\ Goto("follow")
   /\ UNCHANGED <<holes, sel, pol, files, due, sgn, ses, lock, refused, left>>
 
-(* The open session follows: its view in the new settings, or neutral when they have none. *)
+HasRules(x) == x.on /\ x.cfg \notin {"plain", "neutral"}      \* x: a session with a school's Chrome policy
+
+(* The open session follows: its view in the new settings, or, when they have none, the Chrome policy it has. *)
 Follow ==
   /\ Round("follow") /\ lock = "free"
-  /\ \/ ses' = [ses EXCEPT !.cfg = IF ses.on /\ ses.cfg \notin {"plain", "neutral"} THEN rnd.s ELSE ses.cfg]
-     \/ ses.on /\ ses.cfg \notin {"plain", "neutral"} /\ ses' = [ses EXCEPT !.cfg = "neutral"]
+  /\ \/ ses' = [ses EXCEPT !.cfg = IF HasRules(ses) THEN rnd.s ELSE @, !.lost = FALSE]
+     \/ HasRules(ses) /\ ses' = [ses EXCEPT !.lost = TRUE]
   /\ rnd' = IdleRound
   /\ UNCHANGED <<holes, sel, pol, idx, files, due, sgn, lock, refused, left>>
 
@@ -222,7 +230,8 @@ OpensUnder(asks) == sgn.who # "member" \/ sel = sgn.s \/ ~asks
 Refuse(why) == refused' = [who |-> sgn.who, why |-> why] /\ sgn' = IdleSign
 
 OpenPlain ==
-  /\ ses' = [on |-> TRUE, who |-> sgn.who, cfg |-> "plain", ghost |-> ~sgn.live, wrong |-> FALSE]
+  /\ ses' = [on |-> TRUE, who |-> sgn.who, cfg |-> "plain", ghost |-> ~sgn.live, wrong |-> FALSE,
+             lost |-> FALSE]
   /\ sgn' = IdleSign
 
 (* One look of before_open, of the policy and the index as they are now; the policy read here is the one it opens with. *)
@@ -274,7 +283,7 @@ Check ==
 (* The files are switched in as they are now, and the marker is written. *)
 Switch ==
   /\ sgn.pc = "switch"
-  /\ ses' = [on |-> TRUE, who |-> sgn.who, ghost |-> ~sgn.live,
+  /\ ses' = [on |-> TRUE, who |-> sgn.who, ghost |-> ~sgn.live, lost |-> FALSE,
              wrong |-> sgn.who = "member" /\ files # sgn.s,
              cfg |-> files]
   /\ sgn' = IdleSign /\ lock' = "free"
@@ -320,8 +329,12 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Agent) /\ WF_vars(PamSession)
 -----------------------------------------------------------------------------
 Settled == ~due /\ Round("idle") /\ sgn.pc = "idle"
 
-(* While nothing is on its way, whoever is in a session with a school's rules has those of the selected school. *)
-SessionOfSelected == Settled /\ ses.on /\ ses.cfg \notin {"plain", "neutral"} => ses.cfg = sel
+(* While nothing is on its way, whoever is in a session with a school's rules has those of the selected school, except
+   a session whose view is gone: it keeps the ones it had. *)
+SessionOfSelected == Settled /\ HasRules(ses) /\ ~ses.lost => ses.cfg = sel
+
+(* An open session never loses a school's web filter. *)
+SessionKeepsRules == [][HasRules(ses) /\ ses'.on => HasRules(ses')]_vars
 
 (* A school account is never in a session without a school's rules. *)
 MemberHasRules == ses.on /\ ses.who = "member" => ses.cfg # "plain"
@@ -366,5 +379,6 @@ GuestAndOpen == ses.on /\ ses.who = "guest" /\ ses.cfg \in Schools /\ ses.cfg = 
 GuestNotReady == refused.who = "guest" /\ refused.why = "notready" /\ sel # No
 GuestViewBroken == refused.who = "guest" /\ refused.why = "unavailable"
 WaitsOnOldIndex == sgn.pc = "look" /\ sel # No /\ idx \notin {No, sel}
+LostItsView == ses.on /\ ses.lost /\ Settled
 HalfCleared == holes /\ rnd.pc # "clear2"
 =============================================================================

@@ -7,11 +7,12 @@ reach GuestViewBroken | base
 reach GuestNotReady | broken
 reach WaitsOnOldIndex | base
 reach HalfCleared | base
+reach LostItsView | base
 run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE
 run broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=TRUE
 
 spec ApplyGate.tla
-check PROPERTIES GuestHasSchoolRules
+check PROPERTIES GuestHasSchoolRules SessionKeepsRules
 # With changes from outside, unlike the section below. Apart from the invariants: the runner looks for no deadlock where
 # a property is checked.
 run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE

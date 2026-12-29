@@ -884,7 +884,7 @@ fn card_policy_dir_has_no_staging_files() {
 
 /// The same person again while their marker is open, after a revert that was only half done (neutral switched in, the
 /// marker still theirs): the marker's config is switched in again, so the session runs on the files the marker and the
-/// report name. A config that cannot be switched in refuses the login, back on neutral.
+/// report name.
 #[test]
 fn same_person_again_switches_the_markers_config_in_again() {
     let (_root, p, index) = rendered();
@@ -896,39 +896,176 @@ fn same_person_again_switches_the_markers_config_in_again() {
     assert_switched_to(&p, &dir_of("defaults"));
     assert_eq!(session_uid(&p).as_deref(), Some("20000\n"));
     assert_eq!(read_active(&p.root).unwrap().user_config, first.user_config);
-    // held on neutral (its view removed): neutral again, nobody's
-    let held = Active {
+}
+
+/// A second sign-in that is refused leaves the first session, which is still open, on its files: neutral would take the
+/// school's web filter from it.
+#[test]
+fn a_refused_second_sign_in_leaves_the_open_session_alone() {
+    let (_root, p, _) = rendered();
+    switched("g:teacher", &open(&p, &policy(), ADMIN, 20000));
+    let first = read_active(&p.root).unwrap();
+    // its config cannot be switched in again
+    let chrome = chrome_of(&p, &dir_of("g:teacher"));
+    let policy_before = fs::read(managed(&p)).unwrap();
+    fs::rename(&chrome, chrome.with_extension("away")).unwrap();
+    assert_eq!(
+        open(&p, &policy(), ADMIN, 20000),
+        OpenOutcome::Refused(Refusal::Unavailable)
+    );
+    assert_eq!(fs::read(managed(&p)).unwrap(), policy_before);
+    fs::rename(chrome.with_extension("away"), &chrome).unwrap();
+    assert_switched_to(&p, &dir_of("g:teacher"));
+    // no index in force
+    fs::remove_file(p.var_dir.join(STATE_SUB).join(render::INDEX_FILE)).unwrap();
+    assert_eq!(
+        open(&p, &policy(), ADMIN, 20000),
+        OpenOutcome::Refused(Refusal::NotReady)
+    );
+    assert_switched_to(&p, &dir_of("g:teacher"));
+    assert_eq!(session_uid(&p).as_deref(), Some("20000\n"));
+    assert_eq!(read_active(&p.root).unwrap(), first);
+}
+
+/// The marker of [`STUDENT`]'s open session after its view was removed.
+fn held_marker() -> Active {
+    Active {
+        uid: 20000,
+        user: STUDENT.into(),
         user_config: "g:gone".into(),
         dir: NEUTRAL_DIR.into(),
         caps: crate::user_layer::Caps::new(),
+        state: ActiveState::Open,
+        opened_at: 1,
+        seen: true,
         held: true,
-        ..first.clone()
-    };
+    }
+}
+
+/// What the reapply leaves of [`STUDENT`]'s open session when its view was removed (`render::removed`): the marker held
+/// on neutral, neutral's database and link, and the Chrome policy of the removed view.
+fn held_session(p: &SysPaths, index: &Index) -> (Active, Vec<u8>) {
+    switch_to(&p.root, &p.public_dir, &p.var_dir, &index.neutral, None).unwrap();
+    let policy = br#"{"URLBlocklist":["removed.example"]}"#.to_vec();
+    fs::write(managed(p), &policy).unwrap();
+    let held = held_marker();
     write_active(&p.root, &held).unwrap();
-    switch_to(
-        &p.root,
-        &p.public_dir,
-        &p.var_dir,
-        &rendered_of(&index, "g:teacher"),
-        Some(20000),
-    )
-    .unwrap();
-    switched("g:gone", &open(&p, &policy(), STUDENT, 20000));
-    assert_switched_to(&p, NEUTRAL_DIR);
-    // the marker's config cannot be switched in: refused, neutral
-    write_active(&p.root, &first).unwrap();
-    switch_to(
-        &p.root,
-        &p.public_dir,
-        &p.var_dir,
-        &rendered_of(&index, "g:teacher"),
-        Some(20000),
-    )
-    .unwrap();
+    (held, policy)
+}
+
+/// Neutral's database and session link, whatever the Chrome policy.
+fn assert_neutral_but_chrome(p: &SysPaths) {
+    assert_eq!(fs::read_to_string(session_db(p)).unwrap(), "db of neutral");
+    assert_eq!(link(p).as_deref(), Some("user-layer/neutral"));
+    assert_eq!(session_uid(p), None);
+}
+
+/// The next sign-in of a person whose view was removed picks their view anew, also while the marker of the session that
+/// lost it is still there: never neutral, which has no web filter.
+#[test]
+fn a_held_person_signs_in_to_a_newly_picked_view() {
+    let (_root, p, index) = rendered();
+    held_session(&p, &index);
+    let out = open(&p, &policy(), STUDENT, 20000);
+    switched("defaults", &out);
+    assert_switched_to(&p, &dir_of("defaults"));
+    assert_eq!(session_uid(&p).as_deref(), Some("20000\n"));
+    let a = read_active(&p.root).unwrap();
+    assert_eq!(
+        a,
+        Active {
+            uid: 20000,
+            user: STUDENT.into(),
+            user_config: "defaults".into(),
+            dir: dir_of("defaults"),
+            caps: index.views["defaults"].caps.clone(),
+            state: ActiveState::Open,
+            opened_at: a.opened_at,
+            seen: false,
+            held: false,
+        }
+    );
+    assert!(a.opened_at > 1);
+}
+
+/// A held person's sign-in that is refused before anything is switched in: the session that is still open keeps its web
+/// filter.
+#[test]
+fn a_held_persons_refused_sign_in_keeps_the_web_filter() {
+    let (_root, p, index) = rendered();
+    let (held, filter) = held_session(&p, &index);
     fs::remove_file(chrome_of(&p, &dir_of("defaults"))).unwrap();
     assert_eq!(
         open(&p, &policy(), STUDENT, 20000),
         OpenOutcome::Refused(Refusal::Unavailable)
     );
-    assert_switched_to(&p, NEUTRAL_DIR);
+    assert_eq!(fs::read(managed(&p)).unwrap(), filter);
+    assert_neutral_but_chrome(&p);
+    fs::remove_file(p.var_dir.join(STATE_SUB).join(render::INDEX_FILE)).unwrap();
+    assert_eq!(
+        open(&p, &policy(), STUDENT, 20000),
+        OpenOutcome::Refused(Refusal::NotReady)
+    );
+    assert_eq!(fs::read(managed(&p)).unwrap(), filter);
+    assert_neutral_but_chrome(&p);
+    assert_eq!(read_active(&p.root).unwrap(), held);
+}
+
+/// A held person's sign-in that fails after its view was switched in goes back to neutral's session files, with a web
+/// filter of the school all the same.
+#[test]
+fn a_held_persons_failed_marker_write_keeps_a_web_filter() {
+    let (_root, p, index) = rendered();
+    let (held, _) = held_session(&p, &index);
+    fs::create_dir_all(p.root.join(RUN_DIR).join(".active.json.os-tmp/x")).unwrap();
+    assert_eq!(
+        open(&p, &policy(), STUDENT, 20000),
+        OpenOutcome::Refused(Refusal::Unavailable)
+    );
+    assert_neutral_but_chrome(&p);
+    assert_eq!(
+        fs::read(managed(&p)).unwrap(),
+        fs::read(chrome_of(&p, &dir_of("defaults"))).unwrap()
+    );
+    assert_eq!(read_active(&p.root).unwrap(), held);
+}
+
+/// The lost view came back while the session was open: the reapply switched it in again and the marker, still held, names
+/// it. A refused sign-in, also one that got as far as switching another view in, leaves the session on that view.
+#[test]
+fn a_held_session_whose_view_came_back_keeps_it_when_a_sign_in_is_refused() {
+    let (_root, p, index) = rendered();
+    let teacher = rendered_of(&index, "g:teacher");
+    switch_to(&p.root, &p.public_dir, &p.var_dir, &teacher, Some(20000)).unwrap();
+    let held = Active {
+        user_config: "g:teacher".into(),
+        dir: teacher.dir.clone(),
+        ..held_marker()
+    };
+    write_active(&p.root, &held).unwrap();
+    let assert_on_teacher = || {
+        assert_eq!(
+            fs::read_to_string(session_db(&p)).unwrap(),
+            format!("db of {}", teacher.dir)
+        );
+        assert_eq!(link(&p), Some(format!("user-layer/{}", teacher.dir)));
+        assert_eq!(session_uid(&p).as_deref(), Some("20000\n"));
+        assert_eq!(read_active(&p.root).unwrap(), held);
+    };
+    // the view picked now is switched in, and then the marker cannot be written
+    let blocker = p.root.join(RUN_DIR).join(".active.json.os-tmp");
+    fs::create_dir_all(blocker.join("x")).unwrap();
+    assert_eq!(
+        open(&p, &policy(), STUDENT, 20000),
+        OpenOutcome::Refused(Refusal::Unavailable)
+    );
+    assert_on_teacher();
+    fs::remove_dir_all(&blocker).unwrap();
+    // the view picked now cannot be switched in
+    fs::remove_file(chrome_of(&p, &dir_of("defaults"))).unwrap();
+    assert_eq!(
+        open(&p, &policy(), STUDENT, 20000),
+        OpenOutcome::Refused(Refusal::Unavailable)
+    );
+    assert_on_teacher();
 }

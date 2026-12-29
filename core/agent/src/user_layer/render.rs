@@ -26,8 +26,9 @@
 //!   capability it no longer has is blocked at once; one it gained is lifted only by the agent's
 //!   [`session::after_login`] (tighten now, loosen later, §4.4);
 //! - a person signed in whose view is gone (their group was removed, or no longer reaches this computer): neutral is
-//!   switched in with nothing lifted, held until their next sign-in ([`super::Active::held`]), and [`ACTIVE_ITEM`]
-//!   fails with [`REMOVED_CONFIG`];
+//!   switched in with nothing lifted, except for its Chrome policy, which has no web filter: the session keeps the one
+//!   it has ([`switch::switch_keeping_chrome`]). Held until their next sign-in ([`super::Active::held`]), and
+//!   [`ACTIVE_ITEM`] fails with [`REMOVED_CONFIG`];
 //! - a session being closed is left to the agent's revert; a marker that cannot be read changes nothing.
 //!
 //! The render creates a config dir root-only (0700) and never changes the mode of an existing one (a sign-in may
@@ -671,18 +672,18 @@ fn keep(paths: &SysPaths, runner: &dyn Runner, mut a: Active, r: &Rendered) -> (
     (errs, loosen)
 }
 
-/// The signed-in session `a` lost its view: everything blocked, neutral switched in and the marker held with nothing
-/// lifted until the next sign-in.
+/// The signed-in session `a` lost its view: everything blocked, neutral switched in except for its Chrome policy (the
+/// session keeps its web filter) and the marker held with nothing lifted until the next sign-in.
 fn removed(paths: &SysPaths, runner: &dyn Runner, mut a: Active) -> ItemResult {
     let mut errs = vec![REMOVED_CONFIG.to_string()];
     if let Err(e) = exec_block::apply_lifted(paths, runner, &Caps::new()) {
         errs.push(format!("blocking everything: {e:#}"));
     }
-    if let Err(e) = switch_to(
+    if let Err(e) = switch::switch_keeping_chrome(
         &paths.root,
         &paths.public_dir,
         &paths.var_dir,
-        &neutral_rendered(),
+        NEUTRAL_DIR,
         None,
     ) {
         errs.push(format!("switching to neutral: {e:#}"));
