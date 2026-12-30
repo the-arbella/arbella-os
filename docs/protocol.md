@@ -362,4 +362,6 @@ Reported in `status` (§4.4) and pinned by vectors:
 - **Model**: `core/agent/src/join/spec/Join.tla` models the computer and the platform as this text states it.
   `core/agent/src/user_layer/spec/ApplyGate.tla` goes on where a join is stored: a session opens only with the selected
   school's settings in force.
+  `core/agent/src/join/spec/SignInHandOff.tla` goes on before it: what one sign-in at the school's page leaves for the
+  join, one grant at a time.
 - **Lab**: the design's §11 runs.

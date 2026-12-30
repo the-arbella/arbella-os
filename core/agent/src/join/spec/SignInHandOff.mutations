@@ -1,0 +1,64 @@
+# Mutations for mutate.py (formal-verify): the bugs of #51 replayed, and what the lock could lose.
+
+mutation a grant does not remove the person's earlier files
+detects OpensOwnSchool
+only one
+-   /\ \/ /\ join' = [join EXCEPT ![si[i].who] = None]
+-         /\ facts' = [facts EXCEPT ![si[i].who] = None]
++   /\ \/ /\ UNCHANGED <<join, facts>>
+
+mutation a grant removes the join file only
+detects OnlyOwnRecord
+only one
+-         /\ facts' = [facts EXCEPT ![si[i].who] = None]
++         /\ UNCHANGED facts
+
+mutation the last step does not look whether it was cancelled
+detects CancelledRecordsNothing
+only one
+-   /\ IF si[i].off THEN To(i, "stopped") /\ lock' = 0
++   /\ IF FALSE THEN To(i, "stopped") /\ lock' = 0
+
+mutation the last step does not look whether it was cancelled, seen from the next sign-in
+detects OpensOwnSchool
+only one
+-   /\ IF si[i].off THEN To(i, "stopped") /\ lock' = 0
++   /\ IF FALSE THEN To(i, "stopped") /\ lock' = 0
+
+mutation the check comes before the lock: the next sign-in fits between the check and the writes
+detects OpensOwnSchool
+only one
+-   /\ si[i].pc = "fetched" /\ lock = 0
+-   /\ lock' = i /\ To(i, "locked")
+-   /\ UNCHANGED <<join, facts, tok, held, sel, opened>>
+- 
+- Check(i) ==
+-   /\ si[i].pc = "locked"
+-   /\ IF si[i].off THEN To(i, "stopped") /\ lock' = 0
+-      ELSE To(i, "clear") /\ UNCHANGED lock
++   /\ si[i].pc = "locked" /\ lock = 0
++   /\ lock' = i /\ To(i, "clear")
++   /\ UNCHANGED <<join, facts, tok, held, sel, opened>>
++ 
++ Check(i) ==
++   /\ si[i].pc = "fetched"
++   /\ IF si[i].off THEN To(i, "stopped") /\ UNCHANGED lock
++      ELSE To(i, "locked") /\ UNCHANGED lock
+
+mutation a file that stays does not refuse the sign-in
+detects OpensOwnSchool
+only one
+-      \/ To(i, "refused") /\ lock' = 0 /\ UNCHANGED <<join, facts>>
++      \/ To(i, "removed") /\ UNCHANGED <<lock, join, facts>>
+
+mutation a grant removes everybody's files
+detects OthersFilesStay
+only two
+-   /\ \/ /\ join' = [join EXCEPT ![si[i].who] = None]
++   /\ \/ /\ join' = [p \in People |-> None]
+
+mutation the join file does not name a school
+detects TypeOK
+only one
+-   /\ join' = IF si[i].joined THEN join ELSE [join EXCEPT ![si[i].who] = [by |-> i, s |-> si[i].s]]
++   /\ join' = IF si[i].joined THEN join ELSE [join EXCEPT ![si[i].who] = [by |-> i, s |-> si[i].who]]

@@ -1,0 +1,724 @@
+diff --git a/authd-oidc-brokers/internal/broker/arbella_facts.go b/authd-oidc-brokers/internal/broker/arbella_facts.go
+index 37c47d7..6a12f35 100644
+--- a/authd-oidc-brokers/internal/broker/arbella_facts.go
++++ b/authd-oidc-brokers/internal/broker/arbella_facts.go
+@@ -2,9 +2,9 @@ package broker
+ 
+ // Arbella carried patch (image/patches/authd-oidc/0007-issuer-profile.patch): the facts hand-off.
+ //
+-// With the issuer profile on, a granted card login asks the issuer's userinfo endpoint, with this login's access token,
+-// for the person's facts (scope arbella.facts) and leaves them for pam-session in <arbellaFactsDir>/<login_name>.json,
+-// mode 0600, written by rename. The file is one of
++// With the issuer profile on, a card login about to be granted asks the issuer's userinfo endpoint, with this login's
++// access token, for the person's facts (scope arbella.facts); the grant leaves them for pam-session in
++// <arbellaFactsDir>/<login_name>.json, mode 0600, written by rename. The file is one of
+ //
+ //	{"version":1,"user":"<login_name>","granted_at":<unix seconds>,"facts":{...}}
+ //	{"version":1,"user":"<login_name>","granted_at":<unix seconds>,"error":"<text>"}
+@@ -13,9 +13,10 @@ package broker
+ // org is not the verified ID token's gives the error form, as does a failed, slow (over arbellaUserinfoTimeout) or too
+ // large (over 64 KiB) answer. The error text is the broker's own: never the answer's body, never a token.
+ //
+-// A file is written only at the grant, for the authenticated login_name, and replaces any earlier one of that name.
+-// Starting an authentication deletes nothing: the requested name is not yet authenticated, and a name typed on the
+-// sign-in screen must not remove another person's hand-off. The facts never decide the login: nothing here can deny it.
++// A file is written only at the grant, for the authenticated login_name; every grant first removes the earlier files of
++// that name (arbella_grant.go). Starting an authentication deletes nothing: the requested name is not yet authenticated,
++// and a name typed on the sign-in screen must not remove another person's hand-off. The facts never decide the login:
++// nothing here can deny it.
+ //
+ // On a free computer the grant also leaves the join file for the agent's pam-session, which joins the computer to the
+ // person's school with it and deletes it after reading:
+@@ -101,14 +102,10 @@ func arbellaFactsDirCheck(dir string) error {
+ 	return nil
+ }
+ 
+-// arbellaWriteFacts hands the facts of a granted login to pam-session. It never fails the login: every problem ends in
+-// the error form, or, when the file cannot be written at all, in no file (pam-session then falls back).
+-func (b *Broker) arbellaWriteFacts(ctx context.Context, session *session, claims arbellaIDClaims, t *oauth2.Token) {
+-	if !arbellaLoginNameValid(claims.LoginName) {
+-		log.Warningf(context.Background(), "Not handing over facts: the login name %q does not have the expected shape", claims.LoginName)
+-		return
+-	}
+-	content := arbellaFactsFile{Version: 1, User: claims.LoginName, GrantedAt: time.Now().Unix()}
++// arbellaGetFacts fetches the facts of a login about to be granted and returns the file for pam-session. It never fails
++// the login: every problem ends in the error form.
++func arbellaGetFacts(ctx context.Context, session *session, claims arbellaIDClaims, t *oauth2.Token) arbellaFactsFile {
++	content := arbellaFactsFile{Version: 1, User: claims.LoginName}
+ 	facts, err := arbellaFetchFacts(ctx, session, claims, t)
+ 	if err != nil {
+ 		var fe *arbellaFactsError
+@@ -120,8 +117,15 @@ func (b *Broker) arbellaWriteFacts(ctx context.Context, session *session, claims
+ 	} else {
+ 		content.Facts = facts
+ 	}
++	return content
++}
++
++// arbellaWriteFacts hands content to pam-session, granted now. A file that cannot be written fails nothing: there is
++// then no file (pam-session falls back).
++func arbellaWriteFacts(content arbellaFactsFile) {
++	content.GrantedAt = time.Now().Unix()
+ 	if err := arbellaWriteFactsFile(arbellaFactsDir, content); err != nil {
+-		log.Warningf(context.Background(), "Could not hand over the facts of %q: %v", claims.LoginName, err)
++		log.Warningf(context.Background(), "Could not hand over the facts of %q: %v", content.User, err)
+ 	}
+ }
+ 
+diff --git a/authd-oidc-brokers/internal/broker/arbella_facts_test.go b/authd-oidc-brokers/internal/broker/arbella_facts_test.go
+index 76a2efe..4fb8430 100644
+--- a/authd-oidc-brokers/internal/broker/arbella_facts_test.go
++++ b/authd-oidc-brokers/internal/broker/arbella_facts_test.go
+@@ -396,21 +396,17 @@ func TestArbellaFactsNeverLeaveTheDirectory(t *testing.T) {
+ 	}
+ }
+ 
+-// Without the profile there is no hand-off: no userinfo request, no file written, none deleted.
++// Without the profile there is no hand-off: no userinfo request, no file written. The earlier one goes, as at every
++// grant (0011).
+ func TestArbellaNoProfileWritesNoFacts(t *testing.T) {
+ 	t.Setenv("MASTERSOS_AUTH_CODE", "1")
+ 	rec := &userinfoRecorder{respond: respondJSON(schoolFacts())}
+ 	b := factsBroker(t, withEmail(schoolClaims("alice@school.example")), rec, false)
+ 	dir := newFactsDir(t)
+ 	oldFacts(t, dir)
+-	before, err := os.ReadFile(filepath.Join(dir, aliceFile))
+-	require.NoError(t, err)
+ 
+ 	loginAlice(t, b)
+ 
+ 	require.Zero(t, rec.count(), "no userinfo request without the profile")
+-	require.Equal(t, []string{aliceFile}, dirNames(t, dir), "no file written")
+-	after, err := os.ReadFile(filepath.Join(dir, aliceFile))
+-	require.NoError(t, err, "no file deleted")
+-	require.Equal(t, before, after)
++	require.Empty(t, dirNames(t, dir), "no file written")
+ }
+diff --git a/authd-oidc-brokers/internal/broker/arbella_grant.go b/authd-oidc-brokers/internal/broker/arbella_grant.go
+new file mode 100644
+index 0000000..711ace2
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_grant.go
+@@ -0,0 +1,74 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0011-one-grant-at-a-time.patch): recording a grant.
++//
++// Every path that grants a login ends in finishAuth. What a grant leaves on disk (the token, the removal of the old
++// local password, the hand-offs for the agent) is recorded in one step under arbellaGrantMu, in this order:
++//
++//  1. a sign-in that was cancelled stops here and records nothing;
++//  2. the person's hand-offs of an earlier sign-in are removed, so that the agent only ever reads those of the sign-in
++//     it opens the session for; when one cannot be removed the login is denied;
++//  3. the grant is recorded.
++//
++// The check and the writes share the lock, so what still runs of a cancelled sign-in cannot write after the person's
++// next one. One lock for everybody, not one per person: nothing under it waits for the network, and a computer has one
++// sign-in screen. Whatever needs the network (the facts) is fetched before.
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"syscall"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/token"
++	"github.com/canonical/authd/log"
++)
++
++// arbellaGrantMu is held while a grant is recorded.
++var arbellaGrantMu sync.Mutex
++
++// finishAuth records the grant of authInfo's user and answers it.
++func (b *Broker) finishAuth(ctx context.Context, session *session, authInfo *token.AuthCachedInfo) (string, isAuthenticatedDataResponse) {
++	return b.finishAuthWith(ctx, session, authInfo, nil)
++}
++
++// finishAuthWith is finishAuth with handOver called after the grant, still under the lock. handOver must not use the
++// network.
++func (b *Broker) finishAuthWith(ctx context.Context, session *session, authInfo *token.AuthCachedInfo, handOver func()) (string, isAuthenticatedDataResponse) {
++	arbellaGrantMu.Lock()
++	defer arbellaGrantMu.Unlock()
++
++	if ctx.Err() != nil {
++		return AuthCancelled, errorMessage{Message: "Authentication request cancelled"}
++	}
++	if err := arbellaRemoveHandOffs(authInfo.UserInfo.Name); err != nil {
++		log.Errorf(context.Background(), "Denying the login of %q: a hand-off of an earlier login stays: %v", authInfo.UserInfo.Name, err)
++		return AuthDenied, errorMessage{Message: "Could not sign in. Please try again."}
++	}
++	access, data := b.recordGrant(session, authInfo)
++	if access == AuthGranted && handOver != nil {
++		handOver()
++	}
++	return access, data
++}
++
++// arbellaRemoveHandOffs removes the join and facts files an earlier login of user left. No file is no error, nor is no
++// directory to hold one. The agent looks the files up in lower case; a name that is not a login_name has none.
++func arbellaRemoveHandOffs(user string) error {
++	user = strings.ToLower(user)
++	if !arbellaLoginNameValid(user) {
++		return nil
++	}
++	for _, dir := range []string{arbellaJoinDir, arbellaFactsDir} {
++		err := os.Remove(filepath.Join(dir, user+".json"))
++		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
++			return fmt.Errorf("could not remove it: %w", err)
++		}
++	}
++	return nil
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_grant_export_test.go b/authd-oidc-brokers/internal/broker/arbella_grant_export_test.go
+new file mode 100644
+index 0000000..7ab4e75
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_grant_export_test.go
+@@ -0,0 +1,9 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0011-one-grant-at-a-time.patch): the helper its tests reach.
++
++// HoldArbellaGrant keeps every sign-in from recording its grant until release is called.
++func HoldArbellaGrant() (release func()) {
++	arbellaGrantMu.Lock()
++	return arbellaGrantMu.Unlock
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_grant_test.go b/authd-oidc-brokers/internal/broker/arbella_grant_test.go
+new file mode 100644
+index 0000000..ac113af
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_grant_test.go
+@@ -0,0 +1,399 @@
++package broker_test
++
++// Arbella carried patch (image/patches/authd-oidc/0011-one-grant-at-a-time.patch): what a grant records, and that a
++// cancelled sign-in records nothing.
++// Not parallel: these tests change package settings and share the card's fixed ports.
++
++import (
++	"fmt"
++	"io/fs"
++	"net/http"
++	"os"
++	"path/filepath"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker/authmodes"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker/sessionmode"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/password"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/providers/info"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/providers/msentraid/himmelblau"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/testutils"
++	"github.com/stretchr/testify/require"
++)
++
++const (
++	grantUser     = "alice@school.example"
++	grantPassword = "password"
++)
++
++// handOffDirs makes the two hand-off directories.
++func handOffDirs(t *testing.T) (joinDir, factsDir string) {
++	t.Helper()
++	return newJoinDir(t), newFactsDir(t)
++}
++
++// earlierHandOffs leaves user's join and facts files of an earlier sign-in, and another person's join file.
++func earlierHandOffs(t *testing.T, joinDir, factsDir, user string) {
++	t.Helper()
++	for _, dir := range []string{joinDir, factsDir} {
++		require.NoError(t, os.WriteFile(filepath.Join(dir, user+".json"), []byte(`{"org":"earlier"}`), 0o600))
++		require.NoError(t, os.WriteFile(filepath.Join(dir, "bob@school.example.json"), []byte(`{"org":"bob"}`), 0o600))
++	}
++}
++
++// requireOnlyBob requires user's earlier files to be gone and the other person's to be there.
++func requireOnlyBob(t *testing.T, joinDir, factsDir string) {
++	t.Helper()
++	for _, dir := range []string{joinDir, factsDir} {
++		require.Equal(t, []string{"bob@school.example.json"}, dirNames(t, dir), "%s: only the other person's file stays", filepath.Base(dir))
++	}
++}
++
++// storedLogin gives the session's user a cached token and a local password; it returns the token file's content.
++func storedLogin(t *testing.T, b *broker.Broker, sessionID, user string) string {
++	t.Helper()
++	generateAndStoreCachedInfo(t, tokenOptions{username: user}, b.TokenPathForSession(sessionID))
++	require.NoError(t, password.HashAndStorePassword(grantPassword, b.PasswordFilepathForSession(sessionID)))
++	data, err := os.ReadFile(b.TokenPathForSession(sessionID))
++	require.NoError(t, err)
++	return string(data)
++}
++
++// requireLoginUntouched requires the one token file below the data directory to be token, and the password to be there.
++func requireLoginUntouched(t *testing.T, b *broker.Broker, token string) {
++	t.Helper()
++	tokens, passwords := []string{}, 0
++	require.NoError(t, filepath.WalkDir(b.DataDir(), func(p string, d fs.DirEntry, err error) error {
++		if err != nil || d.IsDir() {
++			return err
++		}
++		switch d.Name() {
++		case "token.json":
++			data, err := os.ReadFile(p)
++			require.NoError(t, err)
++			tokens = append(tokens, string(data))
++		case "password":
++			passwords++
++		}
++		return nil
++	}))
++	require.Equal(t, []string{token}, tokens, "the stored token is the earlier one")
++	require.Equal(t, 1, passwords, "the local password is still there")
++}
++
++// gate holds a step of a sign-in: the step signals entered and waits for release.
++type gate struct{ entered, release chan struct{} }
++
++func newGate() *gate { return &gate{make(chan struct{}, 4), make(chan struct{})} }
++
++func (g *gate) hold() {
++	g.entered <- struct{}{}
++	<-g.release
++}
++
++func (g *gate) waitEntered(t *testing.T) {
++	t.Helper()
++	select {
++	case <-g.entered:
++	case <-time.After(5 * time.Second):
++		t.Fatal("the sign-in did not reach this step")
++	}
++}
++
++// startOnCard takes the session through the school's page and leaves its last step running.
++func startOnCard(t *testing.T, b *broker.Broker, sessionID string) <-chan isAuthenticatedResult {
++	t.Helper()
++	redirectToCard(t, cardURL(t, b, sessionID).Query().Get("state"))
++	return startIsAuthenticated(b, sessionID)
++}
++
++// A sign-in cancelled at any step before its grant is recorded leaves nothing: no hand-off, no token, and the local
++// password stays.
++func TestArbellaCancelledSignInRecordsNothing(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	cancels := map[string]func(t *testing.T, b *broker.Broker, id string){
++		"cancelled": func(_ *testing.T, b *broker.Broker, id string) { b.CancelIsAuthenticated(id) },
++		"ended":     func(t *testing.T, b *broker.Broker, id string) { require.NoError(t, b.EndSession(id)) },
++	}
++	for _, step := range []string{"token exchange", "after the exchange", "userinfo", "waiting to record"} {
++		for how, cancel := range cancels {
++			t.Run(step+"/"+how, func(t *testing.T) {
++				g := newGate()
++				at := func(s string) {
++					if s == step {
++						g.hold()
++					}
++				}
++				requestGone := make(chan struct{})
++				rec := &userinfoRecorder{respond: func(w http.ResponseWriter, r *http.Request) {
++					if step == "userinfo" {
++						go func() { <-r.Context().Done(); close(requestGone) }()
++					}
++					at("userinfo")
++					respondJSON(schoolFacts())(w, r)
++				}}
++				b := profileBroker(t, schoolClaims(grantUser), func(cfg *brokerForTestConfig) {
++					cfg.customHandlers["/userinfo"] = testutils.EndpointHandler(rec.handler)
++					exchange := cfg.customHandlers["/token"]
++					cfg.customHandlers["/token"] = func(w http.ResponseWriter, r *http.Request) {
++						at("token exchange")
++						exchange(w, r)
++					}
++					cfg.getGroupsFunc = func() ([]info.Group, error) {
++						at("after the exchange")
++						return nil, nil
++					}
++					cfg.SetArbellaProfile(t, "")
++				})
++				joinDir, factsDir := handOffDirs(t)
++				sessionID, _ := newSessionForTests(t, b, grantUser, "")
++				earlier := storedLogin(t, b, sessionID, grantUser)
++
++				release := sync.OnceFunc(func() { close(g.release) })
++				if step == "waiting to record" {
++					release = sync.OnceFunc(broker.HoldArbellaGrant())
++				}
++				t.Cleanup(release) // also when a check fails: the provider and the next test wait for it
++				done := startOnCard(t, b, sessionID)
++				if step == "waiting to record" {
++					require.Eventually(t, func() bool { return rec.count() == 1 }, 5*time.Second, 10*time.Millisecond)
++					time.Sleep(300 * time.Millisecond)
++				} else {
++					g.waitEntered(t)
++				}
++				cancel(t, b, sessionID)
++				require.Equal(t, broker.AuthCancelled, waitResult(t, done).access)
++				if step == "userinfo" {
++					select {
++					case <-requestGone:
++					case <-time.After(2 * time.Second):
++						t.Error("the request for the facts goes on after the cancel")
++					}
++				}
++				release()
++				time.Sleep(time.Second) // what is left of the sign-in runs on behind the answer
++
++				require.Empty(t, dirNames(t, joinDir), "no join file")
++				require.Empty(t, dirNames(t, factsDir), "no facts file")
++				requireLoginUntouched(t, b, earlier)
++			})
++		}
++	}
++}
++
++// What is left of a cancelled sign-in does not touch what the same person's next sign-in recorded.
++func TestArbellaCancelledSignInLeavesTheNextOneAlone(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	first, second := schoolClaims(grantUser), schoolClaims(grantUser)
++	second["org"] = arbellaOtherOrg
++	g := newGate()
++	rec := &userinfoRecorder{}
++	rec.respond = func(w http.ResponseWriter, r *http.Request) {
++		facts := schoolFacts()
++		if rec.count() == 1 {
++			g.hold()
++		} else {
++			facts["org"] = arbellaOtherOrg
++		}
++		respondJSON(facts)(w, r)
++	}
++	b := profileBroker(t, first, func(cfg *brokerForTestConfig) {
++		cfg.customHandlers["/userinfo"] = testutils.EndpointHandler(rec.handler)
++		cfg.customHandlers["/token"] = testutils.TokenHandler("http://"+cardOnlyAddress, &testutils.TokenHandlerOptions{
++			IDTokenClaims: []map[string]interface{}{first, second},
++			DeleteClaims:  []string{"email", "email_verified"},
++		})
++		cfg.SetArbellaProfile(t, "")
++	})
++	release := sync.OnceFunc(func() { close(g.release) })
++	t.Cleanup(release)
++	joinDir, factsDir := handOffDirs(t)
++	sessionID, _ := newSessionForTests(t, b, grantUser, "")
++	done := startOnCard(t, b, sessionID)
++	g.waitEntered(t)
++	require.NoError(t, b.EndSession(sessionID))
++	require.Equal(t, broker.AuthCancelled, waitResult(t, done).access)
++
++	loginAlice(t, b)
++	release()
++	time.Sleep(time.Second)
++
++	for _, dir := range []string{joinDir, factsDir} {
++		content, err := os.ReadFile(filepath.Join(dir, aliceFile))
++		require.NoError(t, err)
++		require.Contains(t, string(content), arbellaOtherOrg, "%s: the second sign-in's", filepath.Base(dir))
++		require.NotContains(t, string(content), arbellaOrg, "%s: nothing of the first", filepath.Base(dir))
++	}
++}
++
++// Every path that grants removes the person's own earlier hand-offs first, and nobody else's. On the laptop only the
++// card is reachable; the others share its last step.
++func TestArbellaEveryGrantRemovesEarlierHandOffs(t *testing.T) {
++	withPassword := func(t *testing.T, b *broker.Broker, sessionID, key, mode, secret string) (string, string) {
++		t.Helper()
++		updateAuthModes(t, b, sessionID, mode)
++		access, data, err := b.IsAuthenticated(sessionID, fmt.Sprintf(`{"%s":"%s"}`, broker.AuthDataSecret, encryptSecret(t, secret, key)))
++		require.NoError(t, err)
++		return access, data
++	}
++	plainBroker := func(t *testing.T, change func(cfg *brokerForTestConfig)) *broker.Broker {
++		t.Helper()
++		cfg := &brokerForTestConfig{
++			Config: broker.Config{DataDir: t.TempDir()}, allUsersAllowed: true, supportsFetchingGroups: true,
++			listenAddress: cardOnlyAddress, customHandlers: map[string]testutils.EndpointHandler{},
++		}
++		if change != nil {
++			change(cfg)
++		}
++		return newBrokerForTests(t, cfg)
++	}
++	const user = "test-user@email.com" // the person of the provider's default ID token
++
++	t.Run("card on a joined computer", func(t *testing.T) {
++		t.Setenv("MASTERSOS_AUTH_CODE", "1")
++		b := factsBrokerState(t, schoolClaims(grantUser), &userinfoRecorder{respond: respondJSON(schoolFacts())}, arbellaOrg)
++		joinDir, factsDir := handOffDirs(t)
++		earlierHandOffs(t, joinDir, factsDir, grantUser)
++		loginAlice(t, b)
++		require.Equal(t, []string{"bob@school.example.json"}, dirNames(t, joinDir))
++		readFacts(t, filepath.Join(factsDir, aliceFile))
++	})
++	t.Run("local password with a refreshed token", func(t *testing.T) {
++		b := plainBroker(t, nil)
++		joinDir, factsDir := handOffDirs(t)
++		sessionID, key := newSessionForTests(t, b, user, sessionmode.Login)
++		storedLogin(t, b, sessionID, user)
++		earlierHandOffs(t, joinDir, factsDir, user)
++		access, data := withPassword(t, b, sessionID, key, authmodes.Password, grantPassword)
++		require.Equal(t, broker.AuthGranted, access, data)
++		requireOnlyBob(t, joinDir, factsDir)
++	})
++	t.Run("local password without the network", func(t *testing.T) {
++		b := plainBroker(t, func(cfg *brokerForTestConfig) {
++			cfg.listenAddress, cfg.customHandlers, cfg.issuerURL = "", nil, "http://127.0.0.1:1"
++		})
++		joinDir, factsDir := handOffDirs(t)
++		sessionID, key := newSessionForTests(t, b, user, sessionmode.Login)
++		storedLogin(t, b, sessionID, user)
++		earlierHandOffs(t, joinDir, factsDir, user)
++		access, data := withPassword(t, b, sessionID, key, authmodes.Password, grantPassword)
++		require.Equal(t, broker.AuthGranted, access, data)
++		offline, err := b.IsOffline(sessionID)
++		require.NoError(t, err)
++		require.True(t, offline)
++		requireOnlyBob(t, joinDir, factsDir)
++	})
++	t.Run("a refused refresh, then the device code", func(t *testing.T) {
++		b := plainBroker(t, func(cfg *brokerForTestConfig) {
++			cfg.customHandlers["/token"] = refusingRefreshTokenHandler("http://"+cardOnlyAddress, "saved-user-id")
++		})
++		joinDir, factsDir := handOffDirs(t)
++		sessionID, key := newSessionForTests(t, b, user, sessionmode.Login)
++		storedLogin(t, b, sessionID, user)
++		earlierHandOffs(t, joinDir, factsDir, user)
++		access, data := withPassword(t, b, sessionID, key, authmodes.Password, grantPassword)
++		require.Equal(t, broker.AuthNext, access, data)
++		updateAuthModes(t, b, sessionID, authmodes.DeviceQr)
++		access, data, err := b.IsAuthenticated(sessionID, "{}")
++		require.NoError(t, err)
++		require.Equal(t, broker.AuthGranted, access, data)
++		requireOnlyBob(t, joinDir, factsDir)
++	})
++	t.Run("a new local password", func(t *testing.T) {
++		b := plainBroker(t, nil)
++		joinDir, factsDir := handOffDirs(t)
++		sessionID, key := newSessionForTests(t, b, user, sessionmode.Login)
++		earlierHandOffs(t, joinDir, factsDir, user)
++		updateAuthModes(t, b, sessionID, authmodes.DeviceQr)
++		access, data, err := b.IsAuthenticated(sessionID, "{}")
++		require.NoError(t, err)
++		require.Equal(t, broker.AuthNext, access, data)
++		access, data = withPassword(t, b, sessionID, key, authmodes.NewPassword, grantPassword)
++		require.Equal(t, broker.AuthGranted, access, data)
++		requireOnlyBob(t, joinDir, factsDir)
++	})
++	t.Run("Entra", func(t *testing.T) {
++		cached := generateCachedInfo(t, tokenOptions{username: user, issuer: defaultIssuerURL})
++		b := newBrokerForTests(t, &brokerForTestConfig{
++			Config: broker.Config{DataDir: t.TempDir()}, allUsersAllowed: true, issuerURL: defaultIssuerURL,
++			provider: &mockEntraAuthProvider{
++				MockProvider:   &testutils.MockProvider{},
++				flowState:      &himmelblau.MFAFlowState{},
++				challengeInfo:  &himmelblau.MFAChallengeInfo{Message: "Approve", PollingIntervalMs: 1, MaxPollAttempts: 1},
++				mfaTokenResult: newMFATokenResult(cached.Token),
++			},
++		})
++		joinDir, factsDir := handOffDirs(t)
++		sessionID, key := newSessionForTests(t, b, user, sessionmode.Login)
++		earlierHandOffs(t, joinDir, factsDir, user)
++		advanceToEntraMFAWait(t, b, sessionID, key)
++		access, data, err := b.IsAuthenticated(sessionID, "{}")
++		require.NoError(t, err)
++		require.Equal(t, broker.AuthGranted, access, data)
++		requireOnlyBob(t, joinDir, factsDir)
++	})
++}
++
++// An earlier hand-off that cannot be removed refuses the sign-in, which then records nothing.
++func TestArbellaHandOffThatStaysRefusesTheSignIn(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	for _, stuck := range []string{"join", "facts"} {
++		t.Run(stuck, func(t *testing.T) {
++			b := factsBrokerState(t, schoolClaims(grantUser), &userinfoRecorder{respond: respondJSON(schoolFacts())}, "")
++			joinDir, factsDir := handOffDirs(t)
++			dir, other := joinDir, factsDir
++			if stuck == "facts" {
++				dir, other = factsDir, joinDir
++			}
++			// A directory with something in it: not even root removes it as a file.
++			require.NoError(t, os.MkdirAll(filepath.Join(dir, aliceFile, "x"), 0o700))
++			sessionID, _ := newSessionForTests(t, b, grantUser, "")
++			earlier := storedLogin(t, b, sessionID, grantUser)
++
++			access, data := finishOnCard(t, b, sessionID, cardURL(t, b, sessionID))
++
++			require.Equal(t, broker.AuthDenied, access, data)
++			require.Contains(t, data, "Could not sign in. Please try again.")
++			require.NotContains(t, data, "userinfo")
++			require.Empty(t, dirNames(t, other))
++			requireLoginUntouched(t, b, earlier)
++		})
++	}
++}
++
++// The hand-offs are written under the lock: whoever gets it next finds the whole grant.
++func TestArbellaGrantIsWholeWhenTheLockIsFree(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	for i := range 5 {
++		t.Run(fmt.Sprint(i), func(t *testing.T) {
++			rec := &userinfoRecorder{respond: respondJSON(schoolFacts())}
++			b := factsBrokerState(t, schoolClaims(grantUser), rec, "")
++			joinDir, factsDir := handOffDirs(t)
++			sessionID, _ := newSessionForTests(t, b, grantUser, "")
++			storedLogin(t, b, sessionID, grantUser)
++			release := sync.OnceFunc(broker.HoldArbellaGrant())
++			t.Cleanup(release)
++			done := startOnCard(t, b, sessionID)
++			require.Eventually(t, func() bool { return rec.count() == 1 }, 5*time.Second, 10*time.Millisecond)
++			time.Sleep(300 * time.Millisecond) // the sign-in waits for the lock
++
++			found := make(chan [3]bool, 1)
++			go func() { // the next in line
++				free := broker.HoldArbellaGrant()
++				defer free()
++				_, join := os.Lstat(filepath.Join(joinDir, aliceFile))
++				_, facts := os.Lstat(filepath.Join(factsDir, aliceFile))
++				_, pw := os.Lstat(b.PasswordFilepathForSession(sessionID))
++				found <- [3]bool{join == nil, facts == nil, pw != nil}
++			}()
++			time.Sleep(100 * time.Millisecond)
++			release()
++
++			require.Equal(t, broker.AuthGranted, waitResult(t, done).access)
++			require.Equal(t, [3]bool{true, true, true}, <-found, "join file, facts file, old password gone")
++		})
++	}
++}
+diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
+index da84e6e..be7c73b 100644
+--- a/authd-oidc-brokers/internal/broker/broker.go
++++ b/authd-oidc-brokers/internal/broker/broker.go
+@@ -1425,7 +1425,7 @@ func (b *Broker) handleIsAuthenticated(ctx context.Context, session *session, au
+ 	case authmodes.Password:
+ 		return b.passwordAuth(ctx, session, secret)
+ 	case authmodes.NewPassword:
+-		return b.newPassword(session, secret)
++		return b.newPassword(ctx, session, secret)
+ 	case authmodes.EntraAuth:
+ 		return b.entraAuth(ctx, session, secret)
+ 	case authmodes.EntraMFAWait:
+@@ -1527,7 +1527,7 @@ func (b *Broker) finishDeviceAuth(ctx context.Context, session *session, t *oaut
+ 
+ 	// MastersOS: the school's page was the login, there is no local password to define.
+ 	if session.authCode != nil {
+-		return b.finishCardLogin(session, authInfo)
++		return b.finishCardLogin(ctx, session, authInfo)
+ 	}
+ 
+ 	// MastersOS: a re-login forced by a refused refresh, right after this same identity typed its correct local
+@@ -1539,7 +1539,7 @@ func (b *Broker) finishDeviceAuth(ctx context.Context, session *session, t *oaut
+ 	if !isPasswordChange && session.localPasswordVerifiedFor != "" &&
+ 		session.localPasswordVerifiedFor == authInfo.UserInfo.ProviderID && passwordFileExists(*session) {
+ 		log.Noticef(context.Background(), "Re-authenticated user %q after a refused refresh, keeping the local password verified in this session", session.username)
+-		return b.finishAuth(session, authInfo)
++		return b.finishAuth(ctx, session, authInfo)
+ 	}
+ 
+ 	// Store the auth info in the session so that we can use it when handling the
+@@ -1729,7 +1729,7 @@ func (b *Broker) passwordAuth(ctx context.Context, session *session, secret stri
+ 		authInfo.UserInfo.Groups = groups
+ 	}
+ 
+-	return b.finishAuth(session, authInfo)
++	return b.finishAuth(ctx, session, authInfo)
+ }
+ 
+ func (b *Broker) entraAuth(ctx context.Context, session *session, userPassword string) (string, isAuthenticatedDataResponse) {
+@@ -2551,7 +2551,7 @@ func (b *Broker) finishEntraAuth(ctx context.Context, session *session, mfaToken
+ 		return AuthNext, nil
+ 	}
+ 
+-	access, data = b.finishAuth(session, authInfo)
++	access, data = b.finishAuth(ctx, session, authInfo)
+ 	if access != AuthGranted {
+ 		return access, data
+ 	}
+@@ -2717,7 +2717,8 @@ func bypassesPasswordMethod(method string) bool {
+ 	return method == "AccessPass"
+ }
+ 
+-func (b *Broker) finishAuth(session *session, authInfo *token.AuthCachedInfo) (string, isAuthenticatedDataResponse) {
++// recordGrant is authd's finishAuth. Arbella (0011): called with arbellaGrantMu held, see arbella_grant.go.
++func (b *Broker) recordGrant(session *session, authInfo *token.AuthCachedInfo) (string, isAuthenticatedDataResponse) {
+ 	if b.cfg.shouldRegisterOwner() {
+ 		if err := b.cfg.registerOwner(b.cfg.ConfigFile, authInfo.UserInfo.Name); err != nil {
+ 			// The user is not allowed if we fail to create the owner-autoregistration file.
+@@ -2782,7 +2783,7 @@ func (b *Broker) finishAuth(session *session, authInfo *token.AuthCachedInfo) (s
+ 	return AuthGranted, userInfoMessage{UserInfo: authInfo.UserInfo}
+ }
+ 
+-func (b *Broker) newPassword(session *session, secret string) (string, isAuthenticatedDataResponse) {
++func (b *Broker) newPassword(ctx context.Context, session *session, secret string) (string, isAuthenticatedDataResponse) {
+ 	if secret == "" {
+ 		return AuthRetry, unexpectedErrMsg("empty secret")
+ 	}
+@@ -2800,7 +2801,7 @@ func (b *Broker) newPassword(session *session, secret string) (string, isAuthent
+ 		return AuthDenied, unexpectedErrMsg("failed to store password")
+ 	}
+ 
+-	return b.finishAuth(session, authInfo)
++	return b.finishAuth(ctx, session, authInfo)
+ }
+ 
+ // userNameIsAllowed checks whether the user's username is allowed to access the machine.
+diff --git a/authd-oidc-brokers/internal/broker/mastersos_cardonly.go b/authd-oidc-brokers/internal/broker/mastersos_cardonly.go
+index bd980cb..4f6d6ac 100644
+--- a/authd-oidc-brokers/internal/broker/mastersos_cardonly.go
++++ b/authd-oidc-brokers/internal/broker/mastersos_cardonly.go
+@@ -83,24 +83,29 @@ func asciiIn(s string, low, high byte) bool {
+ }
+ 
+ // finishCardLogin ends a login that went through the school's page.
+-func (b *Broker) finishCardLogin(session *session, authInfo *token.AuthCachedInfo) (string, isAuthenticatedDataResponse) {
+-	access, data := b.finishAuth(session, authInfo)
+-	if access != AuthGranted {
+-		return access, data
++func (b *Broker) finishCardLogin(ctx context.Context, session *session, authInfo *token.AuthCachedInfo) (string, isAuthenticatedDataResponse) {
++	// Arbella (0007): the person's hand-offs for pam-session; they never change the answer. The facts come from the
++	// network, so they are fetched before the grant is recorded (0011).
++	claims := session.arbellaClaims
++	handOver := session.arbellaProfile.active
++	if handOver && claims.LoginName != authInfo.UserInfo.Name {
++		log.Warningf(context.Background(), "Not handing over: the granted user %q is not the ID token's login name", authInfo.UserInfo.Name)
++		handOver = false
+ 	}
+-	if err := os.Remove(session.passwordPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+-		log.Warningf(context.Background(), "Could not remove the old local password of user %q: %v", session.username, err)
++	var facts arbellaFactsFile
++	if handOver {
++		facts = arbellaGetFacts(ctx, session, claims, authInfo.Token)
+ 	}
+-	// Arbella (0007): after the grant, the person's hand-offs for pam-session; they never change the answer.
+-	if session.arbellaProfile.active {
+-		if claims := session.arbellaClaims; claims.LoginName == authInfo.UserInfo.Name {
+-			if !session.arbellaProfile.joined {
+-				arbellaWriteJoin(claims, authInfo.Token)
+-			}
+-			b.arbellaWriteFacts(context.Background(), session, claims, authInfo.Token)
+-		} else {
+-			log.Warningf(context.Background(), "Not handing over: the granted user %q is not the ID token's login name", authInfo.UserInfo.Name)
++	return b.finishAuthWith(ctx, session, authInfo, func() {
++		if err := os.Remove(session.passwordPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
++			log.Warningf(context.Background(), "Could not remove the old local password of user %q: %v", session.username, err)
+ 		}
+-	}
+-	return access, data
++		if !handOver {
++			return
++		}
++		if !session.arbellaProfile.joined {
++			arbellaWriteJoin(claims, authInfo.Token)
++		}
++		arbellaWriteFacts(facts)
++	})
+ }

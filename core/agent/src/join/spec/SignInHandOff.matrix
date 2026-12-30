@@ -1,0 +1,16 @@
+# Matrix for tlc-matrix.sh (formal-verify). One person of two schools and three sign-ins; two people and two sign-ins.
+spec SignInHandOff.tla
+check INVARIANTS TypeOK OpensOwnSchool OnlyOwnRecord
+reach CancelledInTheLock | one
+reach LeftBehind | one
+reach StoppedLate | one
+reach RunsBesideTheNext | one
+reach OtherSchoolAfterCancel | one
+reach RefusedStuck | one
+run one | Schools={a,b} People={p} No=No Max=3
+run two | Schools={a,b} People={p,q} No=No Max=2
+
+spec SignInHandOff.tla
+check PROPERTIES CancelledRecordsNothing OthersFilesStay
+run one | Schools={a,b} People={p} No=No Max=3
+run two | Schools={a,b} People={p,q} No=No Max=2
