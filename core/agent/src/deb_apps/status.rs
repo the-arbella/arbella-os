@@ -191,6 +191,9 @@ pub struct WantedApp {
 /// The settings a round works from (see the module docs).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Wanted {
+    /// Whose settings they are (the school id).
+    #[serde(default)]
+    pub school: Option<String>,
     #[serde(default)]
     pub apps: BTreeMap<String, WantedApp>,
     #[serde(default)]
@@ -217,6 +220,9 @@ fn write_wanted(work: &Path, wanted: &Wanted) -> Result<()> {
 /// `<work>/result.json`.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Saved {
+    /// Whose settings the round worked from ([`Wanted::school`]).
+    #[serde(default)]
+    pub school: Option<String>,
     #[serde(default)]
     pub apps: BTreeMap<String, AppResult>,
     /// The round's own failure.
@@ -287,6 +293,7 @@ pub fn wanted_apps(cur: &CurrentGroup) -> BTreeMap<String, WantedApp> {
 /// The settings for the unit from the main loop's current settings; `state_dir` locates the applied package.
 pub fn wanted_from(cur: &CurrentGroup, state_dir: &Path) -> Wanted {
     Wanted {
+        school: cur.school.clone(),
         apps: wanted_apps(cur),
         ubuntu_mirror: cur.device.settings.ubuntu_mirror.clone(),
         bundle_dir: crate::state::current_version_name(state_dir)
@@ -379,12 +386,16 @@ impl DebAppsStatus {
         }
     }
 
-    /// The items of the last round's results.
-    pub(crate) fn report(&self) -> Vec<ItemResult> {
+    /// The items of the last round's results, when they are of `school`'s settings (the selected one).
+    pub(crate) fn report(&self, school: Option<&str>) -> Vec<ItemResult> {
         let saved = safefs::open_abs_dir(&self.work, false)
             .ok()
             .and_then(|w| read_saved(&w));
         let wanted = read_wanted(&self.work).unwrap_or_default();
+        // Another school's round, or what it wants, is not this school's to know.
+        let saved = saved.filter(|s| s.school.as_deref() == school);
+        let wanted = Some(wanted).filter(|w| w.school.as_deref() == school);
+        let wanted = wanted.unwrap_or_default();
         let Some(saved) = saved else {
             return if wanted.apps.is_empty() {
                 vec![]
@@ -396,7 +407,8 @@ impl DebAppsStatus {
                 }]
             };
         };
-        if saved.apps.is_empty() && saved.error.is_none() && wanted.apps.is_empty() {
+        let silent = saved.apps.is_empty() && saved.error.is_none() && saved.notes.is_empty();
+        if silent && wanted.apps.is_empty() {
             return vec![];
         }
         let mut items: Vec<ItemResult> = saved
@@ -463,15 +475,16 @@ impl Job for DebAppsStatus {
     ) -> Pin<Box<dyn Future<Output = Vec<ItemResult>> + Send + 'a>> {
         Box::pin(async move {
             let cur = cx.current.borrow().clone();
-            if let Some(cur) = cur {
+            if let Some(cur) = &cur {
                 let quiet = cx.quiet.borrow().is_some();
-                self.offer(wanted_from(&cur, &cx.paths.state_dir), quiet)
+                self.offer(wanted_from(cur, &cx.paths.state_dir), quiet)
                     .await;
             }
             if self.public_changed() {
                 cx.reapply.notify_one();
             }
-            self.report()
+            // Settings that cannot be read say nothing about the apps.
+            cur.map_or_else(Vec::new, |c| self.report(c.school.as_deref()))
         })
     }
 }

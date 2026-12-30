@@ -373,6 +373,26 @@ impl SystemApplier {
     }
 }
 
+/// Leftovers of settings that are no longer in force and could not be removed: how many, in the item `item`. They may be
+/// of the school selected before, so the report does not name them; the computer's log does.
+#[derive(Default)]
+pub(crate) struct Leftovers(usize);
+
+impl Leftovers {
+    pub(crate) fn add(&mut self, what: &str) {
+        log::warn!("not removed: {what}");
+        self.0 += 1;
+    }
+
+    pub(crate) fn report(self, item: &str) -> Option<ItemResult> {
+        let detail = format!(
+            "{} no longer in the settings could not be removed; the computer's log names them",
+            self.0
+        );
+        (self.0 > 0).then(|| failed(item, detail))
+    }
+}
+
 pub(crate) fn failed(item: &str, detail: String) -> ItemResult {
     ItemResult {
         item: item.into(),

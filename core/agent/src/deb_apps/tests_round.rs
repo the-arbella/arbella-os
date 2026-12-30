@@ -468,6 +468,7 @@ fn app(url: String, sha256: Option<String>) -> WantedApp {
 
 fn wanted(apps: Vec<(&str, WantedApp)>) -> Wanted {
     Wanted {
+        school: None,
         apps: apps.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
         ubuntu_mirror: None,
         bundle_dir: None,
@@ -817,6 +818,58 @@ fn app_state_is_lowercase() {
     );
 }
 
+/// The last round's results are of the school it ran for: the next school is not told what the last one installed.
+#[tokio::test]
+async fn the_last_schools_round_is_not_reported_to_the_next() {
+    let fx = Fx::new().await;
+    let mut w = wanted(vec![("testnav", pinned(&fx))]);
+    w.school = Some("a".into());
+    ready(&fx.round(&w).await, "testnav");
+    let st = DebAppsStatus::with_paths(Arc::new(FakeRunner::new()), fx.root().join("work"));
+    st.offer(w.clone(), true).await;
+    assert!(st.report(Some("a")).iter().any(|i| i.item == "deb:testnav"));
+
+    // The next school's settings could not be handed over yet, or cannot be read at all.
+    assert_eq!(st.report(Some("b")), []);
+    let (_tx, current) = tokio::sync::watch::channel(None);
+    let cx = crate::jobs::JobCtx {
+        current,
+        ..crate::jobs::tests::plain_cx()
+    };
+    assert_eq!(st.run(&cx).await, []);
+
+    let mut b = wanted(vec![("testnav2", testnav2(&fx))]);
+    b.school = Some("b".into());
+    st.offer(b, true).await;
+    let items = st.report(Some("b"));
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0].item, "deb-apps");
+    assert_eq!(
+        items[0].detail.as_deref(),
+        Some("no round has finished yet")
+    );
+
+    let mut none = wanted(vec![]);
+    none.school = Some("b".into());
+    st.offer(none.clone(), true).await;
+    assert_eq!(st.report(Some("b")), []);
+
+    // The round that takes the last school's app away does not name it either; its own school is told.
+    fx.round(&none).await;
+    let items = st.report(Some("b"));
+    assert_eq!(items.len(), 1, "{items:?}");
+    let detail = items[0].detail.as_deref().unwrap();
+    assert!(
+        detail.starts_with("0 apps") && detail.contains("; 1 apps that"),
+        "{detail}"
+    );
+    assert!(!detail.contains("testnav"), "{detail}");
+    w.apps.clear();
+    st.offer(w.clone(), true).await;
+    fx.round(&w).await;
+    assert!(st.report(Some("a")).iter().any(|i| i.item == "deb:testnav"));
+}
+
 #[tokio::test]
 async fn status_reports_items_and_starts_the_unit_on_new_settings() {
     let fx = Fx::new().await;
@@ -825,7 +878,7 @@ async fn status_reports_items_and_starts_the_unit_on_new_settings() {
 
     let fake = Arc::new(FakeRunner::new());
     let st = DebAppsStatus::with_paths(fake.clone(), fx.root().join("work"));
-    let items = st.report();
+    let items = st.report(None);
     let t = items.iter().find(|i| i.item == "deb:testnav").unwrap();
     assert!(t.ok, "{t:?}");
     assert!(t.detail.as_deref().unwrap_or("").contains("1.0"), "{t:?}");
@@ -971,7 +1024,8 @@ impl Fx {
     }
 
     fn report(&self) -> Vec<bundle::ItemResult> {
-        DebAppsStatus::with_paths(Arc::new(FakeRunner::new()), self.root().join("work")).report()
+        DebAppsStatus::with_paths(Arc::new(FakeRunner::new()), self.root().join("work"))
+            .report(None)
     }
 
     fn has_archive(&self, file: &str) -> bool {

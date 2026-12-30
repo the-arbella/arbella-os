@@ -473,18 +473,16 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
         .filter(|(id, _)| !has_account(id))
         .map(|(id, s)| (id.clone(), s.clone()))
         .collect();
+    let mut left = super::Leftovers::default();
     for (id, st) in gone {
         // an app that is no longer on the login screen keeps the files step 1 just wrote
         match remove(env, &mut round, &id, &st, apps.contains_key(&id)) {
             Ok(()) => {
                 env.sys.kiosk_accounts.remove(&id);
             }
-            Err(e) => out.push(failed(
-                &format!("kiosk:{id}"),
-                format!(
-                    "delete locked app account {}: {e:#}",
-                    kiosk::account_name(&id)
-                ),
+            Err(e) => left.add(&format!(
+                "locked app account {}: {e:#}",
+                kiosk::account_name(&id)
             )),
         }
     }
@@ -492,8 +490,9 @@ fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
     if env.sys.load_failed {
         log::warn!("system-state.json could not be read this round; not cleaning up kiosk directories and drop-ins missing from the state");
     } else if let Err(e) = sweep(env, &mut round, apps) {
-        errs.push(format!("clean up unused directories and drop-ins: {e:#}"));
+        left.add(&format!("unused directories and drop-ins: {e:#}"));
     }
+    out.extend(left.report("kiosk:removed"));
 
     // 4. drop-in 变了（或上次没 reload 成功）才 daemon-reload；之后才拉起清理
     if round.units_changed {

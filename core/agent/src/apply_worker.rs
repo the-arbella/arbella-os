@@ -37,6 +37,8 @@ pub const REAPPLY_SECS: u64 = 6 * 3600;
 
 #[derive(Clone)]
 pub struct ApplyRequest {
+    /// Whose settings `bundle` is (the school id); the outcome carries it back.
+    pub school: Option<String>,
     pub bundle: Option<Arc<Package>>,
     /// This computer's identity as the settings see it (its device id is the credential's, which a join may make).
     pub ident: DeviceIdent,
@@ -47,6 +49,8 @@ pub struct ApplyRequest {
 
 #[derive(Debug, Clone)]
 pub struct ApplyOutcome {
+    /// The school of the request.
+    pub school: Option<String>,
     pub results: Vec<ItemResult>,
     pub managed_paths: BTreeMap<String, String>,
     pub script_hashes: BTreeMap<String, String>,
@@ -283,6 +287,10 @@ impl Worker {
                 rerun = Some(Duration::from_secs(REAPPLY_SECS));
                 retry = min;
             }
+            let o = ApplyOutcome {
+                school: req.school.clone(),
+                ..o
+            };
             if out.send((gen, o)).await.is_err() {
                 return;
             }
@@ -417,6 +425,7 @@ fn outcome(
     script_hashes: BTreeMap<String, String>,
 ) -> ApplyOutcome {
     ApplyOutcome {
+        school: None,
         had_failures: results.iter().any(|r| !r.ok),
         results,
         managed_paths,
@@ -464,6 +473,7 @@ mod tests {
 
     fn req() -> ApplyRequest {
         ApplyRequest {
+            school: None,
             bundle: Some(bundle()),
             ident: DeviceIdent {
                 serial: None,

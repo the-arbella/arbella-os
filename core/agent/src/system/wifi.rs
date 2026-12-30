@@ -195,7 +195,8 @@ fn apply(root: &Path, env: &mut Env, list: &[Wifi]) -> Vec<ItemResult> {
     // Each old file that cannot be removed is reported; the rest are still removed.
     let (removed, errors) = remove_stale(&dir, &want);
     changed |= removed;
-    out.extend(errors.into_iter().map(|e| failed(ITEM, e)));
+    let mut left = super::Leftovers::default();
+    errors.iter().for_each(|e| left.add(e));
     // Record the `arbella-os-*` files really on disk (including failed writes and removals); if the directory cannot be
     // listed, the record stays as it was.
     match ours_on_disk(&dir) {
@@ -209,7 +210,8 @@ fn apply(root: &Path, env: &mut Env, list: &[Wifi]) -> Vec<ItemResult> {
     let ours: BTreeSet<String> = uuids.union(&env.sys.wifi_uuids).cloned().collect();
     let reclaim = take_back_from_netplan(root, &ours);
     changed |= reclaim.removed;
-    out.extend(reclaim.errors.into_iter().map(|e| failed(ITEM, e)));
+    reclaim.errors.iter().for_each(|e| left.add(e));
+    out.extend(left.report("wifi:removed"));
     env.sys.wifi_uuids = match reclaim.left {
         Some(left) => uuids.union(&left).cloned().collect(),
         None => ours,
@@ -722,7 +724,7 @@ mod tests {
         let out = run_with(root.path(), &r, &mut sys, &[w("a", None, false)]);
         assert!(out.contains(&ok("wifi:a")), "{out:?}");
         assert!(
-            out.iter().any(|i| i.item == ITEM && !i.ok),
+            out.iter().any(|i| i.item == "wifi:removed" && !i.ok),
             "a failed removal is reported: {out:?}"
         );
         assert!(!np.join(yaml("a")).exists(), "a is still removed");
@@ -757,7 +759,10 @@ mod tests {
         std::fs::create_dir_all(np.parent().unwrap()).unwrap();
         std::fs::write(&np, "not a dir").unwrap();
         let out = run_with(root.path(), &r, &mut sys, &[w("c", None, false)]);
-        assert!(out.iter().any(|i| i.item == ITEM && !i.ok), "{out:?}");
+        assert!(
+            out.iter().any(|i| i.item == "wifi:removed" && !i.ok),
+            "{out:?}"
+        );
         assert_eq!(
             sys.wifi_uuids,
             BTreeSet::from([uuid("a"), uuid("b"), uuid("c")])
@@ -785,7 +790,10 @@ mod tests {
         std::fs::write(d.join("arbella-os-ffffffffffff.nmconnection"), "x").unwrap();
         let out = run_with(root.path(), &r, &mut sys, &[w("a", None, false)]);
         assert!(out.contains(&ok("wifi:a")), "{out:?}");
-        assert!(out.iter().any(|i| i.item == ITEM && !i.ok), "{out:?}");
+        // Counted, not named: the name holds the network's, and it may be another school's.
+        let left = out.iter().find(|i| i.item == "wifi:removed").unwrap();
+        assert!(!left.ok);
+        assert!(!format!("{left:?}").contains("arbella-os-"), "{left:?}");
         assert!(
             !d.join("arbella-os-ffffffffffff.nmconnection").exists(),
             "later ones are still removed"

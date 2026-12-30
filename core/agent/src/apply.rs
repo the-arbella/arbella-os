@@ -322,6 +322,7 @@ async fn place_with(
             managed.entry(dest.clone()).or_insert_with(|| hash.clone());
         }
     }
+    let mut left = crate::system::Leftovers::default();
     for dest in state.managed_paths.keys() {
         if wanted.contains(dest) {
             continue;
@@ -337,9 +338,10 @@ async fn place_with(
         if let Err(e) = r {
             // 删不掉就留在记录里，下次再试。
             managed.insert(dest.clone(), state.managed_paths[dest].clone());
-            results.push(result(format!("remove:{dest}"), Err(e)));
+            left.add(&format!("file {dest}: {e:#}"));
         }
     }
+    results.extend(left.report("file:removed"));
     state.managed_paths = managed;
     results
 }
@@ -554,14 +556,12 @@ mod tests {
             &reqwest::Client::new(),
         )
         .await;
-        assert_eq!(r.len(), 2, "{r:?}");
-        for item in &r {
-            assert!(!item.ok && item.item.starts_with("remove:"), "{item:?}");
-            assert!(
-                item.detail.as_deref().unwrap().contains("symlink"),
-                "{item:?}"
-            );
-        }
+        // They may be another school's files: counted, not named.
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(!r[0].ok && r[0].item == "file:removed", "{r:?}");
+        let detail = r[0].detail.as_deref().unwrap();
+        assert!(detail.starts_with("2 "), "{detail}");
+        assert!(!detail.contains("etc") && !detail.contains("b.txt"));
         assert!(outside.path().join("b.txt").exists());
         assert!(outside.path().join("victim").exists());
         assert!(fs::symlink_metadata(root.path().join("etc/y")).is_ok());

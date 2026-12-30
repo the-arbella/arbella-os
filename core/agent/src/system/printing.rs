@@ -273,14 +273,16 @@ fn apply_printers(env: &mut Env, list: &[NetDevice], superseded: &AtomicBool) ->
         })
         .cloned()
         .collect();
+    let mut left = super::Leftovers::default();
     for q in stale {
         match run_ok(env.runner, lpadmin(&["-x", &q])) {
             Ok(_) => {
                 env.sys.printers.remove(&q);
             }
-            Err(e) => out.push(failed(PRINTERS_ITEM, format!("delete queue {q}: {e:#}"))),
+            Err(e) => left.add(&format!("printer queue {q}: {e:#}")),
         }
     }
+    out.extend(left.report(PRINTERS_ITEM));
     out
 }
 
@@ -637,6 +639,7 @@ mod tests {
             out.iter().any(|i| i.item == PRINTERS_ITEM && !i.ok),
             "{out:?}"
         );
+        assert!(!format!("{out:?}").contains("Office"), "{out:?}");
         assert!(sys.printers.contains_key("Office"));
     }
 

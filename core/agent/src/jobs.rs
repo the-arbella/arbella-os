@@ -36,6 +36,8 @@ pub type SideResults = Arc<Mutex<BTreeMap<String, ItemResult>>>;
 /// their inputs from here.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CurrentGroup {
+    /// Whose settings they are (the school id): results of jobs under them go to this school only.
+    pub school: Option<String>,
     pub version: u64,
     /// The accepted settings, whole (jobs that install apps read the user layer's lists from it).
     pub settings: Settings,
@@ -44,8 +46,9 @@ pub struct CurrentGroup {
 }
 
 impl CurrentGroup {
-    pub fn new(loaded: &crate::apply::Loaded) -> CurrentGroup {
+    pub fn new(loaded: &crate::apply::Loaded, school: Option<String>) -> CurrentGroup {
         CurrentGroup {
+            school,
             version: loaded.settings.version,
             settings: loaded.settings.clone(),
             device: loaded.device.clone(),
@@ -101,6 +104,22 @@ pub trait Job: Send + Sync {
     fn replaces_items(&self) -> Option<&'static str> {
         None
     }
+}
+
+/// `item` is about what a school's settings install; the other jobs report the computer itself.
+fn of_a_school(item: &str) -> bool {
+    use crate::{deb_apps::status as deb, system::flatpak};
+    item == deb::ITEM
+        || item.starts_with(deb::ITEM_PREFIX)
+        || item.starts_with(flatpak::ITEM_PREFIX)
+}
+
+/// Another school is selected: what the jobs found under the last one's settings is not for it. Called once
+/// [`JobCtx::current`] names the new school, so that a round still running drops its own ([`spawn_all`]).
+pub fn forget_school(side: &SideResults) {
+    side.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|item, _| !of_a_school(item));
 }
 
 /// 当前所有后台任务的结果（按 item 排序）。
@@ -170,7 +189,9 @@ pub fn spawn_all(
                     if let Some(rx) = current.as_mut() {
                         rx.borrow_and_update();
                     }
-                    let results = tokio::select! {
+                    let school = || cx.current.borrow().as_ref().and_then(|c| c.school.clone());
+                    let ran_for = school();
+                    let mut results = tokio::select! {
                         biased;
                         _ = shutdown.cancelled() => return,
                         r = job.run(&cx) => r,
@@ -178,6 +199,10 @@ pub fn spawn_all(
                     let mut differs = false;
                     {
                         let mut g = side.lock().unwrap_or_else(|e| e.into_inner());
+                        // Asked under the lock: see `forget_school`.
+                        if school() != ran_for {
+                            results.retain(|r| !of_a_school(&r.item));
+                        }
                         if let Some(p) = job.replaces_items() {
                             let stale: Vec<String> = g
                                 .keys()
@@ -239,7 +264,7 @@ async fn bundle_changed(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::system::SysPaths;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -277,7 +302,12 @@ mod tests {
     }
 
     fn cx() -> Arc<JobCtx> {
-        Arc::new(JobCtx {
+        Arc::new(plain_cx())
+    }
+
+    /// A computer without settings.
+    pub(crate) fn plain_cx() -> JobCtx {
+        JobCtx {
             ident: DeviceIdent {
                 serial: None,
                 device_id: "d".into(),
@@ -290,7 +320,7 @@ mod tests {
             quiet: watch::channel(None).1,
             clients: watch::channel(Vec::new()).1,
             descriptor: None,
-        })
+        }
     }
 
     /// 第一轮跑完（结果已写进 SideResults）才放行第一份回报；不 gate 的任务不出 receiver。
@@ -575,6 +605,78 @@ mod tests {
                     detail: None,
                 }]
             })
+        }
+    }
+
+    /// Reports the app `deb:<school>` of the school it ran for, and a fact about the computer; the first round waits.
+    struct AppsOf {
+        gate: Arc<Notify>,
+    }
+
+    impl Job for AppsOf {
+        fn name(&self) -> &'static str {
+            "apps-of"
+        }
+        fn every(&self) -> Duration {
+            Duration::from_secs(3600)
+        }
+        fn wake_on_new_bundle(&self) -> bool {
+            true
+        }
+        fn run<'a>(
+            &'a self,
+            cx: &'a JobCtx,
+        ) -> Pin<Box<dyn Future<Output = Vec<ItemResult>> + Send + 'a>> {
+            Box::pin(async move {
+                let school = cx.current.borrow().as_ref().and_then(|c| c.school.clone());
+                self.gate.notified().await;
+                let item = |item: String| ItemResult {
+                    item,
+                    ok: true,
+                    detail: None,
+                };
+                vec![
+                    item(format!("deb:{}", school.unwrap_or_default())),
+                    item("luks".into()),
+                ]
+            })
+        }
+    }
+
+    /// A round that began under one school's settings and ends under the next one's: what it says about the first
+    /// school's apps is dropped, what it says about the computer stays.
+    #[tokio::test(start_paused = true)]
+    async fn a_round_of_the_last_school_says_nothing_to_the_next() {
+        let gate = Arc::new(Notify::new());
+        let of = |school: &str| {
+            let mut cur = crate::testutil::Fixture::new("").current();
+            cur.school = Some(school.into());
+            Some(Arc::new(cur))
+        };
+        let (tx, rx) = watch::channel(of("a"));
+        let mut c = Arc::into_inner(cx()).unwrap();
+        c.current = rx;
+        let side: SideResults = Default::default();
+        let shutdown = CancellationToken::new();
+        let s = spawn_all(
+            vec![Arc::new(AppsOf { gate: gate.clone() })],
+            Arc::new(c),
+            side.clone(),
+            shutdown.clone(),
+            Default::default(),
+        );
+        let items = || -> Vec<String> { snapshot(&side).into_iter().map(|i| i.item).collect() };
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        tx.send_replace(of("b"));
+        gate.notify_one();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(items(), ["luks"]);
+        gate.notify_one();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(items(), ["deb:b", "luks"]);
+        shutdown.cancel();
+        for h in s.handles {
+            h.await.unwrap();
         }
     }
 

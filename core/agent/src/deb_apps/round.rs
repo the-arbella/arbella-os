@@ -150,6 +150,9 @@ pub(super) struct RoundState {
     /// App id → the last failed build of a changed app: the same inputs ([`app_key`]) are not built again for a day.
     #[serde(default)]
     pub(super) build_failed: BTreeMap<String, BuildFailed>,
+    /// App id → the school whose settings last had it: only that school is told what became of it.
+    #[serde(default)]
+    pub(super) listed_by: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -293,7 +296,12 @@ pub async fn run_once(env: &RoundEnv) -> Vec<AppResult> {
                 .unwrap_or_default();
         }
     };
-    let prev = read_saved(&work).map(|s| s.apps).unwrap_or_default();
+    let saved = read_saved(&work);
+    let same_school = |s: &Saved| env.wanted.as_ref().is_none_or(|w| w.school == s.school);
+    let prev = saved
+        .filter(same_school)
+        .map(|s| s.apps)
+        .unwrap_or_default();
     if quiet_active(env).await {
         log::info!("deb-apps: a locked session is running (exam quiet); nothing done this round");
         return prev.into_values().collect();
@@ -307,8 +315,12 @@ pub async fn run_once(env: &RoundEnv) -> Vec<AppResult> {
         .flatten()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
+    if let Some(s) = &wanted.school {
+        let listed = wanted.apps.keys().map(|id| (id.clone(), s.clone()));
+        st.listed_by.extend(listed);
+    }
     let mut notes = vec![];
-    let (apps, error) = match round(env, &work, &wanted, &mut st, &mut notes).await {
+    let (mut apps, error) = match round(env, &work, &wanted, &mut st, &mut notes).await {
         Ok(a) => (a, None),
         Err(e) => {
             log::warn!("deb-apps: {e:#}");
@@ -319,6 +331,20 @@ pub async fn run_once(env: &RoundEnv) -> Vec<AppResult> {
             (kept, Some(format!("{e:#}")))
         }
     };
+    // What another school installed is counted, not named.
+    let all = apps.len();
+    apps.retain(|id, _| {
+        wanted.apps.contains_key(id) || st.listed_by.get(id) == wanted.school.as_ref()
+    });
+    if apps.len() < all {
+        notes.push(format!(
+            "{} apps that are not known to be this school's are removed at the next start",
+            all - apps.len()
+        ));
+    }
+    let installed = &st.apps;
+    st.listed_by
+        .retain(|id, _| wanted.apps.contains_key(id) || installed.contains_key(id));
     if let Err(e) = serde_json::to_vec(&st)
         .map_err(anyhow::Error::from)
         .and_then(|b| safefs::write_at(&work, STATE_FILE, &b, 0o600).map(drop))
@@ -326,6 +352,7 @@ pub async fn run_once(env: &RoundEnv) -> Vec<AppResult> {
         log::warn!("deb-apps: cannot write {STATE_FILE}: {e:#}");
     }
     let saved = Saved {
+        school: wanted.school.clone(),
         apps,
         error,
         notes,

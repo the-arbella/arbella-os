@@ -422,6 +422,36 @@ fn list_failure_changes_nothing() {
     assert_eq!(load_state(&p).unwrap().managed, set(&[TOOL]));
 }
 
+/// An app only the last school listed: the next school learns neither that it was there nor that it is gone, only that
+/// something could not be uninstalled.
+#[test]
+fn the_last_schools_apps_are_not_named_to_the_next() {
+    let of = |school: &str, list: &[&str]| CurrentGroup {
+        school: Some(school.into()),
+        ..cur(list)
+    };
+    let root = tmp_root();
+    let p = paths(root.path());
+    let r = FakeRunner::new();
+    rec(&r, &p, Some(&of("a", &[LO, TOOL])));
+    // The uninstall of one of them fails.
+    r.respond(LIST, Output::ok(&format!("{LO}\n{TOOL}\n")));
+    r.respond(&format!("{UNINSTALL} {TOOL}"), Output::fail(1, "x"));
+    let (out, _) = rec(&r, &p, Some(&of("b", &[])));
+    let mut items: Vec<&str> = out.iter().map(|i| i.item.as_str()).collect();
+    items.sort();
+    assert_eq!(items, [OTHERS_ITEM, RUNTIMES_ITEM], "{out:?}");
+    // The list cannot be read.
+    r.respond(LIST, Output::fail(1, "locked"));
+    let (out, _) = rec(&r, &p, Some(&of("b", &[])));
+    let items: Vec<&str> = out.iter().map(|i| i.item.as_str()).collect();
+    assert_eq!(items, [OTHERS_ITEM], "{out:?}");
+    // The school that listed it is told.
+    r.respond(LIST, Output::ok(&format!("{TOOL}\n")));
+    let (out, _) = rec(&r, &p, Some(&of("a", &[])));
+    assert!(find(&out, TOOL).ok, "{out:?}");
+}
+
 /// 卸过应用就清不用的运行时；它失败只记在 flatpak:runtimes，不连累应用那一项。没卸东西就不跑。
 #[test]
 fn unused_runtimes_removed_after_uninstall() {

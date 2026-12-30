@@ -19,7 +19,7 @@
 //! 已知缺口（Ruling，T13）：旧的浏览器模式下学生自写一个 `flatpak run` 的 `.desktop` 仍能打开已装的 Flatpak
 //! （`learning` 本来就放行配置里的 Flatpak）。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,6 +59,8 @@ pub const ITEM_PREFIX: &str = "flatpak:";
 pub const STATE_ITEM: &str = "flatpak:state";
 pub const RUNTIMES_ITEM: &str = "flatpak:runtimes";
 pub const UPDATE_ITEM: &str = "flatpak-update";
+/// Apps another school listed that stay on the computer: how many, never which.
+pub const OTHERS_ITEM: &str = "flatpak:others";
 
 /// 对账与每日更新不同时动系统安装、不同时改状态文件。
 static FLATPAK_LOCK: Mutex<()> = Mutex::new(());
@@ -71,6 +73,9 @@ pub struct FlatpakState {
     /// 已决定安装、`flatpak install` 之前先记下的 id（装完移进 `managed`；没装成、仍在清单里的下一轮再装）。
     #[serde(default)]
     pub pending: BTreeSet<String>,
+    /// App id → the school whose list last had it: only that school is told what became of it.
+    #[serde(default)]
+    pub listed_by: BTreeMap<String, String>,
     /// 上一次 `flatpak update` 成功的时刻（[`FlatpakUpdateJob`] 写）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_update: Option<chrono::DateTime<chrono::Utc>>,
@@ -259,6 +264,10 @@ pub fn reconcile(
         }
     };
     let before = st.clone();
+    if let Some(s) = &cur.school {
+        let listed = wanted.iter().map(|id| (id.clone(), s.clone()));
+        st.listed_by.extend(listed);
+    }
     // the remote is needed only to install
     let remote = if !wanted.is_empty() {
         run_ok(
@@ -291,6 +300,7 @@ pub fn reconcile(
             let why = format!("failed to list installed Flatpaks: {e:#}");
             let all: BTreeSet<&String> = wanted.iter().chain(st.managed.iter()).collect();
             out.extend(all.into_iter().map(|id| failed(&item(id), why.clone())));
+            hide_other_schools(&mut out, &wanted, &st, cur);
             // 坏状态改了名：这里把空状态写下（之后不再报 flatpak:state）
             if st != before || out.iter().any(|r| r.item == STATE_ITEM) {
                 let _ = save_state(paths, &st);
@@ -446,6 +456,10 @@ pub fn reconcile(
             ),
         });
     }
+    hide_other_schools(&mut out, &wanted, &st, cur);
+    let (managed, pending) = (&st.managed, &st.pending);
+    st.listed_by
+        .retain(|id, _| wanted.contains(id) || managed.contains(id) || pending.contains(id));
     let changed = st.managed != before.managed;
     if st != before || out.iter().any(|r| r.item == STATE_ITEM) {
         if let Err(e) = save_state(paths, &st) {
@@ -453,6 +467,40 @@ pub fn reconcile(
         }
     }
     (out, changed)
+}
+
+/// Takes the apps out of `out` that only another school's list had: this school is not told what the other one uses. The
+/// ones that could not be uninstalled are counted ([`OTHERS_ITEM`]).
+fn hide_other_schools(
+    out: &mut Vec<ItemResult>,
+    wanted: &[String],
+    st: &FlatpakState,
+    cur: &CurrentGroup,
+) {
+    let mut stuck = 0;
+    out.retain(|r| {
+        let Some(id) = r.item.strip_prefix(ITEM_PREFIX) else {
+            return true;
+        };
+        let own = [STATE_ITEM, RUNTIMES_ITEM].contains(&r.item.as_str())
+            || wanted.iter().any(|w| w == id)
+            || st.listed_by.get(id) == cur.school.as_ref();
+        if !own && !r.ok {
+            stuck += 1;
+            log::warn!(
+                "{}: {}",
+                r.item,
+                r.detail.as_deref().unwrap_or("not uninstalled")
+            );
+        }
+        own
+    });
+    if stuck > 0 {
+        out.push(failed(
+            OTHERS_ITEM,
+            format!("{stuck} apps that are not known to be this school's could not be uninstalled"),
+        ));
+    }
 }
 
 /// 每日更新这一轮要不要跑：距上次成功满 [`UPDATE_INTERVAL`]（从没成功过也算到期）。

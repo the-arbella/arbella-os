@@ -849,11 +849,30 @@ fn removal_refuses_account_with_other_uid() {
     present(&r, "kiosk-old", 1960, "Old");
     let out = run_step(&r, root.path(), &mut sys, &grp(""), Phase::Full);
     assert!(
-        out.iter().any(|i| i.item == "kiosk:old" && !i.ok),
+        out.iter().any(|i| i.item == "kiosk:removed" && !i.ok),
         "{out:?}"
     );
+    // It may be another school's app: counted, not named.
+    assert!(!format!("{out:?}").contains("old"), "{out:?}");
     assert_eq!(count(&r.calls(), "userdel"), 0);
     assert!(sys.kiosk_accounts.contains_key("old"));
+}
+
+/// Files of an app nobody lists that cannot be cleaned up may be another school's: counted, not named.
+#[test]
+fn a_failed_sweep_does_not_name_the_app() {
+    let root = root();
+    let base = root.path().join(PUBLIC_DIR);
+    std::fs::create_dir_all(&base).unwrap();
+    std::os::unix::fs::symlink("/nowhere", base.join("exam-of-another")).unwrap();
+    let r = FakeRunner::new();
+    let mut sys = SysState::default();
+    let out = run_step(&r, root.path(), &mut sys, &grp(""), Phase::Full);
+    assert!(
+        out.iter().any(|i| i.item == "kiosk:removed" && !i.ok),
+        "{out:?}"
+    );
+    assert!(!format!("{out:?}").contains("exam-of-another"), "{out:?}");
 }
 
 /// Review Focus：断电时有人在锁定会话里——开机快速应用对每个 kiosk 账号拉起一次清理；平时的应用不拉起。

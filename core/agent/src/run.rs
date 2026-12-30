@@ -374,7 +374,7 @@ enum Wake {
     /// 登录叫醒之后的那次拉取被挂住够久了：不等它，当作没有新版本。
     LoginDue,
     /// 一个人的 login 脚本跑完了（阻塞线程出错时为 None）。
-    LoginDone(Option<Batch>),
+    LoginDone(Option<(Batch, Option<String>)>),
     /// An event of the MQTT task; None: its channel closed.
     Push(Option<(String, PushEvent)>),
     /// A failed inbox sync may be retried.
@@ -406,10 +406,11 @@ struct Login {
     wait_apply: bool,
     /// 正在跑的：每个 uid 一个阻塞任务。
     tasks: tokio::task::JoinSet<Batch>,
-    /// 任务 id → uid（任务异常退出时也知道是谁的）。
-    running: std::collections::HashMap<tokio::task::Id, u32>,
-    /// 各脚本最近一次跑的结果（`login-script:<路径>` → 结果），不分用户。
-    results: BTreeMap<String, ItemResult>,
+    /// Task id → its uid (known too when the task crashes) and the school whose scripts it runs.
+    running: Running,
+    /// The last result of each script, whoever signed in, by the school whose script it is and the item
+    /// (`login-script:<path>`).
+    results: BTreeMap<(Option<String>, String), ItemResult>,
     /// The name of the school a sign-in joined in this wake: the people of this wake's login queue are told.
     joined: Option<String>,
 }
@@ -743,8 +744,15 @@ impl Agent {
                 self.state.clear_refusal();
                 self.rejected = None;
             }
+            let other = was != selected.as_ref().map(|s| &s.school_id);
             self.school = selected;
             self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
+            if other {
+                // What the last school's settings left (files, scripts, apps) is not reported to this one.
+                self.results.clear();
+                self.publish_current();
+                jobs::forget_school(&self.side);
+            }
         }
         true
     }
@@ -974,6 +982,11 @@ impl Agent {
         }
     }
 
+    /// The selected school.
+    fn school_id(&self) -> Option<String> {
+        self.school.as_ref().map(|s| s.school_id.clone())
+    }
+
     fn apply_pending(&self) -> bool {
         self.worker.as_ref().is_some_and(|w| w.pending())
     }
@@ -989,6 +1002,7 @@ impl Agent {
         self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
         self.publish_current();
         w.request(ApplyRequest {
+            school: self.school_id(),
             bundle: self.bundle.clone(),
             ident: self.machine.ident.clone(),
             phase: Phase::Full,
@@ -1009,7 +1023,7 @@ impl Agent {
             let loaded = crate::apply::load_settings(&b.contents, &self.machine.ident)
                 .map_err(|e| log::warn!("cannot read the settings of the current package: {e}"))
                 .ok()?;
-            Some(Arc::new(CurrentGroup::new(&loaded)))
+            Some(Arc::new(CurrentGroup::new(&loaded, self.school_id())))
         });
         self.current.send_if_modified(|cur| {
             if *cur == now {
@@ -1024,8 +1038,11 @@ impl Agent {
     fn merge(&mut self, o: ApplyOutcome) {
         self.state.managed_paths = o.managed_paths;
         self.state.script_hashes = o.script_hashes;
-        self.results = o.results;
-        self.last_had_failures = o.had_failures;
+        // A round of the school selected before: the records above are the computer's, the results are not reported.
+        if o.school == self.school_id() {
+            self.results = o.results;
+            self.last_had_failures = o.had_failures;
+        }
         self.save();
         if let Some(w) = &self.worker {
             w.gc(&self.cfg.state_dir);
@@ -1210,7 +1227,7 @@ impl Agent {
             self.login.pending.clear();
             return;
         };
-        let busy: BTreeSet<u32> = self.login.running.values().copied().collect();
+        let busy: BTreeSet<u32> = self.login.running.values().map(|(uid, _)| *uid).collect();
         let ready: Vec<u32> = self
             .login
             .pending
@@ -1237,7 +1254,8 @@ impl Agent {
                     runner.as_ref(),
                 )
             });
-            self.login.running.insert(h.id(), uid);
+            let school = self.school_id();
+            self.login.running.insert(h.id(), (uid, school));
         }
     }
 
@@ -1253,11 +1271,12 @@ impl Agent {
     }
 
     /// 一个人的 login 脚本跑完：按 uid 合并哈希、记结果、去掉清单里已没有的脚本的哈希、保存；再看还有没有等着的人。
-    fn login_done(&mut self, b: Option<Batch>) {
-        if let Some(b) = b {
+    fn login_done(&mut self, b: Option<(Batch, Option<String>)>) {
+        if let Some((b, school)) = b {
             login_queue::merge_hashes(&mut self.state.login_script_hashes, &b);
             for r in b.results {
-                self.login.results.insert(r.item.clone(), r);
+                let key = (school.clone(), r.item.clone());
+                self.login.results.insert(key, r);
             }
             if let Some(g) = self.login_scripts() {
                 login_queue::prune_hashes(&mut self.state.login_script_hashes, &g);
@@ -1270,7 +1289,11 @@ impl Agent {
     /// 回报里的 login 脚本结果：只留当前配置里还有的脚本。
     fn login_results(&self) -> Vec<ItemResult> {
         match self.login_scripts() {
-            Some(g) => login_queue::current_results(self.login.results.values(), &g),
+            Some(g) => {
+                let school = self.school_id();
+                let own = self.login.results.iter().filter(|((s, _), _)| *s == school);
+                login_queue::current_results(own.map(|(_, r)| r), &g)
+            }
             None => vec![],
         }
     }
@@ -1839,19 +1862,22 @@ async fn gate_opened(g: &Option<Arc<Notify>>) {
     }
 }
 
+/// The sign-in scripts running now.
+type Running = std::collections::HashMap<tokio::task::Id, (u32, Option<String>)>;
+
 /// 某个人的 login 脚本跑完（阻塞线程出错时为 None）；没有在跑的时永远等着。取消安全：`join_next` 被别的分支
 /// 抢先时不丢结果。
 async fn login_finished(
     tasks: &mut tokio::task::JoinSet<Batch>,
-    running: &mut std::collections::HashMap<tokio::task::Id, u32>,
-) -> Option<Batch> {
+    running: &mut Running,
+) -> Option<(Batch, Option<String>)> {
     let Some(r) = tasks.join_next_with_id().await else {
         return std::future::pending().await;
     };
     match r {
         Ok((id, b)) => {
-            running.remove(&id);
-            Some(b)
+            let school = running.remove(&id).and_then(|(_, school)| school);
+            Some((b, school))
         }
         Err(e) => {
             running.remove(&e.id());
@@ -2115,6 +2141,7 @@ mod tests {
         let pc = joined_two(&p, "PF-APPLIED").await;
         let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
         agent.merge(ApplyOutcome {
+            school: Some(SCHOOL_B.into()),
             results: vec![],
             managed_paths: BTreeMap::new(),
             script_hashes: BTreeMap::new(),
@@ -2122,6 +2149,79 @@ mod tests {
         });
         let f = pc.root().join(crate::school_cmd::APPLIED_FILE);
         assert_eq!(std::fs::read_to_string(f).unwrap(), SCHOOL_B);
+    }
+
+    /// What one school's settings left (files, scripts, apps) is never reported to another: not after the switch, and not
+    /// when a round or a sign-in script of the first school ends only then. What is about the computer stays.
+    #[tokio::test]
+    async fn results_of_the_last_school_are_not_reported_to_the_next() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-PRIVATE").await;
+        // Both schools have a sign-in script of the same path.
+        let text =
+            "[school]\nname = \"x\"\n[user_defaults]\nscripts = [{ path = \"files/a.sh\" }]\n";
+        let files = serde_json::json!({ "files/a.sh": "IyEvYmluL3NoCg==" });
+        for school in [SCHOOL_A, SCHOOL_B] {
+            let body = serde_json::json!({
+                "school_id": school, "settings_text": text, "files": files.clone(),
+            });
+            p.admin("publish", body).await;
+        }
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        agent.fetch_once().await.unwrap();
+        let item = |item: &str| ItemResult {
+            item: item.into(),
+            ok: true,
+            detail: Some("of the last school".into()),
+        };
+        let outcome = |school: &str, name: &str| ApplyOutcome {
+            school: Some(school.into()),
+            results: vec![item(name)],
+            managed_paths: BTreeMap::from([(name.to_string(), "sha".to_string())]),
+            script_hashes: BTreeMap::new(),
+            had_failures: false,
+        };
+        let batch = || Batch {
+            uid: 1001,
+            hashes: BTreeMap::new(),
+            results: vec![item("login-script:files/a.sh")],
+        };
+        let items = |a: &Agent| -> Vec<String> {
+            let r = a.status_report().results;
+            r.into_iter().map(|r| r.item).collect()
+        };
+        agent.merge(outcome(SCHOOL_B, "/etc/skel/b.pdf"));
+        agent.login_done(Some((batch(), Some(SCHOOL_B.into()))));
+        for name in ["deb-apps", "deb:b-app", "flatpak:org.b", "luks"] {
+            agent.side.lock().unwrap().insert(name.into(), item(name));
+        }
+        let of_b = items(&agent);
+        for own in ["/etc/skel/b.pdf", "login-script:files/a.sh", "deb:b-app"] {
+            assert!(of_b.iter().any(|i| i == own), "{of_b:?}");
+        }
+        {
+            let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
+            assert!(school::select(&lock, &pc.root(), SCHOOL_A, None).unwrap());
+        }
+        agent.woken();
+        assert_eq!(items(&agent), ["luks"]);
+
+        // Both end only now. What they did to the computer is still recorded.
+        agent.merge(outcome(SCHOOL_B, "/etc/skel/late.pdf"));
+        agent.login_done(Some((batch(), Some(SCHOOL_B.into()))));
+        assert_eq!(items(&agent), ["luks"]);
+        assert!(agent.state.managed_paths.contains_key("/etc/skel/late.pdf"));
+
+        agent.merge(outcome(SCHOOL_A, "/etc/skel/a.pdf"));
+        assert_eq!(items(&agent), ["/etc/skel/a.pdf", "luks"]);
+
+        // Back at B: the script does not run again for a person it ran for, so its result is still there.
+        {
+            let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
+            assert!(school::select(&lock, &pc.root(), SCHOOL_B, None).unwrap());
+        }
+        agent.woken();
+        assert_eq!(items(&agent), ["login-script:files/a.sh", "luks"]);
     }
 
     /// Contract 1 of the interface with the sign-in screen: every start writes the public view of the schools again
@@ -2169,6 +2269,7 @@ mod tests {
         }
         agent.woken();
         agent.merge(ApplyOutcome {
+            school: Some(SCHOOL_B.into()),
             results: vec![],
             managed_paths: BTreeMap::new(),
             script_hashes: BTreeMap::new(),
