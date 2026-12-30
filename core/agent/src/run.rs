@@ -53,6 +53,7 @@ use crate::config::{AgentConfig, FALLBACK_SECS};
 use crate::inbox;
 use crate::jobs::{self, CurrentGroup, Job, JobCtx, SideResults};
 use crate::login_queue::{self, Batch};
+use crate::placed::{self, Begun};
 use crate::push::{self, PushEvent, PushTiming};
 use crate::report::{self, Machine, Placement};
 use crate::runner::{RealRunner, Runner};
@@ -537,6 +538,8 @@ impl Agent {
             );
         }
         let state = state::load(&cfg.state_dir)?;
+        // Before anything saves `state.json`, which no longer keeps them.
+        crate::placed::Placed::take_over(&cfg.state_dir, &state.managed_paths)?;
         // The sign-in screen's view of the schools, written again at every start (contract 1).
         let (root, dir) = (cfg.root.clone(), cfg.state_dir.clone());
         let published = tokio::task::spawn_blocking(move || -> Result<()> {
@@ -993,22 +996,21 @@ impl Agent {
 
     /// 交一份应用请求（`Phase::Full`）；`apply-local` 没有应用任务、或已经开始恢复出厂时什么都不做。
     fn request_apply(&mut self) {
-        let Some(w) = &self.worker else {
-            return;
-        };
-        if self.resetting {
+        if self.resetting || self.worker.is_none() {
             return;
         }
         self.placement = placement_for(self.bundle.as_deref(), &self.machine.ident);
         self.publish_current();
-        w.request(ApplyRequest {
+        let request = ApplyRequest {
             school: self.school_id(),
             bundle: self.bundle.clone(),
             ident: self.machine.ident.clone(),
             phase: Phase::Full,
-            managed_paths: self.state.managed_paths.clone(),
             script_hashes: self.state.script_hashes.clone(),
-        });
+        };
+        if let Some(w) = &mut self.worker {
+            w.request(request);
+        }
     }
 
     /// 发布这台机器眼下选中的分组（没变就不通知，后台任务不会白跑）。已经开始恢复出厂时发布 None（复审 M4：
@@ -1036,10 +1038,10 @@ impl Agent {
 
     /// 合并应用任务交回的结果并保存。
     fn merge(&mut self, o: ApplyOutcome) {
-        self.state.managed_paths = o.managed_paths;
         self.state.script_hashes = o.script_hashes;
-        // A round of the school selected before: the records above are the computer's, the results are not reported.
-        if o.school == self.school_id() {
+        let own = o.school == self.school_id();
+        // A round of the school selected before: the record above is the computer's, the results are not reported.
+        if own {
             self.results = o.results;
             self.last_had_failures = o.had_failures;
         }
@@ -1047,12 +1049,16 @@ impl Agent {
         if let Some(w) = &self.worker {
             w.gc(&self.cfg.state_dir);
         }
-        if !self.apply_pending() {
+        let current = self.worker.as_ref().is_none_or(|w| w.told_since_switch());
+        if own && current && o.in_force {
             self.mark_applied();
+        }
+        if o.gave_back && self.take_schools() {
+            self.schools_changed();
         }
     }
 
-    /// Nothing more to apply: the selected school's package is applied; `agent school select` waits for this
+    /// The selected school's package is applied (downloads may follow): `agent school select` waits for this
     /// ([`crate::school_cmd::APPLIED_FILE`]). A failure is logged (that select then fails).
     fn mark_applied(&self) {
         let Some(s) = &self.school else {
@@ -1308,21 +1314,43 @@ impl Agent {
             .map(|b| state::version_dir(&self.cfg.state_dir, b))
             .unwrap_or_default();
         self.placement = placement_for(bundle.as_deref(), &ident);
+        let (paths, free) = (sys_paths(&self.cfg), self.school.is_none());
         let root = self.cfg.root.clone();
         tokio::task::spawn_blocking(move || {
             let descriptor = match crate::apply::load_descriptor(&root) {
                 Ok(d) => d,
                 Err(e) => return vec![failed("descriptor", format!("{e:#}"))],
             };
+            let begin = |school: Option<&str>, wanted| match placed::begin(&paths, school, wanted) {
+                Begun::Go(r) => Ok(r),
+                Begun::Held { results, .. } => Err(results),
+            };
             let Some(b) = bundle else {
-                return applier.apply_free(&descriptor, phase);
+                let begun = if free {
+                    begin(None, &BTreeMap::new())
+                } else {
+                    Ok(vec![])
+                };
+                return begun.map_or_else(
+                    |held| held,
+                    |mut r| {
+                        r.extend(applier.apply_free(&descriptor, phase));
+                        r
+                    },
+                );
             };
             let loaded = match crate::apply::load_settings(&b.contents, &ident) {
                 Ok(l) => l,
                 Err(e) => return vec![failed("settings", e.to_string())],
             };
+            // The files of the school before go here too: a switch may have been cut off by a power failure.
+            let wanted = crate::apply::wanted(&loaded.device.settings.files, &dir);
+            let mut results = match begin(Some(&loaded.settings.school.id), &wanted) {
+                Ok(r) => r,
+                Err(held) => return held,
+            };
             let superseded = AtomicBool::new(false);
-            applier.apply(&ApplyContext {
+            results.extend(applier.apply(&ApplyContext {
                 settings: &loaded.settings,
                 device: &loaded.device,
                 descriptor: &descriptor,
@@ -1331,7 +1359,8 @@ impl Agent {
                 phase,
                 superseded: &superseded,
                 quiet: &AtomicBool::new(false),
-            })
+            }));
+            results
         })
         .await
         .unwrap_or_else(|e| vec![failed("applier", format!("crashed: {e}"))])
@@ -2140,15 +2169,31 @@ mod tests {
         let p = Platform::start().await;
         let pc = joined_two(&p, "PF-APPLIED").await;
         let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
-        agent.merge(ApplyOutcome {
-            school: Some(SCHOOL_B.into()),
-            results: vec![],
-            managed_paths: BTreeMap::new(),
-            script_hashes: BTreeMap::new(),
-            had_failures: false,
-        });
         let f = pc.root().join(crate::school_cmd::APPLIED_FILE);
-        assert_eq!(std::fs::read_to_string(f).unwrap(), SCHOOL_B);
+        let outcome = |school: &str, in_force: bool| ApplyOutcome {
+            school: Some(school.into()),
+            results: vec![],
+            script_hashes: BTreeMap::new(),
+            had_failures: !in_force,
+            in_force,
+            gave_back: false,
+            interim: false,
+        };
+        // A round that was held back, and one of the school selected before, name nobody.
+        agent.merge(outcome(SCHOOL_B, false));
+        agent.merge(outcome(SCHOOL_A, true));
+        assert!(!f.exists());
+        agent.merge(outcome(SCHOOL_B, true));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), SCHOOL_B);
+        // The worker selected the school before again: the agent follows.
+        let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
+        school::select(&lock, &pc.root(), SCHOOL_A, None).unwrap();
+        drop(lock);
+        agent.merge(ApplyOutcome {
+            gave_back: true,
+            ..outcome(SCHOOL_B, false)
+        });
+        assert_eq!(agent.school.as_ref().unwrap().school_id, SCHOOL_A);
     }
 
     /// What one school's settings left (files, scripts, apps) is never reported to another: not after the switch, and not
@@ -2177,9 +2222,11 @@ mod tests {
         let outcome = |school: &str, name: &str| ApplyOutcome {
             school: Some(school.into()),
             results: vec![item(name)],
-            managed_paths: BTreeMap::from([(name.to_string(), "sha".to_string())]),
-            script_hashes: BTreeMap::new(),
+            script_hashes: BTreeMap::from([(name.to_string(), "sha".to_string())]),
             had_failures: false,
+            in_force: true,
+            gave_back: false,
+            interim: false,
         };
         let batch = || Batch {
             uid: 1001,
@@ -2210,7 +2257,7 @@ mod tests {
         agent.merge(outcome(SCHOOL_B, "/etc/skel/late.pdf"));
         agent.login_done(Some((batch(), Some(SCHOOL_B.into()))));
         assert_eq!(items(&agent), ["luks"]);
-        assert!(agent.state.managed_paths.contains_key("/etc/skel/late.pdf"));
+        assert!(agent.state.script_hashes.contains_key("/etc/skel/late.pdf"));
 
         agent.merge(outcome(SCHOOL_A, "/etc/skel/a.pdf"));
         assert_eq!(items(&agent), ["/etc/skel/a.pdf", "luks"]);
@@ -2269,11 +2316,13 @@ mod tests {
         }
         agent.woken();
         agent.merge(ApplyOutcome {
-            school: Some(SCHOOL_B.into()),
+            school: Some(SCHOOL_A.into()),
             results: vec![],
-            managed_paths: BTreeMap::new(),
             script_hashes: BTreeMap::new(),
             had_failures: false,
+            in_force: true,
+            gave_back: false,
+            interim: false,
         });
         assert!(select.join().unwrap().unwrap(), "select answered ok");
         assert_eq!(agent.school.as_ref().unwrap().school_id, SCHOOL_A);

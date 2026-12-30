@@ -70,11 +70,11 @@ only base
 - LooksForSessions == TRUE                          \* run_free leaves an open session alone
 + LooksForSessions == FALSE
 
-mutation a clear put off for an open session is not tried again
+mutation a round put off for an open session is not tried again
 detects SessionOfSelected
 only base
--            THEN rnd' = IdleRound /\ due' = TRUE /\ UNCHANGED <<holes, idx, lock>>
-+            THEN rnd' = IdleRound /\ UNCHANGED <<due, holes, idx, lock>>
+-             THEN rnd' = IdleRound /\ due' = TRUE /\ UNCHANGED <<sel, placed, big, told>>
++             THEN rnd' = IdleRound /\ UNCHANGED <<due, sel, placed, big, told>>
 
 mutation an emptied index is written as a file of unknown kind
 detects TypeOK
@@ -129,3 +129,71 @@ detects SessionKeepsRules
 only base
 -      \/ HasRules(ses) /\ ses' = [ses EXCEPT !.lost = TRUE]
 +      \/ HasRules(ses) /\ ses' = [ses EXCEPT !.lost = TRUE, !.cfg = "neutral"]
+
+# A switch of schools and the files of the settings (slow downloads).
+
+mutation the switch is reported while the last school's files are still there
+detects ReportsWhatHolds
+only base
+- CleansFirst == TRUE
++ CleansFirst == FALSE
+
+mutation the switch is reported before the login policy and the web filter are in force
+detects ReportsWhatHolds
+only base
+-   /\ Goto("policy")
+-   /\ UNCHANGED <<holes, sel, pol, idx, files, due, sgn, ses, lock, refused, left, placed, big, told, app>>
++   /\ Goto("policy") /\ app' = rnd.s
++   /\ UNCHANGED <<holes, sel, pol, idx, files, due, sgn, ses, lock, refused, left, placed, big, told>>
+
+mutation the last school's files go only after the login settings
+detects OpensBesideNothing
+only base
+- CleansFirst == TRUE
++ CleansFirst == FALSE
+
+mutation the files are written before the record names them
+detects RecordNamesFiles
+only base
+-   /\ rec' = (rec \cap placed) \cup (Schools \cap {rnd.s})
++   /\ rec' = rec \cap placed
+
+mutation a download cut short is reported as done
+detects ToldIsThere
+only base
+-   /\ Fetches /\ due /\ (sel # rnd.s \/ ~CutsOnlyForSchool)
+-   /\ rnd' = IdleRound
+-   /\ UNCHANGED <<holes, sel, pol, idx, files, due, sgn, ses, lock, refused, left, fvars>>
++   /\ Fetches /\ due /\ (sel # rnd.s \/ ~CutsOnlyForSchool)
++   /\ rnd' = IdleRound /\ told' = told \cup {rnd.s}
++   /\ UNCHANGED <<holes, sel, pol, idx, files, due, sgn, ses, lock, refused, left, placed, rec, big, app>>
+
+mutation a round that ends after another school was selected reports its own
+detects ReportsWhatHolds
+only base
+-   /\ app' = IF sel = rnd.s THEN rnd.s ELSE app
++   /\ app' = rnd.s
+
+mutation a newer version of the same school's settings cuts its download
+detects CutForSchoolOnly
+only base
+- CutsOnlyForSchool == TRUE                         \* a newer version of the same school's settings waits
++ CutsOnlyForSchool == FALSE
+
+mutation a file of the administrator's folders that cannot be removed does not stop the report
+detects ReportsWhatHolds
+only stuck
+- StopsAtStuck == TRUE
++ StopsAtStuck == FALSE
+
+mutation the next school keeps the computer although it cannot be switched to
+detects Recovers
+only stuck live
+- GivesBack == TRUE
++ GivesBack == FALSE
+
+mutation the files of an open session's school are removed
+detects SessionKeepsFiles
+only base
+- SparesSession == TRUE
++ SparesSession == FALSE

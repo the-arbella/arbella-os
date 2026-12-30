@@ -3,9 +3,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 const {COPY, NewPersonMark, REMOVE_WORD, schoolsState, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
-    replyOk, schoolMenu, selectRequest, selectedSchool} = await import(process.env.ARBELLA_OS_SCHOOLS_MODEL_MJS);
+    BUSY_TEXT, replyBusy, replyOk, schoolMenu, selectRequest, selectedSchool} = await import(process.env.ARBELLA_OS_SCHOOLS_MODEL_MJS);
 
 const A = '0193abcd-ef01-7000-8000-00000000a001';
 const B = '0193abcd-ef01-7000-8000-00000000a002';
@@ -109,6 +110,14 @@ test('only a clear ok from the agent counts', () => {
     assert.equal(replyOk({ok: true}), true);
     for (const reply of [null, undefined, {}, {ok: false, error: 'failed'}, {ok: 'true'}])
         assert.equal(replyOk(reply), false, JSON.stringify(reply));
+});
+
+test('a switch refused because somebody is signed in has the text of a refused sign-in', async () => {
+    assert.equal(replyBusy({ok: false, error: 'busy'}), true);
+    for (const reply of [null, {ok: true}, {ok: false, error: 'failed'}])
+        assert.equal(replyBusy(reply), false, JSON.stringify(reply));
+    const pot = await readFile(new URL('../system-i18n/os-system.pot', import.meta.url), 'utf8');
+    assert.ok(pot.includes(`msgid ${JSON.stringify(BUSY_TEXT)}`), 'every language has it there');
 });
 
 test('only the exact, case-sensitive word confirms a removal', () => {

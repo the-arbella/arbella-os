@@ -840,7 +840,6 @@ pub(crate) fn installed_policy() -> Option<LoginPolicy> {
 }
 
 /// The policy file under `paths` (in `var_dir`), read the way `pam-check` reads it. `None` when it cannot be read.
-#[cfg(test)]
 pub(crate) fn policy_at(paths: &SysPaths) -> Option<LoginPolicy> {
     read_policy(&paths.var_dir.join(POLICY_SUBDIR).join(POLICY_FILE))
 }

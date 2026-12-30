@@ -266,6 +266,69 @@ pub fn read_at(dir: &OwnedFd, name: &str) -> Result<Option<Vec<u8>>> {
     Ok(Some(buf))
 }
 
+/// A file of `dir` without a name until it is complete (`O_TMPFILE`): nobody sees or copies a part of it, and one that is
+/// dropped, or cut off by a power failure, is gone by itself.
+pub struct Unnamed<'a> {
+    dir: &'a OwnedFd,
+    name: String,
+    pub file: File,
+}
+
+impl<'a> Unnamed<'a> {
+    pub fn create(dir: &'a OwnedFd, name: &str, mode: u32) -> Result<Self> {
+        check_name(name)?;
+        let flags = OFlags::WRONLY | OFlags::TMPFILE | OFlags::CLOEXEC;
+        let fd = rustix::fs::openat(dir, ".", flags, mode_of(0o600))
+            .and_then(|fd| rustix::fs::fchmod(&fd, mode_of(mode)).map(|()| fd))
+            .map_err(std::io::Error::from)
+            .with_context(|| format!("creating a file for {name}"))?;
+        Ok(Unnamed {
+            dir,
+            name: name.to_owned(),
+            file: File::from(fd),
+        })
+    }
+
+    /// `fsync`, then the name. Where the name is taken, the complete file has [`tmp_name`] for the moment before it
+    /// replaces what is there.
+    pub fn commit(self) -> Result<()> {
+        use std::os::fd::AsRawFd;
+        self.file.sync_all().context("fsync")?;
+        let me = format!("/proc/self/fd/{}", self.file.as_raw_fd());
+        let link = |name: &str| {
+            let follow = AtFlags::SYMLINK_FOLLOW;
+            rustix::fs::linkat(rustix::fs::CWD, &me, self.dir, name, follow)
+        };
+        let named = match link(&self.name) {
+            Err(Errno::EXIST) => {
+                let tmp = tmp_name(&self.name);
+                remove_tmp(self.dir, &self.name)?;
+                link(&tmp).and_then(|()| {
+                    rustix::fs::renameat(self.dir, &tmp, self.dir, &self.name).inspect_err(|_| {
+                        let _ = rustix::fs::unlinkat(self.dir, &tmp, AtFlags::empty());
+                    })
+                })
+            }
+            r => r,
+        };
+        named
+            .map_err(std::io::Error::from)
+            .with_context(|| format!("naming {}", self.name))?;
+        rustix::fs::fsync(self.dir)
+            .map_err(std::io::Error::from)
+            .context("fsync of the directory")
+    }
+}
+
+/// Removes what a power failure left under [`tmp_name`] of `name`.
+pub fn remove_tmp(dir: &OwnedFd, name: &str) -> Result<()> {
+    match rustix::fs::unlinkat(dir, tmp_name(name), AtFlags::empty()) {
+        Ok(()) | Err(Errno::NOENT) => Ok(()),
+        Err(e) => Err(std::io::Error::from(e))
+            .with_context(|| format!("removing leftover {}", tmp_name(name))),
+    }
+}
+
 /// 同目录的临时文件 `.<name>.os-tmp`。`commit` 之前被丢弃（出错返回）就删掉自己。
 ///
 /// 假定**每个目录项只有一个写者**（agent 的应用任务是唯一写者，Ruling 17）：临时文件名是
@@ -278,12 +341,17 @@ pub struct TmpFile<'a> {
     file: Option<File>,
 }
 
+/// The temporary name of `name`, in the same directory.
+pub fn tmp_name(name: &str) -> String {
+    format!(".{name}.os-tmp")
+}
+
 impl<'a> TmpFile<'a> {
     /// 先删掉上次残留的同名临时文件，再 `O_CREAT|O_EXCL|O_NOFOLLOW` 新建，`fchmod(mode)`
     /// （不受 umask 影响）。
     pub fn create(dir: &'a OwnedFd, name: &str, mode: u32) -> Result<Self> {
         check_name(name)?;
-        let tmp = format!(".{name}.os-tmp");
+        let tmp = tmp_name(name);
         match rustix::fs::unlinkat(dir, tmp.as_str(), AtFlags::empty()) {
             Ok(()) | Err(Errno::NOENT) => {}
             Err(e) => {

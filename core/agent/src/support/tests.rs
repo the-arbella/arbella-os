@@ -1150,6 +1150,25 @@ fn select_and_remove_wait_for_the_new_persons_card() {
     assert_eq!(rig.ask(select, GREETER, now()), json!({"ok": true}));
 }
 
+/// Somebody is signed in: `busy` for a select, which starts nothing; the screen says that they have to sign out first.
+#[test]
+fn select_is_busy_while_somebody_is_signed_in() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    let run = rig.dir.path().join(crate::user_layer::RUN_DIR);
+    std::fs::create_dir_all(&run).unwrap();
+    let marker = run.join(crate::user_layer::ACTIVE_FILE);
+    std::fs::write(&marker, b"{}").unwrap();
+    let select = json!({"op": "select", "school": SCHOOL_A});
+    assert_eq!(
+        rig.ask(select.clone(), GREETER, now()),
+        json!({"ok": false, "error": "busy"})
+    );
+    assert!(rig.runner.calls().is_empty(), "{:?}", rig.runner.calls());
+    std::fs::remove_file(&marker).unwrap();
+    assert_eq!(rig.ask(select, GREETER, now()), json!({"ok": true}));
+}
+
 /// A school not joined, or a request with another field, is `invalid` and starts nothing; a unit that fails is
 /// `failed`.
 #[test]

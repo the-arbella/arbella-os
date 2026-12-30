@@ -112,6 +112,13 @@ export const selectRequest = id => ({op: 'select', school: id});
 export const removeRequest = id => ({op: 'remove', school: id, confirm: REMOVE_WORD});
 export const newPersonRequest = open => ({op: 'new_person', open});
 
+// Why a switch was refused: somebody is signed in. The agent's own text (login.rs DENY_SESSION_BUSY, domain os-system).
+export const BUSY_TEXT = 'Someone is still signed in on this device. They need to sign out first, or restart the device.';
+
+export function replyBusy(reply) {
+    return reply?.ok === false && reply.error === 'busy';
+}
+
 export function replyOk(reply) {
     return reply?.ok === true;
 }

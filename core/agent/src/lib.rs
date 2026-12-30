@@ -25,6 +25,7 @@ pub mod kiosk_session;
 pub mod kiosk_window;
 pub mod login_queue;
 pub mod luks;
+pub mod placed;
 pub mod protocol_check;
 pub mod push;
 pub mod quiet;

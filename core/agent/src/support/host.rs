@@ -72,6 +72,8 @@ pub const SUPPORT_TEXT_MAX_CHARS: usize = 1000;
 const ERR_INVALID: &str = "invalid";
 const ERR_RATE_LIMITED: &str = "rate_limited";
 const ERR_FAILED: &str = "failed";
+/// `select` while somebody is signed in: trying again changes nothing.
+const ERR_BUSY: &str = "busy";
 /// How long `select` may take: the unit waits up to [`crate::school_cmd::SELECT_WAIT`] for the agent's apply.
 pub const SELECT_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long `remove` may take: it deletes the school's people's home folders.
@@ -263,6 +265,7 @@ impl Host {
             Some(Request::Select(_) | Request::Remove(_)) if self.new_person_open() => {
                 Reply::err(ERR_INVALID)
             }
+            Some(Request::Select(_)) if self.somebody_signed_in() => Reply::err(ERR_BUSY),
             Some(Request::Select(r)) => {
                 self.school_unit(&r.school, crate::school_cmd::SELECT_UNIT, SELECT_TIMEOUT)
             }
@@ -322,6 +325,11 @@ impl Host {
                 Reply::err(ERR_FAILED)
             }
         }
+    }
+
+    /// Somebody's session is open, also a locked one; `agent school select` refuses then too.
+    fn somebody_signed_in(&self) -> bool {
+        !matches!(crate::user_layer::active_marker(&self.root), Ok(None))
     }
 
     /// The new person's marker is there (a card for a person new to the computer is open).

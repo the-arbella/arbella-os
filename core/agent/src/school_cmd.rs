@@ -5,7 +5,8 @@
 //!
 //! - select (Join.tla Select): under the school lock, the school is selected and the broker's expected-org file names
 //!   it; then the resident agent is woken and this waits, at most [`SELECT_WAIT`], until the agent has applied that
-//!   school's stored package ([`APPLIED_FILE`] names it; no network needed).
+//!   school's stored package ([`APPLIED_FILE`] names it; no network needed, its downloads may follow). Refused while a
+//!   session is open; fails as soon as another school is selected again.
 //! - remove (RemoveFirst, RemoveSecond): [`crate::removal::remove_locally`] under the school lock, then the resident
 //!   agent is woken (it drops the school's push and applies the school selected next).
 
@@ -44,6 +45,9 @@ fn school_of_key(state_dir: &Path, key: &str) -> Result<Option<String>> {
 /// Selects the school `key` and waits for its apply (module docs). `false`: no joined school has this key.
 pub fn select(paths: &SysPaths, key: &str, runner: &dyn Runner, wait: Duration) -> Result<bool> {
     let applied = paths.root.join(APPLIED_FILE);
+    let selected = |dir: &Path| -> Result<Option<String>> {
+        Ok(school::load(dir)?.selected().map(|s| s.school_id.clone()))
+    };
     let read_applied = || {
         std::fs::read_to_string(&applied)
             .map(|s| s.trim().to_string())
@@ -54,9 +58,12 @@ pub fn select(paths: &SysPaths, key: &str, runner: &dyn Runner, wait: Duration) 
         let Some(id) = school_of_key(lock.state_dir(), key)? else {
             return Ok(false);
         };
-        let before = school::load(lock.state_dir())?
-            .selected()
-            .map(|s| s.school_id.clone());
+        let before = selected(lock.state_dir())?;
+        if before.as_deref() != Some(id.as_str())
+            && !matches!(crate::user_layer::active_marker(&paths.root), Ok(None))
+        {
+            bail!("somebody's session is open; its school stays selected");
+        }
         school::select(&lock, &paths.root, &id, None)?;
         login::write_expected_org(&paths.root, &id)?;
         if before.as_deref() != Some(id.as_str()) && read_applied() == id {
@@ -68,6 +75,10 @@ pub fn select(paths: &SysPaths, key: &str, runner: &dyn Runner, wait: Duration) 
     wake_agent(runner);
     let until = Instant::now() + wait;
     while read_applied() != id {
+        // The agent selects the school before again when a file of it cannot be removed (`crate::placed`).
+        if selected(&paths.state_dir)?.as_deref() != Some(id.as_str()) {
+            bail!("another school was selected meanwhile");
+        }
         if Instant::now() >= until {
             bail!(
                 "the agent did not apply the selected school's settings within {} s",
@@ -213,6 +224,46 @@ mod tests {
         assert_eq!(selected(&pc).as_deref(), Some(A));
         assert!(expected_org(&pc).contains(A));
         assert_eq!(woken(&r), 1);
+    }
+
+    /// The agent went back to the school before: `select` fails at once, not after the whole wait.
+    #[test]
+    fn select_fails_when_the_school_before_is_selected_again() {
+        let pc = two();
+        let p = pc.paths.clone();
+        let agent = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            let lock = school::lock(&p.state_dir, school::LOCK_TIMEOUT).unwrap();
+            school::select(&lock, &p.root, B, None).unwrap();
+        });
+        let (r, t0) = (FakeRunner::new(), Instant::now());
+        let key = school::school_key(A);
+        assert!(select(&pc.paths, &key, &r, Duration::from_secs(20)).is_err());
+        assert!(t0.elapsed() < Duration::from_secs(10));
+        agent.join().unwrap();
+        assert_eq!(selected(&pc).as_deref(), Some(B));
+    }
+
+    /// Somebody is signed in: another school is not selected under them; their own may be.
+    #[test]
+    fn select_is_refused_while_a_session_is_open() {
+        let pc = two();
+        let run = pc.paths.root.join(crate::user_layer::RUN_DIR);
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join(crate::user_layer::ACTIVE_FILE), "{}").unwrap();
+        fs::write(pc.paths.root.join(APPLIED_FILE), B).unwrap();
+        let r = FakeRunner::new();
+        let try_school = |id| {
+            select(
+                &pc.paths,
+                &school::school_key(id),
+                &r,
+                Duration::from_millis(300),
+            )
+        };
+        assert!(try_school(A).is_err());
+        assert_eq!(selected(&pc).as_deref(), Some(B));
+        assert!(try_school(B).unwrap());
     }
 
     /// The agent never applies: `select` fails once the wait is over (the screen says it failed).

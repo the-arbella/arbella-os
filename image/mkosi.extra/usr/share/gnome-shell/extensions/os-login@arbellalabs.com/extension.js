@@ -25,6 +25,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import GLib from 'gi://GLib';
+import Gettext from 'gettext';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -47,8 +48,8 @@ import {firstRunStep, shouldAskLanguage} from './first-run.js';
 import {CORNER_RESERVE, collectingFor} from './feedback-model.js';
 import {LanguageScreen, languageChosen, restartGreeter} from './setup.js';
 import {agentMessage, matchPeople, preselect, refusalKind} from './people.js';
-import {COPY as SCHOOL_COPY, NewPersonMark, personSchoolName, planSignIn, schoolMenu, selectRequest} from './schools-model.js';
-import {RemoveDialog, SELECT_OP_S, ask, askOk, loadSchools} from './schools.js';
+import {BUSY_TEXT, COPY as SCHOOL_COPY, NewPersonMark, personSchoolName, planSignIn, replyBusy, replyOk, schoolMenu, selectRequest} from './schools-model.js';
+import {RemoveDialog, SELECT_OP_S, ask, loadSchools} from './schools.js';
 import {KIOSK_DIR, Shelf} from './shelf.js';
 import {agentRefusal, bannerText, brokerText, fmt, strings, tr} from './strings.js';
 import {Watch} from './watch.js';
@@ -264,12 +265,15 @@ export default class OsLoginExtension extends Extension {
         this._switching = true;
         this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switching), school.name), null);
         await this._newPersonMark.settled(); // the agent refuses while the mark is there
-        const ok = await askOk(selectRequest(school.id), SELECT_OP_S);
+        const reply = await ask(selectRequest(school.id), SELECT_OP_S);
+        const ok = replyOk(reply);
         this._switching = false;
         if (ok)
             this._shelf?.hideNotice();
         else
-            this._shelf?.showNotice(fmt(tr(SCHOOL_COPY.switchFailed), school.name), null);
+            this._shelf?.showNotice(replyBusy(reply)
+                ? Gettext.dgettext('os-system', BUSY_TEXT)
+                : fmt(tr(SCHOOL_COPY.switchFailed), school.name), null);
         return ok;
     }
 

@@ -17,7 +17,6 @@ use sha2::{Digest, Sha256};
 
 use crate::deb_apps::build::statvfs_free;
 use crate::safefs;
-use crate::state::State;
 
 /// Which apply: at boot before GDM (`apply-local`) only the fast steps run; the resident `run` runs all of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +148,7 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// 经目录 fd 算 `dir/name` 的 sha256。不存在为 `None`；是符号链接或不是普通文件报错。
-fn sha256_at(dir: &OwnedFd, name: &str) -> Result<Option<String>> {
+pub(crate) fn sha256_at(dir: &OwnedFd, name: &str) -> Result<Option<String>> {
     let Some(mut f) = safefs::open_file_at(dir, name)? else {
         return Ok(None);
     };
@@ -170,7 +169,8 @@ pub(crate) fn is_not_found(e: &anyhow::Error) -> bool {
     })
 }
 
-/// 下载到同目录的临时文件（经父目录的 fd），sha256 对得上才 rename 到 `name`。
+/// Downloads into a file of the target's folder that has no name (`/etc/skel` is copied into new homes at any time) and
+/// names it once the sha256 matches.
 /// 父目录在拿到成功的响应之后才打开（不存在就建）。
 async fn download(
     http: &reqwest::Client,
@@ -199,8 +199,7 @@ async fn download(
         Ok(())
     };
     fits(resp.content_length().unwrap_or(0), left)?;
-    // 出错返回时 TmpFile 被丢弃，临时文件随之删掉。
-    let mut tmp = safefs::TmpFile::create(&dir, name, 0o644)?;
+    let mut tmp = safefs::Unnamed::create(&dir, name, 0o644)?;
     let mut h = Sha256::new();
     while let Some(chunk) = resp
         .chunk()
@@ -211,7 +210,7 @@ async fn download(
         fits(chunk.len() as u64, left)?;
         left -= chunk.len() as u64;
         h.update(&chunk);
-        tmp.write_all(&chunk)?;
+        tmp.file.write_all(&chunk)?;
     }
     let got = hex(&h.finalize());
     if got != want {
@@ -220,7 +219,7 @@ async fn download(
     tmp.commit()
 }
 
-fn result(item: String, r: Result<()>) -> ItemResult {
+pub(crate) fn result(item: String, r: Result<()>) -> ItemResult {
     match r {
         Ok(()) => ItemResult {
             item,
@@ -235,123 +234,126 @@ fn result(item: String, r: Result<()>) -> ItemResult {
     }
 }
 
-/// Places the settings' `files`: a `src` is copied from the package, a `url` is downloaded and checked against its
-/// `sha256`. Items are `file:<dest>` and `download:<dest>`. Everything else as below.
-///
-/// 处理配置的 `files` 与 `downloads`：目标已是期望内容就跳过；写入一律经 [`safefs`]
-/// （逐级 `openat` 不跟随链接，同目录临时文件 + `renameat`）。上一次放置过、这一次清单里已经没有的路径会被删掉。
-/// `state.managed_paths` 记录「目标路径 → 期望的 sha256」，由调用方落盘。
-pub async fn place(
-    files: &[FileEntry],
-    bundle_dir: &Path,
-    root: &Path,
-    state: &mut State,
-    http: &reqwest::Client,
-) -> Vec<ItemResult> {
-    place_with(files, bundle_dir, root, state, http, &statvfs_free).await
+/// Path → the sha256 of what the settings want there. A `src` that is not in the package has none (its copy fails).
+pub fn wanted(files: &[FileEntry], bundle_dir: &Path) -> BTreeMap<String, String> {
+    let sha = |f: &FileEntry| match &f.src {
+        Some(name) => fs::read(bundle_dir.join(name)).map(|b| sha256_hex(&b)).ok(),
+        None => f.sha256.clone(),
+    };
+    files
+        .iter()
+        .map(|f| (f.dest.clone(), sha(f).unwrap_or_default()))
+        .collect()
 }
 
-/// [`place`] with another view of the free space (tests).
-async fn place_with(
-    files: &[FileEntry],
-    bundle_dir: &Path,
+/// Copies the files that come with the package to their places (items `file:<dest>`): what already matches stays, and
+/// every write goes through [`safefs`] (no link is followed, a temporary file is renamed).
+pub fn copy_files(files: &[FileEntry], bundle_dir: &Path, root: &Path) -> Vec<ItemResult> {
+    let copy = |name: &str, dest: &str| -> Result<()> {
+        let bytes =
+            fs::read(bundle_dir.join(name)).map_err(|_| anyhow!("{name} is not in the bundle"))?;
+        let (parent, base) = safefs::split_abs(dest)?;
+        let dir = safefs::open_dir(root, &parent, true)?;
+        // Untouched only when content, mode (0644) and owner all match; a loosened mode is taken back.
+        safefs::write_at(&dir, &base, &bytes, 0o644)?;
+        Ok(())
+    };
+    files
+        .iter()
+        .filter_map(|f| {
+            let name = f.src.as_ref()?;
+            Some(result(format!("file:{}", f.dest), copy(name, &f.dest)))
+        })
+        .collect()
+}
+
+/// The item of the download of `dest`.
+pub fn download_item(dest: &str) -> String {
+    format!("download:{dest}")
+}
+
+/// Whether the download `f` is in its place already. An error (a link on the way) before any request is sent.
+pub fn is_there(f: &FileEntry, root: &Path) -> Result<bool> {
+    let (parent, name) = safefs::split_abs(&f.dest)?;
+    match safefs::open_dir(root, &parent, false) {
+        Ok(dir) => {
+            safefs::remove_tmp(&dir, &name)?;
+            Ok(f.sha256.is_some() && sha256_at(&dir, &name)? == f.sha256)
+        }
+        Err(e) if is_not_found(&e) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Downloads `f` to its place.
+pub async fn fetch_file(f: &FileEntry, root: &Path, http: &reqwest::Client) -> Result<()> {
+    fetch_within(f, root, http, &statvfs_free).await
+}
+
+/// [`fetch_file`] with another view of the free space (tests).
+async fn fetch_within(
+    f: &FileEntry,
     root: &Path,
-    state: &mut State,
     http: &reqwest::Client,
     free: &(dyn Fn(&Path) -> Result<u64> + Sync),
-) -> Vec<ItemResult> {
-    let mut results = Vec::new();
-    let mut managed = BTreeMap::new();
-    let mut wanted: BTreeSet<String> = BTreeSet::new();
-
-    for f in files {
-        wanted.insert(f.dest.clone());
-        if let Some(name) = &f.src {
-            let src = bundle_dir.join(name);
-            let r = (|| -> Result<String> {
-                let bytes = fs::read(&src).map_err(|_| anyhow!("{name} is not in the bundle"))?;
-                let want = sha256_hex(&bytes);
-                let (parent, base) = safefs::split_abs(&f.dest)?;
-                let dir = safefs::open_dir(root, &parent, true)?;
-                // Untouched only when content, mode (0644) and owner all match; a loosened mode is taken back.
-                safefs::write_at(&dir, &base, &bytes, 0o644)?;
-                Ok(want)
-            })();
-            let r = r.map(|want| {
-                managed.insert(f.dest.clone(), want);
-            });
-            results.push(result(format!("file:{}", f.dest), r));
-            continue;
-        }
-        let (Some(url), Some(sha256)) = (&f.url, &f.sha256) else {
-            // `settings::parse` refuses an entry with neither a `src` nor a `url` and a `sha256`.
-            results.push(result(
-                format!("file:{}", f.dest),
-                Err(anyhow!(
-                    "the entry has neither a src nor a url with a sha256"
-                )),
-            ));
-            continue;
-        };
-        let r = async {
-            let (parent, name) = safefs::split_abs(&f.dest)?;
-            // Do not create the directory yet: an existing file is checked against the hash (which also finds a
-            // symlink before any request); a missing one waits for a successful response, so a failed download
-            // leaves no empty directory behind.
-            match safefs::open_dir(root, &parent, false) {
-                Ok(dir) => {
-                    if sha256_at(&dir, &name)?.as_deref() == Some(sha256.as_str()) {
-                        return Ok(());
-                    }
-                }
-                Err(e) if is_not_found(&e) => {}
-                Err(e) => return Err(e),
-            }
-            download(http, url, root, &parent, &name, sha256, free).await
-        }
-        .await;
-        if r.is_ok() {
-            managed.insert(f.dest.clone(), sha256.clone());
-        }
-        results.push(result(format!("download:{}", f.dest), r));
-    }
-
-    // 清单里还在、这次失败了的路径：沿用旧记录，下次删除时还认得它。
-    for (dest, hash) in &state.managed_paths {
-        if wanted.contains(dest) {
-            managed.entry(dest.clone()).or_insert_with(|| hash.clone());
-        }
-    }
-    let mut left = crate::system::Leftovers::default();
-    for dest in state.managed_paths.keys() {
-        if wanted.contains(dest) {
-            continue;
-        }
-        let r = safefs::split_abs(dest).and_then(|(parent, name)| {
-            match safefs::open_dir(root, &parent, false) {
-                Ok(dir) => safefs::remove_at(&dir, &name),
-                // 父目录都不在了，文件自然也不在。
-                Err(e) if is_not_found(&e) => Ok(()),
-                Err(e) => Err(e),
-            }
-        });
-        if let Err(e) = r {
-            // 删不掉就留在记录里，下次再试。
-            managed.insert(dest.clone(), state.managed_paths[dest].clone());
-            left.add(&format!("file {dest}: {e:#}"));
-        }
-    }
-    results.extend(left.report("file:removed"));
-    state.managed_paths = managed;
-    results
+) -> Result<()> {
+    let (Some(url), Some(sha256)) = (&f.url, &f.sha256) else {
+        // `settings::parse` refuses an entry with neither a `src` nor a `url` and a `sha256`.
+        bail!("the entry has neither a src nor a url with a sha256");
+    };
+    let (parent, name) = safefs::split_abs(&f.dest)?;
+    download(http, url, root, &parent, &name, sha256, free).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::placed::Placed;
     use std::os::unix::fs::MetadataExt;
     use wiremock::matchers::method;
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    /// The file part of a round, as the worker does it, without its interruptions.
+    async fn place(
+        files: &[FileEntry],
+        bundle: &Path,
+        root: &Path,
+        placed: &mut Placed,
+        http: &reqwest::Client,
+    ) -> Vec<ItemResult> {
+        place_with(files, bundle, root, placed, http, &statvfs_free).await
+    }
+
+    async fn place_with(
+        files: &[FileEntry],
+        bundle: &Path,
+        root: &Path,
+        placed: &mut Placed,
+        http: &reqwest::Client,
+        free: &(dyn Fn(&Path) -> Result<u64> + Sync),
+    ) -> Vec<ItemResult> {
+        let wanted = wanted(files, bundle);
+        crate::placed::clear(root, placed, Some("school"), &wanted);
+        placed.expect("school", &wanted);
+        let mut out = copy_files(files, bundle, root);
+        for f in files.iter().filter(|f| f.src.is_none()) {
+            let r = match is_there(f, root) {
+                Ok(false) => fetch_within(f, root, http, free).await,
+                r => r.map(|_| ()),
+            };
+            out.push(result(download_item(&f.dest), r));
+        }
+        for r in out.iter().filter(|r| r.ok) {
+            placed.done(r.item.split_once(':').unwrap().1, "school");
+        }
+        out
+    }
+
+    /// What is in its place, by the record.
+    fn done(p: &Placed) -> Vec<&str> {
+        let there = p.files.iter().filter(|(_, e)| e.sha256.is_some());
+        there.map(|(d, _)| d.as_str()).collect()
+    }
 
     /// A `files` list: `files` are `(src, dest)`, `downloads` are `(url, sha256, dest)`; the files come first, as
     /// the tests expect their results in that order. Built directly: the settings parser takes only https
@@ -396,7 +398,7 @@ mod tests {
         let ino = fs::metadata(&dest).unwrap().ino();
 
         let g = config(&[("files/a.txt", "/etc/arbella-os/a.txt")], &[]);
-        let mut st = State::default();
+        let mut st = Placed::default();
         let r = place(
             &g,
             bundle.path(),
@@ -413,10 +415,8 @@ mod tests {
             "内容一致时不应重写"
         );
         assert_eq!(
-            st.managed_paths
-                .get("/etc/arbella-os/a.txt")
-                .map(String::as_str),
-            Some(sha256_hex(b"hello").as_str())
+            st.files["/etc/arbella-os/a.txt"].sha256,
+            Some(sha256_hex(b"hello"))
         );
 
         // 内容不同则替换，且不留临时文件。
@@ -440,7 +440,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("unrelated"), b"x").unwrap();
         let http = reqwest::Client::new();
-        let mut st = State::default();
+        let mut st = Placed::default();
 
         let g1 = config(
             &[("files/a.txt", "/opt/a.txt"), ("files/b.txt", "/opt/b.txt")],
@@ -456,10 +456,7 @@ mod tests {
         assert!(root.path().join("opt/a.txt").exists());
         assert!(!root.path().join("opt/b.txt").exists());
         assert!(root.path().join("unrelated").exists());
-        assert_eq!(
-            st.managed_paths.keys().collect::<Vec<_>>(),
-            vec!["/opt/a.txt"]
-        );
+        assert_eq!(done(&st), ["/opt/a.txt"]);
     }
 
     #[tokio::test]
@@ -472,7 +469,7 @@ mod tests {
         let bundle = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
         let http = reqwest::Client::new();
-        let mut st = State::default();
+        let mut st = Placed::default();
 
         let url = format!("{}/a.deb", srv.uri());
         let g = config(&[], &[(&url, &sha256_hex(b"good"), "/opt/a.deb")]);
@@ -482,7 +479,7 @@ mod tests {
         assert!(r[0].detail.as_deref().unwrap().contains("sha256"), "{r:?}");
         assert!(!root.path().join("opt/a.deb").exists());
         assert!(!root.path().join("opt/.a.deb.os-tmp").exists());
-        assert!(st.managed_paths.is_empty());
+        assert!(done(&st).is_empty());
 
         // 内容对得上就落盘。
         let g = config(&[], &[(&url, &sha256_hex(b"evil"), "/opt/a.deb")]);
@@ -508,7 +505,7 @@ mod tests {
         std::os::unix::fs::symlink(outside.path().join("victim"), root.path().join("etc/x"))
             .unwrap();
         let http = reqwest::Client::new();
-        let mut st = State::default();
+        let mut st = Placed::default();
         let g = config(
             &[("files/a.txt", "/opt/a.txt"), ("files/a.txt", "/etc/x")],
             &[("http://127.0.0.1:9/never", &sha256_hex(b"z"), "/opt/dl.bin")],
@@ -529,43 +526,61 @@ mod tests {
             .unwrap()
             .file_type()
             .is_symlink());
-        assert!(st.managed_paths.is_empty());
+        assert!(done(&st).is_empty());
     }
 
+    /// `/etc/skel` is copied into a new home at any moment: a download shows no name there before it is complete, also
+    /// not next to an older version of the file.
     #[tokio::test]
-    async fn removal_refuses_symlinked_paths() {
-        let bundle = tempfile::tempdir().unwrap();
-        let root = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        fs::write(outside.path().join("b.txt"), b"keep").unwrap();
-        fs::write(outside.path().join("victim"), b"keep").unwrap();
-        std::os::unix::fs::symlink(outside.path(), root.path().join("opt")).unwrap();
-        fs::create_dir_all(root.path().join("etc")).unwrap();
-        std::os::unix::fs::symlink(outside.path().join("victim"), root.path().join("etc/y"))
-            .unwrap();
-        let mut st = State::default();
-        st.managed_paths
-            .insert("/opt/b.txt".into(), sha256_hex(b"keep"));
-        st.managed_paths
-            .insert("/etc/y".into(), sha256_hex(b"keep"));
-        let r = place(
-            &config(&[], &[]),
-            bundle.path(),
-            root.path(),
-            &mut st,
-            &reqwest::Client::new(),
-        )
-        .await;
-        // They may be another school's files: counted, not named.
-        assert_eq!(r.len(), 1, "{r:?}");
-        assert!(!r[0].ok && r[0].item == "file:removed", "{r:?}");
-        let detail = r[0].detail.as_deref().unwrap();
-        assert!(detail.starts_with("2 "), "{detail}");
-        assert!(!detail.contains("etc") && !detail.contains("b.txt"));
-        assert!(outside.path().join("b.txt").exists());
-        assert!(outside.path().join("victim").exists());
-        assert!(fs::symlink_metadata(root.path().join("etc/y")).is_ok());
-        assert_eq!(st.managed_paths.len(), 2, "删不掉的仍留在记录里");
+    async fn an_unfinished_download_has_no_name() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for older in [false, true] {
+            let srv = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/big.bin", srv.local_addr().unwrap());
+            let (half, at_half) = tokio::sync::oneshot::channel();
+            let (go, wait) = tokio::sync::oneshot::channel::<()>();
+            tokio::spawn(async move {
+                let (mut c, _) = srv.accept().await.unwrap();
+                let _ = c.read(&mut [0; 4096]).await.unwrap();
+                let head = b"HTTP/1.1 200 OK\r\ncontent-length: 8\r\n\r\n1234";
+                c.write_all(head).await.unwrap();
+                half.send(()).unwrap();
+                wait.await.unwrap();
+                c.write_all(b"5678").await.unwrap();
+            });
+            let root = tempfile::tempdir().unwrap();
+            let skel = root.path().join("etc/skel");
+            fs::create_dir_all(&skel).unwrap();
+            if older {
+                fs::write(skel.join("big.bin"), b"older").unwrap();
+                fs::write(skel.join(".big.bin.os-tmp"), b"left by a power cut").unwrap();
+            }
+            let names = || {
+                let d = fs::read_dir(&skel).unwrap();
+                let mut n: Vec<_> = d.map(|e| e.unwrap().file_name()).collect();
+                n.sort();
+                n
+            };
+            let g = config(
+                &[],
+                &[(&url, &sha256_hex(b"12345678"), "/etc/skel/big.bin")],
+            );
+            assert!(!is_there(&g[0], root.path()).unwrap());
+            let before = names();
+            assert_eq!(before.len(), usize::from(older), "{before:?}");
+            let http = reqwest::Client::new();
+            let get = fetch_file(&g[0], root.path(), &http);
+            let look = async {
+                at_half.await.unwrap();
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                assert_eq!(names(), before);
+                go.send(()).unwrap();
+            };
+            let (r, ()) = tokio::join!(get, look);
+            r.unwrap();
+            assert_eq!(names(), ["big.bin"]);
+            assert_eq!(fs::read(skel.join("big.bin")).unwrap(), b"12345678");
+        }
     }
 
     /// Root could write on into the space kept for the system (crate::disk_reserve).
@@ -585,7 +600,7 @@ mod tests {
                 &g,
                 bundle.path(),
                 root.path(),
-                &mut State::default(),
+                &mut Placed::default(),
                 &reqwest::Client::new(),
                 &move |_| Ok(space),
             )
@@ -615,7 +630,7 @@ mod tests {
             &g,
             bundle.path(),
             root.path(),
-            &mut State::default(),
+            &mut Placed::default(),
             &reqwest::Client::new(),
         )
         .await;
@@ -639,7 +654,7 @@ mod tests {
             &g,
             bundle.path(),
             root.path(),
-            &mut State::default(),
+            &mut Placed::default(),
             &reqwest::Client::new(),
         )
         .await;
@@ -664,7 +679,7 @@ mod tests {
             &g,
             bundle.path(),
             root.path(),
-            &mut State::default(),
+            &mut Placed::default(),
             &reqwest::Client::new(),
         )
         .await;

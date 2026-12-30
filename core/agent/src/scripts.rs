@@ -2,6 +2,7 @@
 //! (root) when settings are applied, each content successfully once. A person's sign-in scripts are not run here: the
 //! [`crate::login_queue`] runs them as that person at sign-in.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -20,6 +21,14 @@ use crate::state::State;
 const TAIL_LINES: usize = 20;
 /// 输出只留最后这么多字节来取尾部。
 const TAIL_BYTES: usize = 16 * 1024;
+
+/// Whether [`run_apply`] has a script to run: one whose content did not run successfully before.
+pub fn any_due(scripts: &[Script], bundle_dir: &Path, hashes: &BTreeMap<String, String>) -> bool {
+    scripts.iter().any(|s| {
+        fs::read(bundle_dir.join(&s.path))
+            .is_ok_and(|b| hashes.get(&s.path) != Some(&sha256_hex(&b)))
+    })
+}
 
 /// Runs every script of `scripts` (the computer's, all run at apply). A script whose content's sha256 equals the one
 /// in `state.script_hashes` is skipped; the hash is recorded only on exit code 0, so a failed script runs again.

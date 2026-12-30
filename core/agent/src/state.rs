@@ -57,8 +57,8 @@ pub struct State {
     /// Script path → its content hash at its last successful run (exit code 0).
     #[serde(default)]
     pub script_hashes: BTreeMap<String, String>,
-    /// Target path → the sha256 of what the agent wrote there.
-    #[serde(default)]
+    /// Read only: where the record of placed files was before [`crate::placed`] kept it.
+    #[serde(default, skip_serializing)]
     pub managed_paths: BTreeMap<String, String>,
     /// `"<uid>:<script path>"` → the content hash of the `login` script at this user's last successful run.
     #[serde(default)]

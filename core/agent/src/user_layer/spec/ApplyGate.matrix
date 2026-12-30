@@ -1,6 +1,6 @@
 # Matrix for tlc-matrix.sh (formal-verify). Two schools, one seat.
 spec ApplyGate.tla
-check INVARIANTS TypeOK SessionOfSelected MemberHasRules MemberOwnSchool IndexNamesItsFiles CancelledOpensNothing FreeIsClean NobodyInVain
+check INVARIANTS TypeOK SessionOfSelected MemberHasRules MemberOwnSchool IndexNamesItsFiles CancelledOpensNothing FreeIsClean NobodyInVain RecordNamesFiles ToldIsThere
 reach JoinedAndOpen | base
 reach GuestAndOpen | base
 reach GuestViewBroken | base
@@ -8,18 +8,34 @@ reach GuestNotReady | broken
 reach WaitsOnOldIndex | base
 reach HalfCleared | base
 reach LostItsView | base
-run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE
-run broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=TRUE
+reach CutShort | base
+reach ReportedLate | base
+run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE Stuck={} Loose={}
+run broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=TRUE Stuck={} Loose={}
 
 spec ApplyGate.tla
-check PROPERTIES GuestHasSchoolRules SessionKeepsRules
+check PROPERTIES GuestHasSchoolRules SessionKeepsRules ReportsWhatHolds OpensBesideNothing CutForSchoolOnly SessionKeepsFiles
 # With changes from outside, unlike the section below. Apart from the invariants: the runner looks for no deadlock where
 # a property is checked.
-run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE
-run broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=TRUE
+run base | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=2 MaxCrash=1 Broken=FALSE Stuck={} Loose={}
+run broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=TRUE Stuck={} Loose={}
 
 spec ApplyGate.tla
 check PROPERTIES SignInEnds OpensWhatItChecked
 # Without a change from outside; the sign-ins themselves join and switch schools.
-run live | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=0 MaxCrash=1 Broken=FALSE
-run live broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=0 MaxCrash=0 Broken=TRUE
+run live | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=0 MaxCrash=1 Broken=FALSE Stuck={} Loose={}
+run live broken | Schools={a,b} No=No Kinds={"member","guest","local"} MaxSignIn=2 MaxChange=0 MaxCrash=0 Broken=TRUE Stuck={} Loose={}
+
+spec ApplyGate.tla
+check INVARIANTS TypeOK MemberOwnSchool IndexNamesItsFiles FreeIsClean RecordNamesFiles ToldIsThere
+reach HeldBack | stuck
+reach GuestAndOpen | stuck
+reach KeptByStudent | loose
+# A file of school a cannot be removed: in a folder of the administrator (stuck), or because a student keeps it (loose).
+run stuck | Schools={a,b} No=No Kinds={"member","guest"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=FALSE Stuck={a} Loose={}
+run loose | Schools={a,b} No=No Kinds={"member","guest"} MaxSignIn=2 MaxChange=1 MaxCrash=1 Broken=FALSE Stuck={} Loose={a}
+
+spec ApplyGate.tla
+check PROPERTIES ReportsWhatHolds OpensBesideNothing GuestHasSchoolRules SignInEnds Recovers
+run stuck live | Schools={a,b} No=No Kinds={"member","guest"} MaxSignIn=2 MaxChange=1 MaxCrash=0 Broken=FALSE Stuck={a} Loose={}
+run loose live | Schools={a,b} No=No Kinds={"member","guest"} MaxSignIn=2 MaxChange=1 MaxCrash=0 Broken=FALSE Stuck={} Loose={a}
