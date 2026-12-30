@@ -78,8 +78,8 @@ check_policy() { # $1 = 策略表（可多个，合起来检查，例如正式 +
 				rc=1
 				continue
 			fi
-			case "$k" in copy | dir) ;; *)
-				bad 3 "$f:$ln kind 只能是 copy 或 dir：$k"
+			case "$k" in copy | dir | refresh) ;; *)
+				bad 3 "$f:$ln kind 只能是 copy、dir 或 refresh：$k"
 				rc=1
 				continue
 				;;
@@ -3948,5 +3948,19 @@ for l in 'commit=$(cat "$here/.build-commit" 2>/dev/null || git -C "$here" rev-p
 	}
 done
 [ "$r" = 0 ] && ok 95 "the command line release and the image build stamp their source commit"
+
+# 96. Schools put files for new homes into /etc/skel: a directory of the computer's own, renewed from the image at boot
+r=0
+grep -qxF 'refresh /etc/skel' "$rel/etc-policy.conf" || {
+	bad 96 "etc-policy.conf should have 'refresh /etc/skel' (a link to the read-only image takes no file of a school)"
+	r=1
+}
+# shellcheck disable=SC2016 # the scripts' text, not expansions
+if ! grep -qF 'refresh_list=$R/usr/lib/arbella-os/etc-refresh' image/mkosi.finalize ||
+	! grep -qF '"$R/usr/lib/arbella-os/etc-refresh"' "$rel/mkosi.extra/usr/lib/arbella-os/etc-migrate"; then
+	bad 96 "mkosi.finalize should write /usr/lib/arbella-os/etc-refresh and etc-migrate read it"
+	r=1
+fi
+[ "$r" = 0 ] && ok 96 "/etc/skel is renewed from the image at every boot, and schools can put files there"
 
 exit $fail

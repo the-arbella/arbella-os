@@ -259,7 +259,7 @@ done
 for f in "${policy_files[@]}"; do
 	while read -r k p _; do
 		case "$k" in '' | '#'*) continue ;; esac
-		case "$k" in copy | dir) ;; *)
+		case "$k" in copy | dir | refresh) ;; *)
 			echo "finalize: ${f}：未知的 kind '$k'" >&2
 			exit 1
 			;;
@@ -316,6 +316,8 @@ dirs_list=$R/usr/lib/arbella-os/etc-dirs
 # copy 路径：os-etc-migrate 删掉旧策略的 L 留下的、指回 factory 的链接，tmpfiles 的 C 才拷得出真文件（4b Task 20：
 # 从 base-4b 升上来的机器 /etc/locale.conf 一直是指回 factory 的只读链接）
 copies_list=$R/usr/lib/arbella-os/etc-copies
+# refresh paths: os-etc-migrate makes the directory and renews the image's files in it at every boot
+refresh_list=$R/usr/lib/arbella-os/etc-refresh
 mkdir -p "$(dirname "$dirs_list")"
 nL=0 nC=0 nd=0 nskip=0
 declare -A done_=()
@@ -353,6 +355,14 @@ gen() {
 		fi
 		;;
 	*)
+		if [ "${kind[$p]:-}" = refresh ]; then
+			[ -d "$src" ] && [ ! -L "$src" ] || {
+				echo "finalize: refresh $p is not a directory of the image" >&2
+				exit 1
+			}
+			echo "$p" >>"$refresh_list"
+			# and the L below: tmpfiles makes it only when os-etc-migrate could make nothing
+		fi
 		if [ -n "${pkgdir[$p]:-}" ]; then
 			echo "finalize: $p 交给 ${pkgdir[$p]} 建真实目录，不生成 L"
 			nskip=$((nskip + 1))
@@ -375,6 +385,7 @@ gen() {
 } >"$out"
 : >"$dirs_list"
 : >"$copies_list"
+: >"$refresh_list"
 while IFS= read -r e; do
 	gen "/etc/$e"
 done < <(find "$FE" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
@@ -383,6 +394,9 @@ for p in $(printf '%s\n' "${!kind[@]}" | LC_ALL=C sort); do
 	[ -n "${done_[$p]:-}" ] && continue
 	if [ "${kind[$p]}" = dir ]; then
 		gen "$p"
+	elif [ "${kind[$p]}" = refresh ]; then
+		echo "finalize: refresh $p is not in the image" >&2
+		exit 1
 	else
 		echo "finalize: copy $p 在 factory 里不存在，跳过"
 	fi

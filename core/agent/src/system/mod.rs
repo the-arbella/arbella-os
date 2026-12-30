@@ -718,6 +718,7 @@ pub(crate) mod tests {
             let (kind, path) = line.split_once(char::is_whitespace).unwrap();
             match kind {
                 "dir" => dirs.insert(path.trim().to_string()),
+                "refresh" => dirs.insert(path.trim().to_string()),
                 "copy" => copies.insert(path.trim().to_string()),
                 other => panic!("策略表里有未知的类别 {other}"),
             };

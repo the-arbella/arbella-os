@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context, Result};
@@ -295,7 +296,8 @@ fn remove(root: &Path, dest: &str, e: &Entry) -> Removal {
                 {
                     return Removal::Gone(None);
                 }
-                if unplaced && matches!(kind, Ok(Some(FileType::Symlink))) {
+                if matches!(kind, Ok(Some(k @ FileType::Symlink)) if unplaced || from_image(root, &at, k))
+                {
                     return Removal::Gone(None);
                 }
                 let why = match kind {
@@ -320,6 +322,9 @@ fn remove(root: &Path, dest: &str, e: &Entry) -> Removal {
         Ok(Some(k)) => k,
         Err(e) => return kept(student, &target, e),
     };
+    if kind == FileType::Directory && from_image(root, &target, kind) {
+        return Removal::Gone(None);
+    }
     if kind == FileType::Directory && !unplaced {
         return kept(student, &target, anyhow!("{dest} is a directory"));
     }
@@ -347,6 +352,13 @@ fn holds(dir: &OwnedFd, name: &str, announced: &[String]) -> bool {
     rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|st| st.st_uid == me)
         && crate::apply::sha256_at(dir, name)
             .is_ok_and(|s| s.is_some_and(|s| announced.contains(&s)))
+}
+
+/// Whether the image has `path` as a `kind` too: os-etc-migrate renews the image's part of `/etc/skel`, and what it puts
+/// there takes the place of a school's file.
+fn from_image(root: &Path, path: &Path, kind: FileType) -> bool {
+    std::fs::symlink_metadata(root.join("usr/share/factory").join(path))
+        .is_ok_and(|m| FileType::from_raw_mode(m.mode()) == kind)
 }
 
 /// What `name` in `dir` is, not following a link; `None`: nothing.
@@ -583,6 +595,33 @@ mod tests {
             assert_eq!(root.path().join("etc/a.txt").exists(), stays);
             assert!(!tmp.exists());
             assert!(placed.files.is_empty());
+        }
+    }
+
+    /// A newer image brought a folder, or a link, of the same name into `/etc/skel` (os-etc-migrate puts it there): the
+    /// file is gone, and nobody is kept out. What the image does not have was put there by an administrator.
+    #[test]
+    fn a_file_the_image_replaced_is_gone() {
+        for (dest, link) in [("/etc/skel/.app", false), ("/etc/skel/.app/conf", true)] {
+            let bring = |p: PathBuf| {
+                fs::create_dir_all(p.parent().unwrap()).unwrap();
+                if link {
+                    symlink("elsewhere", p).unwrap();
+                } else {
+                    fs::create_dir(p).unwrap();
+                }
+            };
+            let (root, mut placed) = with_a(dest);
+            let here = root.path().join("etc/skel/.app");
+            let _ = fs::remove_file(&here).or_else(|_| fs::remove_dir_all(&here));
+            bring(here.clone());
+            let c = clear(root.path(), &mut placed, Some(B), &BTreeMap::new());
+            assert_eq!(c.stuck.len(), 1, "{dest}: an administrator's");
+            bring(root.path().join("usr/share/factory/etc/skel/.app"));
+            let c = clear(root.path(), &mut placed, Some(B), &BTreeMap::new());
+            assert_eq!(c, Cleared::default(), "{dest}: the image's");
+            assert!(placed.files.is_empty());
+            assert!(here.symlink_metadata().is_ok());
         }
     }
 

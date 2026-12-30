@@ -4,6 +4,9 @@
 #   /usr/lib/arbella-os/etc-copies  copy 路径（4b Task 20）：只删指回 /usr/share/factory 里同名项的链接——那是旧策略的 L 留下的；
 #                               tmpfiles 的 C 只在目标不存在时才拷，不删的话它永远是只读的链接（升级上来的机器 /etc/locale.conf
 #                               指回 factory，localed 写不进学校的语言）。指向别处的链接（timedatectl 写的 /etc/localtime）不动
+#   /usr/lib/arbella-os/etc-refresh  refresh paths: a directory of the computer's own, in which the files of the image are
+#                               renewed here at every boot, beside what else is in it (schools put files into /etc/skel; a new
+#                               home gets a copy, so links to the read-only image would not do)
 # 别的情况一概不动。ARBELLA_OS_ETC_MIGRATE_ROOT 只给 tests/etc-migrate-test.sh：把列表与 /etc 换到一个临时根下。
 set -euo pipefail
 R=${ARBELLA_OS_ETC_MIGRATE_ROOT:-}
@@ -14,7 +17,8 @@ while IFS= read -r p; do
 		rm -f -- "$R$p"
 	fi
 done <"$R/usr/lib/arbella-os/etc-dirs"
-[ -f "$R/usr/lib/arbella-os/etc-copies" ] || exit 0
+copies=$R/usr/lib/arbella-os/etc-copies
+[ -f "$copies" ] || copies=/dev/null
 while IFS= read -r p; do
 	case "$p" in /etc/*) ;; *) continue ;; esac
 	[ -L "$R$p" ] || continue
@@ -23,4 +27,50 @@ while IFS= read -r p; do
 	case "$t" in "/usr/share/factory$p" | "../usr/share/factory$p") ;; *) continue ;; esac
 	echo "os-etc-migrate: $p 是旧镜像留下的链接（→ ${t}），删掉，改由 tmpfiles 从 factory 拷一份真文件"
 	rm -f -- "$R$p"
-done <"$R/usr/lib/arbella-os/etc-copies"
+done <"$copies"
+
+same() { # same <a> <b>: type, mode, owner and content (of a directory: not what is in it)
+	[ -e "$2" ] || [ -L "$2" ] || return 1
+	[ "$(stat -c '%f %u %g' -- "$1")" = "$(stat -c '%f %u %g' -- "$2")" ] || return 1
+	if [ -L "$1" ]; then [ "$(readlink -- "$1")" = "$(readlink -- "$2")" ]; elif [ -f "$1" ]; then cmp -s -- "$1" "$2"; fi
+}
+put() { # put <new> <path>: <new> takes the place of <path>, whatever is there, in one step; what was there goes
+	if [ -e "$2" ] || [ -L "$2" ]; then
+		mv --exchange -T -- "$1" "$2" && rm -rf -- "$1"
+	else
+		mv -T -- "$1" "$2"
+	fi
+}
+# Everything is made whole in <path>.os-new and then put into its place: a full disk or a power cut leaves the old one.
+# The image's type wins over another one under the same name. A caller's `||` turns `set -e` off here.
+refresh() { # refresh <path>
+	local src=$R/usr/share/factory$1 dst=$R$1 new=$R$1.os-new rel s d
+	rm -rf -- "$new" || return 1
+	if [ -L "$dst" ] || [ ! -d "$dst" ]; then
+		cp -a -T -- "$src" "$new" && sync -f "$new" && put "$new" "$dst"
+		return
+	fi
+	mkdir -m 0700 -- "$new" || return 1
+	while IFS= read -r -d '' rel; do # a directory comes before what is in it
+		s=$src/$rel d=$dst/$rel
+		same "$s" "$d" && continue
+		if [ -d "$s" ] && [ ! -L "$s" ]; then
+			if [ ! -d "$d" ] || [ -L "$d" ]; then
+				mkdir -- "$new/item" && put "$new/item" "$d" || return 1
+			fi
+			chown --reference="$s" -- "$d" && chmod --reference="$s" -- "$d" || return 1
+			continue
+		fi
+		cp -a -T -- "$s" "$new/item" || return 1
+		[ -L "$new/item" ] || sync -- "$new/item" || return 1
+		put "$new/item" "$d" || return 1
+	done < <(find "$src" -printf '%P\0')
+	rm -rf -- "$new"
+}
+[ -f "$R/usr/lib/arbella-os/etc-refresh" ] || exit 0
+while IFS= read -r p; do
+	case "$p" in /etc/*) ;; *) continue ;; esac
+	refresh "$p" && continue
+	echo "os-etc-migrate: $p could not be renewed from the image; what was there stays, the next boot tries again" >&2
+	rm -rf -- "$R$p.os-new" || true
+done <"$R/usr/lib/arbella-os/etc-refresh"
