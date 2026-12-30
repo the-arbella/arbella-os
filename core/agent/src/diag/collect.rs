@@ -2,7 +2,7 @@
 //! [`source`] (one per boot for the journal), every text file through [`redact`], a
 //! `manifest.json` at the root, packed as `tar.zst`.
 //!
-//! Never collected (Global Constraints): in the agent's state directory everything but `state.json`, above all
+//! Never collected (Global Constraints): in the agent's state directory everything but `state.json` ([`counted`]), above all
 //! `credential.json` (the device secret), `school.json`, `school.lock` and `packages/` (the school's content key and
 //! envelopes); `/etc/NetworkManager/system-connections/`, private keys and token files,
 //! home folders. The
@@ -252,6 +252,24 @@ fn under(root: &Path, p: impl AsRef<Path>) -> PathBuf {
     root.join(p.strip_prefix("/").unwrap_or(p))
 }
 
+/// The agent's state with every list as its length: they name the scripts, files and devices of all the schools joined
+/// on this computer, and a ticket is one school's.
+fn counted(mut state: serde_json::Value) -> serde_json::Value {
+    for v in state
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|o| o.values_mut())
+    {
+        let n = match v {
+            serde_json::Value::Object(o) => o.len(),
+            serde_json::Value::Array(a) => a.len(),
+            _ => continue,
+        };
+        *v = n.into();
+    }
+    state
+}
+
 fn read_capped(p: &Path, cap: u64) -> std::io::Result<Vec<u8>> {
     let mut b = Vec::new();
     File::open(p)?.take(cap).read_to_end(&mut b)?;
@@ -340,12 +358,12 @@ pub fn collect(
         &[OS_RELEASE, OS_RELEASE_FALLBACK],
         "os-release.txt".into(),
     );
-    g.file(
-        root,
-        source::AGENT_STATE,
-        &[AGENT_STATE],
-        "agent-state.json".into(),
-    );
+    match read_capped(&under(root, AGENT_STATE), FILE_MAX_BYTES)
+        .and_then(|b| Ok(counted(serde_json::from_slice(&b)?).to_string()))
+    {
+        Ok(t) => g.text(source::AGENT_STATE, "agent-state.json".into(), &t, None),
+        Err(e) => g.skip(source::AGENT_STATE, &format!("/{AGENT_STATE}: {e}")),
+    }
     g.file(
         root,
         source::STATUS_REPORT,

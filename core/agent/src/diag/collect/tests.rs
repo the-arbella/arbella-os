@@ -465,6 +465,37 @@ fn never_reads_seed_or_system_connections() {
     assert!(state.contains(r#""device_id":"dev-1""#), "{state}");
 }
 
+/// The state holds what every joined school had on the computer: a ticket says how much, not which. One that cannot be
+/// read is left out, not attached as it is.
+#[test]
+fn the_state_names_no_script_file_or_device_of_a_school() {
+    let root = tree();
+    let out = tempfile::tempdir().unwrap();
+    let attached = |state: &[u8]| {
+        put(root.path(), "var/lib/arbella-os/state.json", state);
+        let o = opts(root.path());
+        let c = collect(&o, "dev-1", out.path(), &FakeRunner::new(), now()).unwrap();
+        let files: BTreeMap<String, Vec<u8>> = unpack(&c.path).into_iter().collect();
+        let skipped = skipped_of(&c.manifest, source::AGENT_STATE).len();
+        (files.get("agent-state.json").cloned(), skipped)
+    };
+    let (state, skipped) = attached(
+        br#"{"rejected_code":"signature","script_hashes":{"files/other-school.sh":"00"},"login_script_hashes":{},
+            "managed_paths":{"/a/other-school.pdf":"11","/b":"22"},"inbox_seen":{"other-device":7},"list":["x"]}"#,
+    );
+    let state: serde_json::Value = serde_json::from_slice(&state.unwrap()).unwrap();
+    assert_eq!(
+        state,
+        serde_json::json!({"rejected_code": "signature", "script_hashes": 1, "login_script_hashes": 0,
+            "managed_paths": 2, "inbox_seen": 1, "list": 1})
+    );
+    assert_eq!(skipped, 0);
+    assert_eq!(
+        attached(br#"{"script_hashes":{"files/other-school.sh"#),
+        (None, 1)
+    );
+}
+
 #[test]
 fn redaction_applies_to_command_output() {
     let root = tree();
