@@ -541,10 +541,19 @@ impl Agent {
         // Before anything saves `state.json`, which no longer keeps them.
         crate::placed::Placed::take_over(&cfg.state_dir, &state.managed_paths)?;
         // The sign-in screen's view of the schools, written again at every start (contract 1).
-        let (root, dir) = (cfg.root.clone(), cfg.state_dir.clone());
+        let paths = sys_paths(&cfg);
         let published = tokio::task::spawn_blocking(move || -> Result<()> {
-            let _lock = school::lock(&dir, school::LOCK_TIMEOUT)?;
-            school::publish(&root, &school::load(&dir)?);
+            let lock = school::lock(&paths.state_dir, school::LOCK_TIMEOUT);
+            let schools = match &lock {
+                Ok(l) => school::load(l.state_dir()),
+                Err(e) => Err(anyhow::anyhow!("the school lock: {e:#}")),
+            };
+            // Before the jobs run
+            if !matches!(&schools, Ok(s) if !s.is_free()) {
+                crate::system::login::stop_cleanup(&paths)
+                    .context("stopping the cleanup of homes")?;
+            }
+            school::publish(&paths.root, &schools?);
             Ok(())
         })
         .await;
@@ -2283,6 +2292,71 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
         assert_eq!(view.selected, SCHOOL_B);
         assert_eq!(view.schools.len(), 2);
+    }
+
+    /// No home is removed while the list of schools cannot be read or names none. The jobs start after this.
+    #[tokio::test]
+    async fn a_start_that_does_not_know_the_schools_stops_the_cleanup() {
+        use crate::system::login::{free_policy, policy_at, write_policy, LoginPolicy};
+        let p = Platform::start().await;
+        let pc = joined(&p, "PF-INDEX").await;
+        let paths = sys_paths(&cfg_of(&pc));
+        let index = paths.state_dir.join(school::SCHOOLS_FILE);
+        let whole = std::fs::read(&index).unwrap();
+        let cleans = LoginPolicy {
+            from_bundle: true,
+            user_layer: true,
+            ..free_policy()
+        };
+        let stopped = LoginPolicy {
+            from_bundle: false,
+            ..cleans.clone()
+        };
+        write_policy(&paths, &cleans).unwrap();
+        drop(agent_of(&pc, Arc::new(NullApplier)).await);
+        assert_eq!(policy_at(&paths).as_ref(), Some(&cleans), "the whole list");
+        let none = serde_json::to_vec(&school::Schools::default()).unwrap();
+        let half = &whole[..whole.len() / 2];
+        for (what, bytes) in [
+            ("damaged", Some(&b"{not json"[..])),
+            ("an empty file", Some(&b""[..])),
+            ("cut short", Some(half)),
+            ("a field is missing", Some(&b"{\"joined\":[]}"[..])),
+            ("no school in it", Some(&none[..])),
+            ("gone", None),
+        ] {
+            write_policy(&paths, &cleans).unwrap();
+            match bytes {
+                Some(b) => std::fs::write(&index, b).unwrap(),
+                None => std::fs::remove_file(&index).unwrap(),
+            }
+            drop(agent_of(&pc, Arc::new(NullApplier)).await);
+            assert_eq!(policy_at(&paths).as_ref(), Some(&stopped), "{what}");
+        }
+    }
+
+    /// Nor while the school lock cannot be taken.
+    #[tokio::test]
+    async fn a_start_without_the_school_lock_stops_the_cleanup() {
+        use crate::system::login::{free_policy, policy_at, write_policy, LoginPolicy};
+        let p = Platform::start().await;
+        let pc = joined(&p, "PF-LOCK").await;
+        let paths = sys_paths(&cfg_of(&pc));
+        let cleans = LoginPolicy {
+            from_bundle: true,
+            user_layer: true,
+            ..free_policy()
+        };
+        write_policy(&paths, &cleans).unwrap();
+        let lock = paths.state_dir.join("school.lock");
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::create_dir(&lock).unwrap();
+        drop(agent_of(&pc, Arc::new(NullApplier)).await);
+        let stopped = LoginPolicy {
+            from_bundle: false,
+            ..cleans
+        };
+        assert_eq!(policy_at(&paths), Some(stopped));
     }
 
     /// End to end against the stand-in with two schools (Join.tla Select, RemoveFirst, SessionInSelected): the

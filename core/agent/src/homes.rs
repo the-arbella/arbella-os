@@ -6,8 +6,9 @@
 //! 1. Empty the trash directory ([`trash::TRASH`]): what a crash or a power cut left of the round before.
 //! 2. With a login policy of a school in force and the signed-in users known: count the day, renew the entry of everyone
 //!    who is signed in, start one for every owner of a home without one. Without either, the record is not touched and
-//!    nobody is removed. A computer whose policy is not from a bundle has no school, or its school has stopped it: whoever
-//!    stops a whole computer must write `from_bundle` false, or its files go on being counted and removed.
+//!    nobody is removed. A computer whose policy is not from a bundle has no school, its school has stopped it, or the
+//!    list of schools cannot be locked or read ([`crate::system::login::stop_cleanup`]): whoever stops a whole computer
+//!    must write `from_bundle` false, or its files go on being counted and removed.
 //! 3. Stop here unless the free space is below the line of [`needs_cleanup`].
 //! 4. [`candidates`]: people who are away, whose name has an `@` and is the name of their directory. Never the guest, a
 //!    kiosk account or a local account.

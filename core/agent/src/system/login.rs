@@ -593,6 +593,22 @@ pub fn write_policy(paths: &SysPaths, p: &LoginPolicy) -> Result<bool> {
         .with_context(|| format!("write {POLICY_PATH}"))
 }
 
+/// While no school is known (none in the list, the list cannot be read, no lock) nobody knows whose the homes are: none is
+/// removed ([`crate::homes`]) until a school's round that knows it writes the policy again. The rest of the policy stays.
+/// Without the lock too: false is always safe.
+pub fn stop_cleanup(paths: &SysPaths) -> Result<()> {
+    if let Some(p) = policy_at(paths).filter(|p| p.from_bundle) {
+        write_policy(
+            paths,
+            &LoginPolicy {
+                from_bundle: false,
+                ..p
+            },
+        )?;
+    }
+    Ok(())
+}
+
 pub fn step() -> Step {
     Step {
         name: "login",
@@ -614,10 +630,20 @@ fn guest_chrome_policy(ctx: &ApplyContext) -> toml::Table {
 }
 
 fn run(ctx: &ApplyContext, env: &mut Env) -> Vec<ItemResult> {
-    let policy = policy_from_settings(ctx.device);
+    let mut policy = policy_from_settings(ctx.device);
     let blocks = card_device_blocks(&guest_chrome_policy(ctx));
-    let org = sync_expected_org(env).map(|_| ());
-    apply(env, &policy, ctx.descriptor, org, blocks.as_deref())
+    let org = sync_expected_org(env);
+    policy.from_bundle &= match &org {
+        Ok(selected) => selected.is_some(),
+        Err(e) => e.school,
+    }; // else as stop_cleanup
+    apply(
+        env,
+        &policy,
+        ctx.descriptor,
+        org.map(|_| ()),
+        blocks.as_deref(),
+    )
 }
 
 /// The free computer's login step. Under the school lock, pam-session may have joined a school since this round
@@ -642,6 +668,8 @@ struct OrgError {
     /// The computer is free (the file could not be removed): school sign-in stays on, only the file's school can sign
     /// in until it is removed.
     free: bool,
+    /// The computer is known to have a school; if not, the cleanup of homes is stopped ([`stop_cleanup`]).
+    school: bool,
 }
 
 /// LoginStep (Join.tla): under the school lock ([`crate::school::lock`]), os-expected-org names the selected school,
@@ -649,18 +677,25 @@ struct OrgError {
 /// commit, a selection or a removal is never undone by a round that read the schools before it. Returns the selected
 /// school; the error says what failed (with a selected school, school sign-in goes off until the file is written).
 fn sync_expected_org(env: &Env) -> std::result::Result<Option<String>, OrgError> {
-    let joined = |problem: String| OrgError {
+    let unknown = |problem: String| OrgError {
         problem,
         free: false,
+        school: false,
     };
     let lock = crate::school::lock(&env.paths.state_dir, crate::school::LOCK_TIMEOUT)
-        .map_err(|e| joined(format!("the school lock: {e:#}")))?;
-    let schools = crate::school::load(lock.state_dir())
-        .map_err(|e| joined(format!("reading the schools: {e:#}")))?;
+        .map_err(|e| unknown(format!("the school lock: {e:#}")))?;
+    let schools = crate::school::load(lock.state_dir()).map_err(|e| {
+        let mut problem = format!("reading the schools: {e:#}");
+        if let Err(e) = stop_cleanup(env.paths) {
+            problem += &format!("; stopping the cleanup of homes: {e:#}");
+        }
+        unknown(problem)
+    })?;
     match schools.selected() {
         Some(s) => {
-            write_expected_org(&env.paths.root, &s.school_id).map_err(|e| {
-                joined(format!(
+            write_expected_org(&env.paths.root, &s.school_id).map_err(|e| OrgError {
+                school: true,
+                ..unknown(format!(
                     "broker expected-org file: {e:#}; school sign-in is off until it is written"
                 ))
             })?;
@@ -672,6 +707,7 @@ fn sync_expected_org(env: &Env) -> std::result::Result<Option<String>, OrgError>
                     "removing the broker expected-org file failed: {e:#}; only its school can sign in until it is removed"
                 ),
                 free: true,
+                school: false,
             })?;
             Ok(None)
         }
@@ -1874,6 +1910,84 @@ mod tests {
         run_joined(fresh.path(), &fx, &r2, &mut sys2);
         assert_eq!(r2.calls(), vec![RESTART]);
         assert!(expected_org(fresh.path()).exists());
+    }
+
+    /// No home is removed while the list of schools cannot be read, whichever round finds out; a round that reads it
+    /// again starts the cleanup again.
+    #[test]
+    fn a_round_that_cannot_read_the_schools_stops_the_cleanup() {
+        let root = tmp_root();
+        let r = FakeRunner::new();
+        let mut sys = SysState::default();
+        let fx = Fixture::new("");
+        run_joined(root.path(), &fx, &r, &mut sys);
+        let p = paths(root.path());
+        let index = p.state_dir.join(crate::school::SCHOOLS_FILE);
+        let whole = fs::read(&index).unwrap();
+        let cleans = policy_from_settings(&fx.device);
+        let stopped = LoginPolicy {
+            from_bundle: false,
+            ..cleans.clone()
+        };
+        for bytes in [&b"{not json"[..], b"", &whole[..whole.len() / 2]] {
+            for free in [true, false] {
+                assert_eq!(read_policy_in(root.path()), cleans);
+                fs::write(&index, bytes).unwrap();
+                let out = if free {
+                    run_free_at(root.path(), &descriptor(), &r, &mut sys)
+                } else {
+                    let dir = tempfile::tempdir().unwrap();
+                    let mut env = Env {
+                        paths: &p,
+                        runner: &r,
+                        sys: &mut sys,
+                    };
+                    run(&fx.ctx(dir.path()), &mut env)
+                };
+                assert!(!out[0].ok, "{out:?}");
+                assert_eq!(read_policy_in(root.path()), stopped, "free: {free}");
+                fs::write(&index, &whole).unwrap();
+                run_joined(root.path(), &fx, &r, &mut sys);
+            }
+        }
+    }
+
+    /// A school's round that finds no school, or cannot take the school lock, stops the cleanup too.
+    #[test]
+    fn a_round_that_does_not_know_a_school_stops_the_cleanup() {
+        let none = serde_json::to_vec(&crate::school::Schools::default()).unwrap();
+        for what in ["gone", "no school in it", "no lock"] {
+            let root = tmp_root();
+            let r = FakeRunner::new();
+            let mut sys = SysState::default();
+            let fx = Fixture::new("");
+            run_joined(root.path(), &fx, &r, &mut sys);
+            let cleans = policy_from_settings(&fx.device);
+            assert_eq!(read_policy_in(root.path()), cleans);
+            let p = paths(root.path());
+            let index = p.state_dir.join(crate::school::SCHOOLS_FILE);
+            match what {
+                "gone" => fs::remove_file(&index).unwrap(),
+                "no school in it" => fs::write(&index, &none).unwrap(),
+                _ => {
+                    let lock = p.state_dir.join("school.lock");
+                    fs::remove_file(&lock).unwrap();
+                    fs::create_dir(&lock).unwrap();
+                }
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let mut env = Env {
+                paths: &p,
+                runner: &r,
+                sys: &mut sys,
+            };
+            run(&fx.ctx(dir.path()), &mut env);
+            let stopped = LoginPolicy {
+                from_bundle: false,
+                ..cleans
+            };
+            assert_eq!(read_policy_in(root.path()), stopped, "{what}");
+        }
     }
 
     /// Without the expected-org file the broker would take the computer for free: school sign-in goes off instead.
