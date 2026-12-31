@@ -67,3 +67,9 @@ msgstr "An urzhiataer-mañ n'eo ket deuet a-benn da zont e-barzh ho skol. Klaski
 
 msgid "This computer joined %s."
 msgstr "Ensoc'het eo bet an urzhiater-mañ e %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Implijet ho peurgetor a vlotaenn ho lec'h war an urzhiataer-mañ. Diverkit ar restroù n'ho peus ket ezhomm ken anezho."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Leun eo ho lec'h war an urzhiataer-mañ. Evit enrollañ restroù nevez, diverkit un nebeud restroù n'ho peus ket ezhomm ken anezho."

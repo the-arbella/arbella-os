@@ -67,3 +67,9 @@ msgstr "Vê komputerê nekarî tevlî dibistana we bibe. Dîsa biceribînin, an 
 
 msgid "This computer joined %s."
 msgstr "Ev komputer tevlî %s bû."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Hûn piraniya cîha xwe ya vê komputerê bikar anîne. Pelên ku êdî hewceyê wan nînin jê bibin."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Cîha we ya vê komputerê tijî ye. Ji bo tomarkirina pelên nû, hin pelên ku êdî hewceyê wan nînin jê bibin."

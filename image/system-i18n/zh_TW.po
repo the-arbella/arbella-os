@@ -67,3 +67,9 @@ msgstr "這台電腦無法加入您的學校。請重試，或洽詢學校的 IT
 
 msgid "This computer joined %s."
 msgstr "這台電腦已加入 %s。"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "您在這台電腦上的儲存空間已用掉大部分。請刪除不再需要的檔案。"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "這台電腦上您的儲存空間已滿。要儲存新檔案，請刪除一些不再需要的檔案。"

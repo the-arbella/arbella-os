@@ -67,3 +67,9 @@ msgstr "हा संगणक तुमच्या शाळेत साम�
 
 msgid "This computer joined %s."
 msgstr "हा संगणक %s मध्ये सामील झाला."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "या संगणकावरील तुमची बहुतेक जागा वापरली गेली आहे. आता गरज नसलेल्या फाइल्स हटवा."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "या संगणकावरील तुमची जागा भरली आहे. नवीन फाइल्स सेव्ह करण्यासाठी, आता गरज नसलेल्या काही फाइल्स हटवा."

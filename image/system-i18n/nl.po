@@ -67,3 +67,9 @@ msgstr "Deze computer kon zich niet bij je school aansluiten. Probeer het opnieu
 
 msgid "This computer joined %s."
 msgstr "Deze computer is toegevoegd aan %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Je hebt het grootste deel van je ruimte op deze computer al gebruikt. Verwijder bestanden die je niet meer nodig hebt."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Je ruimte op deze computer is vol. Verwijder enkele bestanden die je niet meer nodig hebt om nieuwe bestanden op te slaan."

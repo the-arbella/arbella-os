@@ -67,3 +67,9 @@ msgstr "Den här datorn kunde inte ansluta till din skola. Försök igen eller f
 
 msgid "This computer joined %s."
 msgstr "Den här datorn har gått med i %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Du har använt största delen av ditt utrymme på den här datorn. Ta bort filer som du inte längre behöver."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ditt utrymme på den här datorn är fullt. För att spara nya filer, ta bort några filer som du inte längre behöver."

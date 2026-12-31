@@ -67,3 +67,9 @@ msgstr "این رایانه نتوانست به مدرسه شما بپیوندد
 
 msgid "This computer joined %s."
 msgstr "این رایانه به %s پیوست."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "بیشتر فضای این رایانه را مصرف کرده‌اید. فایل‌هایی را که دیگر لازم ندارید حذف کنید."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "فضای این رایانه پر شده است. برای ذخیره فایل‌های جدید، برخی فایل‌هایی را که دیگر لازم ندارید حذف کنید."

@@ -67,3 +67,9 @@ msgstr "Disse Reekner kunn nich bi dien School mitmaken. Versöök dat nochmal o
 
 msgid "This computer joined %s."
 msgstr "Disse Reekner is %s bietreden."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Du hest de mesten vun dienen Platz op disse Reekner al bruukt. Lösch Dateien, de du nich mehr bruukst."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Dienen Platz op disse Reekner is vull. Wenn du nieje Dateien sekern wullt, lösch sum vun de Dateien, de du nich mehr bruukst."

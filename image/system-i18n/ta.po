@@ -67,3 +67,9 @@ msgstr "இந்தக் கணினியால் உங்கள் பள
 
 msgid "This computer joined %s."
 msgstr "இந்தக் கணினி %s இல் இணைந்தது."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "இந்தக் கணினியில் உங்கள் இடத்தின் பெரும்பகுதியைப் பயன்படுத்திவிட்டீர்கள். இனி தேவைப்படாத கோப்புகளை நீக்கவும்."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "இந்தக் கணினியில் உங்கள் இடம் நிரம்பிவிட்டது. புதிய கோப்புகளைச் சேமிக்க, இனி தேவைப்படாத சில கோப்புகளை நீக்கவும்."

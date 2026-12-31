@@ -67,3 +67,9 @@ msgstr "Tämä tietokone ei voinut liittyä kouluusi. Yritä uudelleen tai kysy 
 
 msgid "This computer joined %s."
 msgstr "Tämä tietokone liittyi kohteeseen %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Olet käyttänyt suurimman osan tilastasi tällä tietokoneella. Poista tiedostot, joita et enää tarvitse."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Tilasi tällä tietokoneella on täynnä. Tallentaaksesi uusia tiedostoja poista joitakin tiedostoja, joita et enää tarvitse."

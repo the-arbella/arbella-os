@@ -67,3 +67,9 @@ msgstr "Tyn kōmputer niy mōg downczyć do waszyj szkoły. Sprōbujcie jeszcze 
 
 msgid "This computer joined %s."
 msgstr "Ten kōmputer dołōnczył do: %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Na tym kōmputrze zużyliście wiynkszość swojigo miejsca. Pozbyńcie sie plikōw, kiere wiyncyj niy potrzebujecie."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Wasze miejsce na tym kōmputrze je pełne. Coby zapisać nowe pliki, pozbyńcie sie niykerych plikōw, kiere wiyncyj niy potrzebujecie."

@@ -67,3 +67,9 @@ msgstr "གློག་ཀླད་འདི་གིས་ ཁྱེད་ཀ�
 
 msgid "This computer joined %s."
 msgstr "ཀའམ་པིའུ་ཊར་འདི་ %s ལུ་ཚུད་ཅི།"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "གློག་ཀླད་འདི་གི་སྟོང་ཚད་ཆ་ཤས་ཧ་ཅང་ཅིག་ལག་ལེན་འཐབ་ཚར་སོང་། ད་ལྟོ་དགོས་མི་འདུག་པའི་ཡིག་སྣོད་ཚུ་བསུབ།"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "གློག་ཀླད་འདི་གི་སྟོང་ཚད་ཆ་ཚང་སོང་། ཡིག་སྣོད་གསར་པ་ཉར་ཆ་ཞིག་ལུ། ད་ལྟོ་དགོས་མི་འདུག་པའི་ཡིག་སྣོད་ཁ་ཤས་བསུབ།"

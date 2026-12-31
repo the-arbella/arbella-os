@@ -1,6 +1,7 @@
 use super::*;
 use crate::runner::{FakeRunner, Output};
 use bundle::settings::DeviceIdent;
+use std::collections::BTreeMap;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::watch;
 
@@ -8,128 +9,62 @@ fn t(s: &str) -> DateTime<Utc> {
     s.parse().unwrap()
 }
 
-fn e(name: &str, uid: u32, last: Option<&str>) -> HomeEntry {
-    HomeEntry {
-        name: name.into(),
-        uid,
-        last_login: last.map(t),
-    }
+fn uids(v: &[Candidate]) -> Vec<u32> {
+    v.iter().map(|e| e.uid).collect()
 }
 
-fn uids(v: &[HomeEntry]) -> Vec<u32> {
-    v.iter().map(|e| e.uid).collect()
+/// `getent` knows `names`, and nobody else.
+fn passwd(names: &[(&str, u32)]) -> FakeRunner {
+    let r = FakeRunner::new();
+    for (name, uid) in names {
+        r.respond(
+            &format!("getent passwd -- {uid}"),
+            Output::ok(&format!("{name}:x:{uid}:{uid}::/home/{name}:/bin/bash\n")),
+        );
+    }
+    r
+}
+
+fn homes_of(names: &[(&str, u32)]) -> Vec<(String, u32)> {
+    names.iter().map(|(n, u)| (n.to_string(), *u)).collect()
+}
+
+fn away_since(people: &[(u32, u32)]) -> Record {
+    Record {
+        days: 100,
+        date: None,
+        people: people.iter().copied().collect(),
+    }
 }
 
 #[test]
 fn only_sso_users_are_candidates() {
-    let entries = vec![
-        e("alice", 1001, Some("2026-01-01T00:00:00Z")),
-        e("guest", 1999, Some("2026-01-01T00:00:00Z")),
-        // 锁定应用的账号（计划 9）：家目录是 tmpfs，由它自己的清理收拾，这里从不删
-        e("kiosk-nwea", 1900, Some("2026-01-01T00:00:00Z")),
-        e("s1@school.ac.th", 10001, Some("2026-01-02T00:00:00Z")),
+    // The kiosk account's home is a tmpfs that its own cleanup looks after
+    let names = [
+        ("root", 0),
+        ("alice", 1001),
+        ("guest", 1999),
+        ("kiosk-nwea", 1900),
+        ("s1@school.ac.th", 10001),
     ];
-    let c = candidates(&entries, &BTreeSet::new());
+    let record = away_since(&names.map(|(_, u)| (u, 1)));
+    let (c, _) = candidates(&homes_of(&names), &record, &passwd(&names));
     assert_eq!(uids(&c), vec![10001]);
 }
 
 #[test]
-fn active_users_are_never_candidates() {
-    let entries = vec![
-        e("a@school.ac.th", 10001, Some("2026-01-01T00:00:00Z")),
-        e("b@school.ac.th", 10002, Some("2026-01-02T00:00:00Z")),
+fn only_people_who_are_away_are_candidates_longest_first() {
+    let names = [
+        ("a@school.ac.th", 10001),
+        ("b@school.ac.th", 10002),
+        ("c@school.ac.th", 10003),
+        ("d@school.ac.th", 10004),
+        ("e@school.ac.th", 10005),
     ];
-    let c = candidates(&entries, &BTreeSet::from([10001]));
-    assert_eq!(uids(&c), vec![10002]);
-}
-
-#[test]
-fn oldest_login_first() {
-    let entries = vec![
-        e("c@school.ac.th", 10003, Some("2026-03-01T00:00:00Z")),
-        e("a@school.ac.th", 10001, Some("2026-01-01T00:00:00Z")),
-        e("b@school.ac.th", 10002, Some("2026-02-01T00:00:00Z")),
-    ];
-    let c = candidates(&entries, &BTreeSet::new());
-    assert_eq!(uids(&c), vec![10001, 10002, 10003]);
-}
-
-#[test]
-fn unseen_users_get_now_not_epoch() {
-    let now = t("2026-10-17T00:00:00Z");
-    let mut map = BTreeMap::from([
-        (10001, t("2026-05-01T00:00:00Z")),
-        (42, t("2020-01-01T00:00:00Z")),
-    ]);
-    let changed = fill_unseen(&mut map, &BTreeSet::from([10001, 10002]), now);
-    assert!(changed);
-    assert_eq!(map.get(&10002), Some(&now), "first seen: recorded as now");
-    assert!(
-        !map.contains_key(&42),
-        "records of removed home directories are dropped"
-    );
-    // VM 实测（修复轮 1）：登录叫醒的那一轮可能在 pam_mkhomedir 建出家目录之前跑；刚记下的登录不能因为
-    // 「还没有家目录」被删掉（之后又被补记成更晚的时刻）
-    let fresh = now - chrono::TimeDelta::hours(1);
-    map.insert(43, fresh);
-    fill_unseen(&mut map, &BTreeSet::from([10001, 10002]), now);
-    assert_eq!(
-        map.get(&43),
-        Some(&fresh),
-        "a record with no home directory but a login within a week is kept"
-    );
-    let entries: Vec<HomeEntry> = [("new@school.ac.th", 10002), ("old@school.ac.th", 10001)]
-        .iter()
-        .map(|(n, u)| HomeEntry {
-            name: (*n).into(),
-            uid: *u,
-            last_login: map.get(u).copied(),
-        })
-        .collect();
-    assert_eq!(
-        uids(&candidates(&entries, &BTreeSet::new())),
-        vec![10001, 10002],
-        "users recorded as now sort after those with older records"
-    );
-    assert!(!fill_unseen(&mut map, &BTreeSet::from([10001, 10002]), now));
-}
-
-#[test]
-fn record_login_round_trip_0600() {
-    use std::os::unix::fs::PermissionsExt;
-    let d = tempfile::tempdir().unwrap();
-    let p = d.path().join("homes/last-login.json");
-    record_login(&p, 10001, t("2026-10-01T00:00:00Z")).unwrap();
-    record_login(&p, 10002, t("2026-10-02T00:00:00Z")).unwrap();
-    record_login(&p, 10001, t("2026-10-03T00:00:00Z")).unwrap();
-    let m = load(&p);
-    assert_eq!(m.get(&10001), Some(&t("2026-10-03T00:00:00Z")));
-    assert_eq!(m.get(&10002), Some(&t("2026-10-02T00:00:00Z")));
-    let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
-    // 乱码的文件：重新开始，不失败
-    std::fs::write(&p, b"not json").unwrap();
-    record_login(&p, 7, t("2026-10-04T00:00:00Z")).unwrap();
-    assert_eq!(load(&p).len(), 1);
-}
-
-#[test]
-fn corrupt_or_huge_record_is_kept_as_bad() {
-    let d = tempfile::tempdir().unwrap();
-    let p = d.path().join("homes/last-login.json");
-    record_login(&p, 1, t("2026-10-01T00:00:00Z")).unwrap();
-    std::fs::write(&p, b"{garbage").unwrap();
-    record_login(&p, 10001, t("2026-10-02T00:00:00Z")).unwrap();
-    assert_eq!(
-        std::fs::read(d.path().join("homes").join(LAST_LOGIN_BAD)).unwrap(),
-        b"{garbage",
-        "the corrupt copy is kept"
-    );
-    assert_eq!(load(&p).len(), 1);
-    // 超过上限的也当作坏了
-    std::fs::write(&p, vec![b' '; MAX_LAST_LOGIN_BYTES as usize + 1]).unwrap();
-    assert!(load(&p).is_empty());
-    assert!(!p.exists(), "renamed");
+    // 10004: 31 counted days, which can be 30 real ones. 10005 has no entry
+    let record = away_since(&[(10001, 68), (10002, 3), (10003, 3), (10004, 69)]);
+    let (c, _) = candidates(&homes_of(&names), &record, &passwd(&names));
+    assert_eq!(uids(&c), vec![10002, 10003, 10001]);
 }
 
 #[test]
@@ -269,7 +204,7 @@ const LOW: (u64, u64) = (5 * GIB, 100 * GIB);
 const PLENTY: (u64, u64) = (30 * GIB, 100 * GIB);
 const STILL_LOW: (u64, u64) = (12 * GIB, 100 * GIB);
 
-/// 三个 SSO 账号与一个本机账号、root：名字、登录记录（a 最旧）、管理员名单。
+/// Three school accounts, a local one and root; a@ has been away longest of the three.
 const USERS: &[(u32, &str)] = &[
     (0, "root"),
     (1001, "alice"),
@@ -296,6 +231,20 @@ fn write_policy(paths: &SysPaths, from_bundle: bool) {
     .unwrap();
 }
 
+fn write_record(paths: &SysPaths, r: &Record) {
+    let p = sign_ins::path_in(paths);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, serde_json::to_vec(r).unwrap()).unwrap();
+}
+
+fn read_record(paths: &SysPaths) -> Record {
+    serde_json::from_slice(&std::fs::read(sign_ins::path_in(paths)).unwrap()).unwrap()
+}
+
+fn sign_in(paths: &SysPaths, uid: u32) {
+    sign_ins::record(&sign_ins::path_in(paths), &[uid], sign_ins::LOCK_WAIT).unwrap();
+}
+
 fn setup_with(loginctl: Output) -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>) {
     let d = tempfile::tempdir().unwrap();
     let paths = SysPaths {
@@ -306,11 +255,9 @@ fn setup_with(loginctl: Output) -> (tempfile::TempDir, SysPaths, Arc<FakeRunner>
     };
     std::fs::create_dir_all(paths.var_dir.join("login")).unwrap();
     write_policy(&paths, true);
-    let mut map = BTreeMap::new();
-    for (i, (uid, _)) in USERS.iter().enumerate() {
-        map.insert(*uid, t(&format!("2026-0{}-01T00:00:00Z", i + 1)));
-    }
-    save(&last_login_path(&paths), &map).unwrap();
+    // Everyone is away, in the order of USERS
+    let people = USERS.iter().zip(10..).map(|((u, _), day)| (*u, day));
+    write_record(&paths, &away_since(&people.collect::<Vec<_>>()));
     let r = Arc::new(FakeRunner::new());
     for (uid, name) in USERS {
         r.respond(
@@ -353,13 +300,24 @@ fn cx(runner: Arc<FakeRunner>, paths: SysPaths) -> JobCtx {
     }
 }
 
-async fn run_job(fs: Arc<dyn HomeFs>, r: Arc<FakeRunner>, paths: SysPaths) -> ItemResult {
-    let job = HomeCleanupJob::with_fs(r.clone(), fs);
+/// The item `homes` of one round.
+async fn run_job(fs: Arc<dyn HomeFs>, r: Arc<dyn Runner>, paths: SysPaths) -> ItemResult {
+    run_items(fs, r, paths).await.remove(0)
+}
+
+/// All items of one round; the first is always `homes`.
+async fn run_items(fs: Arc<dyn HomeFs>, r: Arc<dyn Runner>, paths: SysPaths) -> Vec<ItemResult> {
+    let job = HomeCleanupJob::with_fs(r, fs);
     assert_eq!(job.name(), "homes");
     assert_eq!(job.every(), Duration::from_secs(3600));
-    let mut out = job.run(&cx(r, paths)).await;
-    assert_eq!(out.len(), 1);
-    out.remove(0)
+    assert_eq!(job.replaces_items(), Some("homes"));
+    let out = job.run(&cx(Arc::new(FakeRunner::new()), paths)).await;
+    assert_eq!(out[0].item, ITEM);
+    out
+}
+
+fn items(v: &[ItemResult]) -> Vec<&str> {
+    v.iter().map(|i| i.item.as_str()).collect()
 }
 
 #[tokio::test]
@@ -388,7 +346,7 @@ async fn trash_first_then_move_then_delete() {
     let res = run_job(fs.clone(), r.clone(), paths).await;
     assert!(res.ok, "{res:?}");
     assert_eq!(fs.events(), vec!["empty", "trash:10001", "empty"]);
-    // 挪之前又列了一次 loginctl、又看了一次 slice
+    // Listed once for the record and again right before the move
     let calls = r.calls();
     assert_eq!(
         calls
@@ -401,17 +359,14 @@ async fn trash_first_then_move_then_delete() {
 }
 
 #[tokio::test]
-async fn plenty_of_space_touches_nothing() {
+async fn plenty_of_space_removes_nobody() {
     let (_d, paths, r) = setup();
     let fs = FakeFs::new(&[PLENTY], &[10001]);
-    let res = run_job(fs.clone(), r.clone(), paths).await;
-    assert!(res.ok);
+    let out = run_items(fs.clone(), r.clone(), paths).await;
+    assert!(out[0].ok);
+    assert_eq!(items(&out), vec!["homes"]);
     assert!(fs.removed().is_empty());
-    assert!(
-        r.calls().is_empty(),
-        "no commands run when there is enough space: {:?}",
-        r.calls()
-    );
+    assert!(!r.calls().iter().any(|c| c.starts_with("getent")));
 }
 
 #[tokio::test]
@@ -432,8 +387,6 @@ async fn logged_in_users_are_kept_and_shortage_is_reported() {
 #[tokio::test]
 async fn rechecks_slice_before_delete() {
     let (_d, paths, r) = setup();
-    // 10001：枚举时 inactive，删除前已经 active（有人刚登录）
-    inactive(&r, 10001, 1);
     r.respond(
         "systemctl is-active user-10001.slice",
         Output::ok("active\n"),
@@ -628,58 +581,34 @@ async fn seed_policy_deletes_nothing() {
     assert!(res.detail.unwrap().contains("the computer has no school"));
 }
 
-/// 没有登录记录的 uid：每轮都补记 now（空间够时也补），排在有旧记录的人后面。
+/// Whoever has no entry counts from now, also in a round with enough space.
 #[tokio::test]
-async fn unseen_uid_is_backfilled_by_the_job() {
+async fn an_owner_without_an_entry_counts_from_now() {
     let (_d, paths, r) = setup();
-    // 空间够的一轮：补记，不跑命令
     let fs = FakeFs::new(&[PLENTY], &[10009, 10001]);
     run_job(fs, r.clone(), paths.clone()).await;
-    let m = load(&last_login_path(&paths));
-    assert!(
-        m.contains_key(&10009),
-        "recorded even when there is enough space"
-    );
-    assert!(
-        !m.contains_key(&10002),
-        "records of removed home directories are dropped"
-    );
-    inactive(&r, 10001, 2);
-    inactive(&r, 10009, 2);
-    r.respond(
-        "getent passwd -- 10009",
-        Output::ok("new@school.ac.th:x:10009:10009::/home/new@school.ac.th:/bin/bash\n"),
-    );
-    let fs = FakeFs::build(&[LOW, PLENTY], &[10009, 10001], &[], vec![]);
-    // FakeFs 给 10009 起名 user10009；换成 getent 的名字
-    let fs = Arc::new(FakeFs {
-        homes: vec![
-            ("new@school.ac.th".into(), 10009),
-            ("a@school.ac.th".into(), 10001),
-        ],
-        spaces: StdMutex::new(fs.spaces.lock().unwrap().clone()),
-        events: Default::default(),
-        refuse: Default::default(),
-        unsealed: Default::default(),
-        empties: Default::default(),
-    });
-    run_job(fs.clone(), r, paths).await;
-    assert_eq!(fs.removed(), vec![10001]);
+    let people = read_record(&paths).people;
+    assert_eq!(people.get(&10009), Some(&100));
+    assert_eq!(people.get(&10002), None, "their home is gone");
 }
 
 /// 复审 M5：登录记录坏了：改名为 .bad、回报一次（下一轮不再报）。
 #[tokio::test]
 async fn corrupt_record_is_reported_once() {
     let (_d, paths, r) = setup();
-    std::fs::write(last_login_path(&paths), b"not json").unwrap();
+    std::fs::write(sign_ins::path_in(&paths), b"not json").unwrap();
     let job = HomeCleanupJob::with_fs(r.clone(), FakeFs::new(&[PLENTY], &[10001]));
     let c = cx(r, paths.clone());
     let first = job.run(&c).await.remove(0);
     assert!(!first.ok);
-    assert!(first.detail.unwrap().contains(LAST_LOGIN_BAD));
+    assert!(first.detail.unwrap().contains(sign_ins::SIGN_INS_BAD));
     let second = job.run(&c).await.remove(0);
     assert!(second.ok, "{second:?}");
-    assert!(paths.var_dir.join("homes").join(LAST_LOGIN_BAD).exists());
+    assert!(paths
+        .var_dir
+        .join("homes")
+        .join(sign_ins::SIGN_INS_BAD)
+        .exists());
 }
 
 // ---------------------------------------------------------------------------
@@ -763,7 +692,7 @@ fn crash_mid_delete_leaves_only_trash_and_next_round_cleans_it() {
     );
     // 下一轮
     let (_d2, paths, r) = setup();
-    let res = cleanup(&fs, r.as_ref(), &paths, Utc::now(), &Default::default());
+    let res = cleanup(&fs, r.as_ref(), &paths, &Utc::now, &Default::default());
     assert!(trash_entries(&home).is_empty(), "{res:?}");
 }
 
@@ -898,74 +827,246 @@ fn untrusted_trash_is_refused() {
 // 修复轮 2（复审 N1–N3）
 // ---------------------------------------------------------------------------
 
-/// 复审 N1：登录叫醒之后、会话出现之前（loginctl 里没有、slice inactive），刚登录的人不是候选——不论是已经记进
-/// 登录记录（15 分钟内），还是记号还在登录队列里没被取走。
-#[tokio::test]
-async fn login_before_session_appears_is_never_a_candidate() {
-    let (_d, paths, r) = setup();
-    // 10001 最旧，但一分钟前刚登录（记录已写进去）；会话还没出现
-    record_login(
-        &last_login_path(&paths),
-        10001,
-        Utc::now() - chrono::TimeDelta::minutes(1),
-    )
-    .unwrap();
-    // 10002 次旧：记号还在登录队列里（agent 还没取走）
-    let q = paths.root.join("run/arbella-os/login-queue");
-    std::fs::create_dir_all(&q).unwrap();
-    std::fs::write(q.join("10002"), b"").unwrap();
-    for u in [10001, 10002, 10003] {
-        inactive(&r, u, 2);
-    }
-    let fs = FakeFs::new(&[LOW, PLENTY], &[10001, 10002, 10003]);
-    let res = run_job(fs.clone(), r, paths).await;
-    assert_eq!(fs.removed(), vec![10003], "{res:?}");
+/// Takes a step of the test's when a command that starts with `at` runs, then answers like `inner`.
+struct During<F> {
+    inner: Arc<FakeRunner>,
+    at: &'static str,
+    step: F,
 }
 
-/// 复审 N1：候选列出之后才登录的（挪走之前的最后一次核对时记录已在 15 分钟内）也跳过。
+impl<F: Fn() + Send + Sync> Runner for During<F> {
+    fn run(&self, cmd: &Cmd) -> Result<Output> {
+        if cmd.line().starts_with(self.at) {
+            (self.step)();
+        }
+        self.inner.run(cmd)
+    }
+}
+
+/// `pam-session` has started: neither loginctl nor the slice shows the person yet. The slice of 10001 is the last thing
+/// looked at before the lock.
 #[tokio::test]
-async fn login_during_the_round_is_skipped_at_the_recheck() {
-    struct LoginsDuringRound {
-        inner: Arc<FakeFs>,
-        path: PathBuf,
+async fn a_sign_in_after_the_last_look_is_seen_under_the_lock() {
+    for by_marker in [false, true] {
+        let (_d, paths, r) = setup();
+        for u in [10001, 10002] {
+            inactive(&r, u, 1);
+        }
+        let p = paths.clone();
+        let during = During {
+            inner: r,
+            at: "systemctl is-active user-10001.slice",
+            step: move || match by_marker {
+                true => crate::login_queue::put(&p.root, 10001).unwrap(),
+                false => sign_in(&p, 10001),
+            },
+        };
+        let fs = FakeFs::new(&[LOW, PLENTY], &[10001, 10002]);
+        run_job(fs.clone(), Arc::new(during), paths).await;
+        assert_eq!(fs.removed(), vec![10002], "by_marker: {by_marker}");
     }
-    impl HomeFs for LoginsDuringRound {
-        fn space(&self) -> Result<(u64, u64)> {
-            // 读完登录记录、看空间的时候（候选还没定、记录已经读过），10001 登录了
-            record_login(&self.path, 10001, Utc::now()).unwrap();
-            self.inner.space()
-        }
-        fn homes(&self) -> Result<Vec<(String, u32)>> {
-            self.inner.homes()
-        }
-        fn to_trash(&self, name: &str, uid: u32) -> Result<bool> {
-            self.inner.to_trash(name, uid)
-        }
-        fn empty_trash(&self) -> Result<Removal> {
-            self.inner.empty_trash()
-        }
-    }
+}
+
+#[tokio::test]
+async fn an_unreadable_login_queue_removes_nobody() {
+    let (_d, paths, r) = setup();
+    inactive(&r, 10001, 1);
+    std::fs::create_dir_all(paths.root.join("run/arbella-os")).unwrap();
+    std::fs::write(paths.root.join("run/arbella-os/login-queue"), b"").unwrap();
+    let fs = FakeFs::new(&[LOW, PLENTY], &[10001]);
+    run_job(fs.clone(), r, paths).await;
+    assert!(fs.removed().is_empty());
+}
+
+/// The school's policy goes while the first home is being removed: the second one stays.
+#[tokio::test]
+async fn a_round_stops_when_the_policy_of_the_school_goes() {
     let (_d, paths, r) = setup();
     for u in [10001, 10002] {
-        inactive(&r, u, 2);
+        inactive(&r, u, 1);
     }
-    let inner = FakeFs::new(&[LOW, PLENTY], &[10001, 10002]);
-    let fs = Arc::new(LoginsDuringRound {
-        inner: inner.clone(),
-        path: last_login_path(&paths),
-    });
-    run_job(fs, r, paths).await;
-    assert_eq!(inner.removed(), vec![10002]);
+    let p = paths.clone();
+    let during = During {
+        inner: r,
+        at: "systemctl is-active user-10002.slice",
+        step: move || write_policy(&p, false),
+    };
+    let fs = FakeFs::new(&[LOW, STILL_LOW], &[10001, 10002]);
+    let out = run_items(fs.clone(), Arc::new(during), paths).await;
+    assert_eq!(fs.removed(), vec![10001]);
+    assert_eq!(items(&out), vec!["homes"], "{out:?}");
+    assert!(!out[0].ok);
 }
 
-/// 复审 N1 附注：登录记录不往回拨。
-#[test]
-fn record_login_never_goes_back() {
-    let d = tempfile::tempdir().unwrap();
-    let p = d.path().join("homes/last-login.json");
-    record_login(&p, 7, t("2026-10-10T00:00:00Z")).unwrap();
-    record_login(&p, 7, t("2026-01-01T00:00:00Z")).unwrap();
-    assert_eq!(load(&p).get(&7), Some(&t("2026-10-10T00:00:00Z")));
+/// A laptop that is on for less than an hour at a time: the first round comes before the network, and with it the time.
+#[tokio::test]
+async fn without_the_time_the_next_round_comes_soon() {
+    let (_d, paths, r) = setup();
+    r.respond("timedatectl show", Output::ok("no\n"));
+    r.respond("timedatectl show", Output::ok("yes\n"));
+    let job = HomeCleanupJob::with_fs(r, FakeFs::new(&[PLENTY], &[10001]));
+    let cx = cx(Arc::new(FakeRunner::new()), paths.clone());
+    job.run(&cx).await;
+    assert_eq!(read_record(&paths).days, 100);
+    assert_eq!(job.every(), Duration::from_secs(300));
+    job.run(&cx).await;
+    assert_eq!(read_record(&paths).days, 101);
+    assert_eq!(job.every(), Duration::from_secs(3600));
+}
+
+/// The rule (owner, 2026-12-30): whoever signed in in the last 30 days keeps their files, however low the disk is.
+#[tokio::test]
+async fn nobody_goes_within_thirty_days() {
+    let (_d, paths, r) = setup();
+    write_record(&paths, &away_since(&[(10001, 69), (10002, 68)]));
+    for u in [10001, 10002] {
+        inactive(&r, u, 1);
+    }
+    let fs = FakeFs::new(&[LOW, LOW], &[10001, 10002]);
+    run_job(fs.clone(), r, paths).await;
+    assert_eq!(fs.removed(), vec![10002]);
+}
+
+#[tokio::test]
+async fn a_round_counts_the_day_and_renews_whoever_is_signed_in() {
+    let (_d, paths, r) = setup_with(Output::ok(
+        r#"[{"uid":10002,"user":"b@school.ac.th","linger":false,"state":"active"},{"uid":10005,"user":"x","linger":false,"state":"active"}]"#,
+    ));
+    r.respond("timedatectl show", Output::ok("yes\n"));
+    let fs = FakeFs::new(&[PLENTY], &[10001, 10002]);
+    let out = cleanup(
+        fs.as_ref(),
+        r.as_ref(),
+        &paths,
+        &|| t("2026-12-30T10:00:00Z"),
+        &Default::default(),
+    );
+    assert!(out[0].ok, "{out:?}");
+    assert_eq!(
+        read_record(&paths),
+        Record {
+            days: 101,
+            date: Some("2026-12-30".parse().unwrap()),
+            // 10005 has neither a home nor an entry
+            people: BTreeMap::from([(10001, 12), (10002, 101)]),
+        }
+    );
+}
+
+/// Days on which nobody is removed for these reasons are not counted either: the first round afterwards would remove
+/// everyone at once.
+#[tokio::test]
+async fn without_a_policy_or_the_sessions_the_record_is_left_alone() {
+    for policy in [false, true] {
+        for space in [LOW, PLENTY] {
+            let sessions = if policy {
+                Output::fail(1, "timeout")
+            } else {
+                Output::ok(ROOT_ONLY)
+            };
+            let (_d, paths, r) = setup_with(sessions);
+            write_policy(&paths, policy);
+            r.respond("timedatectl show", Output::ok("yes\n"));
+            inactive(&r, 10001, 1);
+            let before = std::fs::read(sign_ins::path_in(&paths)).unwrap();
+            let fs = FakeFs::new(&[space], &[10001, 10009]);
+            let out = run_items(fs.clone(), r, paths.clone()).await;
+            assert_eq!(std::fs::read(sign_ins::path_in(&paths)).unwrap(), before);
+            assert!(fs.removed().is_empty());
+            assert_eq!(items(&out), vec!["homes"]);
+            assert_eq!(out[0].ok, space == PLENTY, "{out:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_record_that_cannot_be_used_is_reported_and_removes_nobody() {
+    for space in [LOW, PLENTY] {
+        let (_d, paths, r) = setup();
+        inactive(&r, 10001, 1);
+        let dir = paths.var_dir.join("homes");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::write(&dir, b"").unwrap();
+        let fs = FakeFs::new(&[space], &[10001]);
+        let out = run_items(fs.clone(), r, paths).await;
+        assert!(fs.removed().is_empty());
+        assert_eq!(items(&out), vec!["homes"]);
+        assert!(!out[0].ok);
+        let d = out[0].detail.as_ref().unwrap();
+        assert!(d.contains("sign-in record cannot be"), "{d}");
+    }
+}
+
+#[tokio::test]
+async fn a_disk_full_of_recent_files_is_its_own_item() {
+    let (_d, paths, r) = setup();
+    write_record(&paths, &away_since(&[(10001, 100), (10002, 12)]));
+    inactive(&r, 10002, 1);
+    let fs = FakeFs::new(&[LOW, STILL_LOW], &[10001, 10002]);
+    let out = run_items(fs.clone(), r.clone(), paths.clone()).await;
+    assert_eq!(fs.removed(), vec![10002]);
+    assert_eq!(items(&out), vec!["homes", "homes:full"]);
+    assert!(!out[1].ok);
+    let d = out[1].detail.as_ref().unwrap();
+    assert!(!d.contains("1000") && !d.contains('@'), "{d}");
+    // Gone as soon as there is space
+    let out = run_items(FakeFs::new(&[PLENTY], &[10001]), r, paths).await;
+    assert_eq!(items(&out), vec!["homes"]);
+}
+
+/// Then it is not true that nobody's files may be removed, or not known.
+#[tokio::test]
+async fn a_round_with_errors_does_not_say_full() {
+    let left = Removal {
+        errors: 1,
+        ..Default::default()
+    };
+    for (refuse, empties) in [
+        (vec![10001], vec![]),
+        (vec![], vec![Removal::default(), left]),
+        (vec![], vec![left, left]),
+    ] {
+        let (_d, paths, r) = setup();
+        inactive(&r, 10001, 1);
+        let fs = FakeFs::build(&[LOW], &[10001], &refuse, empties);
+        let out = run_items(fs, r, paths).await;
+        assert_eq!(items(&out), vec!["homes"], "{out:?}");
+        assert!(!out[0].ok);
+    }
+    // The sessions cannot be listed any more right before the move
+    let (_d, paths, r) = setup();
+    r.respond("loginctl list-users", Output::fail(1, "timeout"));
+    let out = run_items(FakeFs::new(&[LOW], &[10001]), r, paths).await;
+    assert_eq!(items(&out), vec!["homes"], "{out:?}");
+    // Whose home it is, whether they are here, whether they are signing in
+    for unknown in ["getent", "systemctl", "queue"] {
+        let (_d, paths, r) = setup();
+        let r2 = FakeRunner::new();
+        r2.respond("loginctl list-users", Output::ok(ROOT_ONLY));
+        match unknown {
+            "getent" => r2.respond("getent passwd -- 10001", Output::fail(1, "timeout")),
+            _ => r2.respond(
+                "getent passwd -- 10001",
+                r.run(&Cmd::new("getent", &["passwd", "--", "10001"]))
+                    .unwrap(),
+            ),
+        }
+        match unknown {
+            "systemctl" => r2.respond(
+                "systemctl is-active user-10001.slice",
+                Output::fail(1, "Failed to connect to bus"),
+            ),
+            _ => inactive(&r2, 10001, 1),
+        }
+        if unknown == "queue" {
+            std::fs::create_dir_all(paths.root.join("run/arbella-os")).unwrap();
+            std::fs::write(paths.root.join("run/arbella-os/login-queue"), b"").unwrap();
+        }
+        let fs = FakeFs::new(&[LOW], &[10001]);
+        let out = run_items(fs.clone(), Arc::new(r2), paths).await;
+        assert!(fs.removed().is_empty());
+        assert_eq!(items(&out), vec!["homes"], "{unknown}: {out:?}");
+    }
 }
 
 /// 复审 N2：上一轮留下、删不掉的那一处，不算到之后每个家目录头上。
@@ -1024,11 +1125,11 @@ fn drain_and_record_writes_before_returning() {
     std::fs::create_dir(&q).unwrap();
     std::fs::set_permissions(&q, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::fs::write(q.join("10001"), b"").unwrap();
-    let p = d.path().join("var/homes/last-login.json");
+    let p = d.path().join("var/homes/sign-ins.json");
     std::fs::create_dir_all(d.path().join("var")).unwrap();
-    let now = t("2026-10-17T00:00:00Z");
-    assert_eq!(drain_and_record(&q, &p, now), vec![10001]);
-    assert_eq!(load(&p).get(&10001), Some(&now));
+    assert_eq!(drain_and_record(&q, &p), vec![10001]);
+    let r: Record = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+    assert_eq!(r.people, BTreeMap::from([(10001, 0)]));
     assert!(std::fs::read_dir(&q).unwrap().next().is_none());
 }
 
@@ -1048,15 +1149,13 @@ fn queue_with(d: &Path, uids: &[u32]) -> PathBuf {
 fn record_is_written_before_the_queue_marker_goes() {
     let (_d, paths, _r) = setup();
     let q = queue_with(&paths.root, &[10001]);
-    let p = last_login_path(&paths);
-    let now = Utc::now();
     let uids = crate::login_queue::drain_with(&q, |uids| {
         assert_eq!(uids, &[10001]);
         assert!(
             queued(&paths).unwrap().contains(&10001),
             "the marker is still there while the record is written"
         );
-        record_logins(&p, uids, now).unwrap();
+        sign_in(&paths, uids[0]);
         assert!(
             queued(&paths).unwrap().contains(&10001),
             "after the record is written and before the marker is removed: both are visible"
@@ -1068,7 +1167,7 @@ fn record_is_written_before_the_queue_marker_goes() {
         queued(&paths).unwrap().is_empty(),
         "the marker is removed after writing"
     );
-    assert_eq!(load(&p).get(&10001), Some(&now));
+    assert_eq!(read_record(&paths).people.get(&10001), Some(&100));
 }
 
 /// 复审 R1：记录写不进去时队列里的记号留着（这个人仍算正在用），uid 照样交给登录脚本。
@@ -1080,15 +1179,15 @@ fn failed_record_keeps_the_queue_marker() {
     let bad_var = paths.root.join("badvar");
     std::fs::create_dir_all(&bad_var).unwrap();
     std::fs::write(bad_var.join("homes"), b"x").unwrap();
-    let p = bad_var.join("homes/last-login.json");
-    assert_eq!(drain_and_record(&q, &p, Utc::now()), vec![10001]);
+    let p = bad_var.join("homes/sign-ins.json");
+    assert_eq!(drain_and_record(&q, &p), vec![10001]);
     assert!(
         queued(&paths).unwrap().contains(&10001),
         "the marker is kept"
     );
     // 第二次（例如下次叫醒）写得进去：这回删掉
-    let good = last_login_path(&paths);
-    assert_eq!(drain_and_record(&q, &good, Utc::now()), vec![10001]);
+    let good = sign_ins::path_in(&paths);
+    assert_eq!(drain_and_record(&q, &good), vec![10001]);
     assert!(queued(&paths).unwrap().is_empty());
 }
 

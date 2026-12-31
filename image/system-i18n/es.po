@@ -67,3 +67,9 @@ msgstr "Este equipo no ha podido unirse a tu escuela. Inténtalo de nuevo o preg
 
 msgid "This computer joined %s."
 msgstr "Este equipo se ha unido a %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Has usado la mayor parte de tu espacio en este equipo. Elimina los archivos que ya no necesites."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Tu espacio en este equipo está lleno. Para guardar archivos nuevos, elimina algunos que ya no necesites."

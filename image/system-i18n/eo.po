@@ -67,3 +67,9 @@ msgstr "Ĉi tiu komputilo ne povis aliĝi al via lernejo. Reprovu, aŭ demandu l
 
 msgid "This computer joined %s."
 msgstr "Ĉi tiu komputilo aliĝis al %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Vi jam uzis la plimulton de via spaco en ĉi tiu komputilo. Forigu dosierojn, kiujn vi ne plu bezonas."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Via spaco en ĉi tiu komputilo estas plena. Por konservi novajn dosierojn, forigu kelkajn, kiujn vi ne plu bezonas."

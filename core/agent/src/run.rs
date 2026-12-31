@@ -392,8 +392,8 @@ struct Login {
     export: PathBuf,
     /// The session's login scripts under the user layer (`<root>/var/lib/os-public/session/login-scripts`).
     session_export: PathBuf,
-    /// 最近登录记录（`<root>/var/lib/os-system/homes/last-login.json`，Task 19）。
-    last_login: PathBuf,
+    /// Who signed in when ([`crate::homes::sign_ins::SIGN_INS`] under the root).
+    sign_ins: PathBuf,
     runner: Arc<dyn Runner>,
     /// 取到了、还没跑的 uid。
     pending: BTreeSet<u32>,
@@ -632,7 +632,7 @@ impl Agent {
                 queue: cfg_root_join(&cfg_root, login_queue::QUEUE_DIR),
                 export: cfg_root_join(&cfg_root, login_queue::EXPORT_DIR),
                 session_export: cfg_root_join(&cfg_root, login_queue::SESSION_EXPORT_DIR),
-                last_login: cfg_root_join(&cfg_root, crate::homes::LAST_LOGIN),
+                sign_ins: cfg_root_join(&cfg_root, crate::homes::sign_ins::SIGN_INS),
                 runner: Arc::new(RealRunner),
                 pending: BTreeSet::new(),
                 notify: BTreeSet::new(),
@@ -1155,10 +1155,9 @@ impl Agent {
         if self.mode != Mode::Resident {
             return;
         }
-        // 取走队列并当场记下登录时刻（Task 19 复审 N1）：在叫醒任何后台任务之前写进去，家目录清理的任何一轮都看得到
-        // 这个人刚登录过。一个小 JSON 文件，同步写；失败只记日志，不影响登录
-        let uids =
-            crate::homes::drain_and_record(&self.login.queue, &self.login.last_login, Utc::now());
+        // Taken and recorded in one step, before any job is woken: every round of the home cleanup sees the sign-in. One
+        // small file, written synchronously; a failure is only logged
+        let uids = crate::homes::drain_and_record(&self.login.queue, &self.login.sign_ins);
         // The user layer after every wake-up, also a logout's (its queue is empty): lift, or revert to neutral
         self.session_kick.notify_one();
         if uids.is_empty() {

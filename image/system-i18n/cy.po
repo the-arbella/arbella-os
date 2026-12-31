@@ -67,3 +67,9 @@ msgstr "Methodd y cyfrifiadur hwn ag ymuno â'ch ysgol. Rhowch gynnig arall arni
 
 msgid "This computer joined %s."
 msgstr "Ymunodd y cyfrifiadur hwn â %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Rydych wedi defnyddio'r rhan fwyaf o'ch gofod ar y cyfrifiadur hwn. Dileuwch ffeiliau nad oes eu hangen arnoch mwyach."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Mae eich gofod ar y cyfrifiadur hwn yn llawn. I gadw ffeiliau newydd, dileuwch rai nad oes eu hangen arnoch mwyach."

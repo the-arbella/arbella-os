@@ -67,3 +67,9 @@ msgstr "Le khompyuter ayikwazanga ukujoyina isikolo sakho. Zama kwakhona, okanye
 
 msgid "This computer joined %s."
 msgstr "Le khompyutha ijoyine i-%s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Usebenzise uninzi lendawo yakho kule khompyuter. Cima iifayile ongasafuni ukuzisebenzisa."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Indawo yakho kule khompyuter izele. Ukugcina iifayile ezintsha, cima ezinye iifayile ongasafuni ukuzisebenzisa."

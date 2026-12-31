@@ -1,0 +1,104 @@
+# Mutations for mutate.py (formal-verify): what the cleanup could lose.
+
+mutation the day of the sign-in is not allowed for
+detects NeverEarly
+only keep=1
+- d - s[p] > Keep + 1
++ d - s[p] > Keep
+
+mutation the rule before this change: whoever has been away longest goes, however recent
+detects NeverEarly
+only keep=1
+- Removable(p, d, s) == s[p] # None /\ d - s[p] > Keep + 1
++ Removable(p, d, s) == s[p] # None
+
+mutation the record is not read again before the rename
+detects NeverEarly
+only keep=1
+-   /\ IF who \notin queue /\ Removable(who, days, seen)
++   /\ IF TRUE
+
+mutation the markers are not looked at before the rename
+detects NeverEarly
+only misses=2
+-   /\ IF who \notin queue /\ Removable(who, days, seen)
++   /\ IF Removable(who, days, seen)
+
+mutation the sign-in is recorded only when the agent takes the marker
+detects NeverEarly
+only base
+-         /\ seen' = [Known EXCEPT ![p] = days]
++         /\ seen' = Known
+
+mutation a sign-in that cannot write leaves its marker only at the end
+detects NeverEarly
+only misses=2
+-         /\ queue' = queue \cup {p}
+-         /\ UNCHANGED <<seen, earlier>>
++         /\ UNCHANGED <<queue, seen, earlier>>
+
+mutation the older image's record is ignored
+detects NeverEarly
+only backs=1
+- Known == IF earlier THEN
++ Known == IF FALSE THEN
+
+mutation people with a session are not kept on record
+detects NeverEarly
+only keep=1
+- IF p \in act \/ seen[p] = None THEN d
++ IF seen[p] = None THEN d
+
+mutation a round that cannot write goes on
+detects NeverEarly
+only faults=2 jumps=1
+-      THEN /\ pc' = "idle"
+-           /\ UNCHANGED disk
++      THEN /\ pc' = "check"
++           /\ UNCHANGED disk
+
+mutation a lost record makes everyone the oldest
+detects NeverEarly
+only faults=1
+- IF p \in act \/ seen[p] = None THEN d ELSE Known[p]]
++ IF p \in act THEN d ELSE IF seen[p] = None THEN -9 ELSE Known[p]]
+
+mutation the count does not ask whether the clock is synchronized
+detects NeverEarly
+only jumps=2
+- CountsToday == synced /\ Date # date
++ CountsToday == Date # date
+
+mutation every round counts a day
+detects NeverEarly
+only keep=1
+- CountsToday == synced /\ Date # date
++ CountsToday == synced
+
+mutation days are counted while the cleanup is stopped
+detects StoppedStandsStill
+only stop
+-   /\ pc = "idle" /\ ~stopped
+-   /\ act' = on
++   /\ pc = "idle"
++   /\ act' = on
+
+mutation nobody ever becomes removable
+detects reach:SomebodyRemoved
+only base
+- d - s[p] > Keep + 1
++ d - s[p] > Keep + 9
+
+mutation an entry of nobody
+detects TypeOK
+only keep=1
+-   /\ who' = p
+-   /\ pc' = "remove"
++   /\ who' = p
++   /\ pc' = "removing"
+
+mutation the policy is not looked at before the rename
+detects StoppedStandsStill
+only stop
+-   /\ pc = "remove" /\ ~stopped
++   /\ pc = "remove"

@@ -3963,4 +3963,30 @@ if ! grep -qF 'refresh_list=$R/usr/lib/arbella-os/etc-refresh' image/mkosi.final
 fi
 [ "$r" = 0 ] && ok 96 "/etc/skel is renewed from the image at every boot, and schools can put files there"
 
+# 97. The limit on each person's files: the quota is switched on before the login screen, and nothing of the package runs on
+#     its own (its quota.service and cron job work from an fstab this image does not have)
+r=0
+hq=$rel/mkosi.extra/usr/lib/systemd/system/os-home-quota.service
+for l in 'Type=oneshot' 'ExecStart=/usr/lib/arbella-os/agent quota-on' 'Before=display-manager.service gdm.service os-agent.service' 'TimeoutStartSec=40'; do
+	grep -qxF "$l" "$hq" 2>/dev/null || {
+		bad 97 "os-home-quota.service should have $l"
+		r=1
+	}
+done
+if grep -qE '^(Private|Protect|ReadOnly|ReadWrite|Inaccessible)[A-Za-z]*=' "$hq" 2>/dev/null; then
+	bad 97 "os-home-quota.service mounts the root again: it must not run in a mount namespace of its own"
+	r=1
+fi
+grep -qxF 'Wants=os-home-quota.service' "$rel/mkosi.extra/usr/lib/systemd/system/gdm.service.d/50-os-home-quota.conf" 2>/dev/null || {
+	bad 97 "gdm.service.d/50-os-home-quota.conf should have Wants=os-home-quota.service (a failure does not hold the login screen up)"
+	r=1
+}
+for l in quota /usr/lib/systemd/system/quota.service /usr/lib/systemd/system/quotarpc.service /etc/init.d/quota /etc/init.d/quotarpc /etc/cron.daily/quota; do
+	grep -qE "^ +$l\$" "$rel/mkosi.conf" || {
+		bad 97 "mkosi.conf should list $l (the package under Packages=, its own services under RemoveFiles=)"
+		r=1
+	}
+done
+[ "$r" = 0 ] && ok 97 "the disk quota is switched on before the login screen, by our unit alone"
+
 exit $fail

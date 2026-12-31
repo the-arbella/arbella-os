@@ -67,3 +67,9 @@ msgstr "Šis dators nevarēja pievienoties jūsu skolai. Mēģiniet vēlreiz vai
 
 msgid "This computer joined %s."
 msgstr "Šis dators pievienojās: %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Jūs esat izmantojis lielāko daļu sava krātuves vietas šajā datorā. Dzēsiet failus, kas vairs nav vajadzīgi."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Jūsu vieta šajā datorā ir pilna. Lai saglabātu jaunus failus, izdzēsiet dažus failus, kas vairs nav vajadzīgi."

@@ -67,3 +67,9 @@ msgstr "Þessi tölva gat ekki tengst skólanum þínum. Reyndu aftur eða spur�
 
 msgid "This computer joined %s."
 msgstr "Þessi tölva gekk til liðs við %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Þú hefur notað mest af plássinu þínu á þessari tölvu. Eyddu skrám sem þú þarft ekki lengur."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Plássið þitt á þessari tölvu er fullt. Til að vista nýjar skrár skaltu eyða sumum skrám sem þú þarft ekki lengur."

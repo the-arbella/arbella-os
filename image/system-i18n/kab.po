@@ -67,3 +67,9 @@ msgstr "Aselkim-a ur yezmir ara ad yeddukkel ɣer uɣerbaz-ik. Ɛreḍ tikkelt-n
 
 msgid "This computer joined %s."
 msgstr "Aselkim-a yernu ɣer %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Tesseqdaceḍ aṭas n uḍris-ik deg aselkim-a. Kkes ifuyla i ur tesriḍ ara akk."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Uḍris-ik deg aselkim-a yeččur. Akken ad teknuḍ ifuyla imaynuten, kkes-d kra n yifuyla i ur tesriḍ ara akk."

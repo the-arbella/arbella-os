@@ -67,3 +67,9 @@ msgstr "Acest calculator nu s-a putut alătura școlii dumneavoastră. Încerca�
 
 msgid "This computer joined %s."
 msgstr "Acest calculator s-a alăturat la %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Ați folosit cea mai mare parte a spațiului dumneavoastră de pe acest calculator. Ștergeți fișierele de care nu mai aveți nevoie."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Spațiul dumneavoastră de pe acest calculator este plin. Pentru a salva fișiere noi, ștergeți unele fișiere de care nu mai aveți nevoie."

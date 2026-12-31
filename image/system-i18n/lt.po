@@ -67,3 +67,9 @@ msgstr "Šis kompiuteris negalėjo prisijungti prie jūsų mokyklos. Bandykite d
 
 msgid "This computer joined %s."
 msgstr "Šis kompiuteris prisijungė prie %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Daugiausia jūsų vietos šiame kompiuteryje jau užimta. Ištrinkite failus, kurių nebereikia."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Jūsų vieta šiame kompiuteryje pilna. Norėdami įrašyti naujus failus, ištrinkite kai kuriuos failus, kurių nebereikia."

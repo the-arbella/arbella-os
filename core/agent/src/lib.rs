@@ -13,6 +13,7 @@ pub mod diag;
 pub mod disk_reserve;
 pub mod erase;
 pub mod fetch;
+pub mod home_quota;
 pub mod homes;
 pub mod hw;
 pub mod i18n;

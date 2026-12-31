@@ -67,3 +67,9 @@ msgstr "កុំព្យូទ័រនេះមិនអាចចូលរួ
 
 msgid "This computer joined %s."
 msgstr "កុំព្យូទ័រនេះបានចូលរួម %s។"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "អ្នកបានប្រើប្រាស់ភាគច្រើននៃទំហំផ្ទុករបស់អ្នកនៅលើកុំព្យូទ័រនេះ។ សូមលុបឯកសារដែលអ្នកលែងត្រូវការ។"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "ទំហំផ្ទុករបស់អ្នកនៅលើកុំព្យូទ័រនេះពេញហើយ។ ដើម្បីរក្សាទុកឯកសារថ្មី សូមលុបឯកសារមួយចំនួនដែលអ្នកលែងត្រូវការ។"

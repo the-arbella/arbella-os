@@ -88,3 +88,11 @@ msgstr ""
 #. A desktop notification in the session of the person whose sign-in joined this computer to a school; %s is the school's name.
 msgid "This computer joined %s."
 msgstr ""
+
+#. A desktop notification: the person's own files take up 80% of what one person may use on this shared computer.
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr ""
+
+#. A desktop notification: the person has reached the most that one person may use on this shared computer; nothing new can be saved.
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr ""

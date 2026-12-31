@@ -1,0 +1,15 @@
+# Before the login screen, at every start: switches on the disk quota that keeps one person's files from filling the
+# computer (core/agent/src/home_quota.rs). The people's files are counted here, so nobody may be signed in yet, and the
+# agent sets nobody's limit before that (os-agent.service).
+# Started by the Wants= of gdm.service.d/50-os-home-quota.conf: a failure or a timeout only fails this unit; the computer
+# then runs without limits until the next start. The agent bounds each count at 15 seconds, and makes at most two.
+[Unit]
+Description=Arbella OS agent: limit the disk space of each person
+Documentation=file:/usr/lib/arbella-os/agent
+After=local-fs.target systemd-remount-fs.service
+Before=display-manager.service gdm.service os-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/arbella-os/agent quota-on
+TimeoutStartSec=40

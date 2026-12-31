@@ -67,3 +67,9 @@ msgstr "ဤကွန်ပျူတာသည် သင့်ကျောင်�
 
 msgid "This computer joined %s."
 msgstr "ဤကွန်ပျူတာသည် %s သို့ ဝင်ရောက်ပြီးပါပြီ။"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "ဤကွန်ပျူတာပေါ်ရှိ သင့်နေရာ အများစုကို အသုံးပြုပြီးပါပြီ။ မလိုအပ်တော့သော ဖိုင်များကို ဖျက်ပါ။"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "ဤကွန်ပျူတာပေါ်ရှိ သင့်နေရာ ပြည့်နေပါပြီ။ ဖိုင်အသစ်များ သိမ်းဆည်းရန် မလိုအပ်တော့သော ဖိုင်အချို့ကို ဖျက်ပါ။"

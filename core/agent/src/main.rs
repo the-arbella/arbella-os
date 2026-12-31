@@ -239,6 +239,11 @@ fn main() -> ExitCode {
         let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
         return agent::support::main(std::env::args_os().skip(2));
     }
+    // os-home-quota.service, before the login screen; synchronous
+    if sub.as_deref() == Some(OsStr::new("quota-on")) {
+        let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
+        return agent::home_quota::main();
+    }
     // The sign-in screen's erase (settings design §6.6), started by `support host` as os-erase.service; synchronous
     if sub.as_deref() == Some(OsStr::new("erase")) {
         let _ = log::set_logger(&StderrLog).map(|()| log::set_max_level(env_level()));
@@ -447,6 +452,8 @@ async fn agent_main() -> anyhow::Result<()> {
                     RealRunner,
                 ))),
                 Arc::new(agent::homes::HomeCleanupJob::new(Arc::new(RealRunner))),
+                // How much disk one person may use
+                Arc::new(agent::home_quota::QuotaJob::new(Arc::new(RealRunner))),
                 // .deb apps: hands new settings to os-deb-apps.service and starts it, reports its results
                 Arc::new(agent::deb_apps::status::DebAppsStatus::new(Arc::new(
                     RealRunner,

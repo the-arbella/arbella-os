@@ -1,0 +1,23 @@
+# Matrix for tlc-matrix.sh (formal-verify). Keep stands for the 30 days; two people, so that one is removed while the
+# other signs in. Each run turns on one kind of trouble, the pair runs two that act on the same state.
+spec HomeCleanup.tla
+check INVARIANTS TypeOK NeverEarly
+check PROPERTIES StoppedStandsStill
+reach SomebodyRemoved | base
+reach SignInDuringRemoval | base
+reach CutAfterSignIn | faults=1
+reach UnwrittenSignInDuringRemoval | misses=2
+reach RemovedAfterOlderImage | backs=1
+reach BackAfterStop | stop
+reach StopDuringRemoval | stop
+reach RemovedAfterLie | lies=1
+run base | People={p1,p2} Keep=2 MaxDay=5 MaxJumps=0 MaxLies=0 MaxFaults=0 MaxMisses=0 MaxBacks=0 MaxStops=0
+run keep=1 | People={p1,p2} Keep=1 MaxDay=5 MaxJumps=0 MaxLies=0 MaxFaults=0 MaxMisses=0 MaxBacks=0 MaxStops=0
+run jumps=2 | People={p1} Keep=2 MaxDay=6 MaxJumps=2 MaxLies=0 MaxFaults=0 MaxMisses=0 MaxBacks=0 MaxStops=0
+run lies=1 | People={p1} Keep=3 MaxDay=5 MaxJumps=0 MaxLies=1 MaxFaults=0 MaxMisses=0 MaxBacks=0 MaxStops=0
+run lies=2 jumps=1 | People={p1} Keep=5 MaxDay=5 MaxJumps=1 MaxLies=2 MaxFaults=0 MaxMisses=0 MaxBacks=0 MaxStops=0
+run faults=1 | People={p1,p2} Keep=1 MaxDay=3 MaxJumps=0 MaxLies=0 MaxFaults=1 MaxMisses=0 MaxBacks=0 MaxStops=0
+run faults=2 jumps=1 | People={p1} Keep=2 MaxDay=5 MaxJumps=1 MaxLies=0 MaxFaults=2 MaxMisses=0 MaxBacks=0 MaxStops=0
+run stop | People={p1} Keep=2 MaxDay=5 MaxJumps=0 MaxLies=0 MaxFaults=0 MaxMisses=0 MaxBacks=0 MaxStops=2
+run misses=2 | People={p1,p2} Keep=1 MaxDay=3 MaxJumps=0 MaxLies=0 MaxFaults=0 MaxMisses=2 MaxBacks=0 MaxStops=0
+run backs=1 | People={p1,p2} Keep=1 MaxDay=4 MaxJumps=0 MaxLies=0 MaxFaults=0 MaxMisses=0 MaxBacks=1 MaxStops=0

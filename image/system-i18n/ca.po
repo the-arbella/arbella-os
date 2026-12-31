@@ -67,3 +67,9 @@ msgstr "Aquest ordinador no s'ha pogut unir a la vostra escola. Torneu-ho a prov
 
 msgid "This computer joined %s."
 msgstr "Aquest ordinador s'ha unit a %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Heu fet servir la major part del vostre espai en aquest ordinador. Suprimiu els fitxers que ja no necessiteu."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "L'espai que teniu en aquest ordinador és ple. Per desar fitxers nous, suprimiu alguns dels que ja no necessiteu."

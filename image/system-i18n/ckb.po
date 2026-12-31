@@ -67,3 +67,9 @@ msgstr "ئەم کۆمپیوتەرە نەیتوانی بچێتە ناو قوتا�
 
 msgid "This computer joined %s."
 msgstr "ئەم کۆمپیوتەرە بەشداری %s کرد."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "زۆربەی شوێنی خۆت لەم کۆمپیوتەرەدا بەکارهێناوە. ئەو پەڕگانە بسڕەوە کە دیتر پێویستت پێیان نییە."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "شوێنەکەت لەم کۆمپیوتەرەدا پڕە. بۆ پاشەکەوتکردنی پەڕگەی نوێ، هەندێک لەو پەڕگانە بسڕەوە کە دیتر پێویستت پێیان نییە."

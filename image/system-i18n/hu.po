@@ -67,3 +67,9 @@ msgstr "Ez a számítógép nem tudott csatlakozni az Ön iskolájához. Próbá
 
 msgid "This computer joined %s."
 msgstr "Ez a számítógép csatlakozott: %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Az Ön tárhelyének nagy részét már felhasználta ezen a számítógépen. Törölje azokat a fájlokat, amelyekre már nincs szüksége."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Az Ön tárhelye megtelt ezen a számítógépen. Új fájlok mentéséhez töröljön néhányat azokból, amelyekre már nincs szüksége."

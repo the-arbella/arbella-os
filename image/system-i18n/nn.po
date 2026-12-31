@@ -67,3 +67,9 @@ msgstr "Denne datamaskinen kunne ikkje bli med i skulen din. Prøv igjen, eller 
 
 msgid "This computer joined %s."
 msgstr "Denne datamaskinen vart med i %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Du har brukt mesteparten av plassen din på denne datamaskina. Slett filer du ikkje lenger treng."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Plassen din på denne datamaskina er full. For å lagre nye filer, slett nokre filer du ikkje lenger treng."

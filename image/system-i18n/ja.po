@@ -67,3 +67,9 @@ msgstr "このコンピューターは学校に参加できませんでした。
 
 msgid "This computer joined %s."
 msgstr "このコンピューターは %s に参加しました。"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "このコンピューターの容量の大部分を使用しています。不要になったファイルを削除してください。"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "このコンピューターの容量がいっぱいです。新しいファイルを保存するには、不要になったファイルを削除してください。"

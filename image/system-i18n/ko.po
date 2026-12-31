@@ -67,3 +67,9 @@ msgstr "이 컴퓨터가 학교에 가입하지 못했습니다. 다시 시도�
 
 msgid "This computer joined %s."
 msgstr "이 컴퓨터가 %s에 가입되었습니다."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "이 컴퓨터에서 저장 공간의 대부분을 사용했습니다. 더 이상 필요하지 않은 파일은 삭제하세요."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "이 컴퓨터의 저장 공간이 가득 찼습니다. 새 파일을 저장하려면 더 이상 필요하지 않은 파일을 일부 삭제하세요."

@@ -616,13 +616,15 @@ pub fn pam_session_main() -> ExitCode {
                 d => return exit_of(&d),
             };
             if let Some(uid) = uid {
+                // First of all: from here on the cleanup must leave this home alone
+                let begun = crate::homes::sign_ins::begin(&paths, uid);
                 // learning mode (format 3: the user config's `home`): tidy the home before the session starts (never
                 // fails the login). This must run before claim_from_pam (which can put files into the home), and
                 // pam-session runs before pam_mkhomedir and pam_systemd, so the home is not yet in use.
                 crate::system::home_tidy::on_login(&paths, &RealRunner, &user, uid, tidy);
                 // a school account that just signed in with the card claims the card's cookies (never fails the login)
                 crate::signin_handoff::claim_from_pam(&env_str("PAM_SERVICE"), &user, uid);
-                let _ = crate::login_queue::enqueue(uid);
+                crate::homes::sign_ins::finish(&paths, uid, begun, &RealRunner);
             }
             ExitCode::SUCCESS
         }

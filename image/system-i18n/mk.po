@@ -67,3 +67,9 @@ msgstr "Овој компјутер не успеа да се придружи �
 
 msgid "This computer joined %s."
 msgstr "Овој компјутер му се придружи на %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Го искористивте поголемиот дел од вашиот простор на овој компјутер. Избришете датотеки што повеќе не ви требаат."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Вашиот простор на овој компјутер е полн. За да зачувате нови датотеки, избришете некои што повеќе не ви требаат."

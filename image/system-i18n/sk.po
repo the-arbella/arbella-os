@@ -67,3 +67,9 @@ msgstr "Tento počítač sa nemohol pripojiť k vašej škole. Skúste to znova 
 
 msgid "This computer joined %s."
 msgstr "Tento počítač sa pripojil k %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Na tomto počítači ste využili väčšinu svojho miesta. Vymažte súbory, ktoré už nepotrebujete."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Vaše miesto na tomto počítači je plné. Ak chcete uložiť nové súbory, vymažte niektoré, ktoré už nepotrebujete."

@@ -67,3 +67,9 @@ msgstr "تعذّر على هذا الحاسوب الانضمام إلى مدرس
 
 msgid "This computer joined %s."
 msgstr "انضم هذا الكمبيوتر إلى %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "لقد استخدمت معظم مساحتك على هذا الحاسوب. احذف الملفات التي لم تعد بحاجة إليها."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "مساحتك على هذا الحاسوب ممتلئة. لحفظ ملفات جديدة، احذف بعض الملفات التي لم تعد بحاجة إليها."

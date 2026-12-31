@@ -67,3 +67,9 @@ msgstr "بۇ كومپيۇتېر مەكتىپىڭىزگە قوشۇلالمىدى.
 
 msgid "This computer joined %s."
 msgstr "بۇ كومپيۇتېر %s غا قوشۇلدى."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "بۇ كومپيۇتېردىكى بوشلۇقىڭىزنىڭ كۆپ قىسمى ئىشلىتىلىپ بولدى. ئەمدى كېرەكسىز ھۆججەتلەرنى ئۆچۈرۈڭ."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "بۇ كومپيۇتېردىكى بوشلۇقىڭىز تولدى. يېڭى ھۆججەتلەرنى ساقلاش ئۈچۈن، ئەمدى كېرەكسىز بەزى ھۆججەتلەرنى ئۆچۈرۈڭ."

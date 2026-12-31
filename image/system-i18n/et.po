@@ -67,3 +67,9 @@ msgstr "See arvuti ei saanud teie kooliga liituda. Proovige uuesti või küsige 
 
 msgid "This computer joined %s."
 msgstr "See arvuti liitus: %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Olete selle arvuti ruumist suure osa kasutanud. Kustutage failid, mida enam ei vaja."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Teie ruum selles arvutis on täis. Uute failide salvestamiseks kustutage mõned failid, mida enam ei vaja."

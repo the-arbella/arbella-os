@@ -1,41 +1,41 @@
-//! 共用机上 SSO 用户的家目录（spec §6.4，Ruling 14；计划 4b Task 19）：家目录留在本机，磁盘紧张时按最久未登录的
-//! 顺序删。
+//! The home directories of school accounts on a shared computer. They stay on the computer; when the disk runs low, the
+//! files of people who have been away for more than [`sign_ins::KEEP_DAYS`] days are removed, longest away first.
 //!
-//! - 每次登录（Task 18 的 [`crate::login_queue::drain`] 取到的每个 uid）[`record_login`] 记下时刻，存在 [`LAST_LOGIN`]
-//!   （0600，只在本机，不进回报）。文件坏了（解析不了、超过 [`MAX_LAST_LOGIN_BYTES`]）就改名为 `last-login.json.bad`、
-//!   回报一次，所有人按「现在第一次见到」重新开始（保守：不会因为记录丢了而先删谁）。
-//! - 记录在取走登录队列的同一步同步写（[`drain_and_record`]），在叫醒任何后台任务之前；登录记录在 [`RECENT_LOGIN`]
-//!   之内的、记号还在登录队列里的人都当作正在用（复审 N1：登录者自己的 PAM 会话阶段里，`pam_systemd` 之前
-//!   loginctl 与 slice 都还看不到他）。
-//! - [`HomeCleanupJob`]（每小时一轮、换了新包时一轮；登录叫醒不跑）：
-//!   1. 先删回收目录（[`trash::TRASH`]）里上一轮没删完的（中途崩溃、断电留下的）。
-//!   2. 每轮都给没有记录的 uid 补记「第一次见到」的时刻（不只在空间不够时）。
-//!   3. `/home` 的可用空间低于 [`needs_cleanup`] 的线才往下走。
-//!   4. 读 Task 10 写的登录策略（`login::POLICY_PATH`）；读不到、或它还不是由设置包写的（`from_bundle`
-//!      为假：这台电脑还没有学校），这一轮一个都不删。
-//!   5. 枚举 `/home` 的直接子目录（不跟随链接），名字经 `getent passwd <uid>`（authd 的用户不在 `/etc/passwd` 里）；
-//!      只认目录名与属主的用户名相同的那一个（复审 M3）。[`candidates`] 只留 SSO 账号（名字含 `@`，与 Task 17 一致），
-//!      去掉访客与正在用的人（`loginctl list-users` 里的，加上 `user-<uid>.slice` 还 active 的），按最近一次
-//!      登录从旧到新。
-//!   6. 逐个：再列一次 `loginctl`、再看一次 slice，然后 [`trash::to_trash`] 原子地挪进回收目录（之后登录的人由
-//!      `pam_mkhomedir` 拿到新的家目录），再 [`trash::empty_trash`] 有界地删（不跟随链接、不跨挂载、出错跳过计数）。
-//!      每删一个看一次 [`enough`]，够了就停。
-//! - 回报项 [`ITEM`] 的 `detail` 只有个数与大小，**不写名字与 uid**；日志里也只记计数，不记学生家目录里的名字。
-//! - 查不清的一律当作「不能删」：`loginctl` 失败这一轮不删；`systemctl is-active` 失败或状态不是明确的
-//!   inactive/failed 当作 active；`getent` 查不到名字的不删。
+//! Who signed in when is in [`sign_ins`]. [`HomeCleanupJob`] runs a round every hour (sooner while the clock is not
+//! synchronized) and when a new bundle arrives, not when a sign-in wakes the agent:
+//! 1. Empty the trash directory ([`trash::TRASH`]): what a crash or a power cut left of the round before.
+//! 2. With a login policy of a school in force and the signed-in users known: count the day, renew the entry of everyone
+//!    who is signed in, start one for every owner of a home without one. Without either, the record is not touched and
+//!    nobody is removed. A computer whose policy is not from a bundle has no school, or its school has stopped it: whoever
+//!    stops a whole computer must write `from_bundle` false, or its files go on being counted and removed.
+//! 3. Stop here unless the free space is below the line of [`needs_cleanup`].
+//! 4. [`candidates`]: people who are away, whose name has an `@` and is the name of their directory. Never the guest, a
+//!    kiosk account or a local account.
+//! 5. One by one: check the sessions and the slice again, then, under the lock of the record, the policy, the record and
+//!    the login queue, and move the home into the trash at once. `pam-session` writes the record (or, if it cannot, the marker in the
+//!    queue) before it uses the home, so a sign-in is either seen here or comes after the move and gets a new home from
+//!    `pam_mkhomedir`. Then empty the trash; stop when there is [`enough`] space.
+//!
+//! Still low after that, with nothing gone wrong: everybody's files are too recent to remove, and the round reports
+//! [`ITEM_FULL`] for the school's administrators.
+//!
+//! Reports and logs hold counts and sizes, never names or uids. Whatever cannot be found out means "do not remove". The model
+//! is `homes/spec/HomeCleanup.tla`.
 
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod sign_ins;
 pub mod trash;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -50,95 +50,23 @@ use crate::safefs;
 use crate::system::login::{LoginPolicy, MAX_POLICY_BYTES};
 use crate::system::sessions::{self, LOGIN_CMD_TIMEOUT};
 use crate::system::SysPaths;
+use sign_ins::Record;
 pub use trash::Removal;
 
-/// `uid → 最近一次登录的 UTC 时间`（0600，只在本机）。
-pub const LAST_LOGIN: &str = "/var/lib/os-system/homes/last-login.json";
-/// [`LAST_LOGIN`] 在 `SysPaths::var_dir` 下的子目录与文件名。
-const LAST_LOGIN_SUBDIR: &str = "homes";
-const LAST_LOGIN_FILE: &str = "last-login.json";
-/// 坏掉的登录记录改名为这个（同一目录）。
-pub const LAST_LOGIN_BAD: &str = "last-login.json.bad";
-/// 登录记录最多这么大（更大的当作坏了）。
-pub const MAX_LAST_LOGIN_BYTES: u64 = 1024 * 1024;
 /// 登录策略在 `var_dir` 下的位置（`login::POLICY_PATH`）。
 const POLICY_SUBDIR: &str = "login";
 const POLICY_FILE: &str = "policy.json";
 /// 回报项。
 pub const ITEM: &str = "homes";
+/// Reported only while the disk is low and nobody's files may be removed.
+pub const ITEM_FULL: &str = "homes:full";
 /// 家目录所在。
 pub const HOME_DIR: &str = "/home";
-/// 访客账号的名字（Task 11）。
-const GUEST: &str = "guest";
 const GIB: u64 = 1 << 30;
 const EVERY: Duration = Duration::from_secs(3600);
-
-/// [`LAST_LOGIN`] 的读改写在本进程里串行（登录时的记录与清理任务的补记各在自己的阻塞线程里）。
-static LAST_LOGIN_LOCK: Mutex<()> = Mutex::new(());
-
-// ---------------------------------------------------------------------------
-// 登录记录
-// ---------------------------------------------------------------------------
-
-/// 读 `path`。不存在是空的；坏了（解析不了、太大）改名为 [`LAST_LOGIN_BAD`] 并当作空的（下一次写入从头开始）。
-fn load(path: &Path) -> BTreeMap<u32, DateTime<Utc>> {
-    let Ok((parent, name)) = split(path) else {
-        return BTreeMap::new();
-    };
-    let dir = match safefs::open_abs_dir(parent, false) {
-        Ok(d) => d,
-        Err(e) => {
-            if !is_missing(&e) {
-                log::warn!("homes: cannot open the login record directory: {e:#}");
-            }
-            return BTreeMap::new();
-        }
-    };
-    let bytes = match safefs::open_file_at(&dir, name) {
-        Ok(None) => return BTreeMap::new(),
-        Ok(Some(f)) => {
-            let mut buf = Vec::new();
-            match f.take(MAX_LAST_LOGIN_BYTES + 1).read_to_end(&mut buf) {
-                Ok(_) => buf,
-                Err(e) => {
-                    log::warn!("homes: reading the login record failed: {e}");
-                    return BTreeMap::new();
-                }
-            }
-        }
-        Err(e) => {
-            log::warn!("homes: reading the login record failed: {e:#}");
-            return BTreeMap::new();
-        }
-    };
-    let parsed = if bytes.len() as u64 > MAX_LAST_LOGIN_BYTES {
-        None
-    } else {
-        serde_json::from_slice(&bytes).ok()
-    };
-    match parsed {
-        Some(m) => m,
-        None => {
-            log::warn!("homes: the login record is corrupt; renamed to {LAST_LOGIN_BAD}, everyone counts as first seen now");
-            if let Err(e) = safefs::rename_at(&dir, name, LAST_LOGIN_BAD) {
-                log::warn!("homes: renaming the corrupt login record failed: {e:#}");
-            }
-            BTreeMap::new()
-        }
-    }
-}
-
-/// 写 `path`（0600）。上两级（`var_dir` 与 `homes/`）不存在就建出来、都收紧到 0700；再往上（`/var/lib`）要已经存在。
-fn save(path: &Path, map: &BTreeMap<u32, DateTime<Utc>>) -> Result<()> {
-    let (parent, name) = split(path)?;
-    let (var, sub) = split(parent)?;
-    let var = safefs::open_abs_dir(var, true)?;
-    safefs::set_mode(&var, 0o700)?;
-    let dir = safefs::open_dir_at(&var, Path::new(sub), true)?;
-    safefs::set_mode(&dir, 0o700)?;
-    safefs::write_at(&dir, name, &serde_json::to_vec_pretty(map)?, 0o600)?;
-    Ok(())
-}
+/// After a round that could not count the day: the first one of a start comes before the network and the time, and many a
+/// laptop is not on for an hour.
+const EVERY_WITHOUT_DATE: Duration = Duration::from_secs(300);
 
 fn split(path: &Path) -> Result<(&Path, &str)> {
     let parent = path.parent().context("the path has no parent directory")?;
@@ -156,83 +84,26 @@ fn is_missing(e: &anyhow::Error) -> bool {
     })
 }
 
-/// 记下 `uid` 在 `now` 登录了（Task 18 的 `drain` 每拿到一个 uid 调一次）。
-pub fn record_login(path: &Path, uid: u32, now: DateTime<Utc>) -> Result<()> {
-    // 不往回拨：开机时 RTC 偏早、NTP 还没对上时登录，不会让这个人看起来最久没登录（复审 N1 附注）
-    record_logins(path, &[uid], now)
-}
-
-/// 取走登录队列（[`crate::login_queue::drain`]）并把每个 uid 记为在 `now` 登录（同步；失败只记日志）。主循环在叫醒
-/// 后台任务之前调它（复审 T19 N1）。
-///
-/// 先写记录、写成了才删队列里的记号（复审 R1）：清理那一轮先看队列、再看记录，「记号没了」就一定「记录已在盘上」。
-/// 写失败时记号留着（这个人仍算正在用），只记日志；下次叫醒再取、再写。
-pub fn drain_and_record(queue: &Path, last_login: &Path, now: DateTime<Utc>) -> Vec<u32> {
-    crate::login_queue::drain_with(queue, |uids| match record_logins(last_login, uids, now) {
-        Ok(()) => true,
-        Err(e) => {
-            log::warn!("recording the last login failed; the login queue marker is kept: {e:#}");
-            false
+/// Takes the login queue ([`crate::login_queue::drain`]) and records each uid as signed in, before the main loop wakes any
+/// job. The markers go only after the record is written; if it cannot be, they stay, and protect their people until the next
+/// wake-up.
+pub fn drain_and_record(queue: &Path, sign_ins: &Path) -> Vec<u32> {
+    crate::login_queue::drain_with(queue, |uids| {
+        match sign_ins::record(sign_ins, uids, sign_ins::LOCK_WAIT) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!(
+                    "recording the sign-ins failed; the login queue markers are kept: {e:#}"
+                );
+                false
+            }
         }
     })
-}
-
-/// 一次读改写记下多个 uid 的登录（不往回拨）。
-fn record_logins(path: &Path, uids: &[u32], now: DateTime<Utc>) -> Result<()> {
-    let _g = LAST_LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut map = load(path);
-    for uid in uids {
-        let t = map.get(uid).map_or(now, |old| (*old).max(now));
-        map.insert(*uid, t);
-    }
-    save(path, &map)
-}
-
-/// 没有家目录的 uid 的记录留这么久（登录叫醒的那一轮可能在 `pam_mkhomedir` 建出家目录之前跑，VM 实测）。
-const KEEP_HOMELESS: chrono::TimeDelta = chrono::TimeDelta::days(7);
-
-/// 没有记录的 uid 补记 `now`（第一次见到它的时刻）；去掉家目录已经没了、且超过 [`KEEP_HOMELESS`] 没登录的记录。
-/// 返回是否变了。
-pub fn fill_unseen(
-    map: &mut BTreeMap<u32, DateTime<Utc>>,
-    uids: &BTreeSet<u32>,
-    now: DateTime<Utc>,
-) -> bool {
-    let before = map.len();
-    map.retain(|u, t| uids.contains(u) || *t > now - KEEP_HOMELESS);
-    let mut changed = map.len() != before;
-    for u in uids {
-        if !map.contains_key(u) {
-            map.insert(*u, now);
-            changed = true;
-        }
-    }
-    changed
 }
 
 // ---------------------------------------------------------------------------
 // 纯判断
 // ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HomeEntry {
-    pub name: String,
-    pub uid: u32,
-    pub last_login: Option<DateTime<Utc>>,
-}
-
-/// 可以删的家目录，最久未登录的在前（见模块文档）。没有记录的排在最后（调用方先 [`fill_unseen`]，正常不会出现）。
-pub fn candidates(entries: &[HomeEntry], active_uids: &BTreeSet<u32>) -> Vec<HomeEntry> {
-    let mut out: Vec<HomeEntry> = entries
-        .iter()
-        .filter(|e| e.name.contains('@'))
-        .filter(|e| !e.name.eq_ignore_ascii_case(GUEST))
-        .filter(|e| !active_uids.contains(&e.uid))
-        .cloned()
-        .collect();
-    out.sort_by_key(|e| (e.last_login.is_none(), e.last_login, e.uid));
-    out
-}
 
 /// 要清理：可用空间低于总量的 15% 与 10 GiB 中较大的那个。
 pub fn needs_cleanup(free: u64, total: u64) -> bool {
@@ -330,43 +201,39 @@ impl HomeFs for RealHomeFs {
     }
 }
 
-/// `getent passwd <uid>` 的第 1 列；查不到、输出对不上（第 3 列不是这个 uid）为 `None`。
-fn name_of(uid: u32, runner: &dyn Runner) -> Option<String> {
+/// The name of `uid` (`getent passwd`). `None`: nobody has it. `Err`: not known.
+pub(crate) fn name_of(uid: u32, runner: &dyn Runner) -> Result<Option<String>> {
     let id = uid.to_string();
-    let out = runner
-        .run(&Cmd::new("getent", &["passwd", "--", &id]).timeout(LOGIN_CMD_TIMEOUT))
-        .ok()?;
-    if out.code != 0 {
-        return None;
+    let out = runner.run(&Cmd::new("getent", &["passwd", "--", &id]).timeout(LOGIN_CMD_TIMEOUT))?;
+    match out.code {
+        0 => {}
+        2 => return Ok(None),
+        code => anyhow::bail!("getent failed (exit code {code})"),
     }
-    let line = out.stdout.lines().next()?;
-    let f: Vec<&str> = line.split(':').collect();
-    (f.len() >= 3 && f[2] == id && !f[0].is_empty()).then(|| f[0].to_string())
+    let f: Vec<&str> = out
+        .stdout
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .collect();
+    Ok((f.len() >= 3 && f[2] == id && !f[0].is_empty()).then(|| f[0].to_string()))
 }
 
-/// `user-<uid>.slice` 是不是还在用：只有 `systemctl is-active` 明确回答 inactive / failed 才算不在用。
-fn slice_active(uid: u32, runner: &dyn Runner) -> bool {
+/// Whether `user-<uid>.slice` is in use: only a clear inactive or failed says no. `Err`: not known.
+fn slice_active(uid: u32, runner: &dyn Runner) -> Result<bool> {
     let unit = format!("user-{uid}.slice");
-    match runner.run(&Cmd::new("systemctl", &["is-active", &unit]).timeout(LOGIN_CMD_TIMEOUT)) {
-        Ok(o) if o.code != 0 => !matches!(o.stdout.trim(), "inactive" | "failed"),
-        _ => true,
+    let o = runner.run(&Cmd::new("systemctl", &["is-active", &unit]).timeout(LOGIN_CMD_TIMEOUT))?;
+    match (o.code, o.stdout.trim()) {
+        (0, _) => Ok(true),
+        (code, "") => anyhow::bail!("systemctl is-active failed (exit code {code})"),
+        (_, state) => Ok(!matches!(state, "inactive" | "failed")),
     }
 }
 
 /// 登录着的 uid（`loginctl list-users`）；列不出、解析不了是错误。
 fn logged_in(runner: &dyn Runner) -> Result<BTreeSet<u32>> {
     sessions::list_users(runner).and_then(|j| sessions::logged_in_uids(&j))
-}
-
-/// 登录记录在这么久之内的人当作正在用（复审 T19 N1）。
-pub const RECENT_LOGIN: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
-
-/// 登录记录在 [`RECENT_LOGIN`] 之内的 uid。
-fn recent(map: &BTreeMap<u32, DateTime<Utc>>, now: DateTime<Utc>) -> BTreeSet<u32> {
-    map.iter()
-        .filter(|(_, t)| **t > now - RECENT_LOGIN)
-        .map(|(u, _)| *u)
-        .collect()
 }
 
 /// 登录队列（Task 18 的 `pam-session` 放的记号，agent 还没取走）里的 uid。只读、不取；目录不存在为空。
@@ -385,21 +252,42 @@ fn queued(paths: &SysPaths) -> Result<BTreeSet<u32>> {
         .collect())
 }
 
-/// 挪走之前的最后一次核对：loginctl 里有、slice 不是明确的 inactive、登录队列里有、刚登录过，都算正在用。
-/// 查不清的（loginctl 或队列读不了）也算。
-fn in_use_now(uid: u32, runner: &dyn Runner, paths: &SysPaths) -> bool {
-    if logged_in(runner).map_or(true, |a| a.contains(&uid)) || slice_active(uid, runner) {
-        return true;
-    }
-    // 先看队列、再看记录（复审 R1）：drain_and_record 写好记录才删记号，两处之一一定看得到刚登录的人
-    if queued(paths).map_or(true, |q| q.contains(&uid)) {
-        return true;
-    }
-    let map = {
-        let _g = LAST_LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        load(&last_login_path(paths))
-    };
-    recent(&map, Utc::now()).contains(&uid)
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Candidate {
+    name: String,
+    uid: u32,
+    /// Their entry in the record.
+    day: u32,
+}
+
+/// The homes that may be removed, longest away first, and how many are left out because their owner is not known now.
+fn candidates(
+    homes: &[(String, u32)],
+    record: &Record,
+    runner: &dyn Runner,
+) -> (Vec<Candidate>, usize) {
+    let mut unknown = 0;
+    let mut out: Vec<Candidate> = homes
+        .iter()
+        .filter(|(dir, uid)| *uid != 0 && dir.contains('@') && record.away(*uid))
+        .filter(|(dir, uid)| match name_of(*uid, runner) {
+            Ok(name) => name.as_ref() == Some(dir),
+            Err(e) => {
+                unknown += 1;
+                log::warn!("homes: cannot look up the owner of a home directory: {e:#}");
+                false
+            }
+        })
+        .filter_map(|(dir, uid)| {
+            Some(Candidate {
+                name: dir.clone(),
+                uid: *uid,
+                day: *record.people.get(uid)?,
+            })
+        })
+        .collect();
+    out.sort_by_key(|c| (c.day, c.uid));
+    (out, unknown)
 }
 
 /// 登录策略读不到、或还不是设置包写的。
@@ -431,14 +319,12 @@ fn check_policy(paths: &SysPaths) -> std::result::Result<(), PolicyUnknown> {
     }
 }
 
-fn last_login_path(paths: &SysPaths) -> PathBuf {
-    paths.var_dir.join(LAST_LOGIN_SUBDIR).join(LAST_LOGIN_FILE)
-}
-
-/// 坏掉的登录记录（`.bad`）的修改时间；没有为 `None`。
-fn bad_mtime(paths: &SysPaths) -> Option<SystemTime> {
-    let dir = safefs::open_abs_dir(&paths.var_dir.join(LAST_LOGIN_SUBDIR), false).ok()?;
-    safefs::mtime_at(&dir, LAST_LOGIN_BAD).ok().flatten()
+/// When the record last turned out to be corrupt ([`sign_ins::SIGN_INS_BAD`]).
+fn bad_mtime(record: &Path) -> Option<SystemTime> {
+    let dir = safefs::open_abs_dir(record.parent()?, false).ok()?;
+    safefs::mtime_at(&dir, sign_ins::SIGN_INS_BAD)
+        .ok()
+        .flatten()
 }
 
 fn result(ok: bool, detail: String) -> ItemResult {
@@ -472,17 +358,25 @@ fn with_notes(ok: bool, body: String, notes: &[String]) -> ItemResult {
     result(ok && notes.is_empty(), d)
 }
 
-/// 一轮清理（阻塞），见模块文档。`bad_seen`：上次回报过的坏记录（`.bad`）的修改时间，同一份只回报一次。
+/// What one round leaves for the next.
+#[derive(Default)]
+pub struct Seen {
+    /// When the corrupt record reported last was made; each is reported once.
+    bad: Mutex<Option<SystemTime>>,
+    /// The last round could count no day because the clock was not synchronized.
+    no_date: AtomicBool,
+}
+
+/// One round (blocking), see the module documentation.
 pub fn cleanup(
     fs: &dyn HomeFs,
     runner: &dyn Runner,
     paths: &SysPaths,
-    now: DateTime<Utc>,
-    bad_seen: &Mutex<Option<SystemTime>>,
-) -> ItemResult {
+    clock: &dyn Fn() -> DateTime<Utc>,
+    seen: &Seen,
+) -> Vec<ItemResult> {
     let mut notes = vec![];
-    // 1. 上一轮没删完的
-    // 删不掉的旧项每次 empty_trash 都会再数一遍：之后每个家目录只算比它多出来的（复审 N2）
+    // What cannot be removed is counted again by every empty_trash: each home only answers for what it adds
     let mut stale_left = match fs.empty_trash() {
         Ok(r) => {
             if r.left() > 0 {
@@ -498,119 +392,94 @@ pub fn cleanup(
             }
             r.left()
         }
-        Err(e) => return failed(format!("{e:#}")),
+        Err(e) => return vec![failed(format!("{e:#}"))],
     };
     let homes = match fs.homes() {
         Ok(h) => h,
-        Err(e) => return failed(format!("cannot list home directories: {e:#}")),
+        Err(e) => return vec![failed(format!("cannot list home directories: {e:#}"))],
     };
-    // 2. 每轮都补记第一次见到的
-    let owners: BTreeSet<u32> = homes.iter().map(|(_, u)| *u).collect();
-    let logins = {
-        let _g = LAST_LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let path = last_login_path(paths);
-        let mut map = load(&path);
-        if fill_unseen(&mut map, &owners, now) {
-            if let Err(e) = save(&path, &map) {
-                log::warn!("homes: writing the login record failed: {e:#}");
-            }
-        }
-        map
-    };
-    if let Some(m) = bad_mtime(paths) {
-        let mut g = bad_seen.lock().unwrap_or_else(|e| e.into_inner());
+    let path = sign_ins::path_in(paths);
+    let record = count_round(&homes, runner, paths, &path, clock, &seen.no_date);
+    if let Err(NoCount::Record) = record {
+        notes.push("the sign-in record cannot be read or written; nobody is removed".into());
+    }
+    if let Some(m) = bad_mtime(&path) {
+        let mut g = seen.bad.lock().unwrap_or_else(|e| e.into_inner());
         if *g != Some(m) {
             *g = Some(m);
             notes.push(format!(
-                "the login record was corrupt and was renamed to {LAST_LOGIN_BAD}; everyone counts as first seen now"
+                "the sign-in record was corrupt and was renamed to {}; everyone counts from now",
+                sign_ins::SIGN_INS_BAD
             ));
         }
     }
-    // 3. 空间
     let (free0, total) = match fs.space() {
         Ok(s) => s,
         Err(e) => {
-            return failed(format!(
+            return vec![failed(format!(
                 "cannot read the free space of the home partition: {e:#}"
-            ))
+            ))]
         }
     };
     if !needs_cleanup(free0, total) {
-        return with_notes(true, "enough free space; no cleanup needed".into(), &notes);
+        return vec![with_notes(
+            true,
+            "enough free space; no cleanup needed".into(),
+            &notes,
+        )];
     }
-    // 4. 登录策略
-    match check_policy(paths) {
-        Ok(()) => {}
-        Err(PolicyUnknown::Unreadable) => {
-            return with_notes(false, "cannot read the login policy; not cleaning up this round".into(), &notes)
-        }
-        Err(PolicyUnknown::NotFromBundle) => {
-            return with_notes(
-                false,
-                "no login policy has been written from a bundle yet (the computer has no school); not cleaning up this round".into(),
-                &notes,
-            )
-        }
-    }
-    // 5. 候选：目录名与属主的用户名相同的那一个
-    let entries: Vec<HomeEntry> = homes
-        .iter()
-        .filter(|(_, u)| *u != 0)
-        .filter_map(|(dir, uid)| {
-            let name = name_of(*uid, runner)?;
-            (name == *dir).then(|| HomeEntry {
-                last_login: logins.get(uid).copied(),
-                name,
-                uid: *uid,
-            })
-        })
-        .collect();
-    let mut active = match logged_in(runner) {
-        Ok(a) => a,
-        Err(e) => {
-            log::warn!("homes: cannot list signed-in users: {e:#}");
-            return with_notes(
-                false,
-                "cannot list signed-in users; not cleaning up this round".into(),
-                &notes,
-            );
-        }
+    let record = match record {
+        Ok(r) => r,
+        Err(why) => return vec![with_notes(false, why.detail().into(), &notes)],
     };
-    // 刚登录的（登录记录在 RECENT_LOGIN 之内）与登录队列里还没取走的，都当作正在用（复审 N1：PAM 会话阶段里
-    // pam_systemd 之前，loginctl 与 slice 都还看不到这个人）
-    active.extend(recent(&logins, now));
-    match queued(paths) {
-        Ok(q) => active.extend(q),
-        Err(e) => {
-            log::warn!("homes: cannot read the login queue: {e:#}");
-            return with_notes(
-                false,
-                "cannot read the login queue; not cleaning up this round".into(),
-                &notes,
-            );
-        }
-    }
-    for e in &entries {
-        if e.name.contains('@') && !active.contains(&e.uid) && slice_active(e.uid, runner) {
-            active.insert(e.uid);
-        }
-    }
-    // 6. 逐个挪走、删
-    let (mut removed, mut errors, mut partial, mut left) = (0usize, 0usize, 0usize, 0usize);
+    let (candidates, mut errors) = candidates(&homes, &record, runner);
+    let (mut removed, mut partial, mut left) = (0usize, 0usize, 0usize);
     let mut free = free0;
-    for c in candidates(&entries, &active) {
-        if in_use_now(c.uid, runner, paths) {
-            log::info!("homes: a candidate started a session before removal; skipping it");
-            continue;
-        }
-        match fs.to_trash(&c.name, c.uid) {
-            Ok(true) => {}
-            // 挪走了、但没能收成 root 0700：家目录已经不在原处，照样删、照样算空间，记一个错误（复审 N3）
-            Ok(false) => errors += 1,
+    let mut stopped = None;
+    for c in candidates {
+        let here =
+            logged_in(runner).and_then(|a| Ok(a.contains(&c.uid) || slice_active(c.uid, runner)?));
+        match here {
+            Ok(false) => {}
+            Ok(true) => continue,
             Err(e) => {
+                errors += 1;
+                log::warn!("homes: cannot tell whether a person is signed in: {e:#}");
+                continue;
+            }
+        }
+        let moved = sign_ins::with_record(&path, sign_ins::LOCK_WAIT, |r| {
+            // Earlier removals can have taken long: the school can have stopped it since
+            if let Err(why) = check_policy(paths) {
+                stopped = Some(why);
+                return Ok(None);
+            }
+            // The queue last: pam-session can give up on the lock and leave its marker while this holds it
+            if !r.away(c.uid) || queued(paths)?.contains(&c.uid) {
+                return Ok(None);
+            }
+            fs.to_trash(&c.name, c.uid).map(Some)
+        });
+        if stopped.is_some() {
+            break;
+        }
+        match moved {
+            Ok(Ok(None)) => {
+                log::info!("homes: a candidate signed in before removal; skipping it");
+                continue;
+            }
+            Ok(Ok(Some(true))) => {}
+            // Moved, but not made root's 0700: it is gone from its place, so it is removed and its space counts
+            Ok(Ok(Some(false))) => errors += 1,
+            Ok(Err(e)) => {
                 errors += 1;
                 log::warn!("homes: moving a home directory away failed: {e:#}");
                 continue;
+            }
+            Err(e) => {
+                errors += 1;
+                log::warn!("homes: cannot use the sign-in record; stopping: {e:#}");
+                break;
             }
         }
         removed += 1;
@@ -661,14 +530,88 @@ pub fn cleanup(
     if low {
         body.push_str("; still low on space");
     }
-    with_notes(errors == 0 && partial == 0 && !low, body, &notes)
+    let clean = errors == 0 && partial == 0 && stopped.is_none();
+    if let Some(why) = stopped {
+        notes.push(NoCount::Policy(why).detail().into());
+    }
+    let mut out = vec![with_notes(clean && !low, body, &notes)];
+    // Every home that could go is gone, and nothing waits in the trash: only people can make space now
+    if low && clean && stale_left == 0 {
+        out.push(ItemResult {
+            item: ITEM_FULL.into(),
+            ok: false,
+            detail: Some(
+                "low on space, and nobody else's files may be removed automatically".into(),
+            ),
+        });
+    }
+    out
+}
+
+/// Why this round neither counts nor removes.
+enum NoCount {
+    Policy(PolicyUnknown),
+    Sessions,
+    Record,
+}
+
+impl NoCount {
+    fn detail(&self) -> &'static str {
+        match self {
+            NoCount::Policy(PolicyUnknown::Unreadable) => {
+                "cannot read the login policy; not cleaning up this round"
+            }
+            NoCount::Policy(PolicyUnknown::NotFromBundle) => {
+                "no login policy has been written from a bundle yet (the computer has no school); not cleaning up this round"
+            }
+            NoCount::Sessions => "cannot list signed-in users; not cleaning up this round",
+            NoCount::Record => "low on space; not cleaning up this round",
+        }
+    }
+}
+
+/// Step 2 of the round; the record as it is after it.
+fn count_round(
+    homes: &[(String, u32)],
+    runner: &dyn Runner,
+    paths: &SysPaths,
+    path: &Path,
+    clock: &dyn Fn() -> DateTime<Utc>,
+    no_date: &AtomicBool,
+) -> std::result::Result<Record, NoCount> {
+    no_date.store(false, Ordering::Relaxed);
+    let owners: BTreeSet<u32> = homes.iter().map(|(_, u)| *u).collect();
+    check_policy(paths).map_err(NoCount::Policy)?;
+    let signed_in = logged_in(runner).map_err(|e| {
+        log::warn!("homes: cannot list signed-in users: {e:#}");
+        NoCount::Sessions
+    })?;
+    let today = sign_ins::today(runner, clock);
+    no_date.store(today.is_none(), Ordering::Relaxed);
+    let record = sign_ins::with_record(path, sign_ins::LOCK_WAIT, |r| {
+        if let Some(d) = today {
+            r.count(d);
+        }
+        // Somebody who stays signed in for weeks is not away
+        for uid in signed_in {
+            if r.people.contains_key(&uid) {
+                r.sign_in(uid);
+            }
+        }
+        r.fill_unseen(&owners);
+        r.clone()
+    });
+    record.map_err(|e| {
+        log::warn!("homes: cannot use the sign-in record: {e:#}");
+        NoCount::Record
+    })
 }
 
 /// 后台任务 `homes`：每小时一轮 [`cleanup`]。
 pub struct HomeCleanupJob {
     runner: Arc<dyn Runner>,
     fs: Arc<dyn HomeFs>,
-    bad_seen: Arc<Mutex<Option<SystemTime>>>,
+    seen: Arc<Seen>,
 }
 
 impl HomeCleanupJob {
@@ -685,7 +628,7 @@ impl HomeCleanupJob {
         HomeCleanupJob {
             runner,
             fs,
-            bad_seen: Default::default(),
+            seen: Default::default(),
         }
     }
 }
@@ -696,11 +639,14 @@ impl Job for HomeCleanupJob {
     }
 
     fn every(&self) -> Duration {
-        EVERY
+        match self.seen.no_date.load(Ordering::Relaxed) {
+            true => EVERY_WITHOUT_DATE,
+            false => EVERY,
+        }
     }
 
-    /// 登录叫醒不跑（复审 T19 N1：那一刻正是登录者自己的 PAM 会话阶段）；只按钟点与新包跑。登录带来的拉取若接受了
-    /// 新包，一轮仍可能在登录途中开始——那时的安全靠「先写记录再删队列记号」与 15 分钟的保护（复审 R1、X2），不靠这里。
+    /// Not on a sign-in: the person's own PAM session phase is running then. A round can still start during one (a new
+    /// bundle, the hour); what makes that safe is step 5 of the module documentation, not this.
     fn wake_on_signal(&self) -> bool {
         false
     }
@@ -709,23 +655,28 @@ impl Job for HomeCleanupJob {
         true
     }
 
+    /// [`ITEM_FULL`] goes with the first round that does not report it.
+    fn replaces_items(&self) -> Option<&'static str> {
+        Some(ITEM)
+    }
+
     fn run<'a>(
         &'a self,
         cx: &'a JobCtx,
     ) -> Pin<Box<dyn Future<Output = Vec<ItemResult>> + Send + 'a>> {
         Box::pin(async move {
-            let (runner, fs, paths, bad) = (
+            let (runner, fs, paths, seen) = (
                 self.runner.clone(),
                 self.fs.clone(),
                 cx.paths.clone(),
-                self.bad_seen.clone(),
+                self.seen.clone(),
             );
             match tokio::task::spawn_blocking(move || {
-                cleanup(fs.as_ref(), runner.as_ref(), &paths, Utc::now(), &bad)
+                cleanup(fs.as_ref(), runner.as_ref(), &paths, &Utc::now, &seen)
             })
             .await
             {
-                Ok(r) => vec![r],
+                Ok(r) => r,
                 Err(e) => vec![failed(format!("exited abnormally: {e}"))],
             }
         })

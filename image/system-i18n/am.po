@@ -67,3 +67,9 @@ msgstr "ይህ ኮምፒውተር ትምህርት ቤትዎን መቀላቀል �
 
 msgid "This computer joined %s."
 msgstr "ይህ ኮምፒውተር %s ን ተቀላቅሏል።"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "በዚህ ኮምፒውተር ላይ ያለዎትን ቦታ አብዛኛውን ተጠቅመዋል። ከአሁን በኋላ የማያስፈልጉዎትን ፋይሎች ይሰርዙ።"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "በዚህ ኮምፒውተር ላይ ያለው ቦታዎ ሞልቷል። አዲስ ፋይሎችን ለማስቀመጥ፣ ከአሁን በኋላ የማያስፈልጉዎትን አንዳንድ ፋይሎች ይሰርዙ።"

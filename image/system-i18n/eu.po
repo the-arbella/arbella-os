@@ -67,3 +67,9 @@ msgstr "Ordenagailu honek ezin izan du zure ikastetxean sartu. Saiatu berriro ed
 
 msgid "This computer joined %s."
 msgstr "Ordenagailu hau honetara batu da: %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Ordenagailu honetako zure espazioaren zati handi bat erabili duzu. Ezabatu jada ez dituzun fitxategiak."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ordenagailu honetako zure espazioa beteta dago. Fitxategi berriak gordetzeko, ezabatu jada behar ez dituzun batzuk."

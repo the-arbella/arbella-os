@@ -67,3 +67,9 @@ msgstr "Aqueste ordenador a pas pogut rejónher vòstra escòla. Tornatz ensajar
 
 msgid "This computer joined %s."
 msgstr "Aqueste ordenador s'es jonch a %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Avètz utilizat la màger part de vòstre espaci sus aqueste ordenador. Suprimissètz los fichièrs qu'avètz pas mai besonh."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Vòstre espaci sus aqueste ordenador es plen. Per enregistrar de fichièrs novèls, suprimissètz qualques fichièrs qu'avètz pas mai besonh."

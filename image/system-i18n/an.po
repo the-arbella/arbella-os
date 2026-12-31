@@ -67,3 +67,9 @@ msgstr "Este ordenador no ha podiu unir-se a a tuya escuela. Torna a intentar-lo
 
 msgid "This computer joined %s."
 msgstr "Este ordinador s'ha unito a %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Has usau a mayor parte d'o tuyo espazio en este ordenador. Borra os ficheros que ya no necesites."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "O tuyo espazio en este ordenador ye plen. Pa guardar nuevos ficheros, borra alguns que ya no necesites."

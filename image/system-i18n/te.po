@@ -67,3 +67,9 @@ msgstr "ఈ కంప్యూటర్ మీ పాఠశాలలో చే�
 
 msgid "This computer joined %s."
 msgstr "ఈ కంప్యూటర్ %s లో చేరింది."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "ఈ కంప్యూటర్‌లో మీ స్థలంలో అధిక భాగాన్ని మీరు ఉపయోగించారు. ఇకపై అవసరం లేని ఫైళ్లను తొలగించండి."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "ఈ కంప్యూటర్‌లో మీ స్థలం నిండిపోయింది. కొత్త ఫైళ్లను సేవ్ చేయడానికి, ఇకపై అవసరం లేని కొన్ని ఫైళ్లను తొలగించండి."

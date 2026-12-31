@@ -67,3 +67,9 @@ msgstr "Bu kompyuter mektebiñizge qoşulalmadı. Tekrar deneñiz yaki mektebiñ
 
 msgid "This computer joined %s."
 msgstr "Bu kompyuter qoşuldı: %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Bu kompyuterde yerleriñizniñ çoğu sarfedildi. Artıq kerek olmağan faylarnı siliñiz."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Bu kompyuterdeki yeriñiz tolu. Yañı faylarnı saqlamaq içün artıq kerek olmağan bazı faylarnı siliñiz."

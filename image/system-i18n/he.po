@@ -67,3 +67,9 @@ msgstr "המחשב הזה לא הצליח להצטרף לבית הספר שלכ�
 
 msgid "This computer joined %s."
 msgstr "מחשב זה הצטרף ל-%s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "השתמשתם ברוב המקום שלכם במחשב הזה. מחקו קבצים שאינכם צריכים יותר."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "המקום שלכם במחשב הזה מלא. כדי לשמור קבצים חדשים, מחקו כמה קבצים שאינכם צריכים יותר."

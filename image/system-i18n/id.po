@@ -67,3 +67,9 @@ msgstr "Komputer ini tidak dapat bergabung dengan sekolah Anda. Coba lagi, atau 
 
 msgid "This computer joined %s."
 msgstr "Komputer ini bergabung dengan %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Anda telah menggunakan sebagian besar ruang Anda di komputer ini. Hapus berkas yang tidak lagi Anda perlukan."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ruang Anda di komputer ini sudah penuh. Untuk menyimpan berkas baru, hapus beberapa berkas yang tidak lagi Anda perlukan."

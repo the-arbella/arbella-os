@@ -67,3 +67,9 @@ msgstr "ଏହି କମ୍ପ୍ୟୁଟର ଆପଣଙ୍କ ବିଦ୍ୟ
 
 msgid "This computer joined %s."
 msgstr "ଏହି କମ୍ପ୍ୟୁଟର %s ରେ ଯୋଗ ଦେଲା।"
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "ଏହି କମ୍ପ୍ୟୁଟରରେ ଆପଣଙ୍କ ଜାଗାର ଅଧିକାଂଶ ବ୍ୟବହାର ହୋଇଗଲାଣି। ଆଉ ଦରକାର ନଥିବା ଫାଇଲଗୁଡ଼ିକ ଡିଲିଟ କରନ୍ତୁ।"
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "ଏହି କମ୍ପ୍ୟୁଟରରେ ଆପଣଙ୍କ ଜାଗା ପୂର୍ଣ୍ଣ ହୋଇଛି। ନୂଆ ଫାଇଲ ସେଭ କରିବାକୁ, ଆଉ ଦରକାର ନଥିବା କିଛି ଫାଇଲ ଡିଲିଟ କରନ୍ତୁ।"

@@ -67,3 +67,9 @@ msgstr "Komputer ini tidak dapat menyertai sekolah anda. Cuba lagi, atau tanya p
 
 msgid "This computer joined %s."
 msgstr "Komputer ini telah menyertai %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Anda telah menggunakan sebahagian besar ruang anda pada komputer ini. Padamkan fail yang tidak lagi anda perlukan."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ruang anda pada komputer ini penuh. Untuk menyimpan fail baharu, padamkan beberapa fail yang tidak lagi anda perlukan."

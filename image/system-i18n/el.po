@@ -67,3 +67,9 @@ msgstr "Αυτός ο υπολογιστής δεν μπόρεσε να εντα
 
 msgid "This computer joined %s."
 msgstr "Αυτός ο υπολογιστής προστέθηκε στο %s."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Έχετε χρησιμοποιήσει το μεγαλύτερο μέρος του χώρου σας σε αυτόν τον υπολογιστή. Διαγράψτε αρχεία που δεν χρειάζεστε πια."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ο χώρος σας σε αυτόν τον υπολογιστή είναι γεμάτος. Για να αποθηκεύσετε νέα αρχεία, διαγράψτε μερικά που δεν χρειάζεστε πια."

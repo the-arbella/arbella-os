@@ -67,3 +67,9 @@ msgstr "Dieser Computer konnte Ihrer Schule nicht beitreten. Versuchen Sie es er
 
 msgid "This computer joined %s."
 msgstr "Dieser Computer ist %s beigetreten."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Sie haben den größten Teil Ihres Speicherplatzes auf diesem Computer belegt. Löschen Sie Dateien, die Sie nicht mehr brauchen."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ihr Speicherplatz auf diesem Computer ist voll. Um neue Dateien zu speichern, löschen Sie einige Dateien, die Sie nicht mehr brauchen."

@@ -137,7 +137,7 @@ pub fn wake_agent(runner: &dyn Runner) {
     }
 }
 
-fn put(root: &Path, uid: u32) -> Result<()> {
+pub(crate) fn put(root: &Path, uid: u32) -> Result<()> {
     // `/run/arbella-os` 与队列目录都由 tmpfiles 建成 root:root 0700；PAM 里自己建出来时进程的 egid 可能是登录用户的组
     // （VM 实测：root:student）、umask 也是继承来的，所以两级都收回 root:root 0700（复审 M5）
     let parent = safefs::open_dir(root, Path::new(RUN_DIR), true)?;
@@ -149,7 +149,7 @@ fn put(root: &Path, uid: u32) -> Result<()> {
 }
 
 /// 是 root 时 chown root:root；都 chmod 0700（测试里不是 root，只改权限）。
-fn own_root_0700(dir: &std::os::fd::OwnedFd) -> Result<()> {
+pub(crate) fn own_root_0700(dir: &std::os::fd::OwnedFd) -> Result<()> {
     if rustix::process::geteuid().is_root() {
         safefs::set_owner(dir, 0, 0)?;
     }
@@ -171,7 +171,7 @@ fn trusted_dir(dir: &std::os::fd::OwnedFd) -> Result<()> {
 }
 
 /// PAM 里没有日志：写一行 stderr（pam_exec 交给 journal）。
-fn warn(msg: &str) {
+pub(crate) fn warn(msg: &str) {
     let _ = writeln!(std::io::stderr(), "agent pam-session: {msg}");
 }
 
@@ -739,6 +739,12 @@ pub fn notify_if_stale(
         let text = n.text(runner, locale);
         notify_with(uid, &text, runner, USER_WAIT, NOTIFY_PAUSE, NOTIFY_TRIES);
     }
+}
+
+/// Shows `uid` the notice `msgid` in `locale`, waiting for the session like the stale notice.
+pub fn notify(uid: u32, msgid: &str, locale: Option<&Locale>, runner: &dyn Runner) {
+    let text = i18n::text(runner, locale, msgid);
+    notify_with(uid, &text, runner, USER_WAIT, NOTIFY_PAUSE, NOTIFY_TRIES);
 }
 
 /// Shows `text` as a notification in every signed-in person's session (`loginctl list-users`:

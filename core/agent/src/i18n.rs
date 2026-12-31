@@ -35,7 +35,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LOCALE_CONF: u64 = 64 * 1024;
 
 /// Every msgid the agent shows. `image/tests/check-tree.sh` (rule 73) requires each in `os-system.pot`.
-pub const AGENT_MSGIDS: [&str; 16] = [
+pub const AGENT_MSGIDS: [&str; 18] = [
     crate::login_queue::MSG_JOINED,
     crate::kiosk_session::POLICY_NOT_ISOLATED,
     crate::kiosk_session::ENTER_FAILED,
@@ -52,6 +52,8 @@ pub const AGENT_MSGIDS: [&str; 16] = [
     crate::join::JOIN_EXPIRED,
     crate::join::JOIN_NETWORK,
     crate::join::JOIN_FAILED,
+    crate::home_quota::MSG_NEARLY,
+    crate::home_quota::MSG_FULL,
 ];
 
 /// The gettext environment for one locale name.

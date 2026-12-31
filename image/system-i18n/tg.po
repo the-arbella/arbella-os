@@ -67,3 +67,9 @@ msgstr "Ин компютер ба мактаби шумо ҳамроҳ шуда
 
 msgid "This computer joined %s."
 msgstr "Ин компютер ба %s ҳамроҳ шуд."
+
+msgid "You have used most of your space on this computer. Delete files you no longer need."
+msgstr "Шумо аксари ҷои худро дар ин компютер истифода кардаед. Файлҳоеро, ки дигар лозим нестанд, нест кунед."
+
+msgid "Your space on this computer is full. To save new files, delete some you no longer need."
+msgstr "Ҷои шумо дар ин компютер пур шудааст. Барои захира кардани файлҳои нав, баъзе файлҳоеро, ки дигар лозим нестанд, нест кунед."
