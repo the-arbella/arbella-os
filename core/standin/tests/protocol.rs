@@ -92,6 +92,16 @@ impl Env {
             .unwrap()
     }
 
+    async fn licence(&self, id: &str, licence: &str) {
+        let r = self
+            .admin(
+                "schools",
+                json!({"id": id, "name": "A", "enabled": true, "licence": licence}),
+            )
+            .await;
+        assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
+    }
+
     async fn school(&self, id: &str, name: &str, enabled: bool) {
         let r = self
             .admin(
@@ -784,10 +794,52 @@ async fn status_accepted_and_unknown_fields_ignored() {
     let mut body = status_body(&c.id);
     body["future_field"] = json!({"a": 1});
     let r = e.post("status", &c).json(&body).send().await.unwrap();
-    assert_eq!(r.status(), 204);
+    assert!(r.status().is_success(), "{}", r.status());
     assert_eq!(r.headers()["cache-control"], "no-store");
     let devices = e.admin_get("devices").await;
     assert_eq!(devices[0]["status"]["os_version"], "2027.1.0");
+}
+
+/// §4.4: a platform that says nothing about the licence answers 204; else 200 with `ok` or `ended`.
+#[tokio::test]
+async fn status_answers_the_licence_of_the_school() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let c = cred();
+    e.joined(SCHOOL_A, &c, None).await;
+    for licence in ["ended", "ok"] {
+        e.licence(SCHOOL_A, licence).await;
+        let r = e
+            .post("status", &c)
+            .json(&status_body(&c.id))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+        assert_eq!(r.headers()["cache-control"], "no-store");
+        assert_eq!(
+            r.json::<Value>().await.unwrap(),
+            json!({ "licence": licence })
+        );
+    }
+}
+
+/// §4.1 rule 6: a new computer of a school with an ended licence is refused and not registered; a retried join
+/// (rule 5) gets its answer again.
+#[tokio::test]
+async fn licence_needed() {
+    let e = start().await;
+    e.ready(SCHOOL_A).await;
+    let old = cred();
+    e.joined(SCHOOL_A, &old, None).await;
+    e.licence(SCHOOL_A, "ended").await;
+    let t = e.token("pat@a.example", Some(SCHOOL_A)).await;
+    let (s, k) = error_code(e.join(&t, &cred(), None).await).await;
+    assert_eq!((s.as_u16(), k.as_str()), (403, code::LICENCE_NEEDED));
+    assert_eq!(e.admin_get("devices").await.as_array().unwrap().len(), 1);
+    assert_eq!(e.join(&t, &old, None).await.status(), 200);
+    e.licence(SCHOOL_A, "ok").await;
+    assert_eq!(e.join(&t, &cred(), None).await.status(), 200);
 }
 
 #[tokio::test]
@@ -827,7 +879,7 @@ async fn status_checks_device_header_limit_and_results() {
         .collect();
     many["results"] = json!(results);
     let r = e.post("status", &c).json(&many).send().await.unwrap();
-    assert_eq!(r.status(), 204);
+    assert!(r.status().is_success(), "{}", r.status());
     let devices = e.admin_get("devices").await;
     let stored = devices[0]["status"]["results"].as_array().unwrap();
     assert_eq!(stored.len(), 200);

@@ -71,6 +71,9 @@ msgstr "Hyr me llogarinë e shkollës."
 msgid "Could not sign in. Please try again."
 msgstr "Hyrja nuk u krye. Provo përsëri."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Ky kompjuter ka ende skedarë të një llogarie tjetër me këtë adresë email-i. Kërko ndihmë nga shkolla jote."
+
 msgid "Authentication request cancelled"
 msgstr "Kërkesa për vërtetim u anulua"
 
@@ -170,8 +173,8 @@ msgstr "Hiq %s…"
 msgid "Remove %s from this computer?"
 msgstr "Të hiqet %s nga ky kompjuter?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Kjo fshin llogaritë e %s në këtë kompjuter dhe të gjitha skedarët e tyre. Nuk mund të zhbëhet. Shkruani REMOVE për të konfirmuar."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Kjo e heq %s nga ky kompjuter. Skedarët e llogarive të saj qëndrojnë këtu për momentin, dhe secili person i merr përsëri skedarët e vet pasi të hyjë sërish në shkollë këtu. Shkruani REMOVE për të konfirmuar."
 
 msgid "Remove"
 msgstr "Hiq"

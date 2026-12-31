@@ -71,6 +71,9 @@ msgstr "Συνδεθείτε με τον σχολικό σας λογαριασ�
 msgid "Could not sign in. Please try again."
 msgstr "Δεν ήταν δυνατή η σύνδεση. Δοκιμάστε ξανά."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Σε αυτόν τον υπολογιστή υπάρχουν ακόμη αρχεία άλλου λογαριασμού με αυτήν τη διεύθυνση ηλεκτρονικού ταχυδρομείου. Ζητήστε βοήθεια από το σχολείο σας."
+
 msgid "Authentication request cancelled"
 msgstr "Το αίτημα ταυτοποίησης ακυρώθηκε"
 
@@ -170,8 +173,8 @@ msgstr "Κατάργηση του %s…"
 msgid "Remove %s from this computer?"
 msgstr "Κατάργηση του %s από αυτόν τον υπολογιστή;"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Αυτό διαγράφει τους λογαριασμούς του %s σε αυτόν τον υπολογιστή και όλα τα αρχεία τους. Δεν μπορεί να αναιρεθεί. Πληκτρολογήστε REMOVE για επιβεβαίωση."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Αυτό αφαιρεί το %s από αυτόν τον υπολογιστή. Τα αρχεία των λογαριασμών του μένουν προς το παρόν εδώ και κάθε άτομο παίρνει πίσω τα δικά του αρχεία αφού συνδεθεί ξανά στο σχολείο εδώ. Πληκτρολογήστε REMOVE για επιβεβαίωση."
 
 msgid "Remove"
 msgstr "Κατάργηση"

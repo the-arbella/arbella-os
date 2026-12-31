@@ -65,6 +65,9 @@ msgstr "Ĉi tiu komputilo ne povis atingi vian lernejon. Kontrolu la reton kaj r
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ĉi tiu komputilo ne povis aliĝi al via lernejo. Reprovu, aŭ demandu la informteknologian teamon de via lernejo."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Ĉi tiu komputilo bezonas permesilon de via lernejo. Vi tamen povas uzi ĝin kiel gasto."
+
 msgid "This computer joined %s."
 msgstr "Ĉi tiu komputilo aliĝis al %s."
 

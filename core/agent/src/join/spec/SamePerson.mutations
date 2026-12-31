@@ -1,0 +1,92 @@
+# Mutations for mutate.py (formal-verify): the name alone decides, as before patch 0013, and what the patch could lose.
+
+mutation the login name alone decides
+detects OwnFilesOnly
+only two
+- Same(p) == rec = p \/ home = No
++ Same(p) == TRUE
+
+mutation a home without a record is anybody's
+detects OwnFilesOnly
+only two
+- Same(p) == rec = p \/ home = No
++ Same(p) == rec \in {p, No} \/ home = No
+
+mutation any home refuses, its own person too
+detects OwnerIsNotRefused
+only two
+- Same(p) == rec = p \/ home = No
++ Same(p) == home = No
+
+mutation a new person's files are kept under the earlier person's record
+detects HomeKeepsItsPerson
+only two
+-   /\ \/ rec' = (IF rec = si[i].who THEN rec ELSE No) /\ To(i, "unlinked") /\ UNCHANGED lock
++   /\ \/ rec' = rec /\ To(i, "recorded") /\ UNCHANGED lock
+
+mutation a cancelled sign-in goes on under the lock
+detects CancelledKeepsTheRecord
+only two
+-   /\ IF si[i].off THEN To(i, "stopped") /\ UNCHANGED lock
++   /\ IF FALSE THEN To(i, "stopped") /\ UNCHANGED lock
+
+mutation neither the cancel nor the person is looked at under the lock
+detects HomeKeepsItsPerson
+only two
+-   /\ IF si[i].off THEN To(i, "stopped") /\ UNCHANGED lock
+-      ELSE To(i, "locked") /\ lock' = i
+-   /\ UNCHANGED <<rec, home, met, schools>>
+- 
+- Check(i) ==
+-   /\ si[i].pc = "locked"
+-   /\ IF Same(si[i].who) THEN To(i, "checked") /\ UNCHANGED lock
++   /\ IF FALSE THEN To(i, "stopped") /\ UNCHANGED lock
++      ELSE To(i, "locked") /\ lock' = i
++   /\ UNCHANGED <<rec, home, met, schools>>
++ 
++ Check(i) ==
++   /\ si[i].pc = "locked"
++   /\ IF TRUE THEN To(i, "checked") /\ UNCHANGED lock
+
+mutation a refusal removes the record
+detects RefusalKeepsTheRecord
+only two
+-   /\ To(i, IF Same(si[i].who) THEN "verified" ELSE "refused")
+-   /\ UNCHANGED <<lock, rec, home, met, schools>>
++   /\ To(i, IF Same(si[i].who) THEN "verified" ELSE "refused")
++   /\ rec' = (IF Same(si[i].who) THEN rec ELSE No)
++   /\ UNCHANGED <<lock, home, met, schools>>
+
+mutation the home is the sign-in's, not the person's
+detects TypeOK
+only two
+-   /\ home' = IF home = No THEN si[i].who ELSE home
++   /\ home' = IF home = No THEN i ELSE home
+
+# as before 2026-12-31
+mutation a removal on the computer deletes the files
+detects RemovalKeepsTheFiles
+only drops
+-   /\ UNCHANGED <<si, lock, rec, home, met, other, resets>>
++   /\ home' = (IF listed THEN No ELSE home)
++   /\ UNCHANGED <<si, lock, rec, met, other, resets>>
+
+mutation a removal on the computer forgets whose the files are
+detects RemovalKeepsTheFiles
+only drops
+-   /\ UNCHANGED <<si, lock, rec, home, met, other, resets>>
++   /\ rec' = No
++   /\ UNCHANGED <<si, lock, home, met, other, resets>>
+
+mutation a remote reset keeps the files, as a removal on the computer does
+detects ResetTakesTheFiles
+only drops
+-   /\ home' = (IF listed THEN No ELSE home)
++   /\ home' = home
+
+mutation homes are removed on a computer without a school
+detects NoSchoolNoSweep
+only drops
+-   /\ school \/ other
+-   /\ home # No
++   /\ home # No

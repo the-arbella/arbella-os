@@ -578,7 +578,9 @@ async fn seed_policy_deletes_nothing() {
     let res = run_job(fs.clone(), r, paths).await;
     assert!(fs.removed().is_empty());
     assert!(!res.ok);
-    assert!(res.detail.unwrap().contains("the computer has no school"));
+    let detail = res.detail.unwrap();
+    assert!(detail.contains("the computer has no school"), "{detail}");
+    assert!(detail.contains("licence"), "{detail}");
 }
 
 /// Whoever has no entry counts from now, also in a round with enough space.
@@ -953,6 +955,31 @@ async fn a_round_counts_the_day_and_renews_whoever_is_signed_in() {
     );
 }
 
+/// The school has stopped the cleanup, or its policy cannot be read: no day is counted, nobody gets an entry, and
+/// whoever is signed in stays on record. Else somebody signed in all the while would be days away at the next count.
+#[tokio::test]
+async fn a_stopped_round_only_renews_whoever_is_signed_in() {
+    const B_AND_X: &str = r#"[{"uid":10002,"user":"b@school.ac.th","linger":false,"state":"active"},{"uid":10005,"user":"x","linger":false,"state":"active"}]"#;
+    for readable in [true, false] {
+        for space in [LOW, PLENTY] {
+            let (_d, paths, r) = setup_with(Output::ok(B_AND_X));
+            write_policy(&paths, false);
+            if !readable {
+                std::fs::remove_file(paths.var_dir.join("login/policy.json")).unwrap();
+            }
+            r.respond("timedatectl show", Output::ok("yes\n"));
+            inactive(&r, 10001, 1);
+            let mut want = read_record(&paths);
+            want.people.insert(10002, want.days);
+            let fs = FakeFs::new(&[space], &[10001, 10002, 10009]);
+            let out = run_items(fs.clone(), r, paths.clone()).await;
+            assert_eq!(read_record(&paths), want);
+            assert!(fs.removed().is_empty());
+            assert_eq!(out[0].ok, space == PLENTY, "{out:?}");
+        }
+    }
+}
+
 /// Days on which nobody is removed for these reasons are not counted either: the first round afterwards would remove
 /// everyone at once.
 #[tokio::test]
@@ -962,7 +989,8 @@ async fn without_a_policy_or_the_sessions_the_record_is_left_alone() {
             let sessions = if policy {
                 Output::fail(1, "timeout")
             } else {
-                Output::ok(ROOT_ONLY)
+                // Somebody without an entry
+                Output::ok(r#"[{"uid":1500,"user":"x","linger":false,"state":"active"}]"#)
             };
             let (_d, paths, r) = setup_with(sessions);
             write_policy(&paths, policy);

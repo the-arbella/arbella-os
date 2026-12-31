@@ -65,6 +65,9 @@ msgstr "Šis dators nevarēja sasniegt jūsu skolu. Pārbaudiet tīklu un mēģi
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Šis dators nevarēja pievienoties jūsu skolai. Mēģiniet vēlreiz vai jautājiet skolas IT komandai."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Šim datoram ir nepieciešama licence no jūsu skolas. Jūs joprojām varat to izmantot kā viesis."
+
 msgid "This computer joined %s."
 msgstr "Šis dators pievienojās: %s."
 

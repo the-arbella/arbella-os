@@ -356,3 +356,51 @@ fn an_index_that_breaks_its_rules_is_refused() {
     std::fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
     assert!(load(&d.state).is_err());
 }
+
+fn device_ids(d: &Dirs) -> Option<Vec<(String, String)>> {
+    let p = d
+        .root
+        .join(crate::system::login::ORG_DIR)
+        .join(DEVICE_IDS_FILE);
+    let text = std::fs::read_to_string(&p).ok()?;
+    let mode =
+        std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&p).unwrap().permissions());
+    assert_eq!(mode & 0o7777, 0o600);
+    let lines = text.lines().filter(|l| !l.starts_with('#'));
+    Some(
+        lines
+            .map(|l| l.split_once(' ').unwrap())
+            .map(|(school, device)| (school.to_string(), device.to_string()))
+            .collect(),
+    )
+}
+
+/// The broker reads its own file: the index holds secrets.
+#[test]
+fn the_device_ids_follow_every_change_and_go_when_free() {
+    let d = dirs();
+    let a = join(&d, A, "alice").credential;
+    let line = |id: &str, c: &DeviceCred| (id.to_string(), c.device_id.clone());
+    assert_eq!(device_ids(&d), Some(vec![line(A, &a)]));
+    let b = join(&d, B, "bob").credential;
+    assert_eq!(device_ids(&d), Some(vec![line(A, &a), line(B, &b)]));
+    let lock = lock(&d.state, LOCK_TIMEOUT).unwrap();
+    remove(&lock, &d.root, A).unwrap();
+    assert_eq!(device_ids(&d), Some(vec![line(B, &b)]));
+    remove(&lock, &d.root, B).unwrap();
+    assert_eq!(device_ids(&d), None);
+}
+
+/// The sign-in screen's view cannot be written: the ids of a removed school must not stay behind for that.
+#[test]
+fn the_device_ids_do_not_wait_for_the_public_view() {
+    let d = dirs();
+    let public = d.root.join(PUBLIC_FILE);
+    std::fs::create_dir_all(public.parent().unwrap().parent().unwrap()).unwrap();
+    std::fs::write(public.parent().unwrap(), "in the way").unwrap();
+    join(&d, A, "alice");
+    assert_eq!(device_ids(&d).map(|v| v.len()), Some(1));
+    let lock = lock(&d.state, LOCK_TIMEOUT).unwrap();
+    remove(&lock, &d.root, A).unwrap();
+    assert_eq!(device_ids(&d), None);
+}

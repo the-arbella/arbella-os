@@ -39,6 +39,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use bundle::push::Doorbell;
 use bundle::settings::DeviceIdent;
+use bundle::wire::Licence;
 use bundle::{Descriptor, ItemResult};
 use chrono::{DateTime, Utc};
 use tokio::signal::unix::{signal, SignalKind};
@@ -52,6 +53,7 @@ use crate::client::Client;
 use crate::config::{AgentConfig, FALLBACK_SECS};
 use crate::inbox;
 use crate::jobs::{self, CurrentGroup, Job, JobCtx, SideResults};
+use crate::licence;
 use crate::login_queue::{self, Batch};
 use crate::placed::{self, Begun};
 use crate::push::{self, PushEvent, PushTiming};
@@ -541,20 +543,24 @@ impl Agent {
         // Before anything saves `state.json`, which no longer keeps them.
         crate::placed::Placed::take_over(&cfg.state_dir, &state.managed_paths)?;
         // The sign-in screen's view of the schools, written again at every start (contract 1).
+        // And the login policy by the last answers about the licences, before the jobs run: the power may have gone
+        // between an answer and the policy.
         let paths = sys_paths(&cfg);
         let published = tokio::task::spawn_blocking(move || -> Result<()> {
-            let lock = school::lock(&paths.state_dir, school::LOCK_TIMEOUT);
-            let schools = match &lock {
-                Ok(l) => school::load(l.state_dir()),
+            let schools = match school::lock(&paths.state_dir, school::LOCK_TIMEOUT) {
+                Ok(lock) => school::load(lock.state_dir()).map(|s| (lock, s)),
                 Err(e) => Err(anyhow::anyhow!("the school lock: {e:#}")),
             };
-            // Before the jobs run
-            if !matches!(&schools, Ok(s) if !s.is_free()) {
-                crate::system::login::stop_cleanup(&paths)
-                    .context("stopping the cleanup of homes")?;
+            match &schools {
+                Ok((lock, s)) => {
+                    school::publish(&paths.root, s);
+                    let stopped = licence::stops_cleanup(lock, s);
+                    crate::system::login::refresh_policy(lock, &paths, stopped)
+                }
+                Err(_) => crate::system::login::stop_cleanup(&paths),
             }
-            school::publish(&paths.root, &schools?);
-            Ok(())
+            .context("the login policy")?;
+            schools.map(|_| ())
         })
         .await;
         match published {
@@ -671,7 +677,7 @@ impl Agent {
     /// another process (pam-session, the support host), which wakes this one. True when the selected school, its
     /// version or the joined schools changed.
     fn take_schools(&mut self) -> bool {
-        // A removal takes its people's home folders after it saved the index: this may be the wake after a look that saw
+        // A remote reset takes its people's home folders after it saved the index: this may be the wake after a look that saw
         // the index already, or the first look of an agent that was not running
         let known = self.state.login_script_hashes.len();
         login_queue::forget_lost_homes(
@@ -1649,8 +1655,9 @@ impl Agent {
         let r = self.status_report();
         report::save_last(&self.cfg.state_dir, &r);
         let sent = client.status(&r).await;
-        if let Err(e) = &sent {
-            log::warn!("failed to report status: {e:#}");
+        match &sent {
+            Ok(l) => self.take_licence(&client, *l).await,
+            Err(e) => log::warn!("failed to report status: {e:#}"),
         }
         // Each other joined school, with its credential, about its own settings (protocol §4.4).
         let others: Vec<(Client, bundle::wire::Status)> = self
@@ -1659,11 +1666,31 @@ impl Agent {
             .filter_map(|o| Some((self.client_for(&o.school)?, self.other_report(o))))
             .collect();
         for (c, r) in others {
-            if let Err(e) = c.status(&r).await {
-                log::warn!("failed to report status to {}: {e:#}", c.cred().device_id);
+            match c.status(&r).await {
+                Ok(l) => self.take_licence(&c, l).await,
+                Err(e) => log::warn!("failed to report status to {}: {e:#}", c.cred().device_id),
             }
         }
-        sent
+        sent.map(|_| ())
+    }
+
+    /// Takes up what the answer to `client`'s report says of the licence. A failure is only logged: the next answer
+    /// comes with the next report.
+    async fn take_licence(&self, client: &Client, l: Option<Licence>) {
+        let Some(l) = l else {
+            return;
+        };
+        let paths = sys_paths(&self.cfg);
+        let device = client.cred().device_id.clone();
+        let taken = tokio::task::spawn_blocking(move || {
+            licence::take_answer(&paths, &device, l, school::LOCK_TIMEOUT)
+        })
+        .await;
+        match taken {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => log::error!("taking up the answer about the licence: {e:#}"),
+            Err(e) => log::error!("taking up the answer about the licence panicked: {e}"),
+        }
     }
 
     /// What to report to `o`: its settings, its refusal and its push status; no user group (that is the selected
@@ -2294,6 +2321,59 @@ mod tests {
         assert_eq!(view.schools.len(), 2);
     }
 
+    fn school_policy(paths: &SysPaths) {
+        let p = crate::system::login::LoginPolicy {
+            from_bundle: true,
+            user_layer: true,
+            ..crate::system::login::free_policy()
+        };
+        crate::system::login::write_policy(paths, &p).unwrap();
+    }
+
+    fn cleans(paths: &SysPaths) -> bool {
+        crate::system::login::policy_at(paths).unwrap().from_bundle
+    }
+
+    /// Licence.tla AnsLock..AnsWrite: every joined school's report is answered, and each answer counts, the selected
+    /// school's and the others'. A platform that says nothing changes nothing.
+    #[tokio::test]
+    async fn the_answers_to_the_reports_stop_and_start_the_cleanup() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-LICENCE").await;
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        agent.mode = Mode::Resident;
+        agent.reports_held = false;
+        let paths = sys_paths(&agent.cfg);
+        school_policy(&paths);
+        agent.report().await.unwrap();
+        assert!(cleans(&paths), "204");
+        for school in [SCHOOL_A, SCHOOL_B] {
+            p.licence(school, "ended").await;
+            agent.report().await.unwrap();
+            assert!(!cleans(&paths), "{school}");
+            p.licence(school, "ok").await;
+            agent.report().await.unwrap();
+            assert!(cleans(&paths), "{school}");
+        }
+    }
+
+    /// Licence.tla Start: a power cut between the answer and the policy. The jobs start after this.
+    #[tokio::test]
+    async fn every_start_writes_the_policy_from_the_answers() {
+        let p = Platform::start().await;
+        let pc = joined(&p, "PF-CUT").await;
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        agent.mode = Mode::Resident;
+        agent.reports_held = false;
+        let paths = sys_paths(&agent.cfg);
+        p.licence(SCHOOL_A, "ended").await;
+        agent.report().await.unwrap();
+        drop(agent);
+        school_policy(&paths);
+        let _agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        assert!(!cleans(&paths));
+    }
+
     /// No home is removed while the list of schools cannot be read or names none. The jobs start after this.
     #[tokio::test]
     async fn a_start_that_does_not_know_the_schools_stops_the_cleanup() {
@@ -2359,17 +2439,72 @@ mod tests {
         assert_eq!(policy_at(&paths), Some(stopped));
     }
 
+    /// A login step that did not get the lock stops the cleanup and fails. The next wake runs it again, also with a
+    /// platform that never says anything about the licence.
+    #[tokio::test]
+    async fn a_login_step_without_the_lock_is_run_again_on_the_next_wake() {
+        use crate::system::{login, Env, Step, SystemApplier};
+        fn step(ctx: &crate::apply::ApplyContext, env: &mut Env) -> Vec<ItemResult> {
+            login::run_in(ctx, env, Duration::from_millis(100))
+        }
+        // Shorter than the worker's own retry (RETRY_MIN_SECS): only the wake can bring the second round.
+        async fn round(agent: &mut Agent) {
+            loop {
+                let next = next_outcome(&mut agent.worker);
+                let o = tokio::time::timeout(Duration::from_secs(30), next)
+                    .await
+                    .unwrap();
+                let last = !o.interim;
+                agent.merge(o);
+                if last {
+                    return;
+                }
+            }
+        }
+        let p = Platform::start().await;
+        let pc = joined(&p, "PF-NOLOCK").await;
+        let paths = sys_paths(&cfg_of(&pc));
+        let decl = pc.root().join("usr/lib/arbella-os/authd/oidc-broker.conf");
+        std::fs::create_dir_all(decl.parent().unwrap()).unwrap();
+        std::fs::write(decl, "[authd]\nname = OIDC\n").unwrap();
+        let login = Step {
+            name: "login",
+            fast: true,
+            run: step,
+            free: None,
+        };
+        let runner = Arc::new(crate::runner::FakeRunner::new());
+        let applier = SystemApplier::with_steps(paths.clone(), runner, vec![login]);
+        let mut agent = Agent::start(cfg_of(&pc), Arc::new(applier), Mode::Resident, false)
+            .await
+            .unwrap();
+        // Somebody holds the lock for the whole round, which runs the step twice: the school is new to this computer.
+        let held = school::lock(&paths.state_dir, Duration::from_millis(500)).unwrap();
+        agent.request_apply();
+        round(&mut agent).await;
+        assert!(!cleans(&paths));
+        drop(held);
+        agent.report().await.unwrap();
+        assert!(!cleans(&paths), "204 says nothing");
+        agent.woken();
+        round(&mut agent).await;
+        assert!(cleans(&paths));
+    }
+
     /// End to end against the stand-in with two schools (Join.tla Select, RemoveFirst, SessionInSelected): the
     /// computer joins A, then B (selected); the sign-in screen's `select` of A returns once the agent has applied
     /// A, and the agent then speaks for A first; the local removal of A leaves B selected, the broker's file naming
-    /// B, A's person's home gone, and the agent with B's credential only, which fetches B's settings.
+    /// B, and the agent with B's credential only, which fetches B's settings. A's person's home stays, and is there
+    /// when they join A again.
     #[tokio::test]
     async fn two_schools_end_to_end_select_then_remove_locally() {
         let p = Platform::start().await;
         let pc = joined_two(&p, "PF-E2E2").await;
         let paths = sys_paths(&cfg_of(&pc));
+        let work = |who: &str| pc.root().join("home").join(who).join("work.txt");
         for who in [USER, BOB] {
             std::fs::create_dir_all(pc.root().join("home").join(who)).unwrap();
+            std::fs::write(work(who), who).unwrap();
         }
         let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
         assert_eq!(agent.school.as_ref().unwrap().school_id, SCHOOL_B);
@@ -2406,8 +2541,12 @@ mod tests {
         agent.woken();
         assert_eq!(pc.selected().as_deref(), Some(SCHOOL_B));
         assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_B));
-        assert!(!pc.root().join("home").join(USER).exists());
-        assert!(pc.root().join("home").join(BOB).exists());
+        for who in [USER, BOB] {
+            assert_eq!(
+                std::fs::read_to_string(work(who)).ok().as_deref(),
+                Some(who)
+            );
+        }
         let view: school::PublicSchools =
             serde_json::from_slice(&std::fs::read(pc.root().join(school::PUBLIC_FILE)).unwrap())
                 .unwrap();
@@ -2423,6 +2562,11 @@ mod tests {
         let vb = p.publish(SCHOOL_B, "").await;
         agent.fetch_once().await.unwrap();
         assert_eq!(agent.school.as_ref().unwrap().version, vb);
+        pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+        pc.joins(USER).await;
+        agent.woken();
+        assert_eq!(pc.selected().as_deref(), Some(SCHOOL_A));
+        assert_eq!(std::fs::read_to_string(work(USER)).unwrap(), USER);
     }
 
     const BOB: &str = "bob@b.example";
@@ -2553,13 +2697,42 @@ mod tests {
         assert_eq!(seen(&r), 1, "{:?}", r.calls());
     }
 
-    /// A removed school's person comes back to an empty home folder: the scripts that ran in the old one run again. Who
+    /// A removal on the computer leaves the homes: what ran in them is not forgotten by it.
+    #[tokio::test]
+    async fn a_local_removal_forgets_no_login_script() {
+        let p = Platform::start().await;
+        let pc = joined_two(&p, "PF-SCRIPTS-KEPT").await;
+        let paths = sys_paths(&cfg_of(&pc));
+        let mut agent = agent_of(&pc, Arc::new(NullApplier)).await;
+        let r = Arc::new(crate::runner::FakeRunner::new());
+        for (uid, who) in [(1001, USER), (1002, BOB)] {
+            std::fs::create_dir_all(pc.root().join("home").join(who)).unwrap();
+            let line = format!("{who}:x:{uid}:{uid}::/home/{who}:/bin/bash\n");
+            for _ in 0..8 {
+                r.respond(
+                    &format!("getent passwd {uid}"),
+                    crate::runner::Output::ok(&line),
+                );
+            }
+            agent
+                .state
+                .login_script_hashes
+                .insert(format!("{uid}:scripts/a.sh"), "h".into());
+        }
+        agent.login.runner = r.clone();
+        let before = agent.state.login_script_hashes.clone();
+        let key_a = school::school_key(SCHOOL_A);
+        assert!(crate::school_cmd::remove(&paths, &key_a, r.as_ref()).unwrap());
+        agent.woken();
+        assert_eq!(agent.state.login_script_hashes, before);
+    }
+
+    /// The person of a school reset by the platform comes back to an empty home folder: the scripts that ran in the old one run again. Who
     /// kept their home folder, and an account nobody can name now, keep what they have run.
     #[tokio::test]
     async fn a_removed_persons_login_scripts_run_again() {
         let p = Platform::start().await;
         let pc = joined_two(&p, "PF-SCRIPTS").await;
-        let paths = sys_paths(&cfg_of(&pc));
         for who in [USER, BOB] {
             std::fs::create_dir_all(pc.root().join("home").join(who)).unwrap();
         }
@@ -2583,8 +2756,19 @@ mod tests {
                 .login_script_hashes
                 .insert(format!("{uid}:scripts/a.sh"), "h".into());
         }
-        let key_a = school::school_key(SCHOOL_A);
-        assert!(crate::school_cmd::remove(&paths, &key_a, r.as_ref()).unwrap());
+        {
+            let lock =
+                school::lock(&cfg_of(&pc).state_dir, std::time::Duration::from_secs(1)).unwrap();
+            let delete = crate::removal::Homes::Delete;
+            assert!(crate::removal::remove_locally(
+                &lock,
+                &pc.root(),
+                SCHOOL_A,
+                delete,
+                r.as_ref()
+            )
+            .unwrap());
+        }
         agent.woken();
         let left: Vec<&String> = agent.state.login_script_hashes.keys().collect();
         assert_eq!(left, ["1002:scripts/a.sh", "1003:scripts/a.sh"]);

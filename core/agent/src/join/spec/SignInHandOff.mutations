@@ -51,6 +51,14 @@ only one
 -      \/ To(i, "refused") /\ lock' = 0 /\ UNCHANGED <<join, facts>>
 +      \/ To(i, "removed") /\ UNCHANGED <<lock, join, facts>>
 
+mutation a sign-in without a record of its name keeps the lock and goes on to the session
+detects OnlyOwnRecord
+only one
+-   /\ To(i, "refused") /\ lock' = 0
+-   /\ UNCHANGED <<join, facts, tok, held, sel, opened>>
++   /\ To(i, "granted") /\ lock' = 0
++   /\ UNCHANGED <<join, facts, tok, held, sel, opened>>
+
 mutation a grant removes everybody's files
 detects OthersFilesStay
 only two

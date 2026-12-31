@@ -39,6 +39,7 @@ pub mod code {
     pub const SCHOOL_NOT_ENABLED: &str = "school_not_enabled";
     pub const NO_SETTINGS: &str = "no_settings";
     pub const SECRET_MISMATCH: &str = "secret_mismatch";
+    pub const LICENCE_NEEDED: &str = "licence_needed";
     pub const NOT_AVAILABLE: &str = "not_available";
 }
 
@@ -136,6 +137,20 @@ pub struct Status {
     pub quiet_since: Option<String>,
     pub user_group: Option<String>,
     pub results: Vec<ItemResult>,
+}
+
+/// What the platform says of the school's licence for this computer (§4.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Licence {
+    Ok,
+    Ended,
+}
+
+/// `POST status` answer `200` (§4.4). `204` says nothing about the licence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatusAnswer {
+    pub licence: Licence,
 }
 
 /// `POST escrow` body (§4.5).
@@ -309,6 +324,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(a.package_bytes().unwrap(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn status_answer_knows_two_values_and_ignores_unknown_fields() {
+        let of = |s: &str| serde_json::from_str::<StatusAnswer>(s).map(|a| a.licence);
+        assert_eq!(of(r#"{"licence":"ok"}"#).unwrap(), Licence::Ok);
+        assert_eq!(
+            of(r#"{"licence":"ended","later":1}"#).unwrap(),
+            Licence::Ended
+        );
+        for bad in [r#"{"licence":"Ended"}"#, r#"{"licence":null}"#, "{}"] {
+            assert!(of(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

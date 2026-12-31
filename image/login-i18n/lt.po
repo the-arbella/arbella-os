@@ -71,6 +71,9 @@ msgstr "Prisijunkite su savo mokyklos paskyra."
 msgid "Could not sign in. Please try again."
 msgstr "Prisijungti nepavyko. Bandykite dar kartą."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Šiame kompiuteryje dar yra kitos paskyros su šiuo el. pašto adresu failų. Kreipkitės pagalbos į savo mokyklą."
+
 msgid "Authentication request cancelled"
 msgstr "Tapatybės patvirtinimo užklausa atšaukta"
 
@@ -170,8 +173,8 @@ msgstr "Pašalinti %s…"
 msgid "Remove %s from this computer?"
 msgstr "Pašalinti %s iš šio kompiuterio?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Taip bus ištrintos %s paskyros šiame kompiuteryje ir visi jų failai. Šio veiksmo atšaukti negalima. Patvirtinimui įveskite REMOVE."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Tai pašalins %s iš šio kompiuterio. Jos paskyrų failai kol kas lieka čia, o kiekvienas asmuo atgaus savo failus, kai čia vėl prisijungs prie mokyklos. Norėdami patvirtinti, įveskite REMOVE."
 
 msgid "Remove"
 msgstr "Pašalinti"

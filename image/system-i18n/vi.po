@@ -65,6 +65,9 @@ msgstr "Máy tính này không kết nối được tới trường của bạn.
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Máy tính này không tham gia được vào trường của bạn. Hãy thử lại hoặc hỏi nhóm CNTT của trường."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Máy tính này cần có giấy phép từ trường của bạn. Bạn vẫn có thể dùng máy với tư cách khách."
+
 msgid "This computer joined %s."
 msgstr "Máy tính này đã tham gia %s."
 

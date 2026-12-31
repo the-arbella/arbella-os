@@ -71,6 +71,9 @@ msgstr "Mewngofnodwch gyda chyfrif eich ysgol."
 msgid "Could not sign in. Please try again."
 msgstr "Methu mewngofnodi. Ceisiwch eto."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Mae ffeiliau cyfrif arall gyda'r cyfeiriad e-bost hwn yn dal ar y cyfrifiadur hwn. Gofynnwch i'ch ysgol am help."
+
 msgid "Authentication request cancelled"
 msgstr "Diddymwyd y cais dilysu"
 
@@ -170,8 +173,8 @@ msgstr "Dileu %s…"
 msgid "Remove %s from this computer?"
 msgstr "Dileu %s o'r cyfrifiadur hwn?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Bydd hyn yn dileu cyfrifon %s ar y cyfrifiadur hwn a'u holl ffeiliau. Ni ellir dadwneud hyn. Teipiwch REMOVE i gadarnhau."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Bydd hyn yn tynnu %s oddi ar y cyfrifiadur hwn. Mae ffeiliau ei gyfrifon yn aros yma am y tro, ac mae pob person yn cael eu ffeiliau eu hunain yn ôl ar ôl mewngofnodi i'r ysgol yma eto. Teipiwch REMOVE i gadarnhau."
 
 msgid "Remove"
 msgstr "Dileu"

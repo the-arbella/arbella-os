@@ -20,6 +20,8 @@ pub(crate) struct LoginUser {
     pub(crate) user: String,
     #[serde(default)]
     pub(crate) linger: bool,
+    #[serde(default)]
+    pub(crate) state: String,
 }
 
 /// Parses `loginctl list-users --no-legend --json=short`; empty output is no users.

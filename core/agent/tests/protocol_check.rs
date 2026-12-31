@@ -15,11 +15,10 @@ const SCHOOL_B: &str = "00000000-0000-4000-8000-00000000000b";
 const ADMIN: &str = "admin-token-for-tests";
 const RECIPIENT: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
 
-const STEPS: [&str; 17] = [
+const STEPS: [&str; 16] = [
     "join",
     "retried_join",
     "second_school_same_serial",
-    "no_school",
     "second_computer",
     "settings",
     "settings_current",
@@ -96,7 +95,6 @@ async fn lab(settings_key_seed: u8) -> Lab {
             "#!/bin/sh\ncase \"$1\" in\n\
              member-a) b='{{\"login_name\":\"a@a.example\",\"org\":\"{SCHOOL_A}\"}}';;\n\
              member-b) b='{{\"login_name\":\"b@b.example\",\"org\":\"{SCHOOL_B}\"}}';;\n\
-             no-school) b='{{\"login_name\":\"x@x.example\",\"org\":null}}';;\n\
              *) exit 2;;\nesac\n\
              curl -fsS -H 'Authorization: Bearer {ADMIN}' -d \"$b\" {base}/standin/tokens \
              | sed -n 's/.*\"access_token\":\"\\([^\"]*\\)\".*/\\1/p'\n"
@@ -164,7 +162,7 @@ async fn the_report_holds_no_token_secret_or_key() {
     let record = std::fs::read_to_string(lab.dir.path().join("run/state/last-run.json")).unwrap();
     let v: serde_json::Value = serde_json::from_str(&record).unwrap();
     assert!(v["serial"].as_str().unwrap().starts_with("protocol-check-"));
-    assert_eq!(v["device_ids"].as_array().unwrap().len(), 4);
+    assert_eq!(v["device_ids"].as_array().unwrap().len(), 3);
     let devices: serde_json::Value = reqwest::Client::new()
         .get(format!("{}/standin/devices", lab.base))
         .bearer_auth(ADMIN)
@@ -174,7 +172,7 @@ async fn the_report_holds_no_token_secret_or_key() {
         .json()
         .await
         .unwrap();
-    // Three computers registered: A, the second one of A, and B; the refused joins left none.
+    // Three computers registered: A, the second one of A, and B.
     assert_eq!(devices.as_array().unwrap().len(), 3);
     use std::os::unix::fs::PermissionsExt;
     let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
@@ -201,6 +199,18 @@ async fn a_platform_signing_with_another_key_fails_the_join() {
     assert_eq!(join.step, "join");
     assert!(!join.ok);
     assert!(join.detail.contains("signature_invalid"), "{}", join.detail);
+}
+
+/// §4.4: a platform may answer a status report with the licence.
+#[tokio::test]
+async fn a_status_answer_with_the_licence_passes() {
+    let lab = lab(1).await;
+    let school = json!({"id": SCHOOL_A, "name": "School A", "enabled": true, "licence": "ok"});
+    admin(&lab.base, "schools", school).await;
+    let r = run_check(&lab.input()).await;
+    assert!(r.ok, "{:?}", failures(&r));
+    let status = r.steps.iter().find(|s| s.step == "status").unwrap();
+    assert_eq!(status.detail, "200, licence Ok");
 }
 
 #[tokio::test]

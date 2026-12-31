@@ -22,8 +22,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use bundle::diag::{DiagUploadRequest, DiagUploadResponse, ErrorAction, PresignedUpload};
 use bundle::package::{ContentKey, MAX_ENVELOPE_BYTES};
 use bundle::wire::{
-    self, EscrowRequest, JoinAnswer, JoinRequest, Status, SupportAnswer, SupportRequest,
-    HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_VERSION,
+    self, EscrowRequest, JoinAnswer, JoinRequest, Licence, Status, StatusAnswer, SupportAnswer,
+    SupportRequest, HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_VERSION,
 };
 use bundle::{InboxPage, InboxResult, PushTokenRequest, PushTokenResponse};
 use reqwest::{Method, StatusCode};
@@ -45,6 +45,8 @@ pub const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 pub const ENVELOPE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Cap of a JSON answer (join answers carry an envelope in base64).
 const MAX_JSON_BYTES: usize = MAX_ENVELOPE_BYTES / 3 * 4 + 64 * 1024;
+/// The answer to a status report is a few bytes.
+const MAX_STATUS_ANSWER_BYTES: usize = 64 * 1024;
 
 /// What a call answered, as it came.
 #[derive(Debug, Clone)]
@@ -99,6 +101,22 @@ pub async fn call(
     body: Option<Vec<u8>>,
     cap: usize,
 ) -> Result<Reply> {
+    let (head, resp) = open(http, origin, method, path, auth, body).await?;
+    let body = read_capped(resp, cap)
+        .await
+        .map_err(|why| anyhow!("{path}: {why}"))?;
+    Ok(Reply { body, ..head })
+}
+
+/// Sends the call: the answer's head as a [`Reply`] without its body, and the body still to be read.
+async fn open(
+    http: &reqwest::Client,
+    origin: &str,
+    method: Method,
+    path: &str,
+    auth: Auth<'_>,
+    body: Option<Vec<u8>>,
+) -> Result<(Reply, reqwest::Response)> {
     let url = format!(
         "{}{}{path}",
         origin.trim_end_matches('/'),
@@ -137,15 +155,13 @@ pub async fn call(
         .get(HEADER_VERSION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.trim().parse().ok());
-    let body = read_capped(resp, cap)
-        .await
-        .map_err(|why| anyhow!("{path}: {why}"))?;
-    Ok(Reply {
+    let head = Reply {
         status,
         no_store,
         version,
-        body,
-    })
+        body: Vec::new(),
+    };
+    Ok((head, resp))
 }
 
 /// The device API of one platform with this computer's credential.
@@ -264,23 +280,33 @@ impl Client {
         r.json("the key answer")
     }
 
-    /// `POST status` (§4.4): `204`.
-    pub async fn status(&self, s: &Status) -> Result<()> {
+    /// `POST status` (§4.4): what the platform says of the licence. `None`: the report was taken, and the answer (`204`,
+    /// or a `200` that is not whole or not understood) says nothing about it.
+    pub async fn status(&self, s: &Status) -> Result<Option<Licence>> {
         if s.device_id != self.cred.device_id {
             bail!("refused (local): the status names another device");
         }
-        let r = self
-            .send(
-                Method::POST,
-                "status",
-                Auth::Device(&self.cred),
-                Some(Self::json_body(s)?),
-            )
-            .await?;
-        if !(200..300).contains(&r.status) {
-            return Err(r.error());
+        let (head, resp) = open(
+            &self.http,
+            &self.origin,
+            Method::POST,
+            "status",
+            Auth::Device(&self.cred),
+            Some(Self::json_body(s)?),
+        )
+        .await?;
+        let body = read_capped(resp, MAX_STATUS_ANSWER_BYTES).await;
+        if !(200..300).contains(&head.status) {
+            let body = body.unwrap_or_default();
+            return Err(Reply { body, ..head }.error());
         }
-        Ok(())
+        if head.status != 200 {
+            return Ok(None);
+        }
+        let answer = body
+            .ok()
+            .and_then(|b| serde_json::from_slice::<StatusAnswer>(&b).ok());
+        Ok(answer.map(|a| a.licence))
     }
 
     /// `POST escrow` (§4.5): `204` once the platform stored the key durably.
@@ -551,4 +577,97 @@ pub fn refusal_code(e: &anyhow::Error) -> Option<String> {
     }
     e.downcast_ref::<ServerRefused>()
         .and_then(|r| r.code.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn cred() -> DeviceCred {
+        DeviceCred::fresh().unwrap()
+    }
+
+    fn report(c: &DeviceCred) -> Status {
+        serde_json::from_value(serde_json::json!({
+            "device_id": c.device_id, "agent_version": "0", "stale": false, "results": []
+        }))
+        .unwrap()
+    }
+
+    async fn answered(t: ResponseTemplate) -> Result<Option<Licence>> {
+        let srv = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/device/v2/status"))
+            .respond_with(t)
+            .mount(&srv)
+            .await;
+        let c = cred();
+        Client::new(&srv.uri(), c.clone()).status(&report(&c)).await
+    }
+
+    fn with(status: u16, body: &str) -> ResponseTemplate {
+        ResponseTemplate::new(status).set_body_string(body)
+    }
+
+    #[tokio::test]
+    async fn status_reads_the_licence_from_a_200() {
+        let ok = answered(with(200, r#"{"licence":"ok"}"#)).await.unwrap();
+        assert_eq!(ok, Some(Licence::Ok));
+        let ended = answered(with(200, r#"{"licence":"ended","later":[1]}"#))
+            .await
+            .unwrap();
+        assert_eq!(ended, Some(Licence::Ended));
+    }
+
+    /// The report was taken: whatever else the answer holds is no failure, and no answer about the licence.
+    #[tokio::test]
+    async fn status_takes_any_other_success_as_no_answer() {
+        let long = format!(r#"{{"licence":"ended","x":"{}"}}"#, "x".repeat(65 * 1024));
+        for (name, t) in [
+            ("204", ResponseTemplate::new(204)),
+            ("another 2xx", with(202, r#"{"licence":"ended"}"#)),
+            ("empty", with(200, "")),
+            ("not JSON", with(200, "ended")),
+            ("unknown value", with(200, r#"{"licence":"soon"}"#)),
+            ("too large", with(200, &long)),
+        ] {
+            assert_eq!(answered(t).await.unwrap(), None, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn status_takes_a_cut_off_200_as_no_answer() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = Vec::new();
+            // The whole request first, or closing the socket resets it
+            while !buf.ends_with(b"}") {
+                assert!(s.read_buf(&mut buf).await.unwrap() > 0);
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n{\"licence\":\"ended\"}")
+                .await
+                .unwrap();
+        });
+        let c = cred();
+        let got = Client::new(&origin, c.clone()).status(&report(&c)).await;
+        assert_eq!(got.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn status_refusals_stay_errors() {
+        let e = answered(with(500, &"x".repeat(65 * 1024)))
+            .await
+            .unwrap_err();
+        assert_eq!(e.downcast_ref::<ServerRefused>().unwrap().status, 500);
+        let body = r#"{"error":{"code":"unauthorized","message":"m"}}"#;
+        let e = answered(with(401, body)).await.unwrap_err();
+        assert!(e.downcast_ref::<Unauthorized>().is_some());
+        let e = answered(with(503, r#"{"licence":"ended"}"#)).await;
+        assert!(e.is_err());
+    }
 }

@@ -24,6 +24,7 @@ pub mod jobs;
 pub mod join;
 pub mod kiosk_session;
 pub mod kiosk_window;
+pub mod licence;
 pub mod login_queue;
 pub mod luks;
 pub mod placed;

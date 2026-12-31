@@ -277,5 +277,20 @@ uki 20261105.9_x86-64
 prun >/dev/null
 absent "nothing newer any more: file removed" "$p"
 
+# sysupdate renames the new UKI into place and leaves the directory entry in memory: a power cut in the next seconds left a
+# file of 0 bytes, which every later round took for an installed version. So a round writes to the disk before it says so.
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/sync" <<'SH'
+#!/bin/bash
+echo "sync, pending record: $(cat "$ARBELLA_OS_UPDATE_PENDING" 2>/dev/null || echo none)" >>"$FAKE_LOG"
+SH
+chmod +x "$tmp/bin/sync"
+rm -rf "$ARBELLA_OS_SYSTEM_VAR/sysupdate-fallback.d"
+uki 20261106.7_x86-64+3-0
+: >"$FAKE_LOG"
+check "installed: returns 0" 0 "$(PATH=$tmp/bin:$PATH prun)"
+check "installed: on the disk after sysupdate and before the pending record" "sync, pending record: none" "$(tail -1 "$FAKE_LOG")"
+check "installed: pending" 20261106.7 "$(pend)"
+
 [ "$fails" = 0 ] || exit 1
 echo "update-run-test: all passed"

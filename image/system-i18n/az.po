@@ -65,6 +65,9 @@ msgstr "Bu kompüter məktəbinizə qoşula bilmədi. Şəbəkəni yoxlayın və
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Bu kompüter məktəbinizə qoşula bilmədi. Yenidən cəhd edin və ya məktəbinizin İT komandasından soruşun."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Bu kompüterə məktəbinizdən lisenziya lazımdır. Siz yenə də ondan qonaq kimi istifadə edə bilərsiniz."
+
 msgid "This computer joined %s."
 msgstr "Bu kompüter qoşuldu: %s."
 

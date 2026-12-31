@@ -199,6 +199,13 @@ TPM 检查之后、选盘与确认屏之前，安装器先打一行 `Checking ha
 - **本机：登录界面按 Ctrl+Alt+Shift+R。** 出现确认框，输入 `ERASE`（大写，分大小写）后「Erase」才能点；点了就清空这台电脑并重启，
   回来是一台空闲的电脑。这是唯一的本机恢复出厂：连登录界面都到不了的电脑用 U 盘重装。
 
+### Removing one school (for IT)
+
+"Remove" in the school menu of the sign-in screen takes one school off the computer and leaves its people's files: after
+signing in to that school here again, each person finds their own, and nobody else can read them. While the computer has
+another school, these files follow the same rule as everybody's: when the disk runs low, the files of people who have been
+away for more than 30 days may be removed.
+
 ## 6. 安装时 Secure Boot 关着
 
 有的机器 BIOS 里 Secure Boot 是关的。照样从 U 盘装（不会出现第 4.1 节的蓝屏）。安装器发现 Secure Boot 关着，

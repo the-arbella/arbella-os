@@ -1164,9 +1164,46 @@ fn select_is_busy_while_somebody_is_signed_in() {
         rig.ask(select.clone(), GREETER, now()),
         json!({"ok": false, "error": "busy"})
     );
-    assert!(rig.runner.calls().is_empty(), "{:?}", rig.runner.calls());
+    assert!(unit_starts(&rig, "os-school-select@").is_empty());
     std::fs::remove_file(&marker).unwrap();
     assert_eq!(rig.ask(select, GREETER, now()), json!({"ok": true}));
+}
+
+/// A session only logind knows of (an exam app's account has no marker), and a logind that does not answer.
+#[test]
+fn select_is_busy_while_logind_has_a_person_or_does_not_answer() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    let select = json!({"op": "select", "school": SCHOOL_A});
+    let busy = json!({"ok": false, "error": "busy"});
+    let exam = r#"[{"uid":1900,"user":"kiosk-nwea"}]"#;
+    for answer in [Output::ok(exam), Output::fail(1, "")] {
+        rig.runner.respond("loginctl list-users", answer);
+        assert_eq!(rig.ask(select.clone(), GREETER, now()), busy);
+    }
+    assert!(unit_starts(&rig, "os-school-select@").is_empty());
+}
+
+/// So is a remove, by the marker or by logind, whose silence counts as somebody signed in.
+#[test]
+fn remove_is_busy_while_somebody_is_signed_in() {
+    let rig = Rig::new();
+    joined_a(&rig);
+    let remove = json!({"op": "remove", "school": SCHOOL_A, "confirm": "REMOVE"});
+    let busy = json!({"ok": false, "error": "busy"});
+    let run = rig.dir.path().join(crate::user_layer::RUN_DIR);
+    std::fs::create_dir_all(&run).unwrap();
+    let marker = run.join(crate::user_layer::ACTIVE_FILE);
+    std::fs::write(&marker, b"{}").unwrap();
+    assert_eq!(rig.ask(remove.clone(), GREETER, now()), busy);
+    std::fs::remove_file(&marker).unwrap();
+    let person = r#"[{"uid":60001,"user":"ann@a.example"}]"#;
+    for answer in [Output::ok(person), Output::fail(1, "")] {
+        rig.runner.respond("loginctl list-users", answer);
+        assert_eq!(rig.ask(remove.clone(), GREETER, now()), busy);
+    }
+    assert!(unit_starts(&rig, "os-school-remove@").is_empty());
+    assert_eq!(rig.ask(remove, GREETER, now()), json!({"ok": true}));
 }
 
 /// A school not joined, or a request with another field, is `invalid` and starts nothing; a unit that fails is
@@ -1186,7 +1223,7 @@ fn select_answers_invalid_or_failed() {
             "{req}"
         );
     }
-    assert!(rig.runner.calls().is_empty());
+    assert!(unit_starts(&rig, "os-school-select@").is_empty());
     rig.runner
         .respond("systemctl start os-school-select@", Output::fail(1, ""));
     assert_eq!(

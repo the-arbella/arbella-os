@@ -115,6 +115,15 @@ impl Platform {
         r.json().await.unwrap_or(serde_json::Value::Null)
     }
 
+    /// What the platform answers about `school`'s licence from now on (the school is made when missing).
+    pub(crate) async fn licence(&self, school: &str, licence: &str) {
+        self.admin(
+            "schools",
+            json!({"id": school, "name": format!("School {school}"), "enabled": true, "licence": licence}),
+        )
+        .await;
+    }
+
     /// Publishes settings for `school` (the stand-in stamps the header); returns the version.
     pub(crate) async fn publish(&self, school: &str, rest: &str) -> u64 {
         let v = self
@@ -400,6 +409,10 @@ async fn join_refusals_leave_computer_free() {
     holder.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
     holder.joins(USER).await;
 
+    const SCHOOL_ENDED: &str = "00000000-0000-4000-8000-0000000000ee";
+    p.licence(SCHOOL_ENDED, "ended").await;
+    p.publish(SCHOOL_ENDED, "").await;
+
     struct Case {
         name: &'static str,
         org: &'static str,
@@ -428,6 +441,13 @@ async fn join_refusals_leave_computer_free() {
             token: p.token(USER, Some(SCHOOL_EMPTY)).await,
             serial: "S3",
             want: Refusal::NoSettings,
+        },
+        Case {
+            name: "licence_needed",
+            org: SCHOOL_ENDED,
+            token: p.token(USER, Some(SCHOOL_ENDED)).await,
+            serial: "S7",
+            want: Refusal::LicenceNeeded,
         },
         Case {
             name: "unauthorized",
@@ -492,6 +512,7 @@ async fn join_refusals_leave_computer_free() {
         Refusal::NoSchool,
         Refusal::SchoolNotEnabled,
         Refusal::NoSettings,
+        Refusal::LicenceNeeded,
         Refusal::Expired,
         Refusal::Network,
         Refusal::Failed,
@@ -841,11 +862,131 @@ async fn sign_in_held_selects_that_school() {
         "the facts stay for the user layer"
     );
 
-    // Neither: the broker admitted the selected school's member.
-    let carol = "carol@b.example";
-    assert_eq!(pc.join_as(carol).await, Ok(Joined::Held(SCHOOL_B.into())));
-    assert_eq!(pc.schools().school_of(carol).unwrap().school_id, SCHOOL_B);
     assert_eq!(p.devices().await.len(), devices, "no join call");
+}
+
+// What the broker leaves of the person's facts when it has none to give: no file, or one that says why.
+#[derive(Debug, Clone, Copy)]
+enum NoFacts {
+    Missing,
+    Failed,
+}
+
+const NO_FACTS: [NoFacts; 2] = [NoFacts::Missing, NoFacts::Failed];
+
+fn no_facts(pc: &Computer, user: &str, how: NoFacts) {
+    put_facts(pc, user, SCHOOL_A);
+    let file = pc
+        .root()
+        .join(crate::user_layer::FACTS_DIR)
+        .join(format!("{user}.json"));
+    match how {
+        NoFacts::Missing => std::fs::remove_file(&file),
+        NoFacts::Failed => std::fs::write(
+            &file,
+            json!({"version": 1, "user": user, "granted_at": Utc::now().timestamp(),
+                   "error": "the userinfo request failed"})
+            .to_string(),
+        ),
+    }
+    .unwrap();
+}
+
+const BOB: &str = "bob@b.example";
+
+// USER is recorded in A, BOB in B; B is selected.
+async fn two_schools(p: &Platform) -> Computer {
+    let pc = Computer::new(&p.base, "S1");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    pc.hand_over(BOB, SCHOOL_B, &p.token(BOB, Some(SCHOOL_B)).await);
+    pc.joins(BOB).await;
+    pc
+}
+
+// Without the person's facts their school is the one this computer has on record for them, and it must be the selected
+// one: the person signs in, and nothing else of the schools changes.
+#[tokio::test]
+async fn without_facts_a_person_of_the_selected_school_signs_in() {
+    let p = Platform::start().await;
+    let pc = Computer::new(&p.base, "S1");
+    pc.hand_over(USER, SCHOOL_A, &p.token(USER, Some(SCHOOL_A)).await);
+    pc.joins(USER).await;
+    for how in NO_FACTS {
+        no_facts(&pc, USER, how);
+        assert_eq!(
+            pc.join_as(USER).await,
+            Ok(Joined::Held(SCHOOL_A.into())),
+            "the only school, {how:?}"
+        );
+    }
+
+    let pc = two_schools(&p).await;
+    let before = pc.schools();
+    for how in NO_FACTS {
+        no_facts(&pc, BOB, how);
+        assert_eq!(
+            pc.join_as(BOB).await,
+            Ok(Joined::Held(SCHOOL_B.into())),
+            "one of two schools, {how:?}"
+        );
+        assert_eq!(pc.schools(), before);
+    }
+}
+
+// Without facts a sign-in never changes the school on a person's record and never selects a school.
+#[tokio::test]
+async fn without_facts_the_record_and_the_selection_stay() {
+    let p = Platform::start().await;
+    let pc = two_schools(&p).await;
+    let before = pc.schools();
+    for how in NO_FACTS {
+        no_facts(&pc, USER, how);
+        let joined = pc.join_as(USER).await;
+        assert_eq!(pc.schools(), before, "{how:?}");
+        assert_eq!(pc.expected_org().as_deref(), Some(SCHOOL_B), "{how:?}");
+        assert_eq!(joined, Err(Refusal::Failed), "{how:?}");
+    }
+}
+
+fn remove_school_a(lock: &school::Lock, pc: &Computer) -> anyhow::Result<bool> {
+    let r = crate::runner::FakeRunner::new();
+    let keep = crate::removal::Homes::Keep;
+    crate::removal::remove_locally(lock, &pc.root(), SCHOOL_A, keep, &r)
+}
+
+// Without facts a person this computer has no record of is refused, and none is made: somebody it never saw, and
+// somebody whose school was removed while their card was open.
+#[tokio::test]
+async fn without_facts_a_person_without_a_record_is_refused() {
+    let p = Platform::start().await;
+    let pc = two_schools(&p).await;
+    let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
+    assert!(remove_school_a(&lock, &pc).unwrap());
+    drop(lock);
+    let before = pc.schools();
+    for user in ["carol@b.example", USER] {
+        for how in NO_FACTS {
+            no_facts(&pc, user, how);
+            let joined = pc.join_as(user).await;
+            assert_eq!(pc.schools(), before, "{user}, {how:?}");
+            assert_eq!(joined, Err(Refusal::Failed), "{user}, {how:?}");
+        }
+    }
+}
+
+// Facts that name a school the computer no longer holds do not open another one's session.
+#[tokio::test]
+async fn facts_of_a_removed_school_are_refused() {
+    let p = Platform::start().await;
+    let pc = two_schools(&p).await;
+    let lock = school::lock(&pc.state(), school::LOCK_TIMEOUT).unwrap();
+    assert!(remove_school_a(&lock, &pc).unwrap());
+    drop(lock);
+    let before = pc.schools();
+    put_facts(&pc, USER, SCHOOL_A);
+    assert_eq!(pc.join_as(USER).await, Err(Refusal::Failed));
+    assert_eq!(pc.schools(), before);
 }
 
 // SignInJoin, CommitSecond and SchoolKeepsItsOwn: a sign-in of a school the computer does not hold joins it with a new

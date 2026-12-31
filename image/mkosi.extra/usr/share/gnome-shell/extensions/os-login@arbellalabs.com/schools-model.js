@@ -18,7 +18,7 @@ export const COPY = {
     free: N_('This computer has not joined a school. Sign in with your school account to join it, or use Guest.'),
     remove: N_('Remove %s…'),
     removeTitle: N_('Remove %s from this computer?'),
-    removeBody: N_('This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm.'),
+    removeBody: N_('This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm.'),
     removeButton: N_('Remove'),
     removeFailed: N_("Couldn't remove %s."),
 };

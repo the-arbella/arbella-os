@@ -71,6 +71,9 @@ msgstr "Jelentkezz be az iskolai fiókoddal."
 msgid "Could not sign in. Please try again."
 msgstr "A bejelentkezés nem sikerült. Próbáld újra."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Ezen a számítógépen még megvannak egy másik, ugyanilyen e-mail-című fiók fájljai. Kérj segítséget az iskoládtól."
+
 msgid "Authentication request cancelled"
 msgstr "A hitelesítési kérés megszakítva"
 
@@ -170,8 +173,8 @@ msgstr "%s eltávolítása…"
 msgid "Remove %s from this computer?"
 msgstr "Eltávolítja a(z) %s iskolát erről a számítógépről?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Ez törli a(z) %s fiókjait ezen a számítógépen, valamint az összes fájljukat. A művelet nem vonható vissza. A megerősítéshez írja be: REMOVE."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ez eltávolítja erről a számítógépről a következőt: %s. A fiókjaihoz tartozó fájlok egyelőre itt maradnak, és mindenki visszakapja a saját fájljait, miután itt újra bejelentkezett az iskolába. A megerősítéshez írja be: REMOVE."
 
 msgid "Remove"
 msgstr "Eltávolítás"

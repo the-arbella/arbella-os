@@ -398,14 +398,15 @@ call, 2026-12-19).
 
 In the sign-in screen's school menu (§6.10) each school has "Remove". After a confirmation that names the school and
 asks to type `REMOVE`, the agent deletes
-that school's credential, content keys and accepted package, and the home folders of the people who signed in to that
-school on this computer (an account's school is the school of its last sign-in, recorded by the agent); the other
-schools are untouched. If
-it was the selected school, the earliest joined school left is selected; if none is left, the computer is free. The
+that school's credential, content keys and accepted package; the other schools are untouched. The home folders of its
+people stay (owner, 2026-12-31): the same person finds their files again after signing in to the school here again,
+nobody else can read them, and the cleanup of homes treats them like any other (it removes none while the computer has
+no school). If it was the selected school, the earliest joined school left is selected; if none is left, the computer is free. The
 platform is not told, as with the erase: it keeps the device record until an administrator removes it. Anyone can do
 this at the sign-in screen (§8.10). The erase (§6.6) stays the reset of the whole computer. A school's remote reset on
 a computer that holds other schools runs the same removal once nobody is signed in and no new person's card is
-open (orchestrator's call, 2026-12-19).
+open, and also deletes the home folders of the people who signed in to that school on this computer (an account's
+school is the school of its last sign-in, recorded by the agent; orchestrator's call, 2026-12-19).
 
 authd's own record of those people (login name, display name, uid) stays until the erase (2026-12-22): deleting it
 would free the uid for the next person, who would then own any file the first one left outside the home folder. The

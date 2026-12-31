@@ -71,6 +71,9 @@ msgstr "Melden Sie sich mit Ihrem Schulkonto an."
 msgid "Could not sign in. Please try again."
 msgstr "Anmeldung nicht möglich. Bitte versuchen Sie es erneut."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Auf diesem Computer sind noch Dateien eines anderen Kontos mit dieser E-Mail-Adresse. Bitten Sie Ihre Schule um Hilfe."
+
 msgid "Authentication request cancelled"
 msgstr "Authentifizierungsanfrage abgebrochen"
 
@@ -170,8 +173,8 @@ msgstr "%s entfernen…"
 msgid "Remove %s from this computer?"
 msgstr "%s von diesem Computer entfernen?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Dadurch werden die Konten von %s auf diesem Computer und alle zugehörigen Dateien gelöscht. Dies kann nicht rückgängig gemacht werden. Geben Sie zur Bestätigung REMOVE ein."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Dadurch wird %s von diesem Computer entfernt. Die Dateien der zugehörigen Konten bleiben vorerst hier, und jede Person erhält ihre eigenen Dateien zurück, nachdem sie sich hier wieder bei der Schule angemeldet hat. Geben Sie zur Bestätigung REMOVE ein."
 
 msgid "Remove"
 msgstr "Entfernen"

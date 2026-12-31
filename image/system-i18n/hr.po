@@ -65,6 +65,9 @@ msgstr "Ovo računalo nije moglo doprijeti do vaše škole. Provjerite mrežu i 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ovo se računalo nije moglo pridružiti vašoj školi. Pokušajte ponovno ili se obratite IT timu svoje škole."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Ovom je računalu potrebna licenca vaše škole. I dalje ga možete koristiti kao gost."
+
 msgid "This computer joined %s."
 msgstr "Ovo se računalo pridružilo: %s."
 

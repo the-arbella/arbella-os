@@ -524,6 +524,73 @@ fn a_school_account_gets_no_other_schools_view() {
     switched("defaults", &open(&p, &policy(), "itadmin", LOCAL_UID));
 }
 
+/// Removes the school through `r`; whether it was removed.
+fn remove_school(p: &SysPaths, r: &dyn Runner) -> bool {
+    let key = crate::school::school_key(crate::testutil::SCHOOL_ID);
+    crate::school_cmd::remove(p, &key, r).is_ok()
+}
+
+fn with_home(p: &SysPaths) -> PathBuf {
+    let home = p.root.join("home").join(STUDENT);
+    fs::create_dir_all(&home).unwrap();
+    home
+}
+
+/// logind's answer, and right after it the student's session opens.
+struct OpensAfterLogind<'a>(&'a SysPaths, FakeRunner);
+
+impl Runner for OpensAfterLogind<'_> {
+    fn run(&self, cmd: &crate::runner::Cmd) -> Result<crate::runner::Output> {
+        let out = self.1.run(cmd);
+        if cmd.program == "loginctl" && read_active(&self.0.root).is_none() {
+            switched("defaults", &open(self.0, &policy(), STUDENT, 20000));
+        }
+        out
+    }
+}
+
+/// The session opens between the two questions of a removal, logind's and the marker's: the school and the home stay.
+#[test]
+fn a_session_opened_after_logind_answered_keeps_its_school() {
+    let (_root, p, _) = rendered();
+    let home = with_home(&p);
+    assert!(!remove_school(&p, &OpensAfterLogind(&p, FakeRunner::new())));
+    assert!(home.exists());
+    assert!(crate::school::load(&p.state_dir)
+        .unwrap()
+        .selected()
+        .is_some());
+}
+
+/// A sign-in that has passed its join and the removal of its school at the same moment: one of them is refused, and a
+/// session that opened has its school. The home stays either way.
+#[test]
+fn a_sign_in_and_the_removal_of_its_school_never_both_succeed() {
+    for i in 0..40u64 {
+        let (_root, p, _) = rendered();
+        let home = with_home(&p);
+        let start = std::sync::Barrier::new(2);
+        let (opened, removed) = std::thread::scope(|s| {
+            let sign_in = s.spawn(|| {
+                start.wait();
+                std::thread::sleep(Duration::from_micros(50 * i));
+                matches!(
+                    open(&p, &policy(), STUDENT, 20000),
+                    OpenOutcome::Switched { .. }
+                )
+            });
+            start.wait();
+            let removed = remove_school(&p, &FakeRunner::new());
+            (sign_in.join().unwrap(), removed)
+        });
+        assert_ne!(opened, removed, "round {i}");
+        assert!(home.exists(), "round {i}");
+        let school = crate::school::load(&p.state_dir).unwrap();
+        assert_eq!(school.selected().is_some(), opened, "round {i}");
+        assert_eq!(read_active(&p.root).is_some(), opened, "round {i}");
+    }
+}
+
 /// The sign-in ends while it waits for the lock: it finds out before it switches anything in, and leaves no marker that
 /// would keep the next person out.
 #[test]

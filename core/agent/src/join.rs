@@ -3,8 +3,9 @@
 //!
 //! The person's school is the `org` of the join file the login broker (authd patch 0007) left for this sign-in in
 //! `/run/arbella-os/join/<login name>.json` (`{"org","access_token","expires_at"}`, owner root, 0600, in a root 0700
-//! directory; read and deleted here), else the `org` of the person's issuer facts, else (a known person's card asked
-//! `org:<selected school>`) the selected school.
+//! directory; read and deleted here), else the `org` of the person's issuer facts, else the school this computer has on
+//! record for them, which must be the selected one (Join.tla SignInNoFacts): the schools may have changed since the card
+//! opened, so without facts a sign-in never changes a record and never selects a school; anybody else is refused.
 //!
 //! - A school the computer holds is selected (Join.tla SignInHeld): the index of schools and `os-expected-org` name
 //!   it, the account's school becomes it, and the session opens with its stored settings. No network.
@@ -21,8 +22,8 @@
 //! When the sign-in ends, opened or refused, the new person's marker ([`NEW_PERSON`]) goes (EndNew). pam-session wakes
 //! the resident agent at every sign-in (`login_queue`); it reads the schools again and applies the selected one.
 //!
-//! Model: `join/spec/Join.tla` (SignInHeld, SignInJoin, JoinReceive, JoinCommit, RenewOnMismatch, SessionOpen,
-//! EndNew).
+//! Model: `join/spec/Join.tla` (SignInHeld, SignInNoFacts, SignInJoin, JoinReceive, JoinCommit, RenewOnMismatch,
+//! SessionOpen, EndNew).
 
 #![cfg_attr(
     not(test),
@@ -59,6 +60,8 @@ pub const JOIN_SCHOOL_NOT_ENABLED: &str =
     "Your school does not use this system yet. Ask your school's IT team.";
 pub const JOIN_NO_SETTINGS: &str =
     "Your school has not published settings for its computers yet. Ask your school's IT team.";
+pub const JOIN_LICENCE_NEEDED: &str =
+    "This computer needs a licence from your school. You can still use it as a guest.";
 pub const JOIN_EXPIRED: &str = "Your sign-in has expired. Please sign in again.";
 pub const JOIN_NETWORK: &str =
     "This computer could not reach your school. Check the network and try again.";
@@ -71,6 +74,8 @@ pub enum Refusal {
     NoSchool,
     SchoolNotEnabled,
     NoSettings,
+    /// The school has no licence for this computer.
+    LicenceNeeded,
     /// The access token was refused (`401`) or had expired.
     Expired,
     /// No answer, `503 unavailable`, or the deadline passed.
@@ -87,6 +92,7 @@ impl Refusal {
             Refusal::NoSchool => JOIN_NO_SCHOOL,
             Refusal::SchoolNotEnabled => JOIN_SCHOOL_NOT_ENABLED,
             Refusal::NoSettings => JOIN_NO_SETTINGS,
+            Refusal::LicenceNeeded => JOIN_LICENCE_NEEDED,
             Refusal::Expired => JOIN_EXPIRED,
             Refusal::Network => JOIN_NETWORK,
             Refusal::Failed => JOIN_FAILED,
@@ -99,6 +105,7 @@ impl Refusal {
             Some(wire::code::NO_SCHOOL) => Refusal::NoSchool,
             Some(wire::code::SCHOOL_NOT_ENABLED) => Refusal::SchoolNotEnabled,
             Some(wire::code::NO_SETTINGS) => Refusal::NoSettings,
+            Some(wire::code::LICENCE_NEEDED) => Refusal::LicenceNeeded,
             Some(wire::code::UNAUTHORIZED) => Refusal::Expired,
             None | Some(wire::code::UNAVAILABLE) => Refusal::Network,
             Some(_) => Refusal::Failed,
@@ -150,17 +157,14 @@ struct Token {
 /// Selects or joins the school of `user` (see the module docs). `now` decides whether the token has expired.
 pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Joined, Refusal> {
     let token = take_token(cx, user)?;
-    let schools = school::load(cx.state_dir).map_err(|e| failed("reading the schools", e))?;
     let org = match &token {
         Some(t) => Some(t.org.clone()),
-        None => {
-            facts_org(cx, user, now).or_else(|| schools.selected().map(|s| s.school_id.clone()))
-        }
+        None => facts_org(cx, user, now),
     };
     let Some(org) = org else {
-        log::warn!("join: no join file for this sign-in on a free computer");
-        return Err(Refusal::Failed);
+        return select_recorded(cx, user);
     };
+    let schools = school::load(cx.state_dir).map_err(|e| failed("reading the schools", e))?;
     if schools.get(&org).is_some() {
         return select_held(cx, user, &org);
     }
@@ -295,7 +299,36 @@ pub async fn join(cx: &JoinCtx<'_>, user: &str, now: DateTime<Utc>) -> Result<Jo
 fn select_held(cx: &JoinCtx<'_>, user: &str, org: &str) -> Result<Joined, Refusal> {
     let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
         .map_err(|e| failed("taking the school lock", e))?;
-    if !school::select(&lock, cx.root, org, Some(user))
+    select_locked(cx, &lock, user, org)
+}
+
+/// Neither a join file nor facts name the person's school: it is the one on record for them, and only when it is the
+/// selected one (SignInNoFacts). Both are read under the school lock, so neither changes before the session's school is
+/// written.
+fn select_recorded(cx: &JoinCtx<'_>, user: &str) -> Result<Joined, Refusal> {
+    let lock = school::lock(cx.state_dir, school::LOCK_TIMEOUT)
+        .map_err(|e| failed("taking the school lock", e))?;
+    let schools = school::load(cx.state_dir).map_err(|e| failed("reading the schools", e))?;
+    match (schools.school_of(user), schools.selected()) {
+        (Some(own), Some(selected)) if own.school_id == selected.school_id => {
+            select_locked(cx, &lock, user, &own.school_id)
+        }
+        _ => {
+            log::warn!(
+                "join: no facts for this sign-in, and the person is not on record in the selected school"
+            );
+            Err(Refusal::Failed)
+        }
+    }
+}
+
+fn select_locked(
+    cx: &JoinCtx<'_>,
+    lock: &school::Lock,
+    user: &str,
+    org: &str,
+) -> Result<Joined, Refusal> {
+    if !school::select(lock, cx.root, org, Some(user))
         .map_err(|e| failed("selecting the school", e))?
     {
         log::warn!("join: the person's school was removed meanwhile");

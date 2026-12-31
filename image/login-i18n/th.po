@@ -71,6 +71,9 @@ msgstr "ลงชื่อเข้าใช้ด้วยบัญชีโร
 msgid "Could not sign in. Please try again."
 msgstr "ไม่สามารถลงชื่อเข้าใช้ได้ โปรดลองอีกครั้ง"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "คอมพิวเตอร์เครื่องนี้ยังมีไฟล์ของบัญชีอื่นที่ใช้ที่อยู่อีเมลนี้อยู่ โปรดขอความช่วยเหลือจากโรงเรียนของคุณ"
+
 msgid "Authentication request cancelled"
 msgstr "คำขอการตรวจสอบสิทธิ์ถูกยกเลิก"
 
@@ -170,8 +173,8 @@ msgstr "ลบ %s…"
 msgid "Remove %s from this computer?"
 msgstr "ลบ %s ออกจากคอมพิวเตอร์เครื่องนี้ไหม"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "การดำเนินการนี้จะลบบัญชีของ %s บนคอมพิวเตอร์เครื่องนี้และไฟล์ทั้งหมดของบัญชีเหล่านั้น ไม่สามารถเลิกทำได้ พิมพ์ REMOVE เพื่อยืนยัน"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "การดำเนินการนี้จะนำ %s ออกจากคอมพิวเตอร์เครื่องนี้ ไฟล์ของบัญชีต่างๆ จะยังคงอยู่ที่นี่ไปก่อน และแต่ละคนจะได้ไฟล์ของตนเองคืนหลังจากลงชื่อเข้าใช้โรงเรียนที่เครื่องนี้อีกครั้ง พิมพ์ REMOVE เพื่อยืนยัน"
 
 msgid "Remove"
 msgstr "ลบ"

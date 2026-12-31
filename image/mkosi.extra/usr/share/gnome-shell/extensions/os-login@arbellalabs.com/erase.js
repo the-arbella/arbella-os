@@ -60,5 +60,7 @@ class EraseDialog extends ModalDialog.ModalDialog {
         this._entry.reactive = true;
         this._message.text = this._error;
         this._sync();
+        // As in schools.js: a button pressed with the pointer took the keyboard focus with it, and Escape and Tab need it
+        this._entry.grab_key_focus();
     }
 });

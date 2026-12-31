@@ -71,6 +71,9 @@ msgstr "سجّل الدخول بحسابك المدرسي."
 msgid "Could not sign in. Please try again."
 msgstr "تعذّر تسجيل الدخول. يرجى المحاولة مرة أخرى."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "لا تزال على هذا الحاسوب ملفات لحساب آخر بعنوان البريد الإلكتروني نفسه. اطلب المساعدة من مدرستك."
+
 msgid "Authentication request cancelled"
 msgstr "تم إلغاء طلب المصادقة"
 
@@ -170,8 +173,8 @@ msgstr "إزالة %s…"
 msgid "Remove %s from this computer?"
 msgstr "هل تريد إزالة %s من هذا الكمبيوتر؟"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "سيؤدي هذا إلى حذف حسابات %s على هذا الكمبيوتر وجميع ملفاتها. لا يمكن التراجع عن ذلك. اكتب REMOVE للتأكيد."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "سيؤدي هذا إلى إزالة %s من هذا الحاسوب. ستبقى ملفات حساباتها هنا في الوقت الحالي، وسيستعيد كل شخص ملفاته الخاصة بعد تسجيل الدخول إلى المدرسة هنا مرة أخرى. اكتب REMOVE للتأكيد."
 
 msgid "Remove"
 msgstr "إزالة"

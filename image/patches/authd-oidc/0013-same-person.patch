@@ -1,0 +1,549 @@
+diff --git a/authd-oidc-brokers/internal/broker/arbella_grant.go b/authd-oidc-brokers/internal/broker/arbella_grant.go
+index 711ace2..3a12ef4 100644
+--- a/authd-oidc-brokers/internal/broker/arbella_grant.go
++++ b/authd-oidc-brokers/internal/broker/arbella_grant.go
+@@ -10,6 +10,9 @@ package broker
+ //     it opens the session for; when one cannot be removed the login is denied;
+ //  3. the grant is recorded.
+ //
++// Arbella (0013): with the issuer profile, between 1 and 2 the person is compared with the record of the login name once
++// more, and between 2 and 3 the record becomes this person's (arbella_same_person.go); either can deny the login.
++//
+ // The check and the writes share the lock, so what still runs of a cancelled sign-in cannot write after the person's
+ // next one. One lock for everybody, not one per person: nothing under it waits for the network, and a computer has one
+ // sign-in screen. Whatever needs the network (the facts) is fetched before.
+@@ -46,10 +49,23 @@ func (b *Broker) finishAuthWith(ctx context.Context, session *session, authInfo
+ 	if ctx.Err() != nil {
+ 		return AuthCancelled, errorMessage{Message: "Authentication request cancelled"}
+ 	}
++	user, profile := authInfo.UserInfo, session.arbellaProfile.active
++	if profile {
++		if err := b.arbellaSamePerson(user.Name, user.ProviderID); err != nil {
++			log.Errorf(context.Background(), "Denying the login of %q: %v", user.Name, err)
++			return AuthDenied, errorMessageForDisplay(err, "Could not sign in. Please try again.")
++		}
++	}
+ 	if err := arbellaRemoveHandOffs(authInfo.UserInfo.Name); err != nil {
+ 		log.Errorf(context.Background(), "Denying the login of %q: a hand-off of an earlier login stays: %v", authInfo.UserInfo.Name, err)
+ 		return AuthDenied, errorMessage{Message: "Could not sign in. Please try again."}
+ 	}
++	if profile {
++		if err := b.arbellaRecordPerson(session, user.Name, user.ProviderID); err != nil {
++			log.Errorf(context.Background(), "Denying the login of %q: %v", user.Name, err)
++			return AuthDenied, errorMessage{Message: "Could not sign in. Please try again."}
++		}
++	}
+ 	access, data := b.recordGrant(session, authInfo)
+ 	if access == AuthGranted && handOver != nil {
+ 		handOver()
+diff --git a/authd-oidc-brokers/internal/broker/arbella_same_person.go b/authd-oidc-brokers/internal/broker/arbella_same_person.go
+new file mode 100644
+index 0000000..ca2fdee
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_same_person.go
+@@ -0,0 +1,94 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0013-same-person.patch): one login name, one person.
++//
++// authd knows a person by the login name alone, and gives a name it has seen the same user id and home again. An issuer
++// may give an address to another account later. So the broker compares the ID token's sub with the one this computer
++// recorded for the name, and refuses another person, or a name without a record, for as long as a home of that name is
++// there. Nothing of the recorded person is changed or removed by a refusal.
++//
++// The record is the name of the directory the login name leads to (<data>/<issuer>/<login name> is a link to
++// <data>/<issuer>/<sub>), not the token in it. Only a directory that never became a link is known by its token.
++//
++// The home is <home_base_dir>/<login name>: authd keeps the home it stored at the first login, whatever a later token
++// says. The service must see the real /home (authd-oidc.service: ProtectHome=read-only): with ProtectHome=yes it is an
++// empty directory and every home would look gone.
++//
++// The comparison runs twice: as soon as the ID token is verified, and again under arbellaGrantMu, where the name's record
++// is moved to the new person if the home is gone. With the profile on, a sign-in makes no other change of the person.
++
++import (
++	"errors"
++	"fmt"
++	"io/fs"
++	"os"
++	"path/filepath"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/token"
++)
++
++// arbellaOtherPersonDenial is a msgid of the login screen (image/login-i18n).
++const arbellaOtherPersonDenial = "This computer still has files of another account with this address. Ask your school for help."
++
++// arbellaRecordedSub returns the sub this computer recorded for the login name; "" when there is no readable record.
++func (b *Broker) arbellaRecordedSub(name string) string {
++	path, err := b.userDataDir(name)
++	if err != nil {
++		return ""
++	}
++	fi, err := os.Lstat(path)
++	if err != nil {
++		return ""
++	}
++	if fi.Mode()&fs.ModeSymlink != 0 {
++		target, err := b.cacheSymlinkTarget(path)
++		if err != nil {
++			return ""
++		}
++		return filepath.Base(target)
++	}
++	cached, err := token.LoadAuthInfo(filepath.Join(path, "token.json"))
++	if err != nil {
++		return ""
++	}
++	return cached.UserInfo.ProviderID
++}
++
++// arbellaSamePerson refuses sub when the login name may still be another person's here.
++func (b *Broker) arbellaSamePerson(name, sub string) error {
++	recorded := b.arbellaRecordedSub(name)
++	if recorded == sub {
++		return nil
++	}
++	_, err := os.Lstat(filepath.Join(b.cfg.homeBaseDir, name))
++	if errors.Is(err, fs.ErrNotExist) {
++		return nil
++	}
++	return arbellaDenial(arbellaOtherPersonDenial,
++		fmt.Errorf("the home of %q is recorded for %q, not for %q (looking it up: %v)", name, recorded, sub, err))
++}
++
++// arbellaRecordPerson makes sub the recorded person of the login name and points the session at that record. Called with
++// arbellaGrantMu held, after arbellaSamePerson.
++func (b *Broker) arbellaRecordPerson(s *session, name, sub string) error {
++	path, err := b.userDataDir(name)
++	if err != nil {
++		return err
++	}
++	if b.arbellaRecordedSub(name) != sub {
++		// Only the link goes: the other person's own directory stays as it is.
++		if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
++			if err := os.Remove(path); err != nil {
++				return fmt.Errorf("could not remove the link of the earlier record: %w", err)
++			}
++		}
++	}
++	// The session may still point at the record authd or the link named when it began.
++	s.providerID = ""
++	setCachePaths(s, path)
++	b.ensureProviderIDCacheDir(s, sub)
++	if recorded := b.arbellaRecordedSub(name); recorded != sub {
++		return fmt.Errorf("the record of %q is %q, not %q", name, recorded, sub)
++	}
++	return nil
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_same_person_test.go b/authd-oidc-brokers/internal/broker/arbella_same_person_test.go
+new file mode 100644
+index 0000000..6c0811f
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_same_person_test.go
+@@ -0,0 +1,380 @@
++package broker_test
++
++// Arbella carried patch (image/patches/authd-oidc/0013-same-person.patch): a login name belongs to the person the
++// computer recorded for it for as long as that person's home is there.
++// Not parallel: these tests set the process environment and share the card's fixed ports.
++
++import (
++	"io/fs"
++	"net/http"
++	"os"
++	"path/filepath"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/broker/sessionmode"
++	"github.com/canonical/authd/authd-oidc-brokers/internal/testutils"
++	"github.com/stretchr/testify/require"
++)
++
++const (
++	firstSub  = "first-id"
++	secondSub = "second-id"
++	// The login screen's catalogues hold this sentence (image/login-i18n).
++	otherPersonsFiles = "This computer still has files of another account with this address. Ask your school for help."
++)
++
++// onePerson is a computer and the people who sign in to it, one ID token each, in this order.
++type onePerson struct {
++	*broker.Broker
++	homes             string // the directory of the homes
++	joinDir, factsDir string
++	facts             *userinfoRecorder
++}
++
++// person is one sign-in's ID token: the person's id and login name.
++type person struct{ sub, name string }
++
++func asGrantUser(subs ...string) (people []person) {
++	for _, sub := range subs {
++		people = append(people, person{sub, grantUser})
++	}
++	return people
++}
++
++func newOnePerson(t *testing.T, homes string, people ...person) *onePerson {
++	t.Helper()
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	var tokens []map[string]interface{}
++	for _, p := range people {
++		claims := schoolClaims(p.name)
++		claims["sub"] = p.sub
++		tokens = append(tokens, claims)
++	}
++	c := &onePerson{homes: homes}
++	c.facts = &userinfoRecorder{respond: func(w http.ResponseWriter, r *http.Request) { respondJSON(schoolFacts())(w, r) }}
++	c.Broker = profileBroker(t, tokens[0], func(cfg *brokerForTestConfig) {
++		cfg.homeBaseDir = homes
++		cfg.customHandlers["/userinfo"] = testutils.EndpointHandler(c.facts.handler)
++		cfg.customHandlers["/token"] = testutils.TokenHandler("http://"+cardOnlyAddress, &testutils.TokenHandlerOptions{
++			IDTokenClaims: tokens,
++			DeleteClaims:  []string{"email", "email_verified"},
++		})
++		cfg.SetArbellaProfile(t, "")
++	})
++	c.joinDir, c.factsDir = handOffDirs(t)
++	return c
++}
++
++// signInAs signs in as user; recordedID is the provider ID authd's own database has for the name ("" for none).
++func (c *onePerson) signInAs(t *testing.T, user, recordedID string) (access, data string) {
++	t.Helper()
++	sessionID, _, err := c.NewSession(user, "some lang", sessionmode.Login, recordedID)
++	require.NoError(t, err)
++	access, data = finishOnCard(t, c.Broker, sessionID, cardURL(t, c.Broker, sessionID))
++	require.NoError(t, c.EndSession(sessionID))
++	return access, data
++}
++
++func (c *onePerson) signIn(t *testing.T) (access, data string) {
++	t.Helper()
++	return c.signInAs(t, grantUser, "")
++}
++
++func (c *onePerson) requireSignIn(t *testing.T) {
++	t.Helper()
++	access, data := c.signIn(t)
++	require.Equal(t, broker.AuthGranted, access, "data: %s", data)
++}
++
++// waitForTheLock signs grantUser in at the page and leaves the last step waiting for the grant's lock.
++func (c *onePerson) waitForTheLock(t *testing.T) (sessionID string, done <-chan isAuthenticatedResult, release func()) {
++	t.Helper()
++	before := c.facts.count()
++	sessionID, _ = newSessionForTests(t, c.Broker, grantUser, "")
++	release = sync.OnceFunc(broker.HoldArbellaGrant())
++	t.Cleanup(release)
++	done = startOnCard(t, c.Broker, sessionID)
++	require.Eventually(t, func() bool { return c.facts.count() == before+1 }, 5*time.Second, 10*time.Millisecond,
++		"the sign-in should get as far as the lock")
++	time.Sleep(300 * time.Millisecond)
++	return sessionID, done, release
++}
++
++func (c *onePerson) makeHome(t *testing.T, name string) {
++	t.Helper()
++	require.NoError(t, os.Mkdir(filepath.Join(c.homes, name), 0o700))
++}
++
++// recordDir is where the records of the issuer's people are: one directory per person, one link per login name.
++func (c *onePerson) recordDir(t *testing.T) string {
++	t.Helper()
++	sessionID, _ := newSessionForTests(t, c.Broker, "nobody@school.example", "")
++	dir := filepath.Dir(filepath.Dir(c.TokenPathForSession(sessionID)))
++	require.NoError(t, c.EndSession(sessionID))
++	return dir
++}
++
++// record puts a record of grantUser there: a directory named sub with this token file ("" for none), and the link to it.
++func (c *onePerson) record(t *testing.T, sub, token string) {
++	t.Helper()
++	dir := c.recordDir(t)
++	require.NoError(t, os.MkdirAll(filepath.Join(dir, sub), 0o700))
++	if token != "" {
++		require.NoError(t, os.WriteFile(filepath.Join(dir, sub, "token.json"), []byte(token), 0o600))
++	}
++	require.NoError(t, os.Symlink(sub, filepath.Join(dir, grantUser)))
++}
++
++// records is everything below the data directory: a file's content, a link's target.
++func (c *onePerson) records(t *testing.T) map[string]string {
++	t.Helper()
++	found := map[string]string{}
++	require.NoError(t, filepath.WalkDir(c.DataDir(), func(p string, d fs.DirEntry, err error) error {
++		if err != nil {
++			return err
++		}
++		what := "directory"
++		if d.Type()&fs.ModeSymlink != 0 {
++			what, err = os.Readlink(p)
++			what = "link to " + what
++		} else if !d.IsDir() {
++			var content []byte
++			content, err = os.ReadFile(p)
++			what = "file: " + string(content)
++		}
++		found[p] = what
++		return err
++	}))
++	return found
++}
++
++// requireRefused requires a refusal that says why, gives authd nobody to register and hands nothing over.
++func (c *onePerson) requireRefused(t *testing.T, access, data string) {
++	t.Helper()
++	require.Equal(t, broker.AuthDenied, access, "data: %s", data)
++	require.JSONEq(t, `{"message":"`+otherPersonsFiles+`"}`, data)
++	require.Empty(t, dirNames(t, c.joinDir), "no join file")
++	require.Empty(t, dirNames(t, c.factsDir), "no facts file")
++}
++
++// requireRecorded requires the name's record to be the person sub, with a token of that same person.
++func (c *onePerson) requireRecorded(t *testing.T, name, sub string) {
++	t.Helper()
++	dir := c.recordDir(t)
++	target, err := os.Readlink(filepath.Join(dir, name))
++	require.NoError(t, err)
++	require.Equal(t, sub, filepath.Base(target), "the name leads to this person's record")
++	token, err := os.ReadFile(filepath.Join(dir, sub, "token.json"))
++	require.NoError(t, err)
++	require.Contains(t, string(token), sub, "with this person's token")
++}
++
++// clearHandOffs plays the agent, which reads and removes them when the session opens.
++func (c *onePerson) clearHandOffs(t *testing.T) {
++	t.Helper()
++	for _, dir := range []string{c.joinDir, c.factsDir} {
++		require.NoError(t, os.RemoveAll(filepath.Join(dir, aliceFile)))
++	}
++}
++
++func TestArbellaAddressOfAnotherPersonIsRefused(t *testing.T) {
++	for name, authdID := range map[string]string{"by name": "", "authd knows the first person": firstSub} {
++		t.Run(name, func(t *testing.T) {
++			c := newOnePerson(t, t.TempDir(), asGrantUser(firstSub, secondSub, secondSub, firstSub)...)
++			c.requireSignIn(t)
++			c.makeHome(t, grantUser)
++			c.clearHandOffs(t)
++			earlier := c.records(t)
++
++			for range 2 {
++				access, data := c.signInAs(t, grantUser, authdID)
++				c.requireRefused(t, access, data)
++				require.Equal(t, earlier, c.records(t), "the first person's record stays as it was")
++			}
++
++			c.requireSignIn(t)
++			c.requireRecorded(t, grantUser, firstSub)
++		})
++	}
++}
++
++// Whose files they are cannot be told: refused, and nothing is recorded.
++func TestArbellaHomeWithoutARecordIsRefused(t *testing.T) {
++	for name, prepare := range map[string]func(t *testing.T, dir string){
++		"no record": func(*testing.T, string) {},
++		"a directory without a token": func(t *testing.T, dir string) {
++			require.NoError(t, os.MkdirAll(filepath.Join(dir, grantUser), 0o700))
++		},
++		"a directory with a damaged token": func(t *testing.T, dir string) {
++			require.NoError(t, os.MkdirAll(filepath.Join(dir, grantUser), 0o700))
++			require.NoError(t, os.WriteFile(filepath.Join(dir, grantUser, "token.json"), []byte("{"), 0o600))
++		},
++	} {
++		t.Run(name, func(t *testing.T) {
++			c := newOnePerson(t, t.TempDir(), asGrantUser(secondSub)...)
++			prepare(t, c.recordDir(t))
++			c.makeHome(t, grantUser)
++			earlier := c.records(t)
++			access, data := c.signIn(t)
++			c.requireRefused(t, access, data)
++			require.Equal(t, earlier, c.records(t))
++		})
++	}
++}
++
++// The directory's name is the record; the token in it may already be the second person's.
++func TestArbellaRecordIsTheDirectoryNotTheToken(t *testing.T) {
++	c := newOnePerson(t, t.TempDir(), asGrantUser(secondSub)...)
++	c.record(t, firstSub, `{"UserInfo":{"provider_id":"`+secondSub+`"}}`)
++	c.makeHome(t, grantUser)
++	earlier := c.records(t)
++	access, data := c.signIn(t)
++	c.requireRefused(t, access, data)
++	require.Equal(t, earlier, c.records(t))
++}
++
++// Only a home that is certainly not there counts as gone. (Root reads through any mode, so these are not mode bits.)
++func TestArbellaHomeThatCannotBeLookedUpIsRefused(t *testing.T) {
++	for name, homes := range map[string]func(t *testing.T) string{
++		"not a directory": func(t *testing.T) string {
++			p := filepath.Join(t.TempDir(), "home")
++			require.NoError(t, os.WriteFile(p, nil, 0o600))
++			return p
++		},
++		"a loop": func(t *testing.T) string {
++			p := filepath.Join(t.TempDir(), "home")
++			require.NoError(t, os.Symlink(p, p))
++			return p
++		},
++	} {
++		t.Run(name, func(t *testing.T) {
++			c := newOnePerson(t, homes(t), asGrantUser(secondSub)...)
++			c.record(t, firstSub, "")
++			earlier := c.records(t)
++			access, data := c.signIn(t)
++			c.requireRefused(t, access, data)
++			require.Equal(t, earlier, c.records(t))
++		})
++	}
++}
++
++// Once the first person's home is gone, the name is the second person's, record and all; the first person's own record
++// is not written to.
++func TestArbellaAddressIsFreeOnceTheHomeIsGone(t *testing.T) {
++	for name, remove := range map[string]func(t *testing.T, homes string){
++		"removed": func(t *testing.T, homes string) { require.NoError(t, os.Remove(filepath.Join(homes, grantUser))) },
++		"moved away, not yet deleted": func(t *testing.T, homes string) {
++			require.NoError(t, os.Mkdir(filepath.Join(homes, ".os-trash"), 0o700))
++			require.NoError(t, os.Rename(filepath.Join(homes, grantUser), filepath.Join(homes, ".os-trash", grantUser)))
++		},
++	} {
++		for who, authdID := range map[string]string{"by name": "", "authd knows the first person": firstSub} {
++			t.Run(name+"/"+who, func(t *testing.T) {
++				c := newOnePerson(t, t.TempDir(), asGrantUser(firstSub, secondSub, secondSub, firstSub)...)
++				c.requireSignIn(t)
++				c.makeHome(t, grantUser)
++				firstToken := filepath.Join(c.recordDir(t), firstSub, "token.json")
++				earlier, err := os.ReadFile(firstToken)
++				require.NoError(t, err)
++				remove(t, c.homes)
++
++				access, data := c.signInAs(t, grantUser, authdID)
++				require.Equal(t, broker.AuthGranted, access, "data: %s", data)
++				c.requireRecorded(t, grantUser, secondSub)
++				c.makeHome(t, grantUser)
++				c.requireSignIn(t)
++				c.requireRecorded(t, grantUser, secondSub)
++				now, err := os.ReadFile(firstToken)
++				require.NoError(t, err)
++				require.Equal(t, string(earlier), string(now), "the first person's token is not written over")
++
++				c.clearHandOffs(t)
++				access, data = c.signIn(t)
++				c.requireRefused(t, access, data)
++			})
++		}
++	}
++}
++
++// A directory in the name's place that names nobody does not keep a new person out once no home is there.
++func TestArbellaDamagedRecordWithoutAHomeIsReplaced(t *testing.T) {
++	for name, token := range map[string]string{"no token": "", "a damaged token": "{"} {
++		for own, hasOwn := range map[string]bool{"a new person": false, "a person with a directory": true} {
++			t.Run(name+"/"+own, func(t *testing.T) {
++				c := newOnePerson(t, t.TempDir(), asGrantUser(secondSub, secondSub)...)
++				dir := c.recordDir(t)
++				require.NoError(t, os.MkdirAll(filepath.Join(dir, grantUser), 0o700))
++				if token != "" {
++					require.NoError(t, os.WriteFile(filepath.Join(dir, grantUser, "token.json"), []byte(token), 0o600))
++				}
++				if hasOwn {
++					require.NoError(t, os.Mkdir(filepath.Join(dir, secondSub), 0o700))
++				}
++				c.requireSignIn(t)
++				c.requireRecorded(t, grantUser, secondSub)
++				c.makeHome(t, grantUser)
++				c.requireSignIn(t)
++				c.requireRecorded(t, grantUser, secondSub)
++			})
++		}
++	}
++}
++
++func TestArbellaSamePersonSignsInAgain(t *testing.T) {
++	const newName = "alice.new@school.example"
++	c := newOnePerson(t, t.TempDir(), person{firstSub, grantUser}, person{firstSub, grantUser},
++		person{firstSub, newName}, person{firstSub, newName}, person{firstSub, grantUser})
++	c.requireSignIn(t)
++	c.makeHome(t, grantUser)
++	c.requireSignIn(t)
++	c.requireRecorded(t, grantUser, firstSub)
++
++	// The person's address changed: the same record under a second name.
++	for _, authdID := range []string{firstSub, ""} {
++		access, data := c.signInAs(t, newName, authdID)
++		require.Equal(t, broker.AuthGranted, access, "data: %s", data)
++		c.requireRecorded(t, newName, firstSub)
++		if authdID != "" {
++			c.makeHome(t, newName)
++		}
++	}
++	c.requireSignIn(t)
++}
++
++// A sign-in cancelled while it waits for the lock changes no record.
++func TestArbellaCancelledSignInKeepsTheRecord(t *testing.T) {
++	for name, prepare := range map[string]func(t *testing.T, c *onePerson){
++		"no record":              func(*testing.T, *onePerson) {},
++		"a record with a token":  func(t *testing.T, c *onePerson) { c.record(t, firstSub, `{"UserInfo":{}}`) },
++		"a record without token": func(t *testing.T, c *onePerson) { c.record(t, firstSub, "") },
++	} {
++		t.Run(name, func(t *testing.T) {
++			c := newOnePerson(t, t.TempDir(), asGrantUser(secondSub)...)
++			prepare(t, c)
++			earlier := c.records(t)
++			sessionID, done, release := c.waitForTheLock(t)
++			c.CancelIsAuthenticated(sessionID)
++			require.Equal(t, broker.AuthCancelled, waitResult(t, done).access)
++			release()
++			time.Sleep(time.Second) // what is left of the sign-in runs on behind the answer
++			require.Equal(t, earlier, c.records(t))
++		})
++	}
++}
++
++// What counts is the state when the grant is recorded: a home that appeared while the sign-in waited refuses it.
++func TestArbellaHomeIsLookedUpAgainUnderTheLock(t *testing.T) {
++	c := newOnePerson(t, t.TempDir(), asGrantUser(secondSub)...)
++	c.record(t, firstSub, "")
++	earlier := c.records(t)
++	_, done, release := c.waitForTheLock(t)
++	c.makeHome(t, grantUser)
++	release()
++	r := waitResult(t, done)
++	require.NoError(t, r.err)
++	c.requireRefused(t, r.access, r.data)
++	require.Equal(t, earlier, c.records(t))
++}
+diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
+index be7c73b..2a1b8c8 100644
+--- a/authd-oidc-brokers/internal/broker/broker.go
++++ b/authd-oidc-brokers/internal/broker/broker.go
+@@ -1507,7 +1507,8 @@ func (b *Broker) finishDeviceAuth(ctx context.Context, session *session, t *oaut
+ 	if oldAuthInfo, err := token.LoadAuthInfo(session.tokenPath); err == nil {
+ 		deviceRegistrationData = oldAuthInfo.DeviceRegistrationData
+ 	}
+-	if authInfo.UserInfo.ProviderID != "" && session.providerID == "" {
++	// Arbella (0013): with the issuer profile the records change under the grant's lock only.
++	if authInfo.UserInfo.ProviderID != "" && session.providerID == "" && !session.arbellaProfile.active {
+ 		b.ensureProviderIDCacheDir(session, authInfo.UserInfo.ProviderID)
+ 	}
+ 
+@@ -3232,6 +3233,10 @@ func (b *Broker) getUserInfo(ctx context.Context, session *session, token *oauth
+ 	}
+ 
+ 	if session.arbellaProfile.active {
++		// Arbella (0013): the name may be another person's on this computer.
++		if err = b.arbellaSamePerson(userInfo.Name, userInfo.ProviderID); err != nil {
++			return info.User{}, err
++		}
+ 		session.arbellaClaims = arbellaClaims
+ 	}
+ 	return userInfo, nil

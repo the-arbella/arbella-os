@@ -78,10 +78,14 @@ only keep=1
 mutation days are counted while the cleanup is stopped
 detects StoppedStandsStill
 only stop
--   /\ pc = "idle" /\ ~stopped
--   /\ act' = on
-+   /\ pc = "idle"
-+   /\ act' = on
+-      ELSE IF stopped
++      ELSE IF FALSE
+
+mutation people with a session are not kept on record while the cleanup is stopped
+detects NeverEarly
+only stop
+-      THEN /\ seen' = [p \in People |-> IF p \in act /\ seen[p] # None THEN days ELSE Known[p]]
++      THEN /\ seen' = Known
 
 mutation nobody ever becomes removable
 detects reach:SomebodyRemoved
@@ -102,3 +106,21 @@ detects StoppedStandsStill
 only stop
 -   /\ pc = "remove" /\ ~stopped
 +   /\ pc = "remove"
+
+mutation a sign-in while the cleanup is stopped is not recorded
+detects NeverEarly
+only ended misses=1
+-         /\ seen' = [Known EXCEPT ![p] = days]
++         /\ seen' = IF stopped THEN Known ELSE [Known EXCEPT ![p] = days]
+
+mutation the markers taken while the cleanup is stopped are dropped
+detects NeverEarly
+only ended misses=1
+-   /\ seen' = [p \in People |-> IF p \in queue THEN days ELSE Known[p]]
++   /\ seen' = [p \in People |-> IF p \in queue /\ ~stopped THEN days ELSE Known[p]]
+
+mutation nobody signs in while the cleanup is stopped
+detects reach:RemovedAfterStoppedSignIn
+only stop
+-   /\ p \notin on /\ pam[p] = "no" /\ ~free
++   /\ p \notin on /\ pam[p] = "no" /\ ~stopped

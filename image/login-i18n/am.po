@@ -71,6 +71,9 @@ msgstr "በትምህርት ቤት መለያዎ ይግቡ።"
 msgid "Could not sign in. Please try again."
 msgstr "መግባት አልተቻለም። እባክዎ እንደገና ይሞክሩ።"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "ይህ ኮምፒውተር ይህ የኢሜይል አድራሻ ያለው የሌላ መለያ ፋይሎች አሁንም አሉት። ትምህርት ቤትዎን እርዳታ ይጠይቁ።"
+
 msgid "Authentication request cancelled"
 msgstr "የማረጋገጫ ጥያቄ ተሰርዟል"
 
@@ -170,8 +173,8 @@ msgstr "%s አስወግድ…"
 msgid "Remove %s from this computer?"
 msgstr "%s ከዚህ ኮምፒውተር ይወገድ?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "ይህ የ%s መለያዎችን እና ሁሉንም ፋይሎቻቸውን ከዚህ ኮምፒውተር ላይ ይሰርዛል። ይህ ሊመለስ አይችልም። ለማረጋገጥ REMOVE ብለው ይጻፉ።"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "ይህ %sን ከዚህ ኮምፒውተር ያስወግዳል። የመለያዎቹ ፋይሎች ለጊዜው እዚሁ ይቆያሉ፣ እና እያንዳንዱ ሰው እዚህ እንደገና ወደ ትምህርት ቤቱ ከገባ በኋላ የራሱን ፋይሎች መልሶ ያገኛል። ለማረጋገጥ REMOVE ብለው ይተይቡ።"
 
 msgid "Remove"
 msgstr "አስወግድ"

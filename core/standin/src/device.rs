@@ -9,9 +9,9 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use bundle::diag::PresignedUpload;
 use bundle::wire::{
-    self, code, EscrowRequest, JoinAnswer, JoinRequest, Status, SupportAnswer, SupportRequest,
-    DETAIL_MAX, ESCROW_MAX_BYTES, HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_VERSION, RESULTS_MAX,
-    STATUS_MAX_BYTES, SUPPORT_LOGS_MAX_BYTES,
+    self, code, EscrowRequest, JoinAnswer, JoinRequest, Licence, Status, StatusAnswer,
+    SupportAnswer, SupportRequest, DETAIL_MAX, ESCROW_MAX_BYTES, HEADER_DEVICE,
+    HEADER_DEVICE_SECRET, HEADER_VERSION, RESULTS_MAX, STATUS_MAX_BYTES, SUPPORT_LOGS_MAX_BYTES,
 };
 use ring::hmac;
 use sha2::{Digest, Sha256};
@@ -152,7 +152,15 @@ pub(crate) async fn join(State(app): State<App>, req: Request) -> Result<Respons
             }
             return Ok(answer(school));
         }
-        // 6. Register.
+        // 6. Without a memory of erased computers, every new credential of an ended school is refused.
+        if school.licence == Some(Licence::Ended) {
+            return Err(refuse(
+                StatusCode::FORBIDDEN,
+                code::LICENCE_NEEDED,
+                "This computer has no valid licence.",
+            ));
+        }
+        // 7. Register.
         let out = answer(school);
         let school_id = school.id.clone();
         let device = Device {
@@ -249,13 +257,17 @@ pub(crate) async fn status(State(app): State<App>, req: Request) -> Result<Respo
             truncate(d, DETAIL_MAX);
         }
     }
-    app.write(|s| {
+    let licence = app.write(|s| {
         // The device may have been removed while the body was read.
-        authenticate(s, &parts.headers)?;
+        let licence = school_of(s, authenticate(s, &parts.headers)?).licence;
         s.devices.get_mut(device_id).expect("authenticated").status = Some(st);
-        Ok(())
+        Ok(licence)
     })?;
-    Ok(StatusCode::NO_CONTENT.into_response())
+    // Any 2xx is a success (§4.4).
+    Ok(match licence {
+        Some(licence) => Json(StatusAnswer { licence }).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 /// `POST escrow` (§4.5).

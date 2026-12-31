@@ -669,6 +669,7 @@ export default class OsLoginExtension extends Extension {
         this._shelf = new Shelf(this._text, schoolMenu(this._schools, this._text.managed), {
             shutDown: () => SystemActions.getDefault().activatePowerOff(),
             guest: () => this._signInAs(GUEST),
+            entry: () => this._dialog?._authPrompt?._entry,
             openApp: app => this._openApp(app),
             selectSchool: id => {
                 const school = this._schools?.schools.find(x => x.id === id);

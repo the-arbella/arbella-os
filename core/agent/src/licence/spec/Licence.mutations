@@ -1,0 +1,136 @@
+# Mutations for mutate.py (formal-verify): how the flag could go wrong.
+
+mutation the answers are kept by school, not by device id
+detects RunsAgain
+only base
+- Key(d) == d
++ Key(d) == sch[d]
+
+mutation the login step does not look at the answers
+detects EndedStops
+only base
+-      ELSE /\ pol' = [fb |-> joined # {} /\ ~AnyEnded, layer |-> TRUE, gen |-> lgen]
++      ELSE /\ pol' = [fb |-> TRUE, layer |-> TRUE, gen |-> lgen]
+
+mutation an ok opens the cleanup though another school is ended
+detects EndedStops
+only base
+-   /\ any' = (Now # {})
++   /\ any' = (lic = "ended")
+
+mutation an ok makes the free computer's policy a school's
+detects LayerFirst
+only base
+-   /\ \/ /\ pol' = [buf EXCEPT !.fb = buf.layer /\ ~any]
++   /\ \/ /\ pol' = [buf EXCEPT !.fb = ~any]
+
+mutation after a damaged file only the answering school is written
+detects EndedStops
+only damaged
+- Base == IF corrupt THEN Keys(joined) ELSE file \cap Keys(joined)
++ Base == file \cap Keys(joined)
+
+mutation a damaged file counts as no answer
+detects EndedStops
+only damaged
+- AnyEnded == corrupt \/ file \cap Keys(joined) # {}
++ AnyEnded == file \cap Keys(joined) # {}
+
+mutation an unchanged answer does not write the policy
+detects EndedStops
+only fails
+-   /\ buf' = pol
+-   /\ apc' = "write"
+-   /\ UNCHANGED <<next, sch, files, gen, running, due, lock, ans, lic, any, login, ghosts, spent>>
++   /\ buf' = pol
++   /\ LET same == last[ans] = lic /\ missed IN
++      /\ apc' = IF same THEN "idle" ELSE "write"
++      /\ lock' = IF same THEN "free" ELSE lock
++      /\ missed' = IF same THEN FALSE ELSE missed
++   /\ UNCHANGED <<next, sch, files, gen, running, due, ans, lic, any, login, last, doubt, unsaved, spent>>
+
+mutation the start does not write the policy again
+detects EndedStops
+only cut
+-   /\ pol' = [pol EXCEPT !.fb = pol.layer /\ joined # {} /\ ~AnyEnded]
++   /\ pol' = pol
+
+mutation a failed login step is not run again
+detects SettingsStay
+only nolock
+-   /\ pol' = IF lfree THEN pol ELSE [fb |-> FALSE, layer |-> TRUE, gen |-> lgen]
+-   /\ due' = TRUE
++   /\ pol' = IF lfree THEN pol ELSE [fb |-> FALSE, layer |-> TRUE, gen |-> lgen]
++   /\ due' = due
+
+mutation without the lock the step writes as if no school were ended
+detects EndedStops
+only nolock
+-   /\ pol' = IF lfree THEN pol ELSE [fb |-> FALSE, layer |-> TRUE, gen |-> lgen]
++   /\ pol' = IF lfree THEN pol ELSE [fb |-> TRUE, layer |-> TRUE, gen |-> lgen]
+
+mutation the refresh goes by the file, not by the answer it could not write
+detects EndedStops
+only fails
+-   /\ any' = (Now # {})
+-   /\ \/ /\ file' = Now /\ corrupt' = FALSE
+-         /\ doubt' = (IF corrupt THEN joined ELSE doubt) \ {ans}
+-         /\ unsaved' = [Lost EXCEPT ![ans] = "no"]
+-         /\ UNCHANGED fails
+-      \/ /\ fails < MaxFails /\ fails' = fails + 1
+-         /\ unsaved' = [Lost EXCEPT ![ans] = "yes"]
+-         /\ UNCHANGED <<file, corrupt, doubt>>
++   /\ \/ /\ file' = Now /\ corrupt' = FALSE
++         /\ doubt' = (IF corrupt THEN joined ELSE doubt) \ {ans}
++         /\ unsaved' = [Lost EXCEPT ![ans] = "no"]
++         /\ UNCHANGED fails
++      \/ /\ fails < MaxFails /\ fails' = fails + 1
++         /\ unsaved' = [Lost EXCEPT ![ans] = "yes"]
++         /\ UNCHANGED <<file, corrupt, doubt>>
++   /\ any' = (corrupt' \/ file' \cap Keys(joined) # {})
+
+mutation a removal asks for no login step
+detects FreeStaysFree
+only base
+-   /\ joined' = joined \ {d}
+-   /\ due' = TRUE
++   /\ joined' = joined \ {d}
++   /\ due' = due
+
+mutation the answer takes no lock
+detects TypeOK
+only base
+-   /\ lock' = "answer" /\ apc' = "file" /\ ans' = d /\ lic' = l
++   /\ lock' = "free" /\ apc' = "file" /\ ans' = d /\ lic' = l
+
+mutation the start turns the cleanup on for a computer whose last school has just gone
+detects OnOnlyWithASchool
+only cut
+-   /\ pol' = [pol EXCEPT !.fb = pol.layer /\ joined # {} /\ ~AnyEnded]
++   /\ pol' = [pol EXCEPT !.fb = pol.layer /\ ~AnyEnded]
+
+mutation a school's login step that finds no school left writes true
+detects OnOnlyWithASchool
+only base
+-      ELSE /\ pol' = [fb |-> joined # {} /\ ~AnyEnded, layer |-> TRUE, gen |-> lgen]
++      ELSE /\ pol' = [fb |-> ~AnyEnded, layer |-> TRUE, gen |-> lgen]
+
+mutation a start without the lock leaves the policy
+detects EndedStops
+only start-without-lock
+-   /\ pol' = [pol EXCEPT !.fb = FALSE]
+-   /\ running' = TRUE /\ due' = TRUE /\ missed' = FALSE
++   /\ pol' = pol
++   /\ running' = TRUE /\ due' = TRUE /\ missed' = FALSE
+
+mutation the removal of the last school leaves the cleanup to the login step
+detects NoSchoolStops
+only base
+-   /\ \/ /\ pol' = [pol EXCEPT !.fb = pol.fb /\ joined' # {}]
++   /\ \/ /\ pol' = pol
+
+mutation the start goes by the policy it finds, though the last school has gone
+detects NoSchoolStops
+only cut
+-   /\ pol' = [pol EXCEPT !.fb = pol.layer /\ joined # {} /\ ~AnyEnded]
++   /\ pol' = [pol EXCEPT !.fb = pol.fb /\ ~AnyEnded]

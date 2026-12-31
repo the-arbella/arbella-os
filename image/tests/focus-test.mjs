@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const {focusable} = await import(process.env.ARBELLA_OS_FOCUS_MJS);
+const {focusable, leavingRetry} = await import(process.env.ARBELLA_OS_FOCUS_MJS);
 
 const actor = (name, over = {}) => ({name, mapped: true, reactive: true, can_focus: true, ...over});
 
@@ -26,4 +26,16 @@ test('an insensitive actor, or one that cannot take the focus, is skipped', () =
 
 test('nothing can take the focus: null, so the caller keeps GNOME\'s own choice', () => {
     assert.equal(focusable([actor('entry', {mapped: false}), null, undefined]), null);
+});
+
+test('Tab leaves Retry for Guest, Shift+Tab for the entry', () => {
+    const guest = actor('guest'), entry = actor('entry');
+    assert.equal(leavingRetry(false, guest, entry), guest);
+    assert.equal(leavingRetry(true, guest, entry), entry);
+});
+
+test('without the one, Tab and Shift+Tab leave Retry for the other', () => {
+    const guest = actor('guest'), entry = actor('entry');
+    assert.equal(leavingRetry(false, actor('guest', {mapped: false}), entry), entry);
+    assert.equal(leavingRetry(true, guest, actor('entry', {mapped: false})), guest);
 });

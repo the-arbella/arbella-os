@@ -65,6 +65,9 @@ msgstr "Гэты камп'ютар не здолеў звязацца з ваш�
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Гэты камп'ютар не здолеў далучыцца да вашай школы. Паспрабуйце яшчэ раз або звярніцеся да ІТ-каманды школы."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Гэтаму камп'ютару патрэбна ліцэнзія ад вашай школы. Вы ўсё роўна можаце карыстацца ім як госць."
+
 msgid "This computer joined %s."
 msgstr "Гэты камп'ютар далучыўся да %s."
 

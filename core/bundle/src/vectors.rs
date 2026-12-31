@@ -401,6 +401,12 @@ pub fn protocol_v2_vectors() -> ProtocolV2Vectors {
             SECRET_MISMATCH,
             "This device id is registered with another secret.",
         ),
+        err(
+            "POST join",
+            403,
+            LICENCE_NEEDED,
+            "This computer has no valid licence.",
+        ),
         err("POST join", 400, INVALID, "serial must be 1-128 bytes."),
         err(
             "GET settings",

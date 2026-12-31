@@ -65,6 +65,9 @@ msgstr "Ordenagailu honek ezin izan du zure ikastetxearekin konektatu. Egiaztatu
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Ordenagailu honek ezin izan du zure ikastetxean sartu. Saiatu berriro edo galdetu zure ikastetxeko IT taldeari."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Ordenagailu honek zure ikastetxearen lizentzia bat behar du. Hala ere, gonbidatu gisa erabil dezakezu."
+
 msgid "This computer joined %s."
 msgstr "Ordenagailu hau honetara batu da: %s."
 

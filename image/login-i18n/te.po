@@ -71,6 +71,9 @@ msgstr "మీ పాఠశాల ఖాతాతో సైన్ ఇన్ చ�
 msgid "Could not sign in. Please try again."
 msgstr "సైన్ ఇన్ చేయడం సాధ్యం కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "ఈ ఇమెయిల్ చిరునామా ఉన్న మరొక ఖాతా ఫైళ్లు ఇప్పటికీ ఈ కంప్యూటర్‌లో ఉన్నాయి. సహాయం కోసం మీ పాఠశాలను అడగండి."
+
 msgid "Authentication request cancelled"
 msgstr "ప్రమాణీకరణ అభ్యర్థన రద్దు చేయబడింది"
 
@@ -170,8 +173,8 @@ msgstr "%s‌ను తీసివేయండి…"
 msgid "Remove %s from this computer?"
 msgstr "ఈ కంప్యూటర్ నుండి %s‌ను తీసివేయాలా?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "ఇది ఈ కంప్యూటర్‌లోని %s ఖాతాలను మరియు వాటి ఫైళ్లన్నింటినీ తొలగిస్తుంది. దీనిని రద్దు చేయలేరు. నిర్ధారించడానికి REMOVE అని టైప్ చేయండి."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "ఇది ఈ కంప్యూటర్ నుండి %s ను తొలగిస్తుంది. దాని ఖాతాల ఫైళ్లు ప్రస్తుతానికి ఇక్కడే ఉంటాయి, మరియు ప్రతి వ్యక్తి ఇక్కడ పాఠశాలకు మళ్లీ సైన్ ఇన్ చేసిన తర్వాత తమ ఫైళ్లను తిరిగి పొందుతారు. నిర్ధారించడానికి REMOVE అని టైప్ చేయండి."
 
 msgid "Remove"
 msgstr "తీసివేయండి"

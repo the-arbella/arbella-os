@@ -60,8 +60,8 @@ only drop one
 mutation a member of another joined school signs in without that school becoming the selected one (6.3.4)
 detects SessionInSelected
 only drop one
--   /\ sel' = [sel EXCEPT ![c] = Org(p)]
-+   /\ UNCHANGED sel
+-   /\ own' = Note(c, p, Org(p)) /\ sel' = [sel EXCEPT ![c] = Org(p)]
++   /\ own' = Note(c, p, Org(p)) /\ UNCHANGED sel
 
 mutation a second school's join does not select it (only the first join does)
 detects SessionInSelected
@@ -232,3 +232,32 @@ detects MemberCanJoin
 only live faults
 - RenewOnMismatch == TRUE
 + RenewOnMismatch == FALSE
+
+mutation without the person's facts their school is the selected one, whatever school is on record for them
+detects RecordIsOwnSchool
+only nofacts one
+- NoFactsSchool(c, p) == own[c][p]
+- NoFactsOpens(c, p) == own[c][p] # None /\ own[c][p] = sel[c]
++ NoFactsSchool(c, p) == sel[c]
++ NoFactsOpens(c, p) == sel[c] # None
+
+mutation without the person's facts the school on record for them is selected, also when another one is
+detects NoFactsKeepsSelection
+only nofacts one
+- NoFactsOpens(c, p) == own[c][p] # None /\ own[c][p] = sel[c]
++ NoFactsOpens(c, p) == own[c][p] # None
+
+# a locked session shows the sign-in screen too: its school was removed under its person (before 2026-12-31)
+mutation a school is removed while somebody is signed in
+detects SignedInKeepsSchools
+only drop one
+-   /\ Menu(c) /\ ~newp[c] /\ s \in held[c] /\ drops < MaxDrop
+-   /\ NobodySignedIn(c)
++   /\ Menu(c) /\ ~newp[c] /\ s \in held[c] /\ drops < MaxDrop
+
+mutation another school is selected while somebody is signed in
+detects SignedInKeepsSchools
+only base one
+-   /\ Menu(c) /\ ready[c] /\ ~newp[c] /\ s \in held[c] /\ s # sel[c]
+-   /\ NobodySignedIn(c)
++   /\ Menu(c) /\ ready[c] /\ ~newp[c] /\ s \in held[c] /\ s # sel[c]

@@ -72,6 +72,9 @@ msgstr "Zaloguj sie na szkolne kōnto."
 msgid "Could not sign in. Please try again."
 msgstr "Niy szło sie zalogować. Sprōbuj zaś."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Na tym kōmputrze durch sōm zbiory inkszego kōnta z tym adresym e-mail. Poproś swoja szkoła ô pōmoc."
+
 msgid "Authentication request cancelled"
 msgstr "Wniosek ô uwierzytelniynie ôstoł anulowany"
 
@@ -171,8 +174,8 @@ msgstr "Wychrōń %s…"
 msgid "Remove %s from this computer?"
 msgstr "Wychrōnić %s z tego kōmputra?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "To wymazuje kōnta %s na tym kōmputrze i wszystkie ich zbiory. Tego niy idzie cofnōńć. Wpisz REMOVE, coby potwierdzić."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "To usuniy %s z tego kōmputra. Pliki kōnt tyj szkoły na raziy tukej ôstanōm, a kożdy dostanie swoje pliki nazod po tym, jak sie tukej zaś zaloguje do szkoły. Wpisz REMOVE, coby potwiyrdzić."
 
 msgid "Remove"
 msgstr "Wychrōń"

@@ -71,6 +71,9 @@ msgstr "Log masuk dengan akaun sekolah anda."
 msgid "Could not sign in. Please try again."
 msgstr "Tidak dapat log masuk. Sila cuba lagi."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Komputer ini masih mempunyai fail milik akaun lain dengan alamat e-mel ini. Minta bantuan daripada sekolah anda."
+
 msgid "Authentication request cancelled"
 msgstr "Permintaan pengesahan dibatalkan"
 
@@ -170,8 +173,8 @@ msgstr "Alih keluar %s…"
 msgid "Remove %s from this computer?"
 msgstr "Alih keluar %s daripada komputer ini?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Ini memadam akaun %s pada komputer ini beserta semua fail mereka. Tindakan ini tidak boleh dibuat asal. Taip REMOVE untuk mengesahkan."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ini akan mengalih keluar %s daripada komputer ini. Fail akaun-akaunnya kekal di sini buat masa ini, dan setiap orang akan mendapat kembali fail mereka sendiri selepas mendaftar masuk ke sekolah di sini semula. Taip REMOVE untuk mengesahkan."
 
 msgid "Remove"
 msgstr "Alih keluar"

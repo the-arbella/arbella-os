@@ -1,0 +1,12 @@
+# Matrix for tlc-matrix.sh (formal-verify): the broker's question to logind at the start of a sign-in.
+spec DeviceId.tla
+check INVARIANTS TypeOK NamedOnlyWithoutSession NewIsNamed
+reach NamedAtSignIn | two
+reach NamedBesideGreeter | two
+reach ClosingCounts | two
+reach VanishedMeanwhile | two
+reach OpenedMeanwhile | two
+run one | Sess={1} MaxFails=1
+run two | Sess={1,2} MaxFails=0
+run two-fails | Sess={1,2} MaxFails=1
+run three | Sess={1,2,3} MaxFails=0

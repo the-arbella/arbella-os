@@ -71,6 +71,9 @@ msgstr "Bi hesabê dibistana xwe têkeve."
 msgid "Could not sign in. Please try again."
 msgstr "Têketin pêk nehat. Ji kerema xwe dîsa biceribîne."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Li ser vî komputerî hê jî pelên hesabekî din ê bi vê navnîşana e-nameyê hene. Ji dibistana xwe alîkarî bixwaze."
+
 msgid "Authentication request cancelled"
 msgstr "Daxwaza piştrastkirinê hat betalkirin"
 
@@ -170,8 +173,8 @@ msgstr "%s rake…"
 msgid "Remove %s from this computer?"
 msgstr "%s ji vî komputerî were rakirin?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Ev hesabên %s yên li ser vî komputerî û hemû pelên wan jê dibe. Ev nayê vegerandin. Ji bo piştrastkirinê REMOVE binivîse."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ev yek %s ji vê komputerê radike. Pelên hesabên wê niha li vir dimînin, û her kes piştî ku li vir dîsa têkeve dibistanê pelên xwe paşve digire. Ji bo pejirandinê REMOVE binivîse."
 
 msgid "Remove"
 msgstr "Rake"

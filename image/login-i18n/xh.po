@@ -72,6 +72,9 @@ msgstr "Ngena nge-akhawunti yakho yesikolo."
 msgid "Could not sign in. Please try again."
 msgstr "Akukwazekanga ukungena. Nceda uzame kwakhona."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Le khompyutha isaneefayile zenye i-akhawunti enale dilesi ye-imeyile. Cela uncedo esikolweni sakho."
+
 msgid "Authentication request cancelled"
 msgstr "Isicelo sokuqinisekisa sirhoxisiwe"
 
@@ -171,8 +174,8 @@ msgstr "Susa i-%s…"
 msgid "Remove %s from this computer?"
 msgstr "Susa i-%s kule khompyuter?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Oku kucima iiakhawunti ze-%s kule khompyuter kunye neefayile zazo zonke. Akunakuphindwa. Chwetheza REMOVE ukuqinisekisa."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Oku kususa i-%s kule khompyutha. Iifayile zeeakhawunti zayo zihlala apha okwangoku, kwaye umntu ngamnye ufumana kwakhona iifayile zakhe emva kokungena kwakhona esikolweni apha. Chwetheza u-REMOVE ukuze uqinisekise."
 
 msgid "Remove"
 msgstr "Susa"

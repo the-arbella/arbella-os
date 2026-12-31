@@ -71,6 +71,9 @@ msgstr "Бо ҳисоби мактаби худ ворид шавед."
 msgid "Could not sign in. Please try again."
 msgstr "Ворид шудан муяссар нашуд. Бори дигар кӯшиш кунед."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Дар ин компютер ҳанӯз файлҳои ҳисоби дигаре бо ҳамин нишонии почтаи электронӣ мавҷуданд. Аз мактаби худ кӯмак пурсед."
+
 msgid "Authentication request cancelled"
 msgstr "Дархости аутентификатсия бекор карда шуд"
 
@@ -170,8 +173,8 @@ msgstr "Хориҷ кардани %s…"
 msgid "Remove %s from this computer?"
 msgstr "%s аз ин компютер хориҷ карда шавад?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Ин ҳисобҳои %s дар ин компютер ва тамоми файлҳои онҳоро нест мекунад. Инро баргардонидан мумкин нест. Барои тасдиқ REMOVE-ро нависед."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ин %s-ро аз ин компютер тоза мекунад. Файлҳои ҳисобҳои он ҳоло дар ин ҷо мемонанд ва ҳар кас пас аз дубора ворид шудан ба мактаб дар ин ҷо файлҳои худро бармегардонад. Барои тасдиқ REMOVE-ро ворид кунед."
 
 msgid "Remove"
 msgstr "Хориҷ кардан"

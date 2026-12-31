@@ -71,6 +71,9 @@ msgstr "Connectatz-vos amb vòstre compte de l'escòla."
 msgid "Could not sign in. Please try again."
 msgstr "Connexion impossibla. Tornatz ensajar."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Aqueste ordenador conten encara de fichièrs d'un autre compte amb aquesta adreça electronica. Demandatz d'ajuda a vòstra escòla."
+
 msgid "Authentication request cancelled"
 msgstr "Demanda d'autentificacion anullada"
 
@@ -170,8 +173,8 @@ msgstr "Suprimir %s…"
 msgid "Remove %s from this computer?"
 msgstr "Suprimir %s d'aqueste ordenador ?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Aquò suprimís los comptes de %s sus aqueste ordenador e totes lors fichièrs. Se pòt pas anullar. Picatz REMOVE per confirmar."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Aquò suprimís %s d'aqueste ordenador. Los fichièrs de sos comptes demòran aicí pel moment, e cada persona recupèra sos fichièrs aprèp s'èsser tornada connectar a l'escòla aicí. Picatz REMOVE per confirmar."
 
 msgid "Remove"
 msgstr "Suprimir"

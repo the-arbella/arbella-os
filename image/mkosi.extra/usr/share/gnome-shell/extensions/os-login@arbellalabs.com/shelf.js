@@ -15,6 +15,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {setShelfHeight} from './area.js';
 import {CORNER_RESERVE} from './feedback-model.js';
+import {leavingRetry} from './focus.js';
 import {cleanText, fmt} from './strings.js';
 
 export const KIOSK_DIR = '/var/lib/os-public/kiosk';
@@ -79,7 +80,7 @@ function pill(iconName, label, onClick) {
 }
 
 export class Shelf {
-    // actions: {shutDown(), guest(), openApp(app), selectSchool(id), removeSchool(school)}
+    // actions: {shutDown(), guest(), entry(), openApp(app), selectSchool(id), removeSchool(school)}
     // schoolMenu: schools-model.js schoolMenu(), null on a free computer.
     constructor(text, schoolMenu, actions) {
         this._actions = actions;
@@ -141,6 +142,21 @@ export class Shelf {
         // with Ctrl+Alt+Tab like GNOME's top bar. addGroup makes it a focus group and drops it when the actor is destroyed.
         Main.ctrlAltTabManager.addGroup(this.actor, text.bottomBar, 'system-shutdown-symbolic',
             {sortGroup: CtrlAltTab.SortGroup.BOTTOM});
+        // The notice is in no focus group, and showNotice puts the focus on Retry: without this neither Tab nor the arrows
+        // leave it (seen on 20261221.91). Captured on the stage, where the shell takes Tab first (setup.js).
+        this._tabHandler = global.stage.connect('captured-event', (stage, event) => {
+            if (event.type() !== Clutter.EventType.KEY_PRESS || stage.get_key_focus() !== this._retry)
+                return Clutter.EVENT_PROPAGATE;
+            const key = event.get_key_symbol();
+            if (key !== Clutter.KEY_Tab && key !== Clutter.KEY_ISO_Left_Tab)
+                return Clutter.EVENT_PROPAGATE;
+            // Ctrl+Alt+Tab stays GNOME's.
+            if (event.get_state() & (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK))
+                return Clutter.EVENT_PROPAGATE;
+            const backward = key === Clutter.KEY_ISO_Left_Tab || (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0;
+            leavingRetry(backward, this._guest, this._actions.entry())?.grab_key_focus();
+            return Clutter.EVENT_STOP;
+        });
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
         this._allocId = this.actor.connect('notify::height', () => this._reposition());
         this.actor.connect('notify::width', () => this._reposition());
@@ -326,6 +342,7 @@ export class Shelf {
         this._closeId = 0;
         this._closeMenu();
         Main.layoutManager.disconnect(this._monitorsId);
+        global.stage.disconnect(this._tabHandler);
         this.actor.destroy();
         this._noticeBox.destroy();
     }

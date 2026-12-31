@@ -1,0 +1,19 @@
+# Matrix for tlc-matrix.sh (formal-verify): the licence answers and from_bundle. Each run turns on one kind of trouble,
+# the last ones two that act on the same files.
+spec Licence.tla
+check INVARIANTS TypeOK EndedStops RunsAgain LayerFirst NoSchoolStops FreeStaysFree SettingsStay
+check PROPERTIES OnOnlyWithASchool
+reach TwoOneEnded | base
+reach Rejoined | base
+reach OldPolicyWrittenBack | nolock
+reach CutBeforePolicy | cut
+reach AnsweredAfterDamage | damaged
+reach FullDisk | fails
+run base | Schools={s1,s2} MaxIds=3 MaxAnswers=3 MaxGen=1 MaxCuts=0 MaxCorrupt=0 MaxFails=0 MaxNoLock=0
+run one school | Schools={s1} MaxIds=2 MaxAnswers=4 MaxGen=2 MaxCuts=0 MaxCorrupt=0 MaxFails=0 MaxNoLock=0
+run nolock | Schools={s1} MaxIds=2 MaxAnswers=3 MaxGen=3 MaxCuts=0 MaxCorrupt=0 MaxFails=0 MaxNoLock=2
+run cut | Schools={s1,s2} MaxIds=2 MaxAnswers=3 MaxGen=1 MaxCuts=2 MaxCorrupt=0 MaxFails=0 MaxNoLock=0
+run damaged | Schools={s1,s2} MaxIds=2 MaxAnswers=4 MaxGen=1 MaxCuts=0 MaxCorrupt=1 MaxFails=0 MaxNoLock=0
+run fails | Schools={s1,s2} MaxIds=2 MaxAnswers=3 MaxGen=1 MaxCuts=0 MaxCorrupt=0 MaxFails=2 MaxNoLock=0
+run start-without-lock | Schools={s1,s2} MaxIds=2 MaxAnswers=3 MaxGen=1 MaxCuts=1 MaxCorrupt=0 MaxFails=0 MaxNoLock=1
+run cut+damaged | Schools={s1,s2} MaxIds=2 MaxAnswers=3 MaxGen=1 MaxCuts=1 MaxCorrupt=1 MaxFails=0 MaxNoLock=0

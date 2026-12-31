@@ -5,10 +5,11 @@
 //! synchronized) and when a new bundle arrives, not when a sign-in wakes the agent:
 //! 1. Empty the trash directory ([`trash::TRASH`]): what a crash or a power cut left of the round before.
 //! 2. With a login policy of a school in force and the signed-in users known: count the day, renew the entry of everyone
-//!    who is signed in, start one for every owner of a home without one. Without either, the record is not touched and
-//!    nobody is removed. A computer whose policy is not from a bundle has no school, its school has stopped it, or the
-//!    list of schools cannot be locked or read ([`crate::system::login::stop_cleanup`]): whoever stops a whole computer
-//!    must write `from_bundle` false, or its files go on being counted and removed.
+//!    who is signed in, start one for every owner of a home without one. Without the users, the record is not touched and
+//!    nobody is removed. Without such a policy no day is counted, nobody gets an entry and nobody is removed; whoever is
+//!    signed in still has their entry renewed, or somebody signed in all the while would be days away at the next count.
+//!    A computer whose policy is not from a bundle has no school, a school's licence has ended ([`crate::licence`]), or
+//!    the list of schools cannot be locked or read ([`crate::system::login::stop_cleanup`]).
 //! 3. Stop here unless the free space is below the line of [`needs_cleanup`].
 //! 4. [`candidates`]: people who are away, whose name has an `@` and is the name of their directory. Never the guest, a
 //!    kiosk account or a local account.
@@ -563,7 +564,7 @@ impl NoCount {
                 "cannot read the login policy; not cleaning up this round"
             }
             NoCount::Policy(PolicyUnknown::NotFromBundle) => {
-                "no login policy has been written from a bundle yet (the computer has no school); not cleaning up this round"
+                "the computer has no school, or a school's licence has ended; not cleaning up this round"
             }
             NoCount::Sessions => "cannot list signed-in users; not cleaning up this round",
             NoCount::Record => "low on space; not cleaning up this round",
@@ -582,23 +583,35 @@ fn count_round(
 ) -> std::result::Result<Record, NoCount> {
     no_date.store(false, Ordering::Relaxed);
     let owners: BTreeSet<u32> = homes.iter().map(|(_, u)| *u).collect();
-    check_policy(paths).map_err(NoCount::Policy)?;
+    let policy = check_policy(paths).map_err(NoCount::Policy);
     let signed_in = logged_in(runner).map_err(|e| {
         log::warn!("homes: cannot list signed-in users: {e:#}");
         NoCount::Sessions
-    })?;
+    });
+    // Somebody who stays signed in for weeks is not away
+    let renew = |r: &mut Record, signed_in: BTreeSet<u32>| {
+        for uid in signed_in {
+            if r.people.contains_key(&uid) {
+                r.sign_in(uid);
+            }
+        }
+    };
+    if let Err(stopped) = policy {
+        if let Ok(who) = signed_in {
+            if let Err(e) = sign_ins::with_record(path, sign_ins::LOCK_WAIT, |r| renew(r, who)) {
+                log::warn!("homes: cannot use the sign-in record: {e:#}");
+            }
+        }
+        return Err(stopped);
+    }
+    let signed_in = signed_in?;
     let today = sign_ins::today(runner, clock);
     no_date.store(today.is_none(), Ordering::Relaxed);
     let record = sign_ins::with_record(path, sign_ins::LOCK_WAIT, |r| {
         if let Some(d) = today {
             r.count(d);
         }
-        // Somebody who stays signed in for weeks is not away
-        for uid in signed_in {
-            if r.people.contains_key(&uid) {
-                r.sign_in(uid);
-            }
-        }
+        renew(r, signed_in);
         r.fill_unseen(&owners);
         r.clone()
     });

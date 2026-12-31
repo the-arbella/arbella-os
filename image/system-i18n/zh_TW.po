@@ -65,6 +65,9 @@ msgstr "這台電腦無法連線到您的學校。請檢查網路後重試。"
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "這台電腦無法加入您的學校。請重試，或洽詢學校的 IT 團隊。"
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "這台電腦需要您學校的授權。您仍可以訪客身分使用它。"
+
 msgid "This computer joined %s."
 msgstr "這台電腦已加入 %s。"
 

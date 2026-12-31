@@ -29,7 +29,9 @@ UMask=0077
 # 配置（含 agent 写的 0600 drop-in）只读；不需要任何 capability（读的配置与状态都归 root 所有）。
 ProtectSystem=strict
 ReadWritePaths=/var/lib/authd-oidc
-ProtectHome=yes
+# read-only, not yes: the broker looks whether a login name still has a home here (patch 0013), and with "yes" /home is
+# an empty directory. It only looks a name up; without capabilities it cannot read into anybody's home.
+ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes
 NoNewPrivileges=yes

@@ -65,6 +65,9 @@ msgstr "Denne datamaskinen fekk ikkje kontakt med skulen din. Sjekk nettverket o
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Denne datamaskinen kunne ikkje bli med i skulen din. Prøv igjen, eller spør IT-teamet på skulen din."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Denne datamaskinen treng ein lisens frå skulen din. Du kan framleis bruke han som gjest."
+
 msgid "This computer joined %s."
 msgstr "Denne datamaskinen vart med i %s."
 

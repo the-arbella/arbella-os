@@ -9,7 +9,8 @@
 (* homes/sign_ins.rs (with_record: Known; begin: SignInStart; finish:      *)
 (* SignInOpen) and their calls in system/guest.rs (pam-session, before     *)
 (* pam_mkhomedir).                                                         *)
-(* Source read at 09d7ff3 plus the change that added this file.            *)
+(* Source read at 72e926f plus the change that stops the cleanup while a   *)
+(* licence is ended.                                                       *)
 (*                                                                         *)
 (* The rule (owner, 2026-12-30): the files of a person who signed in in    *)
 (* the last 30 days are never removed automatically (NeverEarly).          *)
@@ -28,9 +29,19 @@
 (* An image from before this change keeps its own record, last-login.json, *)
 (* and not this one. Whoever finds that file under the lock puts everyone  *)
 (* at today's count first (Known), then removes it.                        *)
-(* Counting stops together with the cleanup where the school's login       *)
-(* policy is not in force (`stopped`), or everyone would be old on the day *)
-(* it is back.                                                             *)
+(* Counting stops together with the cleanup where the policy's             *)
+(* from_bundle is false (`stopped`), or everyone would be old on the day it*)
+(* is back. Two kinds of stop. On a computer without a school (`free`)     *)
+(* nobody signs in with a school account. While a joined school's last     *)
+(* answer is that its licence ended, sessions stay and sign-ins go on:     *)
+(* pam-session records them the same (guest.rs calls begin and finish      *)
+(* whatever the policy says), and so does the agent's Drain. No day is     *)
+(* counted then, so a stop makes nobody older; a home may come back while  *)
+(* stopped (a new sign-in), and none goes (StoppedStandsStill). The rounds *)
+(* go on and renew the entries of the people with a session, no more: else *)
+(* somebody who signed in before the stop and out during it would lose a   *)
+(* day of the promise, the day of the sign-in and the day of the sign-out  *)
+(* both being counted after the entry.                                     *)
 (*                                                                         *)
 (* The world, as measured on 2026-12-30 (Ubuntu 26.04 image, systemd       *)
 (* 259, kernel 7.0): the kernel's flag (timedatectl NTPSynchronized) is no *)
@@ -64,8 +75,9 @@
 (*     more than 30 days. pam_mkhomedir gives them a new one.              *)
 (*  A8 the date is read after the flag, both in one step (CountsToday).    *)
 (*     That order is a unit test, not the model's.                         *)
-(*  A9 a stop does not come between RoundLook and RoundSave. In the code   *)
-(*     it can: that one round still counts the day, which was a real one.  *)
+(*  A9 a stop or its end does not come between RoundLook and RoundSave. In *)
+(*     the code it can: that one round still goes by the policy it read,   *)
+(*     and a day it counts was a real one.                                 *)
 (*     The next policy write after check_policy and before the rename is   *)
 (*     the same small window as A7's.                                      *)
 (*                                                                         *)
@@ -81,7 +93,7 @@ CONSTANTS People,    \* the school accounts with a home
           MaxFaults, \* power cuts, lost records, failed writes
           MaxMisses, \* sign-ins that cannot write the record this once
           MaxBacks,  \* sign-ins under an image from before this change
-          MaxStops   \* times the cleanup is stopped as a whole
+          MaxStops   \* times the cleanup is stopped as a whole, of either kind
 
 Half == 2
 None == -99
@@ -100,7 +112,10 @@ VARIABLES
   earlier,  \* on disk: the older image's record is there
   home,     \* who has their files
   low,      \* the disk is short of space
-  stopped,  \* no school's login policy in force
+  stopped,  \* the policy's from_bundle is false
+  free,     \* stopped because the computer has no school
+  long,     \* half-days, up to a day, that somebody had a session while stopped (ghost)
+  during,   \* whose last sign-in was while stopped (ghost)
   readonly, \* the record cannot be written
   pc,       \* the round: idle, save, check, remove
   act,      \* the round's list of sessions
@@ -112,9 +127,9 @@ VARIABLES
 disk  == <<days, date, seen, earlier>>
 clock == <<now, off, synced>>
 round == <<pc, act, who, fresh>>
-ghost == <<last, early>>
+ghost == <<last, early, long, during>>
 spent == <<jumps, lies, faults, misses, backs, stops>>
-world == <<pam, on, queue, home, low, stopped, readonly>>
+world == <<pam, on, queue, home, low, stopped, free, readonly>>
 vars  == <<disk, clock, round, ghost, spent, world>>
 
 Date == (now \div Half) + off
@@ -124,9 +139,9 @@ Removable(p, d, s) == s[p] # None /\ d - s[p] > Keep + 1
 
 Init ==
   /\ now = 0 /\ off = 0 /\ synced = TRUE
-  /\ last = [p \in People |-> 0] /\ early = FALSE
+  /\ last = [p \in People |-> 0] /\ early = FALSE /\ long = 0 /\ during = {}
   /\ pam = [p \in People |-> "no"] /\ earlier = FALSE
-  /\ on = {} /\ queue = {} /\ home = People /\ low \in BOOLEAN /\ stopped = FALSE /\ readonly = FALSE
+  /\ on = {} /\ queue = {} /\ home = People /\ low \in BOOLEAN /\ stopped = FALSE /\ free = FALSE /\ readonly = FALSE
   /\ days = 0 /\ date = None /\ seen = [p \in People |-> 0]
   /\ pc = "idle" /\ act = {} /\ who = None /\ fresh = FALSE
   /\ jumps = 0 /\ lies = 0 /\ faults = 0 /\ misses = 0 /\ backs = 0 /\ stops = 0
@@ -135,7 +150,8 @@ Init ==
 
 \* pam-session: under the lock, one read and one replacement of the file. The lock is free between any two steps of the round.
 SignInStart(p) ==
-  /\ p \notin on /\ pam[p] = "no" /\ ~stopped
+  /\ p \notin on /\ pam[p] = "no" /\ ~free
+  /\ during' = IF stopped THEN during \cup {p} ELSE during \ {p}
   /\ last' = [last EXCEPT ![p] = now]
   /\ \/ /\ ~readonly
         /\ pam' = [pam EXCEPT ![p] = "recorded"]
@@ -147,7 +163,7 @@ SignInStart(p) ==
         /\ pam' = [pam EXCEPT ![p] = "marked"]
         /\ queue' = queue \cup {p}
         /\ UNCHANGED <<seen, earlier>>
-  /\ UNCHANGED <<days, date, clock, round, early, jumps, lies, faults, backs, stops, on, home, low, stopped, readonly>>
+  /\ UNCHANGED <<days, date, clock, round, early, long, jumps, lies, faults, backs, stops, on, home, low, stopped, free, readonly>>
 
 \* The marker, then pam_mkhomedir and the session. One marker for one sign-in: its scripts run once.
 SignInOpen(p) ==
@@ -156,14 +172,14 @@ SignInOpen(p) ==
   /\ queue' = IF pam[p] = "recorded" THEN queue \cup {p} ELSE queue
   /\ on' = on \cup {p} /\ home' = home \cup {p}
   /\ last' = [last EXCEPT ![p] = now]
-  /\ UNCHANGED <<disk, clock, round, early, spent, low, stopped, readonly>>
+  /\ UNCHANGED <<disk, clock, round, early, long, during, spent, low, stopped, free, readonly>>
 
 Drain ==
   /\ queue # {} /\ ~readonly
   /\ queue' = {}
   /\ seen' = [p \in People |-> IF p \in queue THEN days ELSE Known[p]]
   /\ earlier' = FALSE
-  /\ UNCHANGED <<days, date, clock, round, ghost, spent, pam, on, home, low, stopped, readonly>>
+  /\ UNCHANGED <<days, date, clock, round, ghost, spent, pam, on, home, low, stopped, free, readonly>>
 
 \* The computer starts the older image, `p` signs in and out there, and it starts this one again.
 OlderImage(p) ==
@@ -171,18 +187,18 @@ OlderImage(p) ==
   /\ backs' = backs + 1
   /\ earlier' = TRUE /\ queue' = {} /\ home' = home \cup {p}
   /\ last' = [last EXCEPT ![p] = now]
-  /\ UNCHANGED <<days, date, seen, clock, round, early, jumps, lies, faults, misses, stops, pam, on, low, stopped, readonly>>
+  /\ UNCHANGED <<days, date, seen, clock, round, early, long, during, jumps, lies, faults, misses, stops, pam, on, low, stopped, free, readonly>>
 
 SignOut(p) ==
   /\ p \in on
   /\ on' = on \ {p}
   /\ last' = [last EXCEPT ![p] = now]
-  /\ UNCHANGED <<pam, queue, home, low, stopped, readonly, disk, clock, round, early, spent>>
+  /\ UNCHANGED <<pam, queue, home, low, stopped, free, readonly, disk, clock, round, early, long, during, spent>>
 
 (* -------------------------------------------------------- the agent's round *)
 
 RoundLook ==
-  /\ pc = "idle" /\ ~stopped
+  /\ pc = "idle"
   /\ act' = on
   /\ pc' = "save"
   /\ UNCHANGED <<who, fresh, disk, clock, ghost, spent, world>>
@@ -190,11 +206,17 @@ RoundLook ==
 CountsToday == synced /\ Date # date
 
 \* One locked step: count the day, put the people with a session and those without an entry at today's count, save.
+\* While stopped: only the people with a session and an entry.
 RoundSave ==
   /\ pc = "save"
   /\ IF readonly
      THEN /\ pc' = "idle"
           /\ UNCHANGED disk
+     ELSE IF stopped
+     THEN /\ seen' = [p \in People |-> IF p \in act /\ seen[p] # None THEN days ELSE Known[p]]
+          /\ earlier' = FALSE
+          /\ pc' = "idle"
+          /\ UNCHANGED <<days, date>>
      ELSE LET d == IF CountsToday THEN days + 1 ELSE days IN
           /\ days' = d
           /\ date' = IF CountsToday THEN Date ELSE date
@@ -227,7 +249,7 @@ Remove ==
      ELSE UNCHANGED <<home, early>>
   /\ who' = None
   /\ pc' = "check"
-  /\ UNCHANGED <<act, fresh, disk, clock, last, spent, pam, on, queue, low, stopped, readonly>>
+  /\ UNCHANGED <<act, fresh, disk, clock, last, long, during, spent, pam, on, queue, low, stopped, free, readonly>>
 
 RoundStops ==
   /\ pc = "remove" /\ stopped
@@ -245,8 +267,9 @@ Tick ==
   /\ \A p \in People : pam[p] = "no"
   /\ fresh' = FALSE
   /\ now' = now + 1
+  /\ long' = IF stopped /\ on # {} /\ long < Half THEN long + 1 ELSE long
   /\ last' = [p \in People |-> IF p \in on THEN now + 1 ELSE last[p]]
-  /\ UNCHANGED <<off, synced, disk, pc, act, who, early, spent, world>>
+  /\ UNCHANGED <<off, synced, disk, pc, act, who, early, during, spent, world>>
 
 \* The clock is set, or starts wrong: the flag is no.
 ClockJump(o) ==
@@ -272,7 +295,7 @@ PowerCut ==
   /\ faults' = faults + 1
   /\ pam' = [p \in People |-> "no"] /\ on' = {} /\ queue' = {} /\ pc' = "idle" /\ act' = {} /\ who' = None
   /\ synced' = FALSE
-  /\ UNCHANGED <<now, off, fresh, disk, ghost, jumps, lies, misses, backs, stops, home, low, stopped, readonly>>
+  /\ UNCHANGED <<now, off, fresh, disk, ghost, jumps, lies, misses, backs, stops, home, low, stopped, free, readonly>>
 
 \* The file is gone or cannot be read as a record: everyone counts from the next round.
 RecordLost ==
@@ -285,18 +308,25 @@ WriteFails ==
   /\ faults < MaxFaults /\ ~readonly
   /\ faults' = faults + 1
   /\ readonly' = TRUE
-  /\ UNCHANGED <<pam, on, queue, home, low, stopped, disk, clock, round, ghost, jumps, lies, misses, backs, stops>>
+  /\ UNCHANGED <<pam, on, queue, home, low, stopped, free, disk, clock, round, ghost, jumps, lies, misses, backs, stops>>
 
 \* The computer has no school whose accounts may sign in; later it has one again. In the middle of a round too (A9).
 Stop ==
-  /\ stops < MaxStops /\ ~stopped /\ pc # "save"
+  /\ stops < MaxStops /\ ~free /\ pc # "save"
   /\ stops' = stops + 1
-  /\ stopped' = TRUE /\ on' = {} /\ pam' = [p \in People |-> "no"]
+  /\ stopped' = TRUE /\ free' = TRUE /\ on' = {} /\ pam' = [p \in People |-> "no"]
   /\ UNCHANGED <<queue, home, low, readonly, disk, clock, round, ghost, jumps, lies, faults, misses, backs>>
 
+\* A joined school's last answer is that its licence ended: only the policy changes.
+StopEnded ==
+  /\ stops < MaxStops /\ ~stopped /\ pc # "save"
+  /\ stops' = stops + 1
+  /\ stopped' = TRUE
+  /\ UNCHANGED <<free, pam, on, queue, home, low, readonly, disk, clock, round, ghost, jumps, lies, faults, misses, backs>>
+
 Resume ==
-  /\ stopped
-  /\ stopped' = FALSE
+  /\ stopped /\ pc # "save"
+  /\ stopped' = FALSE /\ free' = FALSE
   /\ UNCHANGED <<pam, on, queue, home, low, readonly, disk, clock, round, ghost, spent>>
 
 Offs == {-1, 0, 1}
@@ -320,6 +350,7 @@ Next ==
   \/ RecordLost
   \/ WriteFails
   \/ Stop
+  \/ StopEnded
   \/ Resume
 
 Spec == Init /\ [][Next]_vars
@@ -330,6 +361,7 @@ TypeOK ==
   /\ now \in 0..(MaxDay * Half) /\ off \in Offs /\ synced \in BOOLEAN
   /\ pam \in [People -> {"no", "recorded", "marked"}] /\ earlier \in BOOLEAN
   /\ on \subseteq People /\ queue \subseteq People /\ home \subseteq People
+  /\ long \in 0..Half /\ during \subseteq People /\ free \in BOOLEAN /\ (free => stopped)
   /\ days \in 0..(MaxDay + 1 + 2 * MaxLies)
   /\ \A p \in People : seen[p] = None \/ seen[p] \in 0..days
   /\ pc \in {"idle", "save", "check", "remove"}
@@ -338,8 +370,8 @@ TypeOK ==
 \* time server; and never while they have a session.
 NeverEarly == ~early
 
-\* While the cleanup is stopped as a whole, no day is counted and nothing goes.
-StoppedStandsStill == [][stopped /\ stopped' => UNCHANGED <<days, home>> \/ faults' > faults]_vars
+\* While the cleanup is stopped as a whole, no day is counted and nobody's files go (a sign-in may bring a home).
+StoppedStandsStill == [][stopped /\ stopped' => (days' = days /\ home \subseteq home') \/ faults' > faults]_vars
 
 (* ------------------------------------------------- states that must be met *)
 
@@ -348,6 +380,8 @@ UnwrittenSignInDuringRemoval == pc = "remove" /\ who \in queue /\ pam[who] = "ma
 SignInDuringRemoval == pc = "remove" /\ pam[who] = "recorded"
 CutAfterSignIn == faults = 1 /\ on = {} /\ \E p \in People : last[p] = now /\ now > 0
 StopDuringRemoval == pc = "remove" /\ stopped
+SessionThroughStop == stopped /\ long = Half /\ on # {}
+RemovedAfterStoppedSignIn == ~stopped /\ \E p \in during : p \notin home
 BackAfterStop == stops = 1 /\ ~stopped /\ now > (Keep + 1) * Half
 RemovedAfterOlderImage == backs > 0 /\ home # People
 RemovedAfterLie == lies > 0 /\ home # People

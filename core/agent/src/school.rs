@@ -51,6 +51,11 @@ pub const LOCK_TIMEOUT: Duration = Duration::from_secs(30);
 pub const PUBLIC_FILE: &str = "var/lib/os-public/schools.json";
 /// The schools' logos (world-readable), relative to the system root: `<school key>.png` ([`school_key`]).
 pub const PUBLIC_LOGOS: &str = "var/lib/os-public/schools";
+/// Which device id each joined school knows this computer by, for the broker (root 0600, in [`ORG_DIR`] beside
+/// `os-expected-org`); none on a free computer.
+///
+/// [`ORG_DIR`]: crate::system::login::ORG_DIR
+pub const DEVICE_IDS_FILE: &str = "os-device-ids";
 /// The largest logo shown (as `branding`).
 pub const MAX_LOGO_BYTES: usize = crate::system::branding::MAX_LOGO_BYTES;
 
@@ -342,7 +347,7 @@ pub struct Removed {
 /// without its record (its credential and keys), without its accounts, with the selection on the earliest joined school
 /// left when it was the selected one (none when it was the last); then its envelopes and its logo. Other schools are
 /// untouched. `None` when the school is not joined. The caller then writes `os-expected-org` for the selection
-/// (RemoveSecond) and deletes the accounts' home folders.
+/// (RemoveSecond); the accounts' home folders are the caller's too ([`crate::removal::Homes`]).
 pub fn remove(lock: &Lock, root: &Path, school_id: &str) -> Result<Option<Removed>> {
     let mut s = load(lock.state_dir())?;
     let Some(at) = s.joined.iter().position(|x| x.school_id == school_id) else {
@@ -389,13 +394,40 @@ pub struct PublicSchool {
     pub logo: Option<String>,
 }
 
+/// Writes what others read of the schools: [`DEVICE_IDS_FILE`], then [`PUBLIC_FILE`], each whatever becomes of the other.
+///
 /// Writes [`PUBLIC_FILE`] from `s` (0644, by rename), or removes it on a free computer. A school's logo is named when
 /// its file is there ([`publish_logo`]). A failure is logged: the file is written again at the next change and at
 /// every start of the agent.
 pub fn publish(root: &Path, s: &Schools) {
+    if let Err(e) = write_device_ids(root, s) {
+        log::error!("writing {DEVICE_IDS_FILE}: {e:#}");
+    }
     if let Err(e) = try_publish(root, s) {
         log::warn!("writing /{PUBLIC_FILE}: {e:#}");
     }
+}
+
+fn write_device_ids(root: &Path, s: &Schools) -> Result<()> {
+    let rel = Path::new(crate::system::login::ORG_DIR);
+    if s.is_free() {
+        let dir = match safefs::open_dir(root, rel, false) {
+            Ok(d) => d,
+            Err(e) if not_found(&e) => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        if safefs::open_file_at(&dir, DEVICE_IDS_FILE)?.is_some() {
+            safefs::remove_at(&dir, DEVICE_IDS_FILE)?;
+        }
+        return Ok(());
+    }
+    let mut text = String::from("# written by agent: <school id> <device id>\n");
+    for x in &s.joined {
+        text += &format!("{} {}\n", x.school_id, x.credential.device_id);
+    }
+    let dir = safefs::open_dir(root, rel, true)?;
+    safefs::write_at(&dir, DEVICE_IDS_FILE, text.as_bytes(), 0o600)?;
+    Ok(())
 }
 
 fn try_publish(root: &Path, s: &Schools) -> Result<()> {

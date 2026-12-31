@@ -53,7 +53,6 @@ use crate::removal;
 use crate::reset::{self, ResetCtx};
 use crate::runner::Runner;
 use crate::school;
-use crate::system::sessions;
 
 /// `2026-01-01T00:00:00Z`: a machine clock earlier than this is wrong.
 pub const CLOCK_FLOOR_SECS: i64 = 1_767_225_600;
@@ -249,24 +248,21 @@ async fn factory_reset(cx: &InboxCtx<'_>, m: &InboxMessage) -> Step {
 /// sign-in screen with no new person's card open (Join.tla `Screen`, `~newp`): until then it waits, unacked.
 async fn remove_school(cx: &InboxCtx<'_>, m: &InboxMessage, lock: school::Lock) -> Step {
     let seq = m.seq;
-    let r = cx.runner.clone();
-    let people = tokio::task::spawn_blocking(move || {
-        sessions::list_users(r.as_ref()).and_then(|o| sessions::person_uids(&o))
-    })
-    .await
-    .map_err(|e| anyhow!(e))
-    .and_then(|p| p);
-    match people {
-        Ok(p) if p.is_empty() => {}
-        Ok(_) => {
-            return Step::Stopped {
-                past: false,
-                error: anyhow!(
+    // Asked here, before the ack, so that it waits. The removal itself asks again: whoever signs in while `running` is
+    // on its way keeps school and home, and the server is told `failed` (it does not hand the message out again)
+    let (r, root) = (cx.runner.clone(), cx.root.clone());
+    let nobody =
+        tokio::task::spawn_blocking(move || removal::nobody_signed_in(&root, r.as_ref()).map(drop))
+            .await
+            .map_err(|e| anyhow!(e))
+            .and_then(|n| n);
+    if let Err(e) = nobody {
+        return Step::Stopped {
+            past: false,
+            error: e.context(format!(
                 "inbox seq {seq}: the remote reset of this school waits until nobody is signed in"
-            ),
-            }
-        }
-        Err(error) => return Step::Stopped { past: false, error },
+            )),
+        };
     }
     if cx.root.join(crate::join::NEW_PERSON).exists() {
         return Step::Stopped {
@@ -286,11 +282,13 @@ async fn remove_school(cx: &InboxCtx<'_>, m: &InboxMessage, lock: school::Lock) 
     }
     (cx.persist)(seq);
     log::warn!("inbox: remote reset (seq {seq}): removing this school; the other schools stay");
-    let (root, id) = (cx.root.clone(), cx.school_id.clone());
-    let done = tokio::task::spawn_blocking(move || removal::remove_locally(&lock, &root, &id))
-        .await
-        .map_err(|e| anyhow!(e))
-        .and_then(|r| r);
+    let (root, id, r) = (cx.root.clone(), cx.school_id.clone(), cx.runner.clone());
+    let done = tokio::task::spawn_blocking(move || {
+        removal::remove_locally(&lock, &root, &id, removal::Homes::Delete, r.as_ref())
+    })
+    .await
+    .map_err(|e| anyhow!(e))
+    .and_then(|r| r);
     let (state, detail) = match done {
         Ok(_) => (InboxResultState::Done, DETAIL_REMOVED.to_string()),
         Err(e) => {
@@ -1207,6 +1205,64 @@ mod tests {
         assert!(acks(&s).is_empty());
         assert_eq!(crate::school::load(m.state()).unwrap().joined().len(), 2);
         assert!(m.root().join("home").join(ALICE).exists());
+    }
+
+    /// A session that is only just opened, or being closed, is in the marker and not yet, or no longer, in logind: the
+    /// removal waits in the same way.
+    #[tokio::test]
+    async fn a_remote_reset_waits_while_a_session_is_marked() {
+        let m = machine(true);
+        two_schools(&m);
+        let run = m.root().join(crate::user_layer::RUN_DIR);
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join(crate::user_layer::ACTIVE_FILE), b"{}").unwrap();
+        let s = server(vec![reset_msg(3)], 204).await;
+        let r = spy(true, &s.events);
+        let clock = now;
+        let (out, saved) = run_as(&m, r, &s, &clock, 2, (SCHOOL_A, true)).await;
+        assert!(m.root().join("home").join(ALICE).exists());
+        assert_eq!(crate::school::load(m.state()).unwrap().joined().len(), 2);
+        assert!(out.error.is_some());
+        assert!(!out.removed && !out.resetting);
+        assert_eq!(out.inbox_after, 2);
+        assert!(saved.is_empty());
+        assert!(acks(&s).is_empty());
+    }
+
+    /// Nobody at first; from the second question on Alice is signed in.
+    #[derive(Default)]
+    struct SignsInMeanwhile(std::sync::atomic::AtomicUsize);
+
+    impl Runner for SignsInMeanwhile {
+        fn run(&self, cmd: &crate::runner::Cmd) -> Result<Output> {
+            let first = cmd.program == "loginctl"
+                && self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+            Ok(Output::ok(if first {
+                "[]"
+            } else {
+                r#"[{"uid":60001,"user":"alice@a.example"}]"#
+            }))
+        }
+    }
+
+    /// Somebody signs in while `running` is on its way: nothing is removed, and as the server does not hand the
+    /// message out again, it is told so.
+    #[tokio::test]
+    async fn a_remote_reset_overtaken_by_a_sign_in_fails_and_removes_nothing() {
+        let m = machine(true);
+        two_schools(&m);
+        let s = server(vec![reset_msg(3)], 204).await;
+        let clock = now;
+        let r = Arc::new(SignsInMeanwhile::default());
+        let (out, _) = run_as(&m, r, &s, &clock, 2, (SCHOOL_A, true)).await;
+        assert!(m.root().join("home").join(ALICE).exists());
+        assert_eq!(crate::school::load(m.state()).unwrap().joined().len(), 2);
+        assert!(!out.resetting);
+        let a = acks(&s);
+        assert_eq!(a.len(), 2, "{a:?}");
+        assert_eq!(a[0].1, InboxResultState::Running);
+        assert_eq!(a[1].1, InboxResultState::Failed);
+        assert!(a[1].2.contains("somebody is signed in"), "{}", a[1].2);
     }
 
     /// RemoveFirst needs `~newp` (Join.tla), as the sign-in screen's Remove does: while the card of a person new to the

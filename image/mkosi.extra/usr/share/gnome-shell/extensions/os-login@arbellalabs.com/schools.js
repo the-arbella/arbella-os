@@ -6,11 +6,12 @@ import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import Pango from 'gi://Pango';
+import Gettext from 'gettext';
 
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 import {request} from './feedback.js';
-import {COPY, removeConfirmed, removeRequest, replyOk, schoolsState} from './schools-model.js';
+import {BUSY_TEXT, COPY, removeConfirmed, removeRequest, replyBusy, replyOk, schoolsState} from './schools-model.js';
 import {fmt} from './text.js';
 
 export const SCHOOLS_FILE = '/var/lib/os-public/schools.json';
@@ -29,7 +30,7 @@ export function loadSchools() {
 }
 
 // How long select and remove may take: longer than the agent's own waits (support/host.rs SELECT_TIMEOUT 120 s for
-// applying a school's settings, REMOVE_TIMEOUT 600 s for deleting its people's home folders), so the agent answers.
+// applying a school's settings, REMOVE_TIMEOUT 600 s), so the agent answers.
 export const SELECT_OP_S = 150;
 export const REMOVE_OP_S = 660;
 
@@ -41,10 +42,6 @@ export async function ask(req, timeoutS = undefined) {
         log(`os-login: ${req.op}: ${e.message ?? e}`);
         return null;
     }
-}
-
-export async function askOk(req, timeoutS = undefined) {
-    return replyOk(await ask(req, timeoutS));
 }
 
 // Removing a school (design 6.7): the confirmation names the school and the Remove button works only while the entry says
@@ -86,14 +83,16 @@ class RemoveDialog extends ModalDialog.ModalDialog {
         this._busy = true;
         this._entry.reactive = false;
         this._sync();
-        const ok = await askOk(removeRequest(this._school.id), REMOVE_OP_S);
-        if (ok) {
+        const reply = await ask(removeRequest(this._school.id), REMOVE_OP_S);
+        if (replyOk(reply)) {
             this.close();
             return;
         }
         this._busy = false;
         this._entry.reactive = true;
-        this._message.text = this._error;
+        this._message.text = replyBusy(reply) ? Gettext.dgettext('os-system', BUSY_TEXT) : this._error;
         this._sync();
+        // The pressed button was switched off and took the keyboard focus with it: without this neither Escape nor Tab works
+        this._entry.grab_key_focus();
     }
 });

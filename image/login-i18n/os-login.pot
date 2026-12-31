@@ -71,6 +71,9 @@ msgstr ""
 msgid "Could not sign in. Please try again."
 msgstr ""
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr ""
+
 msgid "Authentication request cancelled"
 msgstr ""
 
@@ -185,7 +188,7 @@ msgstr ""
 msgid "Remove %s from this computer?"
 msgstr ""
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
 msgstr ""
 
 msgid "Remove"

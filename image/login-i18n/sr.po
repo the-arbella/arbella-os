@@ -71,6 +71,9 @@ msgstr "Пријавите се школским налогом."
 msgid "Could not sign in. Please try again."
 msgstr "Пријава није успела. Покушајте поново."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "На овом рачунару још увек постоје датотеке другог налога са овом адресом е-поште. Затражите помоћ од своје школе."
+
 msgid "Authentication request cancelled"
 msgstr "Захтев за потврду идентитета је отказан"
 
@@ -170,8 +173,8 @@ msgstr "Уклони %s…"
 msgid "Remove %s from this computer?"
 msgstr "Уклонити %s са овог рачунара?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Овим се бришу налози школе %s на овом рачунару и све њихове датотеке. Ово се не може опозвати. Унесите REMOVE да потврдите."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ово уклања %s са овог рачунара. Датотеке њених налога за сада остају овде, а свака особа ће добити своје датотеке назад након што се овде поново пријави у школу. Унесите REMOVE за потврду."
 
 msgid "Remove"
 msgstr "Уклони"

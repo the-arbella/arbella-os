@@ -65,6 +65,9 @@ msgstr "Hierdie rekenaar kon nie jou skool bereik nie. Kontroleer die netwerk en
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Hierdie rekenaar kon nie by jou skool aansluit nie. Probeer weer, of vra jou skool se IT-span."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Hierdie rekenaar benodig 'n lisensie van jou skool. Jy kan dit steeds as gas gebruik."
+
 msgid "This computer joined %s."
 msgstr "Hierdie rekenaar het by %s aangesluit."
 

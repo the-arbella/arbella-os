@@ -71,6 +71,9 @@ msgstr "შედით თქვენი სკოლის ანგარი
 msgid "Could not sign in. Please try again."
 msgstr "შესვლა ვერ მოხერხდა. გთხოვთ, სცადოთ ხელახლა."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "ამ კომპიუტერზე კვლავ არის ამავე ელფოსტის მისამართის მქონე სხვა ანგარიშის ფაილები. დახმარებისთვის მიმართეთ თქვენს სკოლას."
+
 msgid "Authentication request cancelled"
 msgstr "ავთენტიფიკაციის მოთხოვნა გაუქმდა"
 
@@ -170,8 +173,8 @@ msgstr "%s-ის ამოშლა…"
 msgid "Remove %s from this computer?"
 msgstr "ამოვშალოთ %s ამ კომპიუტერიდან?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "ეს წაშლის %s-ის ანგარიშებს ამ კომპიუტერზე და მათ ყველა ფაილს. მოქმედების გაუქმება შეუძლებელია. დასადასტურებლად აკრიფეთ REMOVE."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "ეს წაშლის %s-ს ამ კომპიუტერიდან. მისი ანგარიშების ფაილები ჯერჯერობით აქ რჩება და თითოეული ადამიანი საკუთარ ფაილებს დაიბრუნებს აქ სკოლაში ხელახლა შესვლის შემდეგ. დასადასტურებლად აკრიფეთ REMOVE."
 
 msgid "Remove"
 msgstr "ამოშლა"

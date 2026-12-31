@@ -72,6 +72,9 @@ msgstr "ཁྱོད་ཀྱི་ སློབ་གྲྭའི་རྩི�
 msgid "Could not sign in. Please try again."
 msgstr "ནང་འཛུལ་འབད་མ་ཚུགས། གནངམ་འབད་ ལོག་ཚོད་ལྟ་འབད།"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "གློག་ཀླད་འདི་ནང་ གློག་འཕྲིན་ཁ་བྱང་འདི་ཡོད་པའི་ རྩིས་ཐོ་གཞན་གྱི་ཡིག་སྣོད་ཚུ་ ད་ལྟོ་ཡང་ཡོད། གྲོགས་རམ་གྱི་དོན་ལུ་ ཁྱོད་ཀྱི་སློབ་གྲྭ་ལུ་ཞུ།"
+
 msgid "Authentication request cancelled"
 msgstr "བདེན་དཔྱད་ཀྱི་ ཞུ་བ་ ཆ་མེད་བཟོ་ཡོད།"
 
@@ -171,8 +174,8 @@ msgstr "%s རྩ་བསྐྲད་འབད…"
 msgid "Remove %s from this computer?"
 msgstr "%s འདི་ ཀོམ་པིའུ་ཊར་འདི་ལས་ རྩ་བསྐྲད་འབད་ནི་ཨིན་ན?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "འདི་གིས་ ཀོམ་པིའུ་ཊར་འདི་ནང་ %s གི་རྩིས་ཐོ་དང་ ཁོང་གི་ཡིག་སྣོད་ཆ་མཉམ་བསུབ་འོང་། འདི་ ལོག་སྤྱོད་མི་ཚུགས། ངེས་གཏན་བཟོ་ནི་ལུ་ REMOVE ཅེས་ཡིག་དཔར་རྐྱབ།"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "འདི་གིས་ %s གློག་རིག་འདི་ནང་ལས་རྩ་བསྐྲད་གཏངམ་ཨིན། དེའི་རྩིས་ཁྲ་ཚུ་གི་ཡིག་སྣོད་ཚུ་ ད་རེས་ཅིག་ནཱ་ལུ་རང་སྡོདཔ་ཨིནམ་དང་ མི་རེ་རེ་གིས་ ནཱ་ལུ་སློབ་གྲྭའི་ནང་ ལོག་ནང་བསྐྱོད་འབད་བའི་ཤུལ་ལས་ རང་སོའི་ཡིག་སྣོད་ཚུ་ལོག་ཐོབ་འོང་། ངེས་དཔྱད་འབད་ནི་ལུ་ REMOVE ཡིག་དཔར་རྐྱབས།"
 
 msgid "Remove"
 msgstr "རྩ་བསྐྲད་འབད།"

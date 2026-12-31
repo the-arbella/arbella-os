@@ -71,6 +71,9 @@ msgstr "Logga in med ditt skolkonto."
 msgid "Could not sign in. Please try again."
 msgstr "Det gick inte att logga in. Försök igen."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Den här datorn har fortfarande filer från ett annat konto med den här e-postadressen. Be din skola om hjälp."
+
 msgid "Authentication request cancelled"
 msgstr "Autentiseringsbegäran avbröts"
 
@@ -170,8 +173,8 @@ msgstr "Ta bort %s…"
 msgid "Remove %s from this computer?"
 msgstr "Ta bort %s från den här datorn?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Detta raderar kontona för %s på den här datorn och alla deras filer. Det går inte att ångra. Skriv REMOVE för att bekräfta."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Detta tar bort %s från den här datorn. Filerna för dess konton finns kvar här tills vidare, och varje person får tillbaka sina egna filer efter att ha loggat in på skolan här igen. Skriv REMOVE för att bekräfta."
 
 msgid "Remove"
 msgstr "Ta bort"

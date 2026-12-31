@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readdir, readFile} from 'node:fs/promises';
 
 const {COPY, NewPersonMark, REMOVE_WORD, schoolsState, newPersonRequest, planSignIn, personSchoolName, readSchools, removeConfirmed, removeRequest,
     BUSY_TEXT, replyBusy, replyOk, schoolMenu, selectRequest, selectedSchool} = await import(process.env.ARBELLA_OS_SCHOOLS_MODEL_MJS);
@@ -126,6 +126,23 @@ test('only the exact, case-sensitive word confirms a removal', () => {
     for (const t of ['remove', 'Remove', 'REMOVE ', ' REMOVE', 'REMOV', 'ERASE', '', null, undefined])
         assert.equal(removeConfirmed(t), false, JSON.stringify(t));
     assert.ok(COPY.removeBody.includes('REMOVE'));
+});
+
+test('the removal says the files stay, in every language', async () => {
+    assert.equal(COPY.removeBody, 'This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm.');
+    const dir = new URL('../login-i18n/', import.meta.url);
+    const files = (await readdir(dir)).filter(f => /\.pot?$/.test(f));
+    assert.ok(files.length > 80, `${files.length} catalogues`);
+    for (const f of files) {
+        const text = (await readFile(new URL(f, dir), 'utf8')).replace(/"\n"/g, '');
+        assert.ok(!text.includes('This deletes the accounts of %s'), `${f} has the old text`);
+        const said = text.split(`msgid ${JSON.stringify(COPY.removeBody)}\nmsgstr `)[1]?.split('\n')[0];
+        assert.ok(said !== undefined, `${f} has no such text`);
+        if (f.endsWith('.pot'))
+            continue;
+        for (const once of ['%s', 'REMOVE'])
+            assert.equal(said.split(once).length, 2, `${f}: ${once} once`);
+    }
 });
 
 test('no file is a free computer; a file that is not a school list shows nothing, never "free"', () => {

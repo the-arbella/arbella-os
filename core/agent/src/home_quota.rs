@@ -95,6 +95,13 @@ fn turn_on(root: &Path, runner: &dyn Runner) -> Result<bool> {
     )?;
     // Only on when this ran before in the same start; the count refuses to run then
     run_ok(runner, cmd("quotaoff", &["-u", "/"]))?;
+    // A count that a full disk, the timeout or a power cut ended leaves it, and quotacheck never writes over one
+    match std::fs::remove_file(root.join("aquota.user.new")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(e).context("removing what an unfinished count left")
+        }
+        _ => {}
+    }
     let count = |args: &[&str]| runner.run(&Cmd::new("quotacheck", args).timeout(COUNT_TIMEOUT));
     let first = count(&["-u", "-m", "-F", "vfsv1", "/"])?;
     match first.code {

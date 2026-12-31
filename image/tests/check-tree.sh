@@ -742,7 +742,7 @@ PY
 	r=1
 fi
 for l in 'Type=dbus' "BusName=$bus" 'ExecStart=/usr/libexec/authd-oidc --config /etc/authd/oidc/broker.conf' \
-	'StateDirectory=authd-oidc' 'ConfigurationDirectory=authd/oidc' 'ProtectSystem=strict' 'ProtectHome=yes' \
+	'StateDirectory=authd-oidc' 'ConfigurationDirectory=authd/oidc' 'ProtectSystem=strict' 'ProtectHome=read-only' \
 	'PrivateTmp=yes' 'NoNewPrivileges=yes' 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' \
 	'ReadWritePaths=/var/lib/authd-oidc' 'CapabilityBoundingSet=' \
 	'ConditionDirectoryNotEmpty=/etc/authd/oidc/broker.conf.d'; do

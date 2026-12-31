@@ -52,6 +52,7 @@ const OTHERS = [
 export const OTHERS_EXACT = () => [
     _('Sign in with your school account.'),
     _('Could not sign in. Please try again.'),
+    _('This computer still has files of another account with this address. Ask your school for help.'),
     _('Authentication request cancelled'),
     _('Maximum number of authentication attempts reached'),
     _('Error retrieving access token. Please try again.'),

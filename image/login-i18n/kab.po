@@ -72,6 +72,9 @@ msgstr "Kcem s umiḍan n uɣerbaz-ik."
 msgid "Could not sign in. Please try again."
 msgstr "Ur izmir ara ad yekcem. Ɛreḍ i tikelt-nniḍen, ma ulac aɣilif."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Aselkim-a mazal deg-s ifuyla n umiḍan-nniḍen yesɛan tansa-a n yimayl. Suter tallelt seg uɣerbaz-ik."
+
 msgid "Authentication request cancelled"
 msgstr "Asuter n usesteb yettwasefsex"
 
@@ -171,8 +174,8 @@ msgstr "kkes %s…"
 msgid "Remove %s from this computer?"
 msgstr "Kkes %s seg uselkim-a?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Ayagi ad isfeḍ imiḍanen n %s ɣef uselkim-a akked yifuyla-nsen akk. Ur izmir ara ad yettwasefsex. Ssekcem REMOVE i usentem."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ayagi ad yekkes %s seg uselkim-a. Ifuyla n yimiḍanen-is ad qqimen da i tura, u yal amdan ad d-yerr ifuyla-ines mi ara yeqqen tikkelt nniḍen ɣer uɣerbaz da. Aru REMOVE i usentem."
 
 msgid "Remove"
 msgstr "Kkes"

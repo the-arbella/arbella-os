@@ -71,6 +71,9 @@ msgstr "Logige sisse oma kooli kontoga."
 msgid "Could not sign in. Please try again."
 msgstr "Sisselogimine ebaõnnestus. Proovige uuesti."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Selles arvutis on endiselt sama e-posti aadressiga teise konto faile. Küsige abi oma koolist."
+
 msgid "Authentication request cancelled"
 msgstr "Autentimispäring tühistati"
 
@@ -170,8 +173,8 @@ msgstr "Eemalda %s…"
 msgid "Remove %s from this computer?"
 msgstr "Kas eemaldada %s sellest arvutist?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "See kustutab kooli %s kontod sellest arvutist ja kõik nende failid. Seda ei saa tagasi võtta. Kinnitamiseks tippige REMOVE."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "See eemaldab sellest arvutist: %s. Selle kontode failid jäävad esialgu siia ja igaüks saab oma failid tagasi, kui on siin uuesti kooli sisse loginud. Kinnitamiseks tippige REMOVE."
 
 msgid "Remove"
 msgstr "Eemalda"

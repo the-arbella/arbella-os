@@ -1,14 +1,16 @@
 //! `agent school select <key>` and `agent school remove <key>`: the sign-in screen's school menu (design §6.7, §6.10;
 //! plan Task 10 interface item 2), run as root by `os-school-select@<key>.service` and `os-school-remove@<key>.service`,
-//! which `agent support host` starts and waits for (the host is sandboxed: it cannot write the index, the broker's file
-//! or the homes). `<key>` is the school's [`school::school_key`]; a key of no joined school exits [`EXIT_NOT_JOINED`].
+//! which `agent support host` starts and waits for (the host is sandboxed: it cannot write the index or the broker's
+//! file). `<key>` is the school's [`school::school_key`]; a key of no joined school exits [`EXIT_NOT_JOINED`].
 //!
 //! - select (Join.tla Select): under the school lock, the school is selected and the broker's expected-org file names
 //!   it; then the resident agent is woken and this waits, at most [`SELECT_WAIT`], until the agent has applied that
-//!   school's stored package ([`APPLIED_FILE`] names it; no network needed, its downloads may follow). Refused while a
-//!   session is open; fails as soon as another school is selected again.
-//! - remove (RemoveFirst, RemoveSecond): [`crate::removal::remove_locally`] under the school lock, then the resident
-//!   agent is woken (it drops the school's push and applies the school selected next).
+//!   school's stored package ([`APPLIED_FILE`] names it; no network needed, its downloads may follow). Refused while
+//!   somebody is signed in ([`crate::removal::nobody_signed_in`]); fails as soon as another school is selected again.
+//! - remove (RemoveFirst, RemoveSecond): [`crate::removal::remove_locally`] under the school lock, refused likewise; the
+//!   home folders stay, and without a school left their cleanup stops ([`login::stop_cleanup`]); then the resident agent
+//!   is woken, also when the removal failed with the school already off the list (it drops the school's push and
+//!   applies the school selected next).
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -18,6 +20,7 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Result};
 
 use crate::login_queue::wake_agent;
+use crate::removal::{remove_locally, Homes};
 use crate::runner::{RealRunner, Runner};
 use crate::school;
 use crate::system::{login, SysPaths};
@@ -59,11 +62,12 @@ pub fn select(paths: &SysPaths, key: &str, runner: &dyn Runner, wait: Duration) 
             return Ok(false);
         };
         let before = selected(lock.state_dir())?;
-        if before.as_deref() != Some(id.as_str())
-            && !matches!(crate::user_layer::active_marker(&paths.root), Ok(None))
-        {
-            bail!("somebody's session is open; its school stays selected");
-        }
+        // Held until the selection is stored: no session opens in between
+        let _sessions = if before.as_deref() != Some(id.as_str()) {
+            Some(crate::removal::nobody_signed_in(&paths.root, runner)?)
+        } else {
+            None
+        };
         school::select(&lock, &paths.root, &id, None)?;
         login::write_expected_org(&paths.root, &id)?;
         if before.as_deref() != Some(id.as_str()) && read_applied() == id {
@@ -93,14 +97,28 @@ pub fn select(paths: &SysPaths, key: &str, runner: &dyn Runner, wait: Duration) 
 
 /// Removes the school `key` from this computer (module docs). `false`: no joined school has this key.
 pub fn remove(paths: &SysPaths, key: &str, runner: &dyn Runner) -> Result<bool> {
-    {
+    let (removed, listed) = {
         let lock = school::lock(&paths.state_dir, school::LOCK_TIMEOUT)?;
         let Some(id) = school_of_key(lock.state_dir(), key)? else {
             return Ok(false);
         };
-        crate::removal::remove_locally(&lock, &paths.root, &id)?;
+        let removed = remove_locally(&lock, &paths.root, &id, Homes::Keep, runner);
+        // Before the agent's next round, and also after a removal that failed once the school was off the list: another
+        // Remove finds no school then. The school is gone all the same: a failure here does not fail the removal
+        let left = school::load(lock.state_dir());
+        if !matches!(&left, Ok(s) if !s.is_free()) {
+            if let Err(e) = login::stop_cleanup(paths) {
+                log::error!("school: stopping the cleanup of homes: {e:#}");
+            }
+        }
+        let listed = matches!(&left, Ok(s) if s.get(&id).is_some());
+        (removed, listed)
+    };
+    // Also after a removal that failed once the school was off the list: nothing else tells the agent
+    if !listed {
+        wake_agent(runner);
     }
-    wake_agent(runner);
+    removed?;
     log::info!("school: removed from this computer");
     Ok(true)
 }
@@ -312,27 +330,208 @@ mod tests {
         assert_eq!(woken(&r), 0);
     }
 
-    /// Remove (RemoveFirst, RemoveSecond): the selected school B goes with its person's home; A is selected and the
-    /// broker's file names it; A's home stays; the agent is woken.
+    /// What a home folder and the file in it are: inode, mode, owner, time of the last change, content.
+    fn home_as_it_is(pc: &Pc, who: &str) -> Vec<(u64, u32, u32, i64, i64, Vec<u8>)> {
+        use std::os::unix::fs::MetadataExt;
+        let home = pc.paths.root.join("home").join(who);
+        [home.clone(), home.join("work.txt")]
+            .iter()
+            .map(|p| {
+                let m = fs::symlink_metadata(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                let content = if m.is_file() {
+                    fs::read(p).unwrap()
+                } else {
+                    Vec::new()
+                };
+                (
+                    m.ino(),
+                    m.mode(),
+                    m.uid(),
+                    m.ctime(),
+                    m.ctime_nsec(),
+                    content,
+                )
+            })
+            .collect()
+    }
+
+    /// Remove (RemoveFirst, RemoveSecond): the selected school B goes; A is selected and the broker's file names it; the
+    /// agent is woken. Every home folder stays exactly as it is, B's person's too, also when B is joined again.
     #[test]
-    fn remove_takes_the_school_and_its_homes_only() {
+    fn remove_takes_the_school_and_leaves_every_home() {
         let pc = two();
         let r = FakeRunner::new();
+        use std::os::unix::fs::PermissionsExt;
+        let bobs = pc.paths.root.join("home").join(BOB);
+        fs::set_permissions(&bobs, fs::Permissions::from_mode(0o700)).unwrap();
+        let before = [ALICE, BOB].map(|p| home_as_it_is(&pc, p));
         assert!(remove(&pc.paths, &school::school_key(B), &r).unwrap());
         let left = school::load(&pc.paths.state_dir).unwrap();
         let ids: Vec<&str> = left.joined().iter().map(|s| s.school_id.as_str()).collect();
         assert_eq!(ids, [A]);
         assert_eq!(selected(&pc).as_deref(), Some(A));
         assert!(expected_org(&pc).contains(A));
-        assert!(!pc.paths.root.join("home").join(BOB).exists());
-        assert!(pc
-            .paths
-            .root
-            .join("home")
-            .join(ALICE)
-            .join("work.txt")
-            .exists());
         assert_eq!(woken(&r), 1);
+        assert_eq!([ALICE, BOB].map(|p| home_as_it_is(&pc, p)), before);
+        school::test_join(&pc.paths.state_dir, &pc.paths.root, B, BOB);
+        assert_eq!([ALICE, BOB].map(|p| home_as_it_is(&pc, p)), before);
+    }
+
+    /// The last school goes: from then on nobody knows whose the homes are, and none is cleaned up, also before the
+    /// agent's next round (one may be running, with the removed school's settings). While a school is left, the cleanup
+    /// goes on.
+    #[test]
+    fn removing_the_last_school_stops_the_cleanup_of_homes() {
+        use crate::system::login::{free_policy, policy_at, write_policy, LoginPolicy};
+        let pc = two();
+        let r = FakeRunner::new();
+        let cleans = LoginPolicy {
+            from_bundle: true,
+            user_layer: true,
+            ..free_policy()
+        };
+        write_policy(&pc.paths, &cleans).unwrap();
+        assert!(remove(&pc.paths, &school::school_key(B), &r).unwrap());
+        assert_eq!(policy_at(&pc.paths).as_ref(), Some(&cleans));
+        let left = school::load(&pc.paths.state_dir).unwrap();
+        let device = left.joined()[0].credential.device_id.clone();
+        assert!(remove(&pc.paths, &school::school_key(A), &r).unwrap());
+        let stopped = LoginPolicy {
+            from_bundle: false,
+            ..cleans
+        };
+        assert_eq!(policy_at(&pc.paths).as_ref(), Some(&stopped));
+        // The answer to a report sent before the removal comes after it
+        let ok = bundle::wire::Licence::Ok;
+        crate::licence::take_answer(&pc.paths, &device, ok, school::LOCK_TIMEOUT).unwrap();
+        assert_eq!(policy_at(&pc.paths), Some(stopped));
+    }
+
+    /// The last school is off the list, then the broker's file cannot be removed: the removal fails, and the cleanup
+    /// stops all the same. Pressing Remove again would find no school and could not make up for it.
+    #[test]
+    fn a_removal_that_fails_halfway_stops_the_cleanup_of_homes() {
+        use crate::system::login::{free_policy, policy_at, write_policy, LoginPolicy};
+        let pc = two();
+        let r = FakeRunner::new();
+        assert!(remove(&pc.paths, &school::school_key(B), &r).unwrap());
+        let cleans = LoginPolicy {
+            from_bundle: true,
+            user_layer: true,
+            ..free_policy()
+        };
+        write_policy(&pc.paths, &cleans).unwrap();
+        let org = pc.paths.root.join(login::ORG_DIR);
+        let org = org.join(login::EXPECTED_ORG_FILE);
+        fs::remove_file(&org).unwrap();
+        fs::create_dir_all(org.join("x")).unwrap();
+        assert!(remove(&pc.paths, &school::school_key(A), &r).is_err());
+        assert!(school::load(&pc.paths.state_dir).unwrap().is_free());
+        assert!(!policy_at(&pc.paths).unwrap().from_bundle);
+        assert_eq!(woken(&r), 2, "once per removal, the failed one too");
+    }
+
+    /// The selected school is off the list, then the broker's file cannot name the school selected next: the removal
+    /// fails, and the agent is woken all the same. Nothing else tells it that the list changed.
+    #[test]
+    fn a_removal_that_fails_halfway_wakes_the_agent() {
+        let pc = two();
+        let r = FakeRunner::new();
+        let org = pc.paths.root.join(login::ORG_DIR);
+        let org = org.join(login::EXPECTED_ORG_FILE);
+        let _ = fs::remove_file(&org);
+        fs::create_dir_all(org.join("x")).unwrap();
+        assert!(remove(&pc.paths, &school::school_key(B), &r).is_err());
+        assert_eq!(selected(&pc).as_deref(), Some(A));
+        assert_eq!(school::load(&pc.paths.state_dir).unwrap().joined().len(), 1);
+        assert_eq!(woken(&r), 1);
+    }
+
+    /// What `loginctl list-users` prints while Bob has a session.
+    const BOB_IN: &str = r#"[{"uid":60001,"user":"bob@b.example"}]"#;
+
+    fn mark_session(pc: &Pc, marker: &str) {
+        let run = pc.paths.root.join(crate::user_layer::RUN_DIR);
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join(crate::user_layer::ACTIVE_FILE), marker).unwrap();
+    }
+
+    fn nothing_removed(pc: &Pc) {
+        assert_eq!(school::load(&pc.paths.state_dir).unwrap().joined().len(), 2);
+        assert_eq!(selected(pc).as_deref(), Some(B));
+        for p in [ALICE, BOB] {
+            let f = pc.paths.root.join("home").join(p).join("work.txt");
+            assert!(f.exists(), "{p}");
+        }
+    }
+
+    /// A session is open (a locked one shows the sign-in screen too): no school is removed, its own nor another. A
+    /// marker that cannot be read counts as a session.
+    #[test]
+    fn remove_is_refused_while_a_session_is_marked() {
+        for marker in ["{}", "not json"] {
+            let pc = two();
+            mark_session(&pc, marker);
+            let r = FakeRunner::new();
+            for id in [A, B] {
+                let done = remove(&pc.paths, &school::school_key(id), &r);
+                nothing_removed(&pc);
+                assert!(done.is_err(), "{marker}");
+            }
+            assert_eq!(woken(&r), 0);
+        }
+    }
+
+    /// A session only logind knows of (its marker is gone), and a logind that does not answer: refused.
+    #[test]
+    fn remove_is_refused_while_logind_has_a_person_or_does_not_answer() {
+        use crate::runner::Output;
+        for answer in [Output::ok(BOB_IN), Output::fail(1, ""), Output::ok("?")] {
+            let pc = two();
+            let r = FakeRunner::new();
+            r.respond("loginctl list-users", answer);
+            let done = remove(&pc.paths, &school::school_key(B), &r);
+            nothing_removed(&pc);
+            assert!(done.is_err());
+        }
+    }
+
+    /// For some 10 s after a sign-out is complete (the marker is gone) logind still lists the person, `closing`, without
+    /// a session (measured 2026-12-31, systemd 259): nobody is signed in.
+    #[test]
+    fn a_person_logind_is_closing_is_not_signed_in() {
+        use crate::runner::Output;
+        let closing = r#"[{"uid":60001,"user":"bob@b.example","linger":false,"state":"closing"}]"#;
+        let pc = two();
+        let r = FakeRunner::new();
+        r.respond("loginctl list-users", Output::ok(closing));
+        assert!(remove(&pc.paths, &school::school_key(B), &r).unwrap());
+        assert_eq!(selected(&pc).as_deref(), Some(A));
+    }
+
+    /// A session that is being opened (`pam-session` holds the marker's lock and writes it last): neither a removal
+    /// nor a selection slips in before the marker.
+    #[test]
+    fn remove_and_select_wait_for_a_session_being_opened() {
+        for op in ["remove", "select"] {
+            let pc = two();
+            let opening =
+                crate::user_layer::switch::lock_active(&pc.paths.root, Duration::ZERO).unwrap();
+            let p = pc.paths.clone();
+            let t = std::thread::spawn(move || {
+                let (r, key) = (FakeRunner::new(), school::school_key(A));
+                match op {
+                    "remove" => remove(&p, &key, &r),
+                    _ => select(&p, &key, &r, Duration::from_millis(300)),
+                }
+            });
+            std::thread::sleep(Duration::from_millis(400));
+            mark_session(&pc, "{}");
+            drop(opening);
+            let done = t.join().unwrap();
+            nothing_removed(&pc);
+            assert!(done.is_err(), "{op}");
+        }
     }
 
     /// Removing the last school leaves a free computer: no expected-org file.

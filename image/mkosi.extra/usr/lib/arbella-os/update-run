@@ -461,6 +461,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
 		rc=$?
 		set -e
 		if [ "$rc" -eq 0 ]; then
+			# sysupdate leaves the new UKI's directory entry in memory; cut off now, it would be an empty file for good
+			sync
 			(update_pending) || echo "update-run: the pending record failed" >&2
 		fi
 		exit "$rc"

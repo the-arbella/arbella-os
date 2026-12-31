@@ -71,6 +71,9 @@ msgstr "Inntrig le cunntas na sgoile agad."
 msgid "Could not sign in. Please try again."
 msgstr "Cha deach an t-inntrigeadh leis. Feuch a-rithist."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Tha faidhlichean aig cunntas eile leis an t-seòladh puist-d seo air a’ choimpiutair seo fhathast. Iarr cobhair air an sgoil agad."
+
 msgid "Authentication request cancelled"
 msgstr "Chaidh an iarrtas dearbhaidh a chur dheth"
 
@@ -170,8 +173,8 @@ msgstr "Thoir air falbh %s…"
 msgid "Remove %s from this computer?"
 msgstr "A bheil thu airson %s a thoirt air falbh on choimpiutair seo?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Bheir seo air falbh cunntasan %s air a’ choimpiutair seo agus na faidhlichean aca uile. Chan urrainn dhut seo a neo-dhèanamh. Sgrìobh REMOVE gus a dhearbhadh."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Bheir seo %s air falbh on choimpiutair seo. Fuirichidh faidhlichean nan cunntasan aige an seo airson a-nis, agus gheibh gach neach na faidhlichean aca fhèin air ais às dèidh dhaibh clàradh a-steach don sgoil an seo a-rithist. Sgrìobh REMOVE gus a dhearbhadh."
 
 msgid "Remove"
 msgstr "Thoir air falbh"

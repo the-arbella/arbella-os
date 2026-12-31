@@ -108,6 +108,15 @@ test('the broker refusing another organisation is a not-allowed refusal', () => 
     assert.equal(refusalKind('Authentication failure: this account is not a member of this school'), 'not-allowed');
 });
 
+test('the broker refusing an address of another account (patch 0013) says a sentence of the catalogues', () => {
+    const patch = readFileSync('image/patches/authd-oidc/0013-same-person.patch', 'utf8');
+    const said = patch.match(/^\+const arbellaOtherPersonDenial = "([^"]*)"$/m)?.[1];
+    assert.ok(said, 'arbellaOtherPersonDenial not found in the patch');
+    const js = readFileSync('image/mkosi.extra/usr/share/gnome-shell/extensions/os-login@arbellalabs.com/strings.js', 'utf8');
+    assert.ok(js.includes(`_('${said}')`), 'strings.js');
+    assert.ok(readFileSync('image/login-i18n/os-login.pot', 'utf8').includes(`msgid "${said}"`), 'os-login.pot');
+});
+
 test('a bare name nobody on this computer has preselects nobody: Enter takes it as typed', () => {
     assert.equal(preselect('alice', matchPeople([], 'alice').shown), -1);
 });

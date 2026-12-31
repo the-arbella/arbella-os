@@ -12,6 +12,9 @@
 (*    With (Lock, Check, Remove, Record, Unlock), arbellaRemoveHandOffs    *)
 (*    (Remove), finishCardLogin (Fetch before the lock; the token, the old *)
 (*    password and the files in Record);                                   *)
+(*  - 0013: the same step refuses another person of the login name before  *)
+(*    Remove (as its "refused") or when the name's record cannot be made   *)
+(*    after it (NoRecord); whose name it is: SamePerson.tla;               *)
 (*  - 0007: arbellaStartProfile (Begin: joined or not), arbellaWriteJoin   *)
 (*    (a joined computer writes none); 0009: a new person's card counts as *)
 (*    a free computer;                                                     *)
@@ -113,6 +116,12 @@ RecordToken(i) ==
   /\ tok' = [tok EXCEPT ![si[i].who] = i]
   /\ UNCHANGED <<si, lock, join, facts, held, sel, opened>>
 
+(* The name's record cannot be made this person's: the earlier files are gone, nothing is written. *)
+NoRecord(i) ==
+  /\ si[i].pc = "removed" /\ tok[si[i].who] # i
+  /\ To(i, "refused") /\ lock' = 0
+  /\ UNCHANGED <<join, facts, tok, held, sel, opened>>
+
 RecordFiles(i) ==
   /\ si[i].pc = "removed" /\ tok[si[i].who] = i
   /\ join' = IF si[i].joined THEN join ELSE [join EXCEPT ![si[i].who] = [by |-> i, s |-> si[i].s]]
@@ -145,7 +154,7 @@ Open(i) ==
 Next ==
   \E i \in Ids :
     \/ \E p \in People, s \in Schools, j \in BOOLEAN : Begin(i, p, s, j)
-    \/ Fetch(i) \/ Lock(i) \/ Check(i) \/ Remove(i) \/ RecordToken(i) \/ RecordFiles(i) \/ Unlock(i)
+    \/ Fetch(i) \/ Lock(i) \/ Check(i) \/ Remove(i) \/ NoRecord(i) \/ RecordToken(i) \/ RecordFiles(i) \/ Unlock(i)
     \/ Cancel(i) \/ Open(i)
     \/ (\A k \in Ids : Over(k) /\ si[k].pc \in {"stopped", "refused", "open", "granted"}) /\ UNCHANGED vars
 

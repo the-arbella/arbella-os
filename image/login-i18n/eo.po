@@ -71,6 +71,9 @@ msgstr "Salutu per via lerneja konto."
 msgid "Could not sign in. Please try again."
 msgstr "Saluto ne eblis. Bonvolu reprovi."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Ĉi tiu komputilo ankoraŭ havas dosierojn de alia konto kun ĉi tiu retpoŝtadreso. Petu helpon de via lernejo."
+
 msgid "Authentication request cancelled"
 msgstr "La aŭtentiga peto estis nuligita"
 
@@ -170,8 +173,8 @@ msgstr "Forigi %s…"
 msgid "Remove %s from this computer?"
 msgstr "Ĉu forigi %s de ĉi tiu komputilo?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Ĉi tio forigas la kontojn de %s en ĉi tiu komputilo kaj ĉiujn iliajn dosierojn. Ĝi ne malfareblas. Tajpu REMOVE por konfirmi."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Ĉi tio forigas %s de ĉi tiu komputilo. La dosieroj de ĝiaj kontoj portempe restas ĉi tie, kaj ĉiu persono rehavos siajn dosierojn post nova saluto al la lernejo ĉi tie. Tajpu REMOVE por konfirmi."
 
 msgid "Remove"
 msgstr "Forigi"

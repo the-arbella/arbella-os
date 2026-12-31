@@ -1,0 +1,53 @@
+# Mutations for mutate.py (formal-verify): how a computer could be named at an unlock, or never.
+
+mutation a closing session does not count
+detects NamedOnlyWithoutSession
+only one
+- Mine == {s \in Sess : There(s) /\ kind[s] # "other"}
++ Mine == {s \in Sess : state[s] = "open" /\ kind[s] # "other"}
+
+mutation an error counts as no session
+detects NamedOnlyWithoutSession
+only one
+-   /\ fails' = fails + 1
+-   /\ pc' = "unnamed"
++   /\ fails' = fails + 1
++   /\ pc' = "named"
+
+mutation a session that vanished meanwhile is passed over
+detects NamedOnlyWithoutSession
+only one
+-   /\ pc' = IF There(s) /\ kind[s] \in Ignored THEN "look" ELSE "unnamed"
++   /\ pc' = IF ~There(s) \/ kind[s] \in Ignored THEN "look" ELSE "unnamed"
+
+mutation a class nobody knows is passed over
+detects NamedOnlyWithoutSession
+only one
+-   /\ pc' = IF There(s) /\ kind[s] \in Ignored THEN "look" ELSE "unnamed"
++   /\ pc' = IF There(s) /\ kind[s] # "person" THEN "look" ELSE "unnamed"
+
+mutation one session is looked at, not all
+detects NamedOnlyWithoutSession
+only two
+-   /\ pc = "look" /\ todo = {}
++   /\ pc = "look" /\ (todo = {} \/ todo # Mine)
+
+mutation somebody else's session counts
+detects NewIsNamed
+only one
+-   /\ todo' = Mine
++   /\ todo' = {s \in Sess : There(s)}
+
+mutation the greeter's session counts
+detects NewIsNamed
+only one
+-   /\ pc' = IF There(s) /\ kind[s] \in Ignored THEN "look" ELSE "unnamed"
++   /\ pc' = IF There(s) /\ kind[s] \in Ignored \ {"greeter"} THEN "look" ELSE "unnamed"
+
+mutation a doubt refuses the sign-in
+detects TypeOK
+only one
+-   /\ fails' = fails + 1
+-   /\ pc' = "unnamed"
++   /\ fails' = fails + 1
++   /\ pc' = "refused"

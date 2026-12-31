@@ -76,7 +76,7 @@ const ERR_FAILED: &str = "failed";
 const ERR_BUSY: &str = "busy";
 /// How long `select` may take: the unit waits up to [`crate::school_cmd::SELECT_WAIT`] for the agent's apply.
 pub const SELECT_TIMEOUT: Duration = Duration::from_secs(120);
-/// How long `remove` may take: it deletes the school's people's home folders.
+/// How long `remove` may take. It waits for the school lock, which a remote reset holds while it deletes home folders.
 pub const REMOVE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// One reply line.
@@ -265,11 +265,16 @@ impl Host {
             Some(Request::Select(_) | Request::Remove(_)) if self.new_person_open() => {
                 Reply::err(ERR_INVALID)
             }
-            Some(Request::Select(_)) if self.somebody_signed_in() => Reply::err(ERR_BUSY),
+            Some(Request::Remove(r)) if r.confirm != "REMOVE" => Reply::err(ERR_INVALID),
+            // The unit asks again, under the lock; asked here for the answer the screen shows.
+            Some(Request::Select(_) | Request::Remove(_))
+                if crate::removal::nobody_signed_in(&self.root, self.runner.as_ref()).is_err() =>
+            {
+                Reply::err(ERR_BUSY)
+            }
             Some(Request::Select(r)) => {
                 self.school_unit(&r.school, crate::school_cmd::SELECT_UNIT, SELECT_TIMEOUT)
             }
-            Some(Request::Remove(r)) if r.confirm != "REMOVE" => Reply::err(ERR_INVALID),
             Some(Request::Remove(r)) => {
                 self.school_unit(&r.school, crate::school_cmd::REMOVE_UNIT, REMOVE_TIMEOUT)
             }
@@ -325,11 +330,6 @@ impl Host {
                 Reply::err(ERR_FAILED)
             }
         }
-    }
-
-    /// Somebody's session is open, also a locked one; `agent school select` refuses then too.
-    fn somebody_signed_in(&self) -> bool {
-        !matches!(crate::user_layer::active_marker(&self.root), Ok(None))
     }
 
     /// The new person's marker is there (a card for a person new to the computer is open).

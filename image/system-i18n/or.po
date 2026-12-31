@@ -65,6 +65,9 @@ msgstr "ଏହି କମ୍ପ୍ୟୁଟର ଆପଣଙ୍କ ବିଦ୍ୟ
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "ଏହି କମ୍ପ୍ୟୁଟର ଆପଣଙ୍କ ବିଦ୍ୟାଳୟରେ ଯୋଗ ଦେଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ, କିମ୍ବା ଆପଣଙ୍କ ବିଦ୍ୟାଳୟର ଆଇଟି ଟିମ୍‌କୁ ପଚାରନ୍ତୁ।"
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "ଏହି କମ୍ପ୍ୟୁଟର ପାଇଁ ଆପଣଙ୍କ ବିଦ୍ୟାଳୟରୁ ଏକ ଲାଇସେନ୍ସ ଆବଶ୍ୟକ। ଆପଣ ତଥାପି ଏହାକୁ ଅତିଥି ଭାବରେ ବ୍ୟବହାର କରିପାରିବେ।"
+
 msgid "This computer joined %s."
 msgstr "ଏହି କମ୍ପ୍ୟୁଟର %s ରେ ଯୋଗ ଦେଲା।"
 

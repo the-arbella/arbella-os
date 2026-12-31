@@ -71,6 +71,9 @@ msgstr "Inicia sesión con tu cuenta de la escuela."
 msgid "Could not sign in. Please try again."
 msgstr "No se pudo iniciar sesión. Inténtalo de nuevo."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Este equipo aún tiene archivos de otra cuenta con esta dirección de correo electrónico. Pide ayuda a tu escuela."
+
 msgid "Authentication request cancelled"
 msgstr "Solicitud de autenticación cancelada"
 
@@ -170,8 +173,8 @@ msgstr "Quitar %s…"
 msgid "Remove %s from this computer?"
 msgstr "¿Quitar %s de este equipo?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Esto elimina las cuentas de %s en este equipo y todos sus archivos. No se puede deshacer. Escribe REMOVE para confirmar."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Esto elimina %s de este equipo. Los archivos de sus cuentas permanecen aquí por ahora, y cada persona recupera sus propios archivos después de volver a iniciar sesión en la escuela aquí. Escriba REMOVE para confirmar."
 
 msgid "Remove"
 msgstr "Quitar"

@@ -4,3 +4,8 @@
 export function focusable(actors) {
     return actors.find(a => a?.mapped && a.reactive && a.can_focus) ?? null;
 }
+
+// Where Tab (`backward`: Shift+Tab) goes from the notice's Retry button, which is in no focus group. Null: nowhere.
+export function leavingRetry(backward, guest, entry) {
+    return focusable(backward ? [entry, guest] : [guest, entry]);
+}

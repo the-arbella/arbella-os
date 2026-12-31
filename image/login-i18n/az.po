@@ -71,6 +71,9 @@ msgstr "Məktəb hesabınızla daxil olun."
 msgid "Could not sign in. Please try again."
 msgstr "Daxil olmaq mümkün olmadı. Lütfən, yenidən cəhd edin."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Bu kompüterdə bu e-poçt ünvanı olan başqa bir hesabın faylları hələ də qalır. Kömək üçün məktəbinizə müraciət edin."
+
 msgid "Authentication request cancelled"
 msgstr "Autentifikasiya sorğusu ləğv edildi"
 
@@ -170,8 +173,8 @@ msgstr "%s məktəbini sil…"
 msgid "Remove %s from this computer?"
 msgstr "%s bu kompüterdən silinsin?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Bu, %s məktəbinin bu kompüterdəki hesablarını və bütün fayllarını silir. Geri qaytarmaq mümkün deyil. Təsdiq üçün REMOVE yazın."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Bu, %s adlı məktəbi bu kompüterdən siləcək. Onun hesablarının faylları hələlik burada qalır və hər kəs burada məktəbə yenidən daxil olduqdan sonra öz fayllarını geri alır. Təsdiqləmək üçün REMOVE yazın."
 
 msgid "Remove"
 msgstr "Sil"

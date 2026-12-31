@@ -384,6 +384,16 @@
     },
     {
       "call": "POST join",
+      "status": 403,
+      "body": {
+        "error": {
+          "code": "licence_needed",
+          "message": "This computer has no valid licence."
+        }
+      }
+    },
+    {
+      "call": "POST join",
       "status": 400,
       "body": {
         "error": {

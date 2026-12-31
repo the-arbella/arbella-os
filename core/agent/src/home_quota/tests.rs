@@ -301,6 +301,28 @@ fn a_file_is_never_made_again_for_another_reason() {
     assert!(turn_on(d.path(), &Slow).is_err());
 }
 
+/// A count that a full disk, the timeout or a power cut ended leaves its new file, and quotacheck 4.09 never goes on over
+/// one: the quota stayed off at every later start (measured 2026-12-31).
+#[test]
+fn what_an_unfinished_count_left_does_not_stop_the_next() {
+    struct Check(std::path::PathBuf);
+    impl Runner for Check {
+        fn run(&self, cmd: &Cmd) -> Result<Output> {
+            if cmd.line().starts_with("quotacheck") && self.0.exists() {
+                return Ok(Output::fail(
+                    1,
+                    "Cannot create new quotafile //aquota.user.new: File exists",
+                ));
+            }
+            Ok(Output::ok(""))
+        }
+    }
+    let d = computer(MOUNTINFO);
+    let left = d.path().join("aquota.user.new");
+    std::fs::write(&left, "").unwrap();
+    assert!(turn_on(d.path(), &Check(left)).unwrap());
+}
+
 #[test]
 fn another_file_system_is_left_alone() {
     let d = computer("28 1 0:30 / / rw - btrfs /dev/vda2 rw\n");

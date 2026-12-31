@@ -71,6 +71,9 @@ msgstr "Prijavite se s šolskim računom."
 msgid "Could not sign in. Please try again."
 msgstr "Prijava ni uspela. Poskusite znova."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "V tem računalniku so še vedno datoteke drugega računa s tem e-poštnim naslovom. Za pomoč prosite svojo šolo."
+
 msgid "Authentication request cancelled"
 msgstr "Zahteva za overitev je bila preklicana"
 
@@ -170,8 +173,8 @@ msgstr "Odstrani %s…"
 msgid "Remove %s from this computer?"
 msgstr "Želite odstraniti %s s tega računalnika?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "S tem boste izbrisali račune šole %s na tem računalniku in vse njihove datoteke. Tega ni mogoče razveljaviti. Za potrditev vnesite REMOVE."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "S tem se %s odstrani iz tega računalnika. Datoteke njenih računov za zdaj ostanejo tukaj, vsaka oseba pa dobi svoje datoteke nazaj, ko se tukaj znova prijavi v šolo. Za potrditev vnesite REMOVE."
 
 msgid "Remove"
 msgstr "Odstrani"

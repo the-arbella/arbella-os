@@ -71,6 +71,9 @@ msgstr "သင့်ကျောင်းအကောင့်ဖြင့် �
 msgid "Could not sign in. Please try again."
 msgstr "လော့ဂ်အင်ဝင်၍ မရပါ။ ထပ်ကြိုးစားပါ။"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "ဤကွန်ပျူတာတွင် ဤအီးမေးလ်လိပ်စာရှိသော အခြားအကောင့်တစ်ခု၏ ဖိုင်များ ရှိနေသေးသည်။ သင့်ကျောင်းထံ အကူအညီ တောင်းပါ။"
+
 msgid "Authentication request cancelled"
 msgstr "အထောက်အထားစိစစ်ရန် တောင်းဆိုမှုကို ပယ်ဖျက်လိုက်သည်"
 
@@ -170,8 +173,8 @@ msgstr "%s ကို ဖယ်ရှားရန်…"
 msgid "Remove %s from this computer?"
 msgstr "ဤကွန်ပျူတာမှ %s ကို ဖယ်ရှားမလား။"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "၎င်းသည် ဤကွန်ပျူတာပေါ်ရှိ %s ၏ အကောင့်များနှင့် ၎င်းတို့၏ ဖိုင်အားလုံးကို ဖျက်ပစ်မည်ဖြစ်သည်။ ပြန်ပြင်၍ မရပါ။ အတည်ပြုရန် REMOVE ဟု ရိုက်ထည့်ပါ။"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "ဤလုပ်ဆောင်ချက်သည် %s ကို ဤကွန်ပျူတာမှ ဖယ်ရှားပါမည်။ ၎င်း၏ အကောင့်များမှ ဖိုင်များသည် လောလောဆယ် ဤနေရာတွင် ရှိနေမည်ဖြစ်ပြီး လူတိုင်းသည် ဤနေရာတွင် ကျောင်းသို့ ပြန်လည်ဝင်ရောက်ပြီးနောက် မိမိ၏ ဖိုင်များကို ပြန်ရပါမည်။ အတည်ပြုရန် REMOVE ဟု ရိုက်ထည့်ပါ။"
 
 msgid "Remove"
 msgstr "ဖယ်ရှားမည်"

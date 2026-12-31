@@ -71,6 +71,9 @@ msgstr "Hasi saioa zure ikastetxeko kontuarekin."
 msgid "Could not sign in. Please try again."
 msgstr "Ezin izan da saioa hasi. Saiatu berriro."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "Ordenagailu honetan helbide elektroniko hau duen beste kontu baten fitxategiak daude oraindik. Eskatu laguntza zure ikastetxeari."
+
 msgid "Authentication request cancelled"
 msgstr "Autentifikazio-eskaera bertan behera utzi da"
 
@@ -170,8 +173,8 @@ msgstr "Kendu %s…"
 msgid "Remove %s from this computer?"
 msgstr "%s ordenagailu honetatik kendu?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "Honek %s(r)en kontuak eta haien fitxategi guztiak ezabatzen ditu ordenagailu honetan. Ezin da desegin. Idatzi REMOVE baieztatzeko."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "Honek %s ordenagailu honetatik kentzen du. Bertako kontuen fitxategiak hemen geratzen dira oraingoz, eta pertsona bakoitzak bere fitxategiak berreskuratzen ditu hemen ikastetxean berriro saioa hasi ondoren. Idatzi REMOVE berresteko."
 
 msgid "Remove"
 msgstr "Kendu"

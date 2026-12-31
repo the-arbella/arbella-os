@@ -71,6 +71,9 @@ msgstr "ចូលដោយប្រើគណនីសាលារបស់អ្
 msgid "Could not sign in. Please try again."
 msgstr "មិនអាចចូលបានទេ។ សូមព្យាយាមម្ដងទៀត។"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "កុំព្យូទ័រនេះនៅតែមានឯកសាររបស់គណនីមួយទៀតដែលមានអាសយដ្ឋានអ៊ីមែលនេះ។ សូមសុំជំនួយពីសាលារបស់អ្នក។"
+
 msgid "Authentication request cancelled"
 msgstr "សំណើផ្ទៀងផ្ទាត់ត្រូវបានលុបចោល"
 
@@ -170,8 +173,8 @@ msgstr "ដក %s ចេញ…"
 msgid "Remove %s from this computer?"
 msgstr "ដក %s ចេញពីកុំព្យូទ័រនេះឬ?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "វានឹងលុបគណនីរបស់ %s នៅលើកុំព្យូទ័រនេះ និងឯកសារទាំងអស់របស់ពួកគេ។ មិនអាចត្រឡប់វិញបានទេ។ វាយ REMOVE ដើម្បីបញ្ជាក់។"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "វានឹងដក %s ចេញពីកុំព្យូទ័រនេះ។ ឯកសាររបស់គណនីទាំងនោះនៅទីនេះសិននៅពេលនេះ ហើយម្នាក់ៗនឹងទទួលបានឯកសាររបស់ខ្លួនមកវិញ បន្ទាប់ពីចូលទៅសាលានៅទីនេះម្ដងទៀត។ វាយ REMOVE ដើម្បីបញ្ជាក់។"
 
 msgid "Remove"
 msgstr "ដកចេញ"

@@ -71,6 +71,9 @@ msgstr "உங்கள் பள்ளிக் கணக்கில் உள
 msgid "Could not sign in. Please try again."
 msgstr "உள்நுழைய முடியவில்லை. மீண்டும் முயலவும்."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "இந்த மின்னஞ்சல் முகவரியைக் கொண்ட மற்றொரு கணக்கின் கோப்புகள் இந்தக் கணினியில் இன்னும் உள்ளன. உதவிக்கு உங்கள் பள்ளியைக் கேளுங்கள்."
+
 msgid "Authentication request cancelled"
 msgstr "அங்கீகாரக் கோரிக்கை ரத்துசெய்யப்பட்டது"
 
@@ -170,8 +173,8 @@ msgstr "%s ஐ அகற்று…"
 msgid "Remove %s from this computer?"
 msgstr "இந்தக் கணினியிலிருந்து %s ஐ அகற்றவா?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "இது இந்தக் கணினியில் %s இன் கணக்குகளையும் அவற்றின் அனைத்து கோப்புகளையும் நீக்கும். இதைச் செயல்தவிர்க்க முடியாது. உறுதிப்படுத்த REMOVE என தட்டச்சு செய்யவும்."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "இது %s ஐ இந்தக் கணினியிலிருந்து அகற்றும். அதன் கணக்குகளின் கோப்புகள் தற்போதைக்கு இங்கேயே இருக்கும், மேலும் ஒவ்வொருவரும் இங்கே பள்ளியில் மீண்டும் உள்நுழைந்த பிறகு தங்கள் சொந்தக் கோப்புகளைத் திரும்பப் பெறுவார்கள். உறுதிப்படுத்த REMOVE என்று தட்டச்சு செய்யவும்."
 
 msgid "Remove"
 msgstr "அகற்று"

@@ -1,0 +1,600 @@
+diff --git a/authd-oidc-brokers/internal/broker/arbella_deviceid.go b/authd-oidc-brokers/internal/broker/arbella_deviceid.go
+new file mode 100644
+index 0000000..c099e63
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_deviceid.go
+@@ -0,0 +1,241 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0012-device-id-at-sign-in.patch): the computer's name at a sign-in.
++//
++// The platform may refuse a named computer, so at a new sign-in the broker adds the scope device:<id> to the
++// authorization request. An unlock goes without a name, and so does every doubt: nothing here refuses or breaks a
++// sign-in.
++//
++// The ids are in the file os-device-ids in the directory of broker.conf, written by the agent (root, 0600): one line
++// "<school id> <device id>" per school, both lowercase UUIDs, plus blank lines and lines starting with '#'. A missing or
++// damaged file names nothing. It is read at every call, never cached. A joined computer sends only its school's id; one
++// that is not joined sends all of them.
++//
++// A sign-in is new when logind has no session of this person. The greeter, the user's service manager, background jobs
++// and ttys do not count; any other session does, also one that is closing.
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++	"time"
++
++	"github.com/canonical/authd/log"
++	"github.com/godbus/dbus/v5"
++)
++
++// arbellaDeviceIDsFile is the file's name, in the directory of broker.conf.
++const arbellaDeviceIDsFile = "os-device-ids"
++
++// arbellaMaxDeviceIDsFile caps what is read.
++const arbellaMaxDeviceIDsFile = 64 * 1024
++
++// arbellaLogindTimeout limits the whole question to logind: connecting, the list and every property.
++var arbellaLogindTimeout = 2 * time.Second
++
++type arbellaLogindSession struct {
++	user string
++	path dbus.ObjectPath
++}
++
++type arbellaLogind interface {
++	sessions(ctx context.Context) ([]arbellaLogindSession, error)
++	classAndType(ctx context.Context, path dbus.ObjectPath) (class, typ string, err error)
++	close()
++}
++
++// arbellaConnectLogind is a variable so that tests can answer in logind's place.
++var arbellaConnectLogind = func(ctx context.Context) (arbellaLogind, error) {
++	conn, err := dbus.ConnectSystemBus(dbus.WithContext(ctx))
++	if err != nil {
++		return nil, err
++	}
++	return arbellaBusLogind{conn}, nil
++}
++
++// arbellaDeviceScopes are the device: scopes of a sign-in of username that starts now, in the file's order. orgPath is
++// the expected-org file's path.
++func arbellaDeviceScopes(p arbellaProfile, orgPath, username string) []string {
++	if !p.active || (p.joined && p.org == "") {
++		return nil
++	}
++
++	path := filepath.Join(filepath.Dir(orgPath), arbellaDeviceIDsFile)
++	ids, err := arbellaReadDeviceIDs(path)
++	if err != nil {
++		if !errors.Is(err, fs.ErrNotExist) {
++			log.Warningf(context.Background(), "could not use %s (%v): signing in without a device id", path, err)
++		}
++		return nil
++	}
++	var scopes []string
++	for _, id := range ids {
++		if !p.joined || id.school == p.org {
++			scopes = append(scopes, "device:"+id.device)
++		}
++	}
++	if scopes == nil {
++		return nil
++	}
++
++	signedIn, err := arbellaSignedIn(username)
++	if err != nil {
++		log.Warningf(context.Background(), "could not ask logind for sessions (%v): signing in without a device id", err)
++		return nil
++	}
++	if signedIn {
++		return nil
++	}
++	return scopes
++}
++
++type arbellaDeviceID struct {
++	school string
++	device string
++}
++
++// arbellaReadDeviceIDs reads the agent's file. Any line that is not as the agent writes it fails the whole file. The
++// errors never quote the content.
++func arbellaReadDeviceIDs(path string) ([]arbellaDeviceID, error) {
++	// Before opening: opening a FIFO would block.
++	fi, err := os.Lstat(path)
++	if err != nil {
++		return nil, err
++	}
++	if !fi.Mode().IsRegular() {
++		return nil, errors.New("not a regular file")
++	}
++	f, err := os.Open(path)
++	if err != nil {
++		return nil, err
++	}
++	defer f.Close()
++	content, err := io.ReadAll(io.LimitReader(f, arbellaMaxDeviceIDsFile+1))
++	if err != nil {
++		return nil, err
++	}
++	if len(content) > arbellaMaxDeviceIDsFile {
++		return nil, errors.New("too large")
++	}
++
++	var ids []arbellaDeviceID
++	schools := make(map[string]bool)
++	for i, line := range strings.Split(string(content), "\n") {
++		fields := strings.Fields(line)
++		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
++			continue
++		}
++		if len(fields) != 2 || !arbellaUUID.MatchString(fields[0]) || !arbellaUUID.MatchString(fields[1]) {
++			return nil, fmt.Errorf("line %d is not a school id and a device id", i+1)
++		}
++		if schools[fields[0]] {
++			return nil, fmt.Errorf("line %d names a school a second time", i+1)
++		}
++		schools[fields[0]] = true
++		ids = append(ids, arbellaDeviceID{school: fields[0], device: fields[1]})
++	}
++	return ids, nil
++}
++
++// arbellaSignedIn asks logind whether username has a session, within arbellaLogindTimeout.
++func arbellaSignedIn(username string) (bool, error) {
++	ctx, cancel := context.WithTimeout(context.Background(), arbellaLogindTimeout)
++	defer cancel()
++
++	type answer struct {
++		signedIn bool
++		err      error
++	}
++	// Buffered: the goroutine ends also when nobody waits for it any more.
++	done := make(chan answer, 1)
++	connect := arbellaConnectLogind
++	// A goroutine, because connecting may not heed the context.
++	go func() {
++		signedIn, err := arbellaAskLogind(ctx, connect, username)
++		done <- answer{signedIn, err}
++	}()
++
++	select {
++	case a := <-done:
++		return a.signedIn, a.err
++	case <-ctx.Done():
++		return false, ctx.Err()
++	}
++}
++
++func arbellaAskLogind(ctx context.Context, connect func(context.Context) (arbellaLogind, error), username string) (bool, error) {
++	logind, err := connect(ctx)
++	if err != nil {
++		return false, err
++	}
++	defer logind.close()
++
++	sessions, err := logind.sessions(ctx)
++	if err != nil {
++		return false, err
++	}
++	for _, s := range sessions {
++		if !strings.EqualFold(s.user, username) {
++			continue
++		}
++		class, typ, err := logind.classAndType(ctx, s.path)
++		if err != nil {
++			return false, err
++		}
++		switch class {
++		case "greeter", "manager", "background":
++			continue
++		}
++		if typ != "tty" {
++			return true, nil
++		}
++	}
++	return false, nil
++}
++
++// arbellaBusLogind is logind on the system bus, over a connection of its own.
++type arbellaBusLogind struct{ conn *dbus.Conn }
++
++func (l arbellaBusLogind) sessions(ctx context.Context) ([]arbellaLogindSession, error) {
++	// The reply is a(susso): id, uid, user, seat, path.
++	var list []struct {
++		ID   string
++		UID  uint32
++		User string
++		Seat string
++		Path dbus.ObjectPath
++	}
++	err := l.conn.Object("org.freedesktop.login1", "/org/freedesktop/login1").
++		CallWithContext(ctx, "org.freedesktop.login1.Manager.ListSessions", dbus.FlagNoAutoStart).
++		Store(&list)
++	if err != nil {
++		return nil, err
++	}
++	sessions := make([]arbellaLogindSession, 0, len(list))
++	for _, s := range list {
++		sessions = append(sessions, arbellaLogindSession{user: s.User, path: s.Path})
++	}
++	return sessions, nil
++}
++
++func (l arbellaBusLogind) classAndType(ctx context.Context, path dbus.ObjectPath) (class, typ string, err error) {
++	obj := l.conn.Object("org.freedesktop.login1", path)
++	get := func(name string, value *string) error {
++		return obj.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", dbus.FlagNoAutoStart,
++			"org.freedesktop.login1.Session", name).Store(value)
++	}
++	if err := get("Class", &class); err != nil {
++		return "", "", err
++	}
++	if err := get("Type", &typ); err != nil {
++		return "", "", err
++	}
++	return class, typ, nil
++}
++
++func (l arbellaBusLogind) close() { _ = l.conn.Close() }
+diff --git a/authd-oidc-brokers/internal/broker/arbella_deviceid_export_test.go b/authd-oidc-brokers/internal/broker/arbella_deviceid_export_test.go
+new file mode 100644
+index 0000000..cbc48cd
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_deviceid_export_test.go
+@@ -0,0 +1,26 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0012-device-id-at-sign-in.patch): the helpers its broker tests reach.
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++// SetArbellaDeviceIDs writes the agent's file beside the broker's expected-org file and makes logind answer that user
++// ("" for nobody) has a graphical session.
++func (cfg *Config) SetArbellaDeviceIDs(t testing.TB, content, user string) {
++	t.Helper()
++	if err := os.WriteFile(filepath.Join(filepath.Dir(cfg.arbellaOrgFile), arbellaDeviceIDsFile), []byte(content), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	f := &fakeLogind{}
++	if user != "" {
++		f.all = []fakeSession{{user: user, class: "user", typ: "wayland"}}
++	}
++	old := arbellaConnectLogind
++	t.Cleanup(func() { arbellaConnectLogind = old })
++	arbellaConnectLogind = func(context.Context) (arbellaLogind, error) { return f, nil }
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_deviceid_internal_test.go b/authd-oidc-brokers/internal/broker/arbella_deviceid_internal_test.go
+new file mode 100644
+index 0000000..d8b1d33
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_deviceid_internal_test.go
+@@ -0,0 +1,253 @@
++package broker
++
++// Arbella carried patch (image/patches/authd-oidc/0012-device-id-at-sign-in.patch): which device: scopes a sign-in asks
++// for, from the agent's file and logind's answers.
++
++import (
++	"context"
++	"errors"
++	"os"
++	"path/filepath"
++	"strings"
++	"syscall"
++	"testing"
++	"time"
++
++	"github.com/godbus/dbus/v5"
++	"github.com/stretchr/testify/require"
++)
++
++const (
++	idOrgA = "0193abcd-ef01-7000-8000-00000000a001"
++	idOrgB = "0193abcd-ef01-7000-8000-00000000a002"
++	idDevA = "11111111-2222-4333-8444-55555555aaaa"
++	idDevB = "11111111-2222-4333-8444-55555555bbbb"
++	idFile = "# written by agent\n" + idOrgA + " " + idDevA + "\n" + idOrgB + " " + idDevB + "\n"
++	idUser = "alice@school.example"
++)
++
++// fakeSession is one session of fakeLogind; err is what reading its properties answers.
++type fakeSession struct {
++	user, class, typ string
++	err              error
++}
++
++// fakeLogind answers like logind. hang names the call that never returns, whatever its context says.
++type fakeLogind struct {
++	all    []fakeSession
++	err    error
++	hang   string
++	delay  time.Duration
++	closed bool
++}
++
++func (f *fakeLogind) wait(call string) {
++	if f.hang == call {
++		select {}
++	}
++	time.Sleep(f.delay)
++}
++
++func (f *fakeLogind) sessions(context.Context) ([]arbellaLogindSession, error) {
++	f.wait("sessions")
++	var out []arbellaLogindSession
++	for i, s := range f.all {
++		out = append(out, arbellaLogindSession{user: s.user, path: dbus.ObjectPath("/s/" + string(rune('a'+i)))})
++	}
++	return out, f.err
++}
++
++func (f *fakeLogind) classAndType(_ context.Context, path dbus.ObjectPath) (string, string, error) {
++	f.wait("properties")
++	s := f.all[path[len("/s/")]-'a']
++	return s.class, s.typ, s.err
++}
++
++func (f *fakeLogind) close() { f.closed = true }
++
++// useLogind makes f the logind of this test, and returns how often it was connected to.
++func useLogind(t *testing.T, f *fakeLogind) *int {
++	t.Helper()
++	asked := 0
++	old := arbellaConnectLogind
++	t.Cleanup(func() { arbellaConnectLogind = old })
++	arbellaConnectLogind = func(context.Context) (arbellaLogind, error) {
++		asked++
++		f.wait("connect")
++		return f, nil
++	}
++	return &asked
++}
++
++// idsDir is a directory with the agent's file (nil: none); the returned path is the expected-org file's.
++func idsDir(t *testing.T, content *string) string {
++	t.Helper()
++	dir := t.TempDir()
++	if content != nil {
++		require.NoError(t, os.WriteFile(filepath.Join(dir, "os-device-ids"), []byte(*content), 0o600))
++	}
++	return filepath.Join(dir, arbellaExpectedOrgFile)
++}
++
++func joinedTo(org string) arbellaProfile { return arbellaProfile{active: true, joined: true, org: org} }
++
++func TestArbellaDeviceIDNamesTheComputerAtANewSignIn(t *testing.T) {
++	content := idFile
++	for name, tc := range map[string]struct {
++		profile arbellaProfile
++		want    []string
++	}{
++		"joined: that school's only":                    {joinedTo(idOrgA), []string{"device:" + idDevA}},
++		"joined to the other":                           {joinedTo(idOrgB), []string{"device:" + idDevB}},
++		"new person's card: one of each school":         {arbellaProfile{active: true}, []string{"device:" + idDevA, "device:" + idDevB}},
++		"joined to a school the file does not name":     {joinedTo("0193abcd-ef01-7000-8000-00000000a003"), nil},
++		"unusable expected-org file: never all of them": {arbellaProfile{active: true, joined: true}, nil},
++		"profile off": {arbellaProfile{}, nil},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f := &fakeLogind{all: []fakeSession{{user: "bob@school.example", class: "user", typ: "wayland"}}}
++			asked := useLogind(t, f)
++			require.Equal(t, tc.want, arbellaDeviceScopes(tc.profile, idsDir(t, &content), idUser))
++			if tc.want == nil {
++				require.Zero(t, *asked, "without an id to send, logind is not asked")
++			} else {
++				require.Equal(t, 1, *asked)
++				require.True(t, f.closed, "the connection is closed")
++			}
++		})
++	}
++}
++
++// A file that is not exactly what the agent writes names nothing, and the sign-in goes on.
++func TestArbellaDeviceIDDamagedFileNamesNothing(t *testing.T) {
++	text := func(s string) *string { return &s }
++	line := idOrgA + " " + idDevA + "\n"
++	for name, content := range map[string]*string{
++		"missing":                    nil,
++		"empty":                      text(""),
++		"comment only":               text("# written by agent\n"),
++		"a line of one word":         text(line + idOrgB + "\n"),
++		"a line of three words":      text(line + idOrgB + " " + idDevB + " x\n"),
++		"a device id of a bad shape": text(line + idOrgB + " device-b\n"),
++		"a device id in capitals":    text(idOrgA + " " + strings.ToUpper(idDevA) + "\n"),
++		"a scope smuggled in":        text(line + idOrgB + " " + idDevB + ",org:x\n"),
++		"a school id of a bad shape": text(line + "school-b " + idDevB + "\n"),
++		"a school twice":             text(line + idOrgA + " " + idDevB + "\n"),
++		"too large":                  text(line + "#" + strings.Repeat("x", 64*1024) + "\n"),
++	} {
++		t.Run(name, func(t *testing.T) {
++			for _, p := range []arbellaProfile{joinedTo(idOrgA), {active: true}} {
++				asked := useLogind(t, &fakeLogind{})
++				require.Empty(t, arbellaDeviceScopes(p, idsDir(t, content), idUser))
++				require.Zero(t, *asked, "logind is not asked")
++			}
++		})
++	}
++	t.Run("not a regular file", func(t *testing.T) {
++		org := idsDir(t, nil)
++		require.NoError(t, os.Mkdir(filepath.Join(filepath.Dir(org), "os-device-ids"), 0o755))
++		require.Empty(t, arbellaDeviceScopes(joinedTo(idOrgA), org, idUser))
++	})
++}
++
++func TestArbellaDeviceIDBlankLinesAndCommentsAreSkipped(t *testing.T) {
++	useLogind(t, &fakeLogind{})
++	content := "\n# one\n  " + idOrgA + "   " + idDevA + "  \n\n#two\n"
++	require.Equal(t, []string{"device:" + idDevA}, arbellaDeviceScopes(joinedTo(idOrgA), idsDir(t, &content), idUser))
++}
++
++// Model: image/spec/DeviceId.tla (NamedOnlyWithoutSession, NewIsNamed).
++func TestArbellaDeviceIDUnlockIsNeverNamed(t *testing.T) {
++	content := idFile
++	person := fakeSession{user: idUser, class: "user", typ: "wayland"}
++	greeter := fakeSession{user: "gdm-greeter", class: "greeter", typ: "wayland"}
++	for name, tc := range map[string]struct {
++		all   []fakeSession
++		named bool
++	}{
++		"nobody":                                {nil, true},
++		"the greeter":                           {[]fakeSession{greeter}, true},
++		"somebody else":                         {[]fakeSession{{user: "bob@school.example", class: "user", typ: "wayland"}}, true},
++		"somebody else's cannot be read":        {[]fakeSession{{user: "bob@school.example", err: errors.New("gone")}}, true},
++		"their session":                         {[]fakeSession{greeter, person}, false},
++		"their session, listed first":           {[]fakeSession{person, greeter}, false},
++		"their session, name in capitals":       {[]fakeSession{{user: "Alice@School.Example", class: "user", typ: "wayland"}}, false},
++		"their x11 session":                     {[]fakeSession{{user: idUser, class: "user", typ: "x11"}}, false},
++		"their manager only":                    {[]fakeSession{{user: idUser, class: "manager", typ: "unspecified"}}, true},
++		"their background job only":             {[]fakeSession{{user: idUser, class: "background", typ: "unspecified"}}, true},
++		"their greeter only":                    {[]fakeSession{{user: idUser, class: "greeter", typ: "wayland"}}, true},
++		"their tty only":                        {[]fakeSession{{user: idUser, class: "user", typ: "tty"}}, true},
++		"their manager and their session":       {[]fakeSession{{user: idUser, class: "manager", typ: "unspecified"}, person}, false},
++		"a class nobody knows":                  {[]fakeSession{{user: idUser, class: "novel", typ: "wayland"}}, false},
++		"no class":                              {[]fakeSession{{user: idUser, typ: "wayland"}}, false},
++		"no type":                               {[]fakeSession{{user: idUser, class: "user"}}, false},
++		"their session is gone when it is read": {[]fakeSession{{user: idUser, err: errors.New("no such object")}}, false},
++	} {
++		t.Run(name, func(t *testing.T) {
++			useLogind(t, &fakeLogind{all: tc.all})
++			got := arbellaDeviceScopes(joinedTo(idOrgA), idsDir(t, &content), idUser)
++			if tc.named {
++				require.Equal(t, []string{"device:" + idDevA}, got)
++			} else {
++				require.Empty(t, got)
++			}
++		})
++	}
++	t.Run("the typed name is in capitals", func(t *testing.T) {
++		useLogind(t, &fakeLogind{all: []fakeSession{person}})
++		require.Empty(t, arbellaDeviceScopes(joinedTo(idOrgA), idsDir(t, &content), "ALICE@school.example"))
++	})
++}
++
++func TestArbellaDeviceIDNoAnswerNamesNothing(t *testing.T) {
++	content := idFile
++	t.Run("no connection", func(t *testing.T) {
++		old := arbellaConnectLogind
++		t.Cleanup(func() { arbellaConnectLogind = old })
++		arbellaConnectLogind = func(context.Context) (arbellaLogind, error) { return nil, errors.New("no bus") }
++		require.Empty(t, arbellaDeviceScopes(joinedTo(idOrgA), idsDir(t, &content), idUser))
++	})
++	t.Run("the list fails", func(t *testing.T) {
++		f := &fakeLogind{err: errors.New("denied")}
++		useLogind(t, f)
++		require.Empty(t, arbellaDeviceScopes(joinedTo(idOrgA), idsDir(t, &content), idUser))
++		require.True(t, f.closed, "the connection is closed")
++	})
++}
++
++// One limit for the whole question: the sign-in goes on without an id, also when a call ignores its context.
++func TestArbellaDeviceIDLogindHasTwoSecondsInAll(t *testing.T) {
++	require.Equal(t, 2*time.Second, arbellaLogindTimeout)
++	old := arbellaLogindTimeout
++	t.Cleanup(func() { arbellaLogindTimeout = old })
++	arbellaLogindTimeout = 200 * time.Millisecond
++	content := idFile
++	mine := fakeSession{user: idUser, class: "manager", typ: "unspecified"}
++	for name, f := range map[string]*fakeLogind{
++		"connecting hangs":       {hang: "connect"},
++		"the list hangs":         {hang: "sessions"},
++		"the properties hang":    {hang: "properties", all: []fakeSession{mine}},
++		"each call is slow only": {delay: 90 * time.Millisecond, all: []fakeSession{mine, mine, mine}},
++	} {
++		t.Run(name, func(t *testing.T) {
++			useLogind(t, f)
++			start := time.Now()
++			require.Empty(t, arbellaDeviceScopes(joinedTo(idOrgA), idsDir(t, &content), idUser))
++			require.Less(t, time.Since(start), 2*time.Second)
++		})
++	}
++}
++
++// Opening a FIFO would block until somebody writes to it.
++func TestArbellaDeviceIDFifoIsNotOpened(t *testing.T) {
++	org := idsDir(t, nil)
++	require.NoError(t, syscall.Mkfifo(filepath.Join(filepath.Dir(org), "os-device-ids"), 0o600))
++	done := make(chan []string, 1)
++	go func() { done <- arbellaDeviceScopes(joinedTo(idOrgA), org, idUser) }()
++	select {
++	case got := <-done:
++		require.Empty(t, got)
++	case <-time.After(5 * time.Second):
++		t.Fatal("the FIFO was opened")
++	}
++}
+diff --git a/authd-oidc-brokers/internal/broker/arbella_deviceid_test.go b/authd-oidc-brokers/internal/broker/arbella_deviceid_test.go
+new file mode 100644
+index 0000000..016001d
+--- /dev/null
++++ b/authd-oidc-brokers/internal/broker/arbella_deviceid_test.go
+@@ -0,0 +1,41 @@
++package broker_test
++
++// Arbella carried patch (image/patches/authd-oidc/0012-device-id-at-sign-in.patch): the scope request of the page the card
++// opens. Not parallel: these tests set the process environment and share the card's fixed ports.
++
++import (
++	"slices"
++	"strings"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++)
++
++const arbellaDevice = "11111111-2222-4333-8444-55555555aaaa"
++
++func TestArbellaDeviceIDIsAskedForAtANewSignInOnly(t *testing.T) {
++	t.Setenv("MASTERSOS_AUTH_CODE", "1")
++	for name, tc := range map[string]struct {
++		signedIn string
++		want     []string
++	}{
++		"a new sign-in": {"", []string{"arbella.facts", "org:" + arbellaOrg, "device:" + arbellaDevice}},
++		"an unlock":     {"alice@school.example", []string{"arbella.facts", "org:" + arbellaOrg}},
++	} {
++		t.Run(name, func(t *testing.T) {
++			b := profileBroker(t, schoolClaims("alice@school.example"), func(cfg *brokerForTestConfig) {
++				cfg.SetArbellaProfile(t, arbellaOrg)
++				cfg.SetArbellaDeviceIDs(t, arbellaOrg+" "+arbellaDevice+"\n", tc.signedIn)
++			})
++			// Twice: the ids must not stay in a slice another session shares.
++			for range 2 {
++				sessionID, _ := newSessionForTests(t, b, "alice@school.example", "")
++				got := scopesOf(cardURL(t, b, sessionID))
++				at := slices.Index(got, "arbella.facts")
++				require.GreaterOrEqual(t, at, 0)
++				require.Equal(t, tc.want, got[at:])
++				require.False(t, slices.ContainsFunc(got[:at], func(s string) bool { return strings.HasPrefix(s, "device:") }))
++			}
++		})
++	}
++}
+diff --git a/authd-oidc-brokers/internal/broker/broker.go b/authd-oidc-brokers/internal/broker/broker.go
+index be7c73b..2d89f43 100644
+--- a/authd-oidc-brokers/internal/broker/broker.go
++++ b/authd-oidc-brokers/internal/broker/broker.go
+@@ -879,6 +879,10 @@ func (b *Broker) NewSession(username, lang, mode, providerID string) (sessionID,
+ 	if extra := arbellaScopes(s.arbellaProfile); extra != nil {
+ 		scopes = append(slices.Clone(scopes), extra...)
+ 	}
++	// Arbella (0012): a new sign-in names the computer (arbella_deviceid.go). A fresh slice, as above.
++	if ids := arbellaDeviceScopes(s.arbellaProfile, b.cfg.arbellaOrgFile, username); ids != nil {
++		scopes = append(slices.Clone(scopes), ids...)
++	}
+ 	if s.oidcServer != nil {
+ 		s.oauth2Config = oauth2.Config{
+ 			ClientID:     b.oidcCfg.ClientID,

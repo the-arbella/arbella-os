@@ -65,8 +65,8 @@ enum Cmd {
         /// The descriptor file (platform.toml) whose settings keys and escrow recipient are trusted.
         #[arg(long)]
         descriptor: PathBuf,
-        /// A command that prints an access token; run with the argument `member-a`, `member-b` or
-        /// `no-school` appended.
+        /// A command that prints an access token; run with the argument `member-a` or
+        /// `member-b` appended.
         #[arg(long)]
         token_cmd: String,
         /// A command that removes a computer from its school; run with its device id appended.

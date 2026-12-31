@@ -104,7 +104,10 @@ Rules, in order (first failure wins):
    school on its side (for example its join timed out after the platform registered it, and the school then removed
    it) and gets `secret_mismatch` makes a new credential for this school and joins once more; it holds none of this
    school's data, so this gives nothing a new join does not.
-6. Register the credential under the school with the serial, model, the person's id and the time. The serial is
+6. The school's licence for this computer has not ended (§4.4) → else `403 licence_needed`. Nothing is registered.
+   This meets a computer the school had before that joins again with a new `device_id`, because it was erased or the
+   school was removed on it; one the school never had is not refused.
+7. Register the credential under the school with the serial, model, the person's id and the time. The serial is
    recorded, never checked: other schools' records of the same serial are neither refused nor changed.
 
 Answer `200`:
@@ -156,7 +159,15 @@ settings on the computer (`user_group` only while it is the selected school). `X
 `device_id` (`400 invalid`). `results` beyond 200 entries are dropped. `stale` is true
 after 7 days without a successful fetch. `chrome_version` is the Chrome version in use (null without Chrome); the
 platform shows it with `os_version` in its list of computers. Settings the computer refused are reported as a result with `item =
-"settings"`, `ok = false` and the code of §5.4 as `detail`. Answer `204`.
+"settings"`, `ok = false` and the code of §5.4 as `detail`.
+
+Answer `200` with `{"licence": "ok"}` or `{"licence": "ended"}`: what the platform says now of the school's licence for
+this computer. `204` when it says nothing. Only a `200` with one of these two values is an answer about the licence;
+unknown fields are ignored, and any other `2xx` or body means the report was taken and nothing is known.
+
+The computer keeps each joined school's last answer, by `device_id`, also over a restart. While one of them is `ended`
+it removes nobody's files automatically. That is all it does with the answer: nobody signed in is interrupted, and
+whether somebody may sign in is the platform's decision at the sign-in (§6).
 
 ### 4.5 `POST escrow`
 
@@ -328,6 +339,10 @@ Reported in `status` (§4.4) and pinned by vectors:
 - Scopes: `openid`, `profile`, `email`, `arbella.facts`, and, when signing in to the selected school of a joined
   computer, `org:<selected school id>` (the platform then signs the person in to that school, or refuses). On a free
   computer, and for a person new to the computer, no `org:` scope: a person in several schools picks one on the platform's page.
+- At a new sign-in on a joined computer also `device:<device_id>`: the credential's id for the selected school, or, for
+  a person new to the computer, one scope per joined school. The platform may refuse the sign-in for it on its page. An
+  unlock carries none: a person with a session is never refused for the computer. Nor does any sign-in for which the
+  computer cannot tell; the platform then decides as for a computer it was not told about.
 - ID token claims used: `sub`, `org` (the school id, lowercase UUID; absent when the person has no school),
   `login_name` (`^[a-z0-9._-]{1,64}@[a-z0-9.-]{1,253}$`, the local user name).
 - Userinfo (with the access token) gives the facts of the user-layer design
@@ -363,5 +378,9 @@ Reported in `status` (§4.4) and pinned by vectors:
   `core/agent/src/user_layer/spec/ApplyGate.tla` goes on where a join is stored: a session opens only with the selected
   school's settings in force.
   `core/agent/src/join/spec/SignInHandOff.tla` goes on before it: what one sign-in at the school's page leaves for the
-  join, one grant at a time.
+  join, one grant at a time. `core/agent/src/join/spec/SamePerson.tla` models the same steps for a login name that changes
+  hands: a session finds only its own person's files.
+  `core/agent/src/licence/spec/Licence.tla` models the answers about the licence (§4.4) up to the login policy.
+  `core/agent/src/homes/spec/HomeCleanup.tla` goes on there: whose files are removed when, also while that is stopped.
+  `image/spec/DeviceId.tla` models which sign-ins name the computer (§6).
 - **Lab**: the design's §11 runs.

@@ -65,6 +65,9 @@ msgstr "Methodd y cyfrifiadur hwn â chyrraedd eich ysgol. Gwiriwch y rhwydwaith
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Methodd y cyfrifiadur hwn ag ymuno â'ch ysgol. Rhowch gynnig arall arni, neu gofynnwch i dîm TG eich ysgol."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Mae angen trwydded gan eich ysgol ar y cyfrifiadur hwn. Gallwch ei ddefnyddio fel gwestai o hyd."
+
 msgid "This computer joined %s."
 msgstr "Ymunodd y cyfrifiadur hwn â %s."
 

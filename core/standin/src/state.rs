@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use bundle::package::ContentKey;
-use bundle::wire::{Status, SupportRequest};
+use bundle::wire::{Licence, Status, SupportRequest};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -28,6 +28,9 @@ pub struct School {
     /// and never handed out again.
     pub keys: Vec<ContentKey>,
     pub latest: Option<Latest>,
+    /// What `POST status` answers (§4.4); none: `204`.
+    #[serde(default)]
+    pub licence: Option<Licence>,
 }
 
 impl School {

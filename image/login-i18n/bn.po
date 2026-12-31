@@ -71,6 +71,9 @@ msgstr "আপনার স্কুল অ্যাকাউন্ট দিয
 msgid "Could not sign in. Please try again."
 msgstr "সাইন ইন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "এই কম্পিউটারে এই ইমেল ঠিকানার অন্য একটি অ্যাকাউন্টের ফাইল এখনও রয়ে গেছে। সাহায্যের জন্য আপনার স্কুলকে বলুন।"
+
 msgid "Authentication request cancelled"
 msgstr "প্রমাণীকরণের অনুরোধ বাতিল করা হয়েছে"
 
@@ -170,8 +173,8 @@ msgstr "%s সরান…"
 msgid "Remove %s from this computer?"
 msgstr "এই কম্পিউটার থেকে %s সরাবেন?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "এটি এই কম্পিউটারে %s-এর অ্যাকাউন্টগুলো এবং তাদের সব ফাইল মুছে দেয়। এটি পূর্বাবস্থায় ফেরানো যায় না। নিশ্চিত করতে REMOVE টাইপ করুন।"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "এটি এই কম্পিউটার থেকে %s সরিয়ে দেবে। এর অ্যাকাউন্টগুলোর ফাইল আপাতত এখানেই থাকবে, এবং প্রত্যেকে এখানে আবার স্কুলে সাইন ইন করার পর নিজের ফাইল ফেরত পাবেন। নিশ্চিত করতে REMOVE টাইপ করুন।"
 
 msgid "Remove"
 msgstr "সরান"

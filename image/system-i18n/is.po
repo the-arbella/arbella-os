@@ -65,6 +65,9 @@ msgstr "Þessi tölva náði ekki sambandi við skólann þinn. Athugaðu netið
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Þessi tölva gat ekki tengst skólanum þínum. Reyndu aftur eða spurðu tölvudeild skólans."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Þessi tölva þarf leyfi frá skólanum þínum. Þú getur samt notað hana sem gestur."
+
 msgid "This computer joined %s."
 msgstr "Þessi tölva gekk til liðs við %s."
 

@@ -65,6 +65,9 @@ msgstr "Cha do ràinig an coimpiutair seo an sgoil agad. Thoir sùil air an lìo
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Cha do chaidh aig a' choimpiutair seo air tighinn gu an sgoil agad. Feuch ris a-rithist no faighnich do sgioba IT na sgoile agad."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Feumaidh an coimpiutair seo ceadachas on sgoil agad. 'S urrainn dhut a chleachdadh mar aoigh fhathast."
+
 msgid "This computer joined %s."
 msgstr "Chaidh an coimpiutair seo a chur ri %s."
 

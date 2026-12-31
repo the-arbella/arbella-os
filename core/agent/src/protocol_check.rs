@@ -3,8 +3,8 @@
 //! with its key rotation, and reports each step as JSON ([`CheckReport`]).
 //!
 //! The platform is not ours to administer, so two operator commands do what only the platform's
-//! side can: `--token-cmd` prints an access token for a kind of person (`member-a`, `member-b`,
-//! `no-school`) and `--remove-cmd` removes a computer from its school. Each runs as
+//! side can: `--token-cmd` prints an access token for a person (`member-a` or `member-b`)
+//! and `--remove-cmd` removes a computer from its school. Each runs as
 //! `sh -c "<CMD> \"$@\"" sh ARG`: the argument is appended to the command line.
 //!
 //! The run writes only under DIR: `DIR/state/last-run.json` (0600 in a 0700 folder) names the
@@ -23,7 +23,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use bundle::package::{self, ContentKey};
 use bundle::wire::{
-    self, JoinAnswer, JoinRequest, Status, SupportAnswer, SupportLogs, SupportRequest,
+    self, JoinAnswer, JoinRequest, Status, StatusAnswer, SupportAnswer, SupportLogs, SupportRequest,
 };
 use bundle::{Descriptor, ItemResult, TrustKey};
 use reqwest::{Client, Method};
@@ -49,7 +49,7 @@ pub struct CheckInput {
     pub platform: String,
     /// The descriptor file the platform's trust comes from (`--descriptor`).
     pub descriptor: PathBuf,
-    /// Prints an access token for `member-a`, `member-b` or `no-school` (`--token-cmd`).
+    /// Prints an access token for `member-a` or `member-b` (`--token-cmd`).
     pub token_cmd: String,
     /// Removes the computer with the device id it is given (`--remove-cmd`).
     pub remove_cmd: String,
@@ -144,6 +144,23 @@ impl Expect for Reply {
         serde_json::from_slice(&self.body)
             .map_err(|_| "the answer is not the documented JSON".into())
     }
+}
+
+/// What the answer to a status report says. Any 2xx is a success (§4.4), as for the agent's own report; only a whole 200
+/// says something of the licence.
+fn status_said(r: &Reply) -> Result<String, String> {
+    if !(200..300).contains(&r.status) {
+        return Err(format!(
+            "expected 2xx, got {} {}",
+            r.status,
+            r.code().unwrap_or_default()
+        ));
+    }
+    r.expect(r.status)?;
+    Ok(match r.doc::<StatusAnswer>() {
+        Ok(a) if r.status == 200 => format!("200, licence {:?}", a.licence),
+        _ => format!("{}, nothing of the licence", r.status),
+    })
 }
 
 struct Run {
@@ -292,27 +309,6 @@ impl Run {
         Ok(a)
     }
 
-    async fn join_refused(
-        &mut self,
-        who: &str,
-        c: &Cred,
-        serial: Option<&str>,
-        status: u16,
-        code: &str,
-    ) -> Result<String, String> {
-        let token = self.token(who).await?;
-        let body = serde_json::to_vec(&JoinRequest {
-            serial: serial.map(String::from),
-            model: Some("protocol-check".into()),
-        })
-        .expect("serializes");
-        let r = self
-            .call(Method::POST, "join", Auth::Join(&token, c), Some(body))
-            .await?;
-        r.expect_error(status, code)?;
-        Ok(format!("refused {status} {code}"))
-    }
-
     async fn steps(&mut self) {
         let serial = self.serial.clone();
         // join as a member of school A.
@@ -347,15 +343,10 @@ impl Run {
         let r = self.rejoin().await;
         self.record("retried_join", r);
 
-        let (cb, cn) = (fresh_cred(), fresh_cred());
+        let cb = fresh_cred();
         self.track(&cb);
-        self.track(&cn);
         let r = self.second_school_same_serial(&cb).await;
         self.record("second_school_same_serial", r);
-        let r = self
-            .join_refused("no-school", &cn, None, 403, wire::code::NO_SCHOOL)
-            .await;
-        self.record("no_school", r);
 
         let r = self.second_computer().await;
         let second = match r {
@@ -531,8 +522,7 @@ impl Run {
         let r = self
             .call(Method::POST, "status", Auth::Device(&cred), Some(body))
             .await?;
-        r.expect(204)?;
-        Ok("204".into())
+        status_said(&r)
     }
 
     async fn escrow(&mut self) -> Result<String, String> {
@@ -1013,6 +1003,32 @@ pub async fn run_check(input: &CheckInput) -> CheckReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// §4.4: any 2xx is a success, whatever its body; only a whole 200 says something of the licence.
+    #[test]
+    fn any_2xx_answer_to_a_status_report_passes() {
+        let said = |status: u16, body: &str| {
+            status_said(&Reply {
+                status,
+                no_store: true,
+                version: None,
+                body: body.into(),
+            })
+        };
+        assert_eq!(said(200, r#"{"licence":"ok"}"#).unwrap(), "200, licence Ok");
+        for (status, body) in [
+            (200, "{}"),
+            (200, ""),
+            (202, r#"{"licence":"ended"}"#),
+            (204, ""),
+        ] {
+            let want = format!("{status}, nothing of the licence");
+            assert_eq!(said(status, body), Ok(want), "{status} {body}");
+        }
+        for status in [302, 404, 500] {
+            assert!(said(status, "").is_err(), "{status}");
+        }
+    }
 
     #[test]
     fn lab_is_plain_http_to_a_loopback_host() {

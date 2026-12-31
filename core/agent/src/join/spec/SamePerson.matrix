@@ -1,0 +1,22 @@
+# Matrix for tlc-matrix.sh (formal-verify). Two people and three sign-ins; three people, one sign-in each at most.
+# One removal of the school on the computer and one remote reset; two of each in a run of their own.
+spec SamePerson.tla
+check INVARIANTS TypeOK OwnFilesOnly HomeKeepsItsPerson
+reach RefusedForAnother | two
+reach RefusedWithoutARecord | two
+reach TakenOver | two
+reach FailedBetween | two
+reach RunsBesideTheNext | two
+reach BackAfterRemoval | two
+reach OtherAfterRemoval | two
+reach ResetAfterRemoval | two
+reach MissedByTheReset | two
+reach JoinedByAnother | two
+run two | People={p,q} No=No Max=3 MaxDrop=1
+run three | People={p,q,r} No=No Max=3 MaxDrop=1
+
+spec SamePerson.tla
+check PROPERTIES OwnerIsNotRefused CancelledKeepsTheRecord RefusalKeepsTheRecord RemovalKeepsTheFiles ResetTakesTheFiles NoSchoolNoSweep
+run two | People={p,q} No=No Max=3 MaxDrop=1
+run three | People={p,q,r} No=No Max=3 MaxDrop=1
+run drops | People={p,q} No=No Max=2 MaxDrop=2

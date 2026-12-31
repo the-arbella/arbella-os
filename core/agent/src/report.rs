@@ -7,6 +7,7 @@ use bundle::ItemResult;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
 use crate::config::{AgentConfig, STALE_WARN_DAYS};
+use crate::homes::ITEM_FULL;
 use crate::ident;
 
 /// The limit of one `detail` (its end is kept); the platform takes at most 64 KiB.
@@ -59,6 +60,8 @@ fn tail_of(s: &str, max: usize) -> String {
 }
 
 fn fit(mut results: Vec<ItemResult>) -> Vec<ItemResult> {
+    // Somebody has to act on a full disk, and its entry comes last: without this the limit would drop it
+    results.sort_by_key(|r| r.item != ITEM_FULL);
     results.truncate(MAX_RESULTS);
     let mut budget = MAX_DETAILS_TOTAL;
     for r in &mut results {
@@ -318,6 +321,38 @@ mod tests {
             now,
         );
         assert!(r.stale);
+    }
+
+    #[test]
+    fn a_full_disk_is_reported_past_the_result_limit() {
+        let item = |i: String| ItemResult {
+            item: i,
+            ok: true,
+            detail: None,
+        };
+        let mut results: Vec<ItemResult> = (0..MAX_RESULTS + 50)
+            .map(|i| item(format!("scripts/{i}.sh")))
+            .collect();
+        // The background jobs' results come last
+        results.push(ItemResult {
+            item: ITEM_FULL.into(),
+            ok: false,
+            detail: Some("too little space".into()),
+        });
+        let now = Utc::now();
+        let r = build(&machine(), &placement(), Some(now), results, now).results;
+        assert_eq!(r.len(), MAX_RESULTS);
+        let full = r.iter().find(|r| r.item == ITEM_FULL).expect("homes:full");
+        assert_eq!(full.detail.as_deref(), Some("too little space"));
+        let others: Vec<&str> = r
+            .iter()
+            .filter(|r| r.item != ITEM_FULL)
+            .map(|r| r.item.as_str())
+            .collect();
+        let kept: Vec<String> = (0..MAX_RESULTS - 1)
+            .map(|i| format!("scripts/{i}.sh"))
+            .collect();
+        assert_eq!(others, kept, "the others keep their order");
     }
 
     #[test]

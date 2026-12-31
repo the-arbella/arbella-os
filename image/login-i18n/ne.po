@@ -71,6 +71,9 @@ msgstr "आफ्नो विद्यालयको खाताबाट स
 msgid "Could not sign in. Please try again."
 msgstr "साइन इन गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "यो कम्प्युटरमा यही इमेल ठेगाना भएको अर्को खाताका फाइलहरू अझै छन्। मद्दतका लागि आफ्नो विद्यालयलाई सोध्नुहोस्।"
+
 msgid "Authentication request cancelled"
 msgstr "प्रमाणीकरण अनुरोध रद्द गरियो"
 
@@ -170,8 +173,8 @@ msgstr "%s हटाउनुहोस्…"
 msgid "Remove %s from this computer?"
 msgstr "यो कम्प्युटरबाट %s हटाउने?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "यसले यो कम्प्युटरमा %s का खाताहरू र तिनका सबै फाइलहरू मेट्छ। यो पूर्ववत गर्न सकिँदैन। पुष्टि गर्न REMOVE टाइप गर्नुहोस्।"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "यसले यो कम्प्युटरबाट %s हटाउँछ। यसका खाताहरूका फाइलहरू अहिलेका लागि यहीँ रहन्छन्, र प्रत्येक व्यक्तिले यहाँ विद्यालयमा फेरि साइन इन गरेपछि आफ्नै फाइलहरू फिर्ता पाउँछन्। पुष्टि गर्न REMOVE टाइप गर्नुहोस्।"
 
 msgid "Remove"
 msgstr "हटाउनुहोस्"

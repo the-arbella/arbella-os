@@ -65,6 +65,9 @@ msgstr "Este computador não conseguiu contactar a sua escola. Verifique a rede 
 msgid "This computer could not join your school. Try again, or ask your school's IT team."
 msgstr "Este computador não conseguiu juntar-se à sua escola. Tente novamente ou pergunte à equipa de TI da sua escola."
 
+msgid "This computer needs a licence from your school. You can still use it as a guest."
+msgstr "Este computador precisa de uma licença da sua escola. Ainda pode utilizá-lo como convidado."
+
 msgid "This computer joined %s."
 msgstr "Este computador juntou-se a %s."
 

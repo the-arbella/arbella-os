@@ -71,6 +71,9 @@ msgstr "ଆପଣଙ୍କ ବିଦ୍ୟାଳୟ ଆକାଉଣ୍ଟରେ 
 msgid "Could not sign in. Please try again."
 msgstr "ସାଇନ୍ ଇନ୍ ହୋଇପାରିଲା ନାହିଁ। ଦୟାକରି ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "ଏହି କମ୍ପ୍ୟୁଟରରେ ଏହି ଇମେଲ ଠିକଣା ଥିବା ଅନ୍ୟ ଏକ ଆକାଉଣ୍ଟର ଫାଇଲ୍ ଏବେ ବି ଅଛି। ସାହାଯ୍ୟ ପାଇଁ ଆପଣଙ୍କ ବିଦ୍ୟାଳୟକୁ ପଚାରନ୍ତୁ।"
+
 msgid "Authentication request cancelled"
 msgstr "ପ୍ରମାଣୀକରଣ ଅନୁରୋଧ ବାତିଲ୍ ହେଲା"
 
@@ -170,8 +173,8 @@ msgstr "%s ହଟାନ୍ତୁ…"
 msgid "Remove %s from this computer?"
 msgstr "ଏହି କମ୍ପ୍ୟୁଟରରୁ %s ହଟାଇବେ?"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "ଏହା ଏହି କମ୍ପ୍ୟୁଟରରେ %sର ଆକାଉଣ୍ଟଗୁଡ଼ିକୁ ଏବଂ ସେମାନଙ୍କର ସମସ୍ତ ଫାଇଲ୍‌କୁ ଲିଭାଇଦିଏ। ଏହାକୁ ପୂର୍ବାବସ୍ଥାକୁ ଫେରାଇହେବ ନାହିଁ। ନିଶ୍ଚିତ କରିବାକୁ REMOVE ଟାଇପ୍ କରନ୍ତୁ।"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "ଏହା ଏହି କମ୍ପ୍ୟୁଟରରୁ %s କୁ ହଟାଇଦେବ। ଏହାର ଆକାଉଣ୍ଟଗୁଡ଼ିକର ଫାଇଲ ବର୍ତ୍ତମାନ ପାଇଁ ଏଠାରେ ରହିବ, ଏବଂ ପ୍ରତ୍ୟେକ ବ୍ୟକ୍ତି ଏଠାରେ ପୁଣି ବିଦ୍ୟାଳୟରେ ସାଇନ ଇନ କରିବା ପରେ ନିଜର ଫାଇଲ ଫେରି ପାଇବେ। ନିଶ୍ଚିତ କରିବାକୁ REMOVE ଟାଇପ କରନ୍ତୁ।"
 
 msgid "Remove"
 msgstr "ହଟାନ୍ତୁ"

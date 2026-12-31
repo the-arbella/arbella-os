@@ -9,7 +9,7 @@ use axum::Json;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use bundle::package::{self, ContentKey};
-use bundle::wire::{self, code};
+use bundle::wire::{self, code, Licence};
 use bundle::Contents;
 use serde::Deserialize;
 use serde_json::json;
@@ -63,9 +63,11 @@ struct CreateSchool {
     id: String,
     name: String,
     enabled: bool,
+    #[serde(default)]
+    licence: Option<Licence>,
 }
 
-/// Creates a school with content key 1, or updates the name and the enabled flag of an existing
+/// Creates a school with content key 1, or updates the name, the enabled flag and the licence of an existing
 /// one. Nothing is published (so `no_settings` can be reached; protocol §7.1 publishes version 1
 /// when a school is enabled, which a test platform does in a separate call).
 pub(crate) async fn create_school(
@@ -83,9 +85,11 @@ pub(crate) async fn create_school(
             enabled: b.enabled,
             keys: vec![new_key(1)],
             latest: None,
+            licence: None,
         });
         school.name = b.name.clone();
         school.enabled = b.enabled;
+        school.licence = b.licence;
         Ok(())
     })?;
     Ok(Json(json!({"id": b.id, "name": b.name, "enabled": b.enabled})).into_response())

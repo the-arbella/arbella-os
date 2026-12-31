@@ -71,6 +71,9 @@ msgstr "مەكتەپ ھېساباتىڭىز بىلەن كىرىڭ."
 msgid "Could not sign in. Please try again."
 msgstr "كىرەلمىدى. قايتا سىناڭ."
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "بۇ كومپيۇتېردا مۇشۇ ئېلخەت ئادرېسىنى ئىشلەتكەن باشقا بىر ھېساباتنىڭ ھۆججەتلىرى تېخىچە بار. مەكتىپىڭىزدىن ياردەم سوراڭ."
+
 msgid "Authentication request cancelled"
 msgstr "كىملىك دەلىللەش تەلىپى ئەمەلدىن قالدۇرۇلدى"
 
@@ -170,8 +173,8 @@ msgstr "%s نى چىقىرىۋەت…"
 msgid "Remove %s from this computer?"
 msgstr "%s نى بۇ كومپيۇتېردىن چىقىرىۋېتەمسىز؟"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "بۇ بۇ كومپيۇتېردىكى %s نىڭ ھېساباتلىرىنى ۋە ئۇلارنىڭ بارلىق ھۆججەتلىرىنى ئۆچۈرىدۇ. بۇنى ئەسلىگە كەلتۈرگىلى بولمايدۇ. جەزملەش ئۈچۈن REMOVE نى كىرگۈزۈڭ."
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "بۇ %s نى بۇ كومپيۇتېردىن چىقىرىۋېتىدۇ. ئۇنىڭ ھېساباتلىرىنىڭ ھۆججەتلىرى ھازىرچە مۇشۇ يەردە تۇرىدۇ، ھەر بىر كىشى بۇ يەردە مەكتەپكە قايتا كىرگەندىن كېيىن ئۆز ھۆججەتلىرىنى قايتۇرۇۋالىدۇ. جەزملەش ئۈچۈن REMOVE نى كىرگۈزۈڭ."
 
 msgid "Remove"
 msgstr "چىقىرىۋەت"

@@ -602,7 +602,7 @@ pub fn prune_hashes(all: &mut BTreeMap<String, String>, scripts: &[Script]) {
     all.retain(|k, _| k.split_once(':').is_some_and(|(_, p)| paths.contains(p)));
 }
 
-/// Forgets what was run by the people whose home folder is gone (a removed school's): they start again in an empty one.
+/// Forgets what was run by the people whose home folder is gone (a remote reset of their school): they start again in an empty one.
 /// An account that cannot be looked up keeps its hashes.
 pub fn forget_lost_homes(all: &mut BTreeMap<String, String>, root: &Path, runner: &dyn Runner) {
     let uids: BTreeSet<String> = all

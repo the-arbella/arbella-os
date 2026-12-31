@@ -71,6 +71,9 @@ msgstr "请使用学校账号登录。"
 msgid "Could not sign in. Please try again."
 msgstr "无法登录。请重试。"
 
+msgid "This computer still has files of another account with this address. Ask your school for help."
+msgstr "这台电脑上仍存有使用同一邮箱地址的另一个账号的文件。请向学校寻求帮助。"
+
 msgid "Authentication request cancelled"
 msgstr "身份验证请求已取消"
 
@@ -170,8 +173,8 @@ msgstr "移除%s…"
 msgid "Remove %s from this computer?"
 msgstr "要从这台电脑上移除%s吗？"
 
-msgid "This deletes the accounts of %s on this computer and all their files. It cannot be undone. Type REMOVE to confirm."
-msgstr "这将删除这台电脑上%s的账号及其所有文件，且无法撤销。请输入 REMOVE 以确认。"
+msgid "This removes %s from this computer. The files of its accounts stay here for now, and each person gets their own files back after signing in to the school here again. Type REMOVE to confirm."
+msgstr "这会将 %s 从此电脑中移除。其账户的文件暂时仍保留在此，每个人在此电脑上重新登录该学校后即可取回自己的文件。输入 REMOVE 以确认。"
 
 msgid "Remove"
 msgstr "移除"
